@@ -1,55 +1,34 @@
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter
+from pydantic import AwareDatetime, ConfigDict, Field
 
 from lumen.core.errors import InvalidStateError
-from lumen.identity.domain.role import Role
+from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
 
 DEFAULT_TIMEZONE = ZoneInfo("Europe/Warsaw")
-DEFAULT_LOCALE = LocaleCode("en")
-
-_email = TypeAdapter(Email)
+DEFAULT_LOCALE = "en"
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
+class User(TimestampMixin):
+    model_config = ConfigDict(from_attributes=True)
 
-
-@dataclass(slots=True, eq=False)
-class User:
-    id: UserId
-    email: str
+    id: UserId = Field(default_factory=lambda: UserId(uuid4()))
+    email: Email
     password_hash: str | None
-    full_name: str
+    full_name: str = Field(min_length=1, max_length=150)
     role: Role
     timezone: ZoneInfo = DEFAULT_TIMEZONE
     locale: LocaleCode = DEFAULT_LOCALE
     phone: PhoneNumber | None = None
     avatar_url: str | None = None
     bio: str | None = None
-    deactivated_at: datetime | None = None
-    last_login_at: datetime | None = None
+    deactivated_at: AwareDatetime | None = None
+    last_login_at: AwareDatetime | None = None
     token_version: int = 0
-    created_at: datetime = field(default_factory=_now)
-    updated_at: datetime = field(default_factory=_now)
-
-    @classmethod
-    def create(cls, email: str, password_hash: str | None, full_name: str, role: Role) -> "User":
-        now = _now()
-        return cls(
-            id=UserId(uuid4()),
-            email=_email.validate_python(email),
-            password_hash=password_hash,
-            full_name=full_name,
-            role=role,
-            created_at=now,
-            updated_at=now,
-        )
 
     @property
     def is_active(self) -> bool:
@@ -74,28 +53,28 @@ class User:
         self.bio = bio
         self.timezone = timezone
         self.locale = locale
-        self.updated_at = _now()
+        self.updated_at = utcnow()
 
     def change_password(self, password_hash: str) -> None:
         self.password_hash = password_hash
         self.token_version += 1
-        self.updated_at = _now()
+        self.updated_at = utcnow()
 
     def record_login(self) -> None:
-        self.last_login_at = _now()
+        self.last_login_at = utcnow()
         self.updated_at = self.last_login_at
 
     def deactivate(self) -> None:
         if not self.is_active:
             raise InvalidStateError("User is already deactivated")
-        self.deactivated_at = _now()
+        self.deactivated_at = utcnow()
         self.updated_at = self.deactivated_at
 
     def reactivate(self) -> None:
         if self.is_active:
             raise InvalidStateError("User is already active")
         self.deactivated_at = None
-        self.updated_at = _now()
+        self.updated_at = utcnow()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, User):

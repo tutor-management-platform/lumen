@@ -1,4 +1,4 @@
-from lumen.identity.infrastructure.security.passwords import BcryptPasswordHasher
-from lumen.identity.infrastructure.security.tokens import JwtTokenProvider
+from lumen.identity.infrastructure.security.jwt_service import PyJWTService
+from lumen.identity.infrastructure.security.password_hasher import BcryptPasswordHasher
 
-__all__ = ["BcryptPasswordHasher", "JwtTokenProvider"]
+__all__ = ["BcryptPasswordHasher", "PyJWTService"]

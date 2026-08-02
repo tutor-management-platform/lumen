@@ -1,29 +1,19 @@
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from pydantic import ConfigDict
 
 from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
+class TutorProfile(TimestampMixin):
+    model_config = ConfigDict(from_attributes=True)
 
-
-@dataclass(slots=True, eq=False)
-class TutorProfile:
     user_id: UserId
     default_lesson_price: Money | None = None
-    created_at: datetime = field(default_factory=_now)
-    updated_at: datetime = field(default_factory=_now)
-
-    @classmethod
-    def create(cls, user_id: UserId) -> "TutorProfile":
-        now = _now()
-        return cls(user_id=user_id, created_at=now, updated_at=now)
 
     def update_pricing(self, default_lesson_price: Money | None) -> None:
         self.default_lesson_price = default_lesson_price
-        self.updated_at = _now()
+        self.updated_at = utcnow()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, TutorProfile):

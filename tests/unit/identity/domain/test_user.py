@@ -5,10 +5,10 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lumen.core.errors import InvalidStateError
-from lumen.identity.domain.entities.user import DEFAULT_LOCALE, DEFAULT_TIMEZONE, User
-from lumen.identity.domain.role import Role
+from lumen.identity.domain.entities import User
+from lumen.identity.domain.entities.user import DEFAULT_LOCALE, DEFAULT_TIMEZONE
+from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
-from lumen.shared.domain.value_objects import LocaleCode, PhoneNumber
 
 
 def make_user(**overrides) -> User:
@@ -18,7 +18,7 @@ def make_user(**overrides) -> User:
         "full_name": "Ada Lovelace",
         "role": Role.TUTOR,
     }
-    return User.create(**(defaults | overrides))
+    return User(**(defaults | overrides))
 
 
 class TestCreate:
@@ -58,23 +58,21 @@ class TestUpdateProfile:
 
         user.update_profile(
             full_name="Ada King",
-            phone=PhoneNumber("+48221234567"),
+            phone="+48221234567",
             avatar_url="https://cdn.lumen.io/a.png",
             bio="Mathematician",
             timezone=ZoneInfo("UTC"),
-            locale=LocaleCode("pl"),
+            locale="pl",
         )
 
         assert user.full_name == "Ada King"
-        assert user.phone == PhoneNumber("+48221234567")
+        assert user.phone == "+48221234567"
         assert user.timezone == ZoneInfo("UTC")
-        assert user.locale == LocaleCode("pl")
+        assert user.locale == "pl"
 
     def test_clears_the_optional_fields(self):
         user = make_user()
-        user.update_profile(
-            "Ada", PhoneNumber("+48221234567"), "url", "bio", DEFAULT_TIMEZONE, DEFAULT_LOCALE
-        )
+        user.update_profile("Ada", "+48221234567", "url", "bio", DEFAULT_TIMEZONE, DEFAULT_LOCALE)
 
         user.update_profile("Ada", None, None, None, DEFAULT_TIMEZONE, DEFAULT_LOCALE)
 

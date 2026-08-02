@@ -6,6 +6,8 @@ from pydantic import TypeAdapter, ValidationError
 from lumen.shared.domain.value_objects import Email, LocaleCode, Money, PhoneNumber
 
 email = TypeAdapter(Email)
+phone = TypeAdapter(PhoneNumber)
+locale = TypeAdapter(LocaleCode)
 
 
 class TestEmail:
@@ -31,76 +33,70 @@ class TestEmail:
 
 class TestMoney:
     def test_keeps_amount_and_uppercases_currency(self):
-        money = Money(Decimal("120.50"), " pln ")
+        money = Money(amount=Decimal("120.50"), currency=" pln ")
 
         assert money.amount == Decimal("120.50")
         assert money.currency == "PLN"
 
     def test_allows_zero(self):
-        assert Money(Decimal("0"), "EUR").amount == Decimal("0")
+        assert Money(amount=Decimal("0"), currency="EUR").amount == Decimal("0")
 
     def test_rejects_negative_amount(self):
-        with pytest.raises(ValueError, match="cannot be negative"):
-            Money(Decimal("-0.01"), "PLN")
+        with pytest.raises(ValidationError):
+            Money(amount=Decimal("-0.01"), currency="PLN")
 
     def test_rejects_more_than_two_decimal_places(self):
-        with pytest.raises(ValueError, match="Max 2 decimal places"):
-            Money(Decimal("10.001"), "PLN")
+        with pytest.raises(ValidationError):
+            Money(amount=Decimal("10.001"), currency="PLN")
 
     @pytest.mark.parametrize("raw", ["NaN", "Infinity"])
     def test_rejects_non_finite_amount(self, raw):
-        with pytest.raises(ValueError, match="finite"):
-            Money(Decimal(raw), "PLN")
+        with pytest.raises(ValidationError):
+            Money(amount=Decimal(raw), currency="PLN")
 
     @pytest.mark.parametrize("code", ["", "PL", "PLNN", "XYZ", "123"])
     def test_rejects_unknown_currency(self, code):
-        with pytest.raises(ValueError, match="Invalid currency code"):
-            Money(Decimal("1.00"), code)
+        with pytest.raises(ValidationError):
+            Money(amount=Decimal("1.00"), currency=code)
+
+    def test_is_immutable(self):
+        money = Money(amount=Decimal("1.00"), currency="PLN")
+
+        with pytest.raises(ValidationError):
+            money.amount = Decimal("2.00")
+
+    def test_equal_amounts_and_currencies_are_equal(self):
+        assert Money(amount=Decimal("1.00"), currency="PLN") == Money(
+            amount=Decimal("1.00"), currency="PLN"
+        )
 
 
 class TestPhoneNumber:
     def test_formats_to_e164(self):
-        assert PhoneNumber("+48 22 123 45 67").value == "+48221234567"
+        assert phone.validate_python("+48 22 123 45 67") == "+48221234567"
 
     def test_already_normalised_number_is_unchanged(self):
-        assert PhoneNumber("+48221234567").value == "+48221234567"
+        assert phone.validate_python("+48221234567") == "+48221234567"
 
     @pytest.mark.parametrize("raw", ["", "not a number", "12345", "+48 22 123"])
     def test_rejects_invalid_number(self, raw):
-        with pytest.raises(ValueError, match="Invalid phone number"):
-            PhoneNumber(raw)
+        with pytest.raises(ValidationError):
+            phone.validate_python(raw)
 
     def test_rejects_number_without_country_code(self):
-        with pytest.raises(ValueError, match="Invalid phone number"):
-            PhoneNumber("221234567")
+        with pytest.raises(ValidationError):
+            phone.validate_python("221234567")
 
-    def test_differently_formatted_numbers_are_equal(self):
-        assert PhoneNumber("+48 22 123 45 67") == PhoneNumber("+48221234567")
+    def test_differently_formatted_numbers_normalise_to_one(self):
+        assert phone.validate_python("+48 22 123 45 67") == phone.validate_python("+48221234567")
 
 
 class TestLocaleCode:
     @pytest.mark.parametrize("raw", ["en", "pl", "en-US", "zh-Hans-CN"])
     def test_accepts_valid_tag(self, raw):
-        assert LocaleCode(raw).value == raw
+        assert locale.validate_python(raw) == raw
 
     @pytest.mark.parametrize("raw", ["", "1", "123", "e", "en_US", "en-"])
     def test_rejects_invalid_tag(self, raw):
-        with pytest.raises(ValueError, match="Invalid locale"):
-            LocaleCode(raw)
-
-    def test_language_strips_region(self):
-        assert LocaleCode("en-US").language == "en"
-
-
-class TestImmutability:
-    @pytest.mark.parametrize(
-        ("value_object", "attribute"),
-        [
-            (Money(Decimal("1.00"), "PLN"), "amount"),
-            (PhoneNumber("+48221234567"), "value"),
-            (LocaleCode("en"), "value"),
-        ],
-    )
-    def test_cannot_be_reassigned(self, value_object, attribute):
-        with pytest.raises(AttributeError):
-            setattr(value_object, attribute, "anything")
+        with pytest.raises(ValidationError):
+            locale.validate_python(raw)
