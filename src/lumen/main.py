@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
+from lumen.identity.presentation.api import router as identity_router
+
+API_PREFIX = "/api"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,6 +22,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
         allow_credentials=True,
     )
+
+    app.include_router(identity_router, prefix=API_PREFIX)
 
     @app.get("/health", tags=["health"])
     async def health() -> dict[str, str]:
