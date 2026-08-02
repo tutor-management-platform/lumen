@@ -1,72 +1,26 @@
 """Typed identifiers.
 
-Every entity gets its own identifier type instead of a bare UUID, so that
-passing a workspace id where a user id is expected is a type error rather than
-a runtime surprise. Dataclass equality compares the exact class, so two
-identifiers wrapping the same UUID are still unequal across types.
+Every entity gets its own identifier type instead of a bare UUID, so passing a
+workspace id where a user id is expected is a type error. `NewType` gives that
+check without a wrapper object: at runtime these *are* UUIDs, so they go
+straight into SQLAlchemy columns, Pydantic schemas and f-strings with nothing
+to unwrap.
+
+    user_id = UserId(uuid4())      # explicit, checked
+    workspace_id = WorkspaceId(id) # never accepted as a UserId
+
+Role identifiers are built on top of `UserId` because a tutor *is* a user: a
+`TutorId` can be passed wherever a `UserId` is wanted, while the reverse needs
+the explicit `TutorId(user_id)` that marks where the role is asserted.
 """
 
-from dataclasses import dataclass
-from typing import Self
-from uuid import UUID, uuid4
+from typing import NewType
+from uuid import UUID
 
+UserId = NewType("UserId", UUID)
+WorkspaceId = NewType("WorkspaceId", UUID)
+WorkspaceMembershipId = NewType("WorkspaceMembershipId", UUID)
+TutorStudentId = NewType("TutorStudentId", UUID)
 
-@dataclass(frozen=True, slots=True)
-class UuidId:
-    """Identifier that owns a freshly generated UUID."""
-
-    value: UUID
-
-    @classmethod
-    def generate(cls) -> Self:
-        return cls(uuid4())
-
-    def __str__(self) -> str:
-        return str(self.value)
-
-
-@dataclass(frozen=True, slots=True)
-class RoleId:
-    """Identifier for a user acting in a specific role."""
-
-    value: "UserId"
-
-    @classmethod
-    def of(cls, user_id: "UserId") -> Self:
-        return cls(user_id)
-
-    def to_uuid(self) -> UUID:
-        return self.value.value
-
-    def __str__(self) -> str:
-        return str(self.value)
-
-
-@dataclass(frozen=True, slots=True)
-class UserId(UuidId):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceId(UuidId):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class TutorStudentId(UuidId):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceMembershipId(UuidId):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class TutorId(RoleId):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class StudentId(RoleId):
-    pass
+TutorId = NewType("TutorId", UserId)
+StudentId = NewType("StudentId", UserId)
