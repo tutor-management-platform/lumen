@@ -4,5 +4,18 @@ from lumen.identity.application.dto.auth import (
     RegisterUserCommand,
     TokenPair,
 )
+from lumen.identity.application.dto.user import (
+    ChangePasswordCommand,
+    UpdateUserCommand,
+    UserSummary,
+)
 
-__all__ = ["LoginCommand", "RefreshTokenCommand", "RegisterUserCommand", "TokenPair"]
+__all__ = [
+    "ChangePasswordCommand",
+    "LoginCommand",
+    "RefreshTokenCommand",
+    "RegisterUserCommand",
+    "TokenPair",
+    "UpdateUserCommand",
+    "UserSummary",
+]

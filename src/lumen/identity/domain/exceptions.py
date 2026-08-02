@@ -1,4 +1,4 @@
-from lumen.core.errors import AuthenticationError
+from lumen.core.errors import AuthenticationError, InvalidInputError
 
 
 class InvalidCredentialsError(AuthenticationError):
@@ -10,4 +10,12 @@ class UserDeactivatedError(AuthenticationError):
 
 
 class TokenRevokedError(AuthenticationError):
+    pass
+
+
+class IncorrectPasswordError(InvalidInputError):
+    pass
+
+
+class PasswordlessAccountError(InvalidInputError):
     pass

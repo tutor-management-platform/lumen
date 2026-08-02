@@ -1,0 +1,27 @@
+from lumen.core.errors import ResourceNotFoundError
+from lumen.identity.application.dto.user import ChangePasswordCommand
+from lumen.identity.application.usecases.base import UseCase
+from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
+from lumen.identity.domain.interfaces.repositories import IUserRepository
+from lumen.identity.domain.interfaces.security import IPasswordHasher
+from lumen.shared.domain.ids import UserId
+
+
+class ChangePasswordUseCase(UseCase):
+    def __init__(self, user_repo: IUserRepository, password_hasher: IPasswordHasher) -> None:
+        self.user_repo = user_repo
+        self.password_hasher = password_hasher
+
+    async def execute(self, user_id: UserId, command: ChangePasswordCommand) -> None:
+        user = await self.user_repo.get_by_id(user_id)
+        if user is None:
+            raise ResourceNotFoundError("User", user_id)
+
+        if user.password_hash is None:
+            raise PasswordlessAccountError("OAuth-only accounts cannot change password")
+
+        if not self.password_hasher.verify(command.current_password, user.password_hash):
+            raise IncorrectPasswordError("Current password is incorrect")
+
+        user.change_password(self.password_hasher.hash(command.new_password))
+        await self.user_repo.save(user)
