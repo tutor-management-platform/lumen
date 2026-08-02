@@ -27,20 +27,20 @@
 
 ## Состояние на сейчас
 
-Закрыто: тикеты #2–#7, #9–#18. Открыто: **#8** (import-linter, отложен до появления второго модуля), **#19, #20, #21**, эпик **#1**.
+Закрыто: тикеты #2–#7, #9–#18. Открыто: **#8** (import-linter, отложен до появления второго модуля), **#19** (сделан refresh, ждёт logout-эндпоинт из #21), **#20, #21**, эпик **#1**.
 
 Последние коммиты:
 
 ```
+49931d4 feat(identity): add the refresh token use case
 b83156c feat(identity): add the register and login use cases
 ed4f2cc refactor(identity): follow the layout of the reference service
 3e00b20 feat(identity): add password hashing and the JWT token provider
 651258f feat(identity): add the SQLAlchemy models and repositories
 2bd1d42 feat(identity): add the user and tutor profile entities
-7befa5e feat(identity): add the initial migration for the identity schema
 ```
 
-199 тестов зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
+210 тестов зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
 
 ## Проверка (гонять после каждого изменения)
 
@@ -69,10 +69,10 @@ identity/
       security/        IPasswordHasher, ITokenService, AccessClaims, RefreshClaims
     exceptions.py      InvalidCredentialsError, UserDeactivatedError
   application/
-    dto/               RegisterUserCommand, LoginCommand, TokenPair
+    dto/               RegisterUserCommand, LoginCommand, RefreshTokenCommand, TokenPair
     usecases/
       base.py          UseCase (ABC)
-      auth/            register_user.py, login_user.py — файл на действие
+      auth/            register_user.py, login_user.py, refresh_token.py — файл на действие
       users/           пусто, ждёт #20
   infrastructure/
     db/models/         UserModel, TutorProfileModel
@@ -111,12 +111,14 @@ identity/
 | Логин в OAuth-аккаунт | «This account uses social login» | «Invalid email or password» | Отдельное сообщение выдаёт, что адрес зарегистрирован и сидит на Google |
 | Логин с несуществующим адресом | bcrypt не вызывается | вызывается вхолостую | Иначе разница ~100 мс позволяет перебором собрать список почт |
 | `a@b.c` | отвергался | принимается | `email-validator` считает синтаксически валидным; односимвольных TLD не бывает |
+| Провал логина и refresh | 400 (`IllegalArgumentException`) | 401 (`AuthenticationError`) | 400 значит «запрос кривой», а он корректен — не подошли данные. Фронтовый перехватчик разлогинивает по 401 |
+| Refresh с токеном удалённого юзера | 404 | 401, «Token has been revoked» | Токен мёртв в любом случае, а 404 подтверждал бы, у каких id ещё есть аккаунт |
 
 Контракт, который **менять нельзя**: camelCase в JSON, пути `/api/...` (не `/api/v1`, хоть в эталоне и так), куки `access_token` (path `/`, 900 c) и `refresh_token` (path `/api/auth`, 604800 c), HttpOnly + SameSite=Lax, claims JWT (`sub`/`email`/`role`/`type=access`; `sub`/`type=refresh`/`ver`), формат `ErrorResponse` с `Z` на конце таймстампа.
 
 ## Что дальше
 
-**#19 — refresh и logout.** Ротация по `token_version`: в refresh-токене claim `ver`, при несовпадении с `user.token_version` — отказ. Смена пароля инкрементит версию и тем отзывает все выданные refresh-токены. Исходник: `identity/.../RefreshTokenUseCase.java`.
+**#19 — refresh и logout.** `RefreshTokenUseCase` готов: ротация по `token_version`, новая пара подписывается версией из базы, а не из предъявленного токена. Осталось только `POST /api/auth/logout` — в джаве это контроллер без use case, он лишь гасит куки, поэтому уедет вместе с #21. До тех пор тикет висит открытым.
 
 **#20 — профиль.** `GetCurrentUserUseCase`, `UpdateUserUseCase`, `ChangePasswordUseCase`, `DeactivateUserUseCase`, `ReactivateUserUseCase`, `PurgeDeactivatedUsersUseCase` (по расписанию, APScheduler), `IdentityQueryService`. Кладутся в `application/usecases/users/`.
 
