@@ -1,18 +1,10 @@
-import re
-from dataclasses import dataclass
+from typing import Annotated
 
-_PATTERN = re.compile(r"^[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}$")
+from pydantic import AfterValidator, BeforeValidator, EmailStr
 
 
-@dataclass(frozen=True, slots=True)
-class Email:
-    value: str
+def _strip(value: str) -> str:
+    return value.strip() if isinstance(value, str) else value
 
-    def __post_init__(self) -> None:
-        normalised = self.value.strip().lower()
-        if not _PATTERN.match(normalised):
-            raise ValueError(f"Invalid email: {normalised}")
-        object.__setattr__(self, "value", normalised)
 
-    def __str__(self) -> str:
-        return self.value
+Email = Annotated[EmailStr, BeforeValidator(_strip), AfterValidator(str.lower)]

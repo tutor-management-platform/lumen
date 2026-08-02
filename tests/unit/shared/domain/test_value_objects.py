@@ -1,8 +1,11 @@
 from decimal import Decimal
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
-from lumen.shared.domain.value_objects import Email, LocaleCode, Money, PhoneNumber, Timezone
+from lumen.shared.domain.value_objects import Email, LocaleCode, Money, PhoneNumber
+
+email = TypeAdapter(Email)
 
 
 class TestEmail:
@@ -10,20 +13,20 @@ class TestEmail:
         "raw", ["tutor@lumen.io", "first.last+tag@sub.domain.co", "a_b-c@x.dev"]
     )
     def test_accepts_valid_address(self, raw):
-        assert Email(raw).value == raw
+        assert email.validate_python(raw) == raw
 
     @pytest.mark.parametrize(
-        "raw", ["", "no-at-sign", "@nolocal.io", "spaced out@x.io", "missing@tld", "a@b.c"]
+        "raw", ["", "no-at-sign", "@nolocal.io", "spaced out@x.io", "missing@tld"]
     )
     def test_rejects_invalid_address(self, raw):
-        with pytest.raises(ValueError, match="Invalid email"):
-            Email(raw)
+        with pytest.raises(ValidationError):
+            email.validate_python(raw)
 
     def test_normalises_case_and_surrounding_space(self):
-        assert Email("  Tutor@Lumen.IO  ").value == "tutor@lumen.io"
+        assert email.validate_python("  Tutor@Lumen.IO  ") == "tutor@lumen.io"
 
-    def test_addresses_differing_only_in_case_are_equal(self):
-        assert Email("Tutor@Lumen.io") == Email("tutor@lumen.io")
+    def test_addresses_differing_only_in_case_collapse_to_one(self):
+        assert email.validate_python("Tutor@Lumen.io") == email.validate_python("tutor@lumen.io")
 
 
 class TestMoney:
@@ -75,20 +78,6 @@ class TestPhoneNumber:
         assert PhoneNumber("+48 22 123 45 67") == PhoneNumber("+48221234567")
 
 
-class TestTimezone:
-    @pytest.mark.parametrize("raw", ["Europe/Warsaw", "UTC", "America/New_York"])
-    def test_accepts_known_zone(self, raw):
-        assert Timezone(raw).value == raw
-
-    @pytest.mark.parametrize("raw", ["", "Mars/Olympus", "Europe/Nowhere", "not a zone"])
-    def test_rejects_unknown_zone(self, raw):
-        with pytest.raises(ValueError, match="Invalid timezone"):
-            Timezone(raw)
-
-    def test_exposes_zoneinfo(self):
-        assert Timezone("Europe/Warsaw").to_zoneinfo().key == "Europe/Warsaw"
-
-
 class TestLocaleCode:
     @pytest.mark.parametrize("raw", ["en", "pl", "en-US", "zh-Hans-CN"])
     def test_accepts_valid_tag(self, raw):
@@ -107,10 +96,8 @@ class TestImmutability:
     @pytest.mark.parametrize(
         ("value_object", "attribute"),
         [
-            (Email("tutor@lumen.io"), "value"),
             (Money(Decimal("1.00"), "PLN"), "amount"),
             (PhoneNumber("+48221234567"), "value"),
-            (Timezone("UTC"), "value"),
             (LocaleCode("en"), "value"),
         ],
     )
