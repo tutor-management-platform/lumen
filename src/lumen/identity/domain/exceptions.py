@@ -7,3 +7,7 @@ class InvalidCredentialsError(AuthenticationError):
 
 class UserDeactivatedError(AuthenticationError):
     pass
+
+
+class TokenRevokedError(AuthenticationError):
+    pass

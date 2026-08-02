@@ -20,6 +20,12 @@ class LoginCommand(BaseModel):
     password: str = Field(min_length=1)
 
 
+class RefreshTokenCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    refresh_token: str = Field(min_length=1)
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
