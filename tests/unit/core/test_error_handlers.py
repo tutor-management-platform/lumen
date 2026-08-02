@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lumen.core.errors import (
     AccessDeniedError,
+    InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
@@ -30,6 +31,7 @@ def client() -> httpx.AsyncClient:
         errors = {
             "not-found": ResourceNotFoundError("User", "42"),
             "exists": ResourceAlreadyExistsError("User", "a@b.io"),
+            "input": InvalidInputError("Current password is incorrect"),
             "state": InvalidStateError("Cannot archive an archived workspace"),
             "denied": AccessDeniedError("Not your workspace"),
             "value": ValueError("Invalid email: nope"),
@@ -54,6 +56,7 @@ class TestStatusMapping:
         [
             ("not-found", 404),
             ("exists", 409),
+            ("input", 400),
             ("state", 409),
             ("denied", 403),
             ("value", 400),

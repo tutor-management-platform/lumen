@@ -12,6 +12,10 @@ class ResourceAlreadyExistsError(DomainError):
         super().__init__(f"{resource} already exists: {identifier}")
 
 
+class InvalidInputError(DomainError):
+    pass
+
+
 class InvalidStateError(DomainError):
     pass
 

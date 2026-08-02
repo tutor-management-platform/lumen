@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from lumen.core.errors.exceptions import (
     AccessDeniedError,
     AuthenticationError,
+    InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
@@ -78,6 +79,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     )
     app.add_exception_handler(
         ResourceAlreadyExistsError, _handler(status.HTTP_409_CONFLICT, "Already exists")
+    )
+    app.add_exception_handler(
+        InvalidInputError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request")
     )
     app.add_exception_handler(InvalidStateError, _handler(status.HTTP_409_CONFLICT, "Conflict"))
     app.add_exception_handler(
