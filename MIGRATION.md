@@ -27,20 +27,22 @@
 
 ## Состояние на сейчас
 
-Закрыто: тикеты #2–#7, #9–#18. Открыто: **#8** (import-linter, отложен до появления второго модуля), **#19** (сделан refresh, ждёт logout-эндпоинт из #21), **#20, #21**, эпик **#1**.
+Закрыто: тикеты #2–#7, #9–#21. Открыто: **#8** (import-linter, отложен до появления второго модуля) и эпик **#1**. Этап 2 — identity — закрыт целиком, кроме OAuth.
 
 Последние коммиты:
 
 ```
+75d6a6e test(identity): cover the auth and user endpoints
+8114cc5 feat(identity): add the auth and user routers
+208a75b feat(identity): add the api dependencies and schemas
+bdf83d4 feat(identity): add the auth cookie manager
+5b14d81 refactor(core): share the UTC timestamp serialiser
+232bd27 feat(identity): add the profile use cases
+466c2b7 feat(core): map a rejected input to 400
 49931d4 feat(identity): add the refresh token use case
-b83156c feat(identity): add the register and login use cases
-ed4f2cc refactor(identity): follow the layout of the reference service
-3e00b20 feat(identity): add password hashing and the JWT token provider
-651258f feat(identity): add the SQLAlchemy models and repositories
-2bd1d42 feat(identity): add the user and tutor profile entities
 ```
 
-210 тестов зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
+292 теста зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
 
 ## Проверка (гонять после каждого изменения)
 
@@ -67,19 +69,23 @@ identity/
     interfaces/
       repositories/    IUserRepository, ITutorProfileRepository (ABC, префикс I)
       security/        IPasswordHasher, ITokenService, AccessClaims, RefreshClaims
-    exceptions.py      InvalidCredentialsError, UserDeactivatedError
+    exceptions.py      InvalidCredentialsError, UserDeactivatedError, TokenRevokedError,
+                       IncorrectPasswordError, PasswordlessAccountError
   application/
-    dto/               RegisterUserCommand, LoginCommand, RefreshTokenCommand, TokenPair
+    dto/               auth.py (команды + TokenPair), user.py (команды + UserSummary)
+    services/          IdentityQueryService — публичное чтение для других модулей
     usecases/
       base.py          UseCase (ABC)
-      auth/            register_user.py, login_user.py, refresh_token.py — файл на действие
-      users/           пусто, ждёт #20
+      auth/            register_user, login_user, refresh_token — файл на действие
+      users/           get_current_user, update_user, change_password,
+                       deactivate_user, reactivate_user, purge_deactivated_users
   infrastructure/
     db/models/         UserModel, TutorProfileModel
     db/mappers/        BaseMapper[DomainT, ModelT], синглтоны user_mapper, tutor_profile_mapper
     db/repositories/   SqlAlchemyUserRepository, SqlAlchemyTutorProfileRepository
-    security/          PyJWTService, BcryptPasswordHasher
-  presentation/api/    dependencies.py, endpoints/, schemas/ — пусто, ждёт #21
+    security/          PyJWTService, BcryptPasswordHasher, AuthCookieManager
+  presentation/api/    dependencies.py (провайдеры + CurrentUserId), router.py,
+                       endpoints/{auth,user}.py, schemas/{auth,user}.py
 ```
 
 Общее: `src/lumen/core/` (config, db, errors, schemas) и `src/lumen/shared/domain/` (ids, value_objects, mixins).
@@ -113,18 +119,21 @@ identity/
 | `a@b.c` | отвергался | принимается | `email-validator` считает синтаксически валидным; односимвольных TLD не бывает |
 | Провал логина и refresh | 400 (`IllegalArgumentException`) | 401 (`AuthenticationError`) | 400 значит «запрос кривой», а он корректен — не подошли данные. Фронтовый перехватчик разлогинивает по 401 |
 | Refresh с токеном удалённого юзера | 404 | 401, «Token has been revoked» | Токен мёртв в любом случае, а 404 подтверждал бы, у каких id ещё есть аккаунт |
+| Неверный текущий пароль на change-password | 400 | 400 (`InvalidInputError`) | Тот же код, но своё исключение: 401 здесь разлогинил бы того, кто уже вошёл |
 
 Контракт, который **менять нельзя**: camelCase в JSON, пути `/api/...` (не `/api/v1`, хоть в эталоне и так), куки `access_token` (path `/`, 900 c) и `refresh_token` (path `/api/auth`, 604800 c), HttpOnly + SameSite=Lax, claims JWT (`sub`/`email`/`role`/`type=access`; `sub`/`type=refresh`/`ver`), формат `ErrorResponse` с `Z` на конце таймстампа.
 
+## Эндпоинты, которые уже отвечают
+
+`POST /api/auth/{register,login,refresh,change-password,logout}`, `GET|PUT|DELETE /api/users/me`, `POST /api/users/me/reactivate`. Статусы и тела сверены с `AuthController.java` / `UserController.java` и закрыты интеграционными тестами в `tests/integration/api/`.
+
+Аутентификация — зависимость `CurrentUserId`: сначала заголовок `Authorization: Bearer`, потом кука `access_token`, дальше только claims. В базу она **не ходит намеренно** — деактивированный юзер обязан достучаться до `/reactivate`, а проверка живости его бы заперла.
+
 ## Что дальше
 
-**#19 — refresh и logout.** `RefreshTokenUseCase` готов: ротация по `token_version`, новая пара подписывается версией из базы, а не из предъявленного токена. Осталось только `POST /api/auth/logout` — в джаве это контроллер без use case, он лишь гасит куки, поэтому уедет вместе с #21. До тех пор тикет висит открытым.
+**Этап 3 — OAuth.** Authlib, Google OIDC, шифрование токенов Fernet, таблица `oauth_connection` со своей миграцией. Источники: `CustomOidcUserService`, `OAuth2LoginSuccessHandler`, `OAuthAttributeMapper`, `TokenEncryptor`, `CookieOAuth2AuthorizationRequestRepository`. Тикетов пока нет — завести перед началом.
 
-**#20 — профиль.** `GetCurrentUserUseCase`, `UpdateUserUseCase`, `ChangePasswordUseCase`, `DeactivateUserUseCase`, `ReactivateUserUseCase`, `PurgeDeactivatedUsersUseCase` (по расписанию, APScheduler), `IdentityQueryService`. Кладутся в `application/usecases/users/`.
-
-**#21 — роутеры.** `presentation/api/dependencies.py` с `current_user` (зависимость вместо `JwtAuthenticationFilter` + `@AuthenticationPrincipal`), `endpoints/auth.py` и `endpoints/user.py`, схемы в `schemas/`. Куки ставит `AuthCookieManager`-аналог, параметры выше. Сверять статусы и тела с `AuthController.java` / `UserController.java`.
-
-Дальше по этапам: **3** — OAuth (Authlib, Google OIDC, шифрование токенов Fernet, таблица `oauth_connection` + своя миграция); **4** — workspace; **5** — student и контракты import-linter (тикет #8); **6** — планировщик, Scalar на `/docs`, README, удаление джава-дерева.
+Дальше: **4** — workspace; **5** — student и контракты import-linter (тикет #8); **6** — планировщик (`PurgeDeactivatedUsersUseCase` ждёт APScheduler, в джаве крон `0 0 3 * * *`), Scalar на `/docs`, README, удаление джава-дерева.
 
 ## Грабли
 
