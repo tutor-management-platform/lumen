@@ -18,6 +18,7 @@ dependencies = [
     "httpx>=0.28",
     "apscheduler>=3.11",
     "scalar-fastapi>=1.0.3",
+    "phonenumbers>=9.0.36",
 ]
 
 [dependency-groups]
