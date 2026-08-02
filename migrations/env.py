@@ -6,9 +6,7 @@ from sqlalchemy.engine import Connection
 
 from lumen.core.config import get_settings
 from lumen.core.db.base import Base
-
-# Model modules are imported here as they are added, so that Base.metadata is
-# complete when autogenerate runs.
+from lumen.identity.infrastructure import models as identity_models  # noqa: F401
 
 config = context.config
 

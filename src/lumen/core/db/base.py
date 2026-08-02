@@ -1,8 +1,8 @@
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, Uuid
 from sqlalchemy.orm import DeclarativeBase
 
-# Explicit constraint names keep Alembic autogenerate deterministic and make
-# migrations readable.
+from lumen.shared.domain import ids
+
 NAMING_CONVENTION = {
     "ix": "idx_%(table_name)s_%(column_0_N_name)s",
     "uq": "uq_%(table_name)s_%(column_0_N_name)s",
@@ -11,6 +11,16 @@ NAMING_CONVENTION = {
     "pk": "pk_%(table_name)s",
 }
 
+ID_TYPES = (
+    ids.UserId,
+    ids.WorkspaceId,
+    ids.WorkspaceMembershipId,
+    ids.TutorStudentId,
+    ids.TutorId,
+    ids.StudentId,
+)
+
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    type_annotation_map = dict.fromkeys(ID_TYPES, Uuid())

@@ -1,10 +1,12 @@
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -40,3 +42,26 @@ def alembic(database_env: dict[str, str]):
         )
 
     return run
+
+
+@pytest.fixture
+async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
+    alembic("upgrade", "head")
+
+    url = sa.URL.create(
+        drivername="postgresql+asyncpg",
+        username=database_env["POSTGRES_USER"],
+        password=database_env["POSTGRES_PASSWORD"],
+        host=database_env["POSTGRES_HOST"],
+        port=int(database_env["POSTGRES_PORT"]),
+        database=database_env["POSTGRES_DB"],
+    )
+    engine = create_async_engine(url)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db_session:
+            yield db_session
+            await db_session.rollback()
+        async with engine.begin() as connection:
+            await connection.execute(sa.text('TRUNCATE TABLE "user" CASCADE'))
+    finally:
+        await engine.dispose()
