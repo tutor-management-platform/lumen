@@ -1,5 +1,5 @@
 class DomainError(Exception):
-    """Base for errors raised by domain and application code."""
+    pass
 
 
 class ResourceNotFoundError(DomainError):

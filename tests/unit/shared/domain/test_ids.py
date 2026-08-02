@@ -1,9 +1,3 @@
-"""The identifiers carry no runtime behaviour — they are plain UUIDs.
-
-Their whole point is the static check, so that is what is asserted here, by
-running mypy over a snippet that mixes the types up on purpose.
-"""
-
 import subprocess
 import sys
 from uuid import UUID, uuid4
@@ -38,7 +32,6 @@ needs_user(StudentId(UserId(uuid4())))
 
 @pytest.fixture(scope="module")
 def mypy_errors(tmp_path_factory) -> dict[int, str]:
-    """Line number -> mypy error, for the deliberately mistyped snippet."""
     snippet = tmp_path_factory.mktemp("typing") / "ids_snippet.py"
     snippet.write_text(SNIPPET)
 

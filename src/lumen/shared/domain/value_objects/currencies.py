@@ -1,13 +1,3 @@
-"""Active ISO 4217 alphabetic currency codes.
-
-The Java version validated against the JDK currency table; Python has no
-equivalent in the standard library, so the table is kept here as data. Codes
-retired in recent revisions (ANG, SLL, ZWL) are still accepted so that stored
-values do not suddenly become invalid.
-"""
-
-# SIM905 wants a list literal, which turns this table into 180 quoted lines.
-# The split runs once at import and the grouped form stays readable.
 ISO_4217_CODES = frozenset(
     """
     AED AFN ALL AMD ANG AOA ARS AUD AWG AZN

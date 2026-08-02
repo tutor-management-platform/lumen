@@ -4,8 +4,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 @dataclass(frozen=True, slots=True)
 class Timezone:
-    """IANA timezone name, for example `Europe/Warsaw`."""
-
     value: str
 
     def __post_init__(self) -> None:

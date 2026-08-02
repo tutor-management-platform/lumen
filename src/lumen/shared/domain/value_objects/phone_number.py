@@ -5,13 +5,6 @@ import phonenumbers
 
 @dataclass(frozen=True, slots=True)
 class PhoneNumber:
-    """Phone number stored in E.164 form.
-
-    Parsed without a default region, so the input has to carry its country
-    code. Unlike the Java record this one never holds an empty value: absence
-    is expressed as `PhoneNumber | None` at the call site.
-    """
-
     value: str
 
     def __post_init__(self) -> None:

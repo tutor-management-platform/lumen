@@ -9,12 +9,6 @@ MAX_SIZE = 100
 
 
 class PageRequest(BaseModel):
-    """Normalised pagination input.
-
-    Out-of-range values are clamped rather than rejected, matching the Java
-    record: a bad page size should not fail the request.
-    """
-
     model_config = ConfigDict(frozen=True)
 
     page: int = 0

@@ -8,8 +8,6 @@ MAX_DECIMAL_PLACES = 2
 
 @dataclass(frozen=True, slots=True)
 class Money:
-    """A non-negative amount with an ISO 4217 currency."""
-
     amount: Decimal
     currency: str
 
@@ -17,8 +15,6 @@ class Money:
         if not self.amount.is_finite():
             raise ValueError(f"Amount must be a finite number: {self.amount}")
 
-        # For finite decimals the exponent is an int; NaN and infinity use a
-        # string marker and are already rejected above.
         exponent = self.amount.as_tuple().exponent
         if isinstance(exponent, int) and -exponent > MAX_DECIMAL_PLACES:
             raise ValueError(f"Max {MAX_DECIMAL_PLACES} decimal places: {self.amount}")
