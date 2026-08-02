@@ -6,7 +6,7 @@ TEST_ENV = {
     "POSTGRES_DB": "lumen",
     "POSTGRES_USER": "lumen",
     "POSTGRES_PASSWORD": "s3cr3t",
-    "JWT_SECRET": "jwt-secret",
+    "JWT_SECRET": "jwt-secret-long-enough-for-hs256-x",
     "GOOGLE_CLIENT_ID": "client-id",
     "GOOGLE_CLIENT_SECRET": "client-secret",
     "OAUTH_TOKEN_ENCRYPTION_KEY": "encryption-key",

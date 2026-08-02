@@ -2,7 +2,7 @@ from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import BeforeValidator, SecretStr
+from pydantic import BeforeValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
 
     # Tokens
-    jwt_secret: SecretStr
+    jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
 

@@ -1,5 +1,6 @@
 from lumen.core.errors.exceptions import (
     AccessDeniedError,
+    AuthenticationError,
     DomainError,
     InvalidStateError,
     ResourceAlreadyExistsError,
@@ -10,6 +11,7 @@ from lumen.core.errors.schemas import ErrorResponse
 
 __all__ = [
     "AccessDeniedError",
+    "AuthenticationError",
     "DomainError",
     "ErrorResponse",
     "InvalidStateError",

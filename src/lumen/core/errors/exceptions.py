@@ -16,5 +16,9 @@ class InvalidStateError(DomainError):
     pass
 
 
+class AuthenticationError(DomainError):
+    pass
+
+
 class AccessDeniedError(DomainError):
     pass
