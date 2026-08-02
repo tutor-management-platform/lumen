@@ -14,6 +14,11 @@ TEST_ENV = {
 
 
 @pytest.fixture
+def test_env() -> dict[str, str]:
+    return TEST_ENV
+
+
+@pytest.fixture
 def settings(monkeypatch) -> Settings:
     for key, value in TEST_ENV.items():
         monkeypatch.setenv(key, value)
