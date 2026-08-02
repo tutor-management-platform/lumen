@@ -2,12 +2,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from lumen.core.config import Settings, get_settings
+from lumen.core.errors import register_exception_handlers
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
     app = FastAPI(title="Lumen API", version="0.1.0")
+
+    register_exception_handlers(app)
 
     app.add_middleware(
         CORSMiddleware,
