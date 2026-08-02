@@ -13,12 +13,8 @@ class ResourceAlreadyExistsError(DomainError):
 
 
 class InvalidStateError(DomainError):
-    """An operation is not allowed while the entity is in its current state.
-
-    Replaces the IllegalStateException guard clauses of the Java entities and
-    keeps their 409 mapping.
-    """
+    pass
 
 
 class AccessDeniedError(DomainError):
-    """The caller is authenticated but not allowed to touch this resource."""
+    pass

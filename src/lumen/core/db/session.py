@@ -22,7 +22,6 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def get_session() -> AsyncGenerator[AsyncSession]:
-    """One transaction per request: commit on success, roll back on failure."""
     async with get_session_factory()() as session:
         try:
             yield session

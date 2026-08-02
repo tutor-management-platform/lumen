@@ -13,17 +13,10 @@ def _split_csv(value: str | list[str]) -> list[str]:
     return value
 
 
-# NoDecode stops pydantic-settings from JSON-decoding the raw value first.
 CommaSeparated = Annotated[list[str], NoDecode, BeforeValidator(_split_csv)]
 
 
 class Settings(BaseSettings):
-    """Application settings, read from the environment.
-
-    Secrets have no defaults on purpose: the application refuses to start
-    rather than fall back to a value committed to the repository.
-    """
-
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # Database

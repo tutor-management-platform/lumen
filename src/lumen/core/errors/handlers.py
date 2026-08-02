@@ -26,7 +26,6 @@ def _error_response(status_code: int, message: str) -> JSONResponse:
 
 
 def _handler(status_code: int, log_label: str) -> Handler:
-    """Build a handler that reports the exception message under `status_code`."""
 
     async def handle(request: Request, exc: Exception) -> JSONResponse:
         log.warning("%s: %s", log_label, exc)
@@ -55,7 +54,7 @@ async def _handle_integrity(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
-    if not isinstance(exc, StarletteHTTPException):  # pragma: no cover - registration guard
+    if not isinstance(exc, StarletteHTTPException):
         raise exc
 
     log.warning("HTTP error %s: %s", exc.status_code, exc.detail)
@@ -68,7 +67,6 @@ async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Reproduce the GlobalExceptionHandler mapping of the Java backend."""
 
     app.add_exception_handler(RequestValidationError, _handle_validation)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
