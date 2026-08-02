@@ -27,6 +27,8 @@ WORKDIR /app
 
 COPY --from=builder --chown=lumen:lumen /app/.venv /app/.venv
 COPY --chown=lumen:lumen src ./src
+COPY --chown=lumen:lumen migrations ./migrations
+COPY --chown=lumen:lumen alembic.ini ./
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
