@@ -1,0 +1,29 @@
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Protocol
+
+from lumen.identity.domain.entities.tutor_profile import TutorProfile
+from lumen.identity.domain.entities.user import User
+from lumen.shared.domain.ids import UserId
+
+
+class UserRepository(Protocol):
+    async def save(self, user: User) -> None: ...
+
+    async def find_by_id(self, user_id: UserId) -> User | None: ...
+
+    async def find_by_email(self, email: str) -> User | None: ...
+
+    async def exists_by_email(self, email: str) -> bool: ...
+
+    async def find_by_ids(self, user_ids: Sequence[UserId]) -> list[User]: ...
+
+    async def delete_by_id(self, user_id: UserId) -> None: ...
+
+    async def delete_deactivated_before(self, cutoff: datetime) -> int: ...
+
+
+class TutorProfileRepository(Protocol):
+    async def save(self, profile: TutorProfile) -> None: ...
+
+    async def find_by_user_id(self, user_id: UserId) -> TutorProfile | None: ...
