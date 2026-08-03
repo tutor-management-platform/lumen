@@ -1,22 +1,26 @@
+import re
+
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
 from lumen.core.config import Settings
 
-REQUIRED_ENV = {
-    "POSTGRES_DB": "lumen",
-    "POSTGRES_USER": "lumen",
-    "POSTGRES_PASSWORD": "s3cr3t",
-    "JWT_SECRET": "jwt-secret-long-enough-for-hs256-x",
-    "GOOGLE_CLIENT_ID": "client-id",
-    "GOOGLE_CLIENT_SECRET": "client-secret",
-    "OAUTH_TOKEN_ENCRYPTION_KEY": "encryption-key",
-}
+REQUIRED = [
+    "POSTGRES_DB",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "JWT_SECRET",
+    "SESSION_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "OAUTH_TOKEN_ENCRYPTION_KEY",
+]
 
 
 @pytest.fixture
-def env(monkeypatch):
-    for key, value in REQUIRED_ENV.items():
+def env(monkeypatch, test_env):
+    for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     return monkeypatch
 
@@ -28,12 +32,15 @@ class TestSettings:
         assert settings.postgres_db == "lumen"
         assert settings.jwt_secret.get_secret_value() == "jwt-secret-long-enough-for-hs256-x"
 
-    @pytest.mark.parametrize("missing", sorted(REQUIRED_ENV))
+    @pytest.mark.parametrize("missing", REQUIRED)
     def test_missing_required_value_fails(self, env, missing):
         env.delenv(missing)
 
         with pytest.raises(ValidationError):
             Settings(_env_file=None)
+
+    def test_every_required_name_is_a_field(self):
+        assert {name.lower() for name in REQUIRED} <= set(Settings.model_fields)
 
     def test_secrets_are_not_exposed_in_repr(self, env):
         settings = Settings(_env_file=None)
@@ -86,3 +93,37 @@ class TestJwtSecret:
         env.setenv("JWT_SECRET", "x" * 32)
 
         assert Settings(_env_file=None).jwt_secret.get_secret_value() == "x" * 32
+
+
+class TestSessionSecret:
+    def test_rejects_a_secret_too_short_to_sign_with(self, env):
+        env.setenv("SESSION_SECRET", "short")
+
+        with pytest.raises(ValidationError, match="session_secret"):
+            Settings(_env_file=None)
+
+    def test_is_not_the_jwt_secret(self, env):
+        settings = Settings(_env_file=None)
+
+        assert settings.session_secret != settings.jwt_secret
+
+
+class TestOAuthTokenEncryptionKey:
+    def test_accepts_a_generated_fernet_key(self, env):
+        key = Fernet.generate_key().decode()
+        env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", key)
+
+        assert Settings(_env_file=None).oauth_token_encryption_key.get_secret_value() == key
+
+    @pytest.mark.parametrize("key", ["", "encryption-key", "x" * 44, "c2hvcnQ="])
+    def test_rejects_a_key_fernet_cannot_use(self, env, key):
+        env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", key)
+
+        with pytest.raises(ValidationError, match="oauth_token_encryption_key"):
+            Settings(_env_file=None)
+
+    def test_says_how_to_generate_one(self, env):
+        env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", "encryption-key")
+
+        with pytest.raises(ValidationError, match=re.escape("Fernet.generate_key")):
+            Settings(_env_file=None)

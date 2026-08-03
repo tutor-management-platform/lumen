@@ -2,9 +2,13 @@ from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import BeforeValidator, Field, SecretStr
+from cryptography.fernet import Fernet
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
+
+GOOGLE_METADATA_URL = "https://accounts.google.com/.well-known/openid-configuration"
+GOOGLE_SCOPE = "openid email profile"
 
 
 def _split_csv(value: str | list[str]) -> list[str]:
@@ -13,7 +17,19 @@ def _split_csv(value: str | list[str]) -> list[str]:
     return value
 
 
+def _fernet_key(value: SecretStr) -> SecretStr:
+    try:
+        Fernet(value.get_secret_value())
+    except (ValueError, TypeError) as error:
+        raise ValueError(
+            "must be a Fernet key: 32 url-safe base64-encoded bytes, "
+            "as produced by Fernet.generate_key()"
+        ) from error
+    return value
+
+
 CommaSeparated = Annotated[list[str], NoDecode, BeforeValidator(_split_csv)]
+FernetKey = Annotated[SecretStr, AfterValidator(_fernet_key)]
 
 
 class Settings(BaseSettings):
@@ -42,8 +58,10 @@ class Settings(BaseSettings):
     # OAuth
     google_client_id: str
     google_client_secret: SecretStr
-    oauth_token_encryption_key: SecretStr
+    oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
+    oauth_state_max_age: int = 180
+    session_secret: SecretStr = Field(min_length=32)
 
     @property
     def database_url(self) -> URL:

@@ -18,9 +18,10 @@ TEST_ENV = {
     "POSTGRES_USER": "lumen",
     "POSTGRES_PASSWORD": "s3cr3t",
     "JWT_SECRET": "jwt-secret-long-enough-for-hs256-x",
+    "SESSION_SECRET": "session-secret-long-enough-for-signing",
     "GOOGLE_CLIENT_ID": "client-id",
     "GOOGLE_CLIENT_SECRET": "client-secret",
-    "OAUTH_TOKEN_ENCRYPTION_KEY": "encryption-key",
+    "OAUTH_TOKEN_ENCRYPTION_KEY": "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI=",
 }
 
 CONTAINER_FIXTURES = frozenset({"postgres", "database_env", "alembic", "session", "client"})
