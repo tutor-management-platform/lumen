@@ -32,6 +32,7 @@
 Последние коммиты:
 
 ```
+293d7cd test: mirror the source tree
 75d6a6e test(identity): cover the auth and user endpoints
 8114cc5 feat(identity): add the auth and user routers
 208a75b feat(identity): add the api dependencies and schemas
@@ -42,7 +43,7 @@ bdf83d4 feat(identity): add the auth cookie manager
 49931d4 feat(identity): add the refresh token use case
 ```
 
-292 теста зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
+303 теста зелёные, `ruff check`, `ruff format --check`, `mypy src`, `alembic check` — чисто. Ничего не запушено.
 
 ## Проверка (гонять после каждого изменения)
 
@@ -51,8 +52,9 @@ cd /Users/alieksieiev/PycharmProjects/lumen
 uv run ruff format src tests
 uv run ruff check src tests
 uv run mypy src
-uv run alembic check      # модели против миграций
-uv run pytest -q          # интеграционные поднимают Postgres 17 в Testcontainers
+uv run alembic check              # модели против миграций
+uv run pytest -m "not integration" -q   # быстрый прогон, без Docker
+uv run pytest -q                  # всё; интеграционные поднимают Postgres 17 в Testcontainers
 ```
 
 База для ручной работы: `docker compose up -d`, слушает **localhost:5433**.
@@ -90,7 +92,9 @@ identity/
 
 Общее: `src/lumen/core/` (config, db, errors, schemas) и `src/lumen/shared/domain/` (ids, value_objects, mixins).
 
-Тесты: `tests/unit/<module>/`, `tests/integration/{repositories,api}/`.
+Тесты повторяют дерево исходников один в один, как `src/test` в джаве: `tests/identity/application/usecases/auth/test_login_user.py` тестирует `src/lumen/identity/application/usecases/auth/login_user.py`. Файл на модуль. Каталогов `unit/` и `integration/` нет — деление живёт маркером, который `pytest_collection_modifyitems` в `tests/conftest.py` вешает сам на всё, что просит фикстуру контейнера. Быстрый прогон — `pytest -m "not integration"` (2.9 с, Docker не нужен).
+
+Фикстуры лежат в conftest самого глубокого каталога, которому они нужны: `tests/identity/conftest.py` — `user`/`make_user`, `tests/identity/application/conftest.py` — моки репозиториев и сервисов, ниже они переопределяются под нужды ветки. `--import-mode=importlib` обязателен: два `test_user.py` на разных путях в режиме prepend конфликтуют.
 
 ## Принятые решения и почему
 
