@@ -13,6 +13,7 @@ NAMING_CONVENTION = {
 
 ID_TYPES = (
     ids.UserId,
+    ids.OAuthConnectionId,
     ids.WorkspaceId,
     ids.WorkspaceMembershipId,
     ids.TutorStudentId,
