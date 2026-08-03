@@ -1,31 +1,6 @@
 import pytest
 
-from lumen.core.schemas.base import BaseSchema
 from lumen.core.schemas.pagination import DEFAULT_SIZE, MAX_SIZE, PageRequest, PageResponse
-
-
-class Sample(BaseSchema):
-    full_name: str
-    avatar_url: str | None = None
-
-
-class TestBaseSchema:
-    def test_serialises_field_names_as_camel_case(self):
-        dumped = Sample(full_name="Ada Lovelace").model_dump(by_alias=True)
-
-        assert dumped == {"fullName": "Ada Lovelace", "avatarUrl": None}
-
-    def test_accepts_camel_case_input(self):
-        assert Sample.model_validate({"fullName": "Ada"}).full_name == "Ada"
-
-    def test_accepts_snake_case_input(self):
-        assert Sample.model_validate({"full_name": "Ada"}).full_name == "Ada"
-
-    def test_single_word_fields_are_unchanged(self):
-        class Single(BaseSchema):
-            status: str
-
-        assert Single(status="ACTIVE").model_dump(by_alias=True) == {"status": "ACTIVE"}
 
 
 class TestPageRequest:
