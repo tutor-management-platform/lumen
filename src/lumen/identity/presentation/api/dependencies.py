@@ -1,6 +1,6 @@
 from typing import Annotated, Final
 
-from fastapi import Cookie, Depends, Header
+from fastapi import Cookie, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import Settings, get_settings
@@ -8,6 +8,7 @@ from lumen.core.db.session import get_session
 from lumen.core.errors import AuthenticationError
 from lumen.identity.application.usecases.auth import (
     LoginUserUseCase,
+    OAuthLoginUseCase,
     RefreshTokenUseCase,
     RegisterUserUseCase,
 )
@@ -19,17 +20,25 @@ from lumen.identity.application.usecases.users import (
     UpdateUserUseCase,
 )
 from lumen.identity.domain.interfaces.repositories import (
+    IOAuthConnectionRepository,
     ITutorProfileRepository,
     IUserRepository,
 )
-from lumen.identity.domain.interfaces.security import IPasswordHasher, ITokenService
+from lumen.identity.domain.interfaces.security import (
+    IPasswordHasher,
+    ITokenEncryptor,
+    ITokenService,
+)
 from lumen.identity.infrastructure.db.repositories import (
+    SqlAlchemyOAuthConnectionRepository,
     SqlAlchemyTutorProfileRepository,
     SqlAlchemyUserRepository,
 )
 from lumen.identity.infrastructure.security import (
     AuthCookieManager,
     BcryptPasswordHasher,
+    FernetTokenEncryptor,
+    GoogleOAuthClient,
     PyJWTService,
 )
 from lumen.shared.domain.ids import UserId
@@ -46,6 +55,21 @@ def get_user_repository(session: SessionDep) -> IUserRepository:
 
 def get_tutor_profile_repository(session: SessionDep) -> ITutorProfileRepository:
     return SqlAlchemyTutorProfileRepository(session)
+
+
+def get_token_encryptor(settings: SettingsDep) -> ITokenEncryptor:
+    return FernetTokenEncryptor(settings.oauth_token_encryption_key.get_secret_value())
+
+
+def get_oauth_connection_repository(
+    session: SessionDep,
+    encryptor: Annotated[ITokenEncryptor, Depends(get_token_encryptor)],
+) -> IOAuthConnectionRepository:
+    return SqlAlchemyOAuthConnectionRepository(session, encryptor)
+
+
+def get_google_oauth_client(request: Request) -> GoogleOAuthClient:
+    return GoogleOAuthClient(request.app.state.oauth)
 
 
 def get_password_hasher() -> IPasswordHasher:
@@ -72,6 +96,10 @@ UserRepositoryDep = Annotated[IUserRepository, Depends(get_user_repository)]
 TutorProfileRepositoryDep = Annotated[
     ITutorProfileRepository, Depends(get_tutor_profile_repository)
 ]
+OAuthConnectionRepositoryDep = Annotated[
+    IOAuthConnectionRepository, Depends(get_oauth_connection_repository)
+]
+GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
 PasswordHasherDep = Annotated[IPasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[ITokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
@@ -117,6 +145,15 @@ def get_refresh_token_use_case(
     user_repo: UserRepositoryDep, token_service: TokenServiceDep
 ) -> RefreshTokenUseCase:
     return RefreshTokenUseCase(user_repo, token_service)
+
+
+def get_oauth_login_use_case(
+    user_repo: UserRepositoryDep,
+    oauth_connection_repo: OAuthConnectionRepositoryDep,
+    tutor_profile_repo: TutorProfileRepositoryDep,
+    token_service: TokenServiceDep,
+) -> OAuthLoginUseCase:
+    return OAuthLoginUseCase(user_repo, oauth_connection_repo, tutor_profile_repo, token_service)
 
 
 def get_change_password_use_case(

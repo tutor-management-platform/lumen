@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 import sqlalchemy as sa
+from fastapi import FastAPI
 
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine, get_session_factory
@@ -24,7 +25,7 @@ def _clear_caches() -> None:
 
 
 @pytest.fixture
-async def client(alembic, database_env, test_env, monkeypatch) -> AsyncIterator[httpx.AsyncClient]:
+def app(alembic, database_env, test_env, monkeypatch) -> FastAPI:
     alembic("upgrade", "head")
 
     for key, value in test_env.items():
@@ -33,8 +34,11 @@ async def client(alembic, database_env, test_env, monkeypatch) -> AsyncIterator[
         monkeypatch.setenv(key, database_env[key])
 
     _clear_caches()
-    app = create_app()
+    return create_app()
 
+
+@pytest.fixture
+async def client(app) -> AsyncIterator[httpx.AsyncClient]:
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"

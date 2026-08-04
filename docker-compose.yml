@@ -1,5 +1,3 @@
-# Explicit project name: the Java repository directory is also called "lumen",
-# and without this both stacks would share containers and the database volume.
 name: lumen-py
 
 services:
