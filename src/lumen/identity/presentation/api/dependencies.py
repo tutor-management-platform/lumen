@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session
-from lumen.core.errors import AuthenticationError
+from lumen.core.errors import AccessDeniedError, AuthenticationError
+from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.application.usecases.auth import (
     LoginUserUseCase,
     OAuthLoginUseCase,
@@ -19,12 +20,14 @@ from lumen.identity.application.usecases.users import (
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
+from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
     TutorProfileRepository,
     UserRepository,
 )
 from lumen.identity.domain.interfaces.security import (
+    AccessClaims,
     PasswordHasher,
     TokenEncryptor,
     TokenService,
@@ -41,7 +44,7 @@ from lumen.identity.infrastructure.security import (
     GoogleOAuthClient,
     PyJWTService,
 )
-from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.ids import TutorId, UserId
 
 BEARER_PREFIX: Final = "Bearer "
 
@@ -114,13 +117,34 @@ def get_access_token(
     raise AuthenticationError("Authentication required")
 
 
-def get_current_user_id(
+def get_current_claims(
     token: Annotated[str, Depends(get_access_token)], token_service: TokenServiceDep
-) -> UserId:
-    return token_service.decode_access_token(token).user_id
+) -> AccessClaims:
+    return token_service.decode_access_token(token)
+
+
+CurrentClaims = Annotated[AccessClaims, Depends(get_current_claims)]
+
+
+def get_current_user_id(claims: CurrentClaims) -> UserId:
+    return claims.user_id
+
+
+def get_current_tutor_id(claims: CurrentClaims) -> TutorId:
+    if claims.role is not Role.TUTOR:
+        raise AccessDeniedError("Tutor role required")
+    return TutorId(claims.user_id)
 
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
+CurrentTutorId = Annotated[TutorId, Depends(get_current_tutor_id)]
+
+
+def get_identity_query_service(user_repo: UserRepositoryDep) -> IdentityQueryService:
+    return IdentityQueryService(user_repo)
+
+
+IdentityQueryServiceDep = Annotated[IdentityQueryService, Depends(get_identity_query_service)]
 
 
 def get_register_user_use_case(
