@@ -1,3 +1,3 @@
-from lumen.student.domain.entities.tutor_student import TutorStudent
+from lumen.student.domain.entities.tutor_student import MAX_NOTES_LENGTH, TutorStudent
 
-__all__ = ["TutorStudent"]
+__all__ = ["MAX_NOTES_LENGTH", "TutorStudent"]

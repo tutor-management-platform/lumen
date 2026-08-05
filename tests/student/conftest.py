@@ -12,7 +12,17 @@ def tutor_id() -> TutorId:
 
 
 @pytest.fixture
+def other_tutor_id() -> TutorId:
+    return TutorId(UserId(uuid4()))
+
+
+@pytest.fixture
 def student_id() -> StudentId:
+    return StudentId(UserId(uuid4()))
+
+
+@pytest.fixture
+def other_student_id() -> StudentId:
     return StudentId(UserId(uuid4()))
 
 
