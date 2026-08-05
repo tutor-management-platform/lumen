@@ -7,6 +7,7 @@ from sqlalchemy.engine import Connection
 from lumen.core.config import get_settings
 from lumen.core.db.base import Base
 from lumen.identity.infrastructure.db import models as identity_models  # noqa: F401
+from lumen.student.infrastructure.db import models as student_models  # noqa: F401
 
 config = context.config
 
