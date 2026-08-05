@@ -1,0 +1,105 @@
+from decimal import Decimal
+from typing import Self
+
+from pydantic import Field
+
+from lumen.core.schemas.base import BaseSchema, UtcTimestamp
+from lumen.shared.domain.ids import (
+    StudentId,
+    TutorId,
+    UserId,
+    WorkspaceId,
+    WorkspaceMembershipId,
+)
+from lumen.shared.domain.value_objects import CurrencyCode, Email, Money
+from lumen.workspace.application.dto import (
+    CreateWorkspaceCommand,
+    UpdateWorkspaceCommand,
+    WorkspaceMember,
+)
+from lumen.workspace.domain.entities import MAX_NAME_LENGTH, Workspace
+from lumen.workspace.domain.enums import WorkspaceStatus
+
+
+class CreateWorkspaceRequest(BaseSchema):
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    description: str | None = None
+    lesson_price: Decimal | None = None
+    currency: CurrencyCode | None = None
+
+    def to_command(self) -> CreateWorkspaceCommand:
+        return CreateWorkspaceCommand(
+            name=self.name,
+            description=self.description,
+            lesson_price=Money.of(self.lesson_price, self.currency),
+        )
+
+
+class UpdateWorkspaceRequest(BaseSchema):
+    name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME_LENGTH)
+    description: str | None = None
+    lesson_price: Decimal | None = None
+    currency: CurrencyCode | None = None
+
+    def to_command(self) -> UpdateWorkspaceCommand:
+        return UpdateWorkspaceCommand(
+            name=self.name,
+            description=self.description,
+            lesson_price=Money.of(self.lesson_price, self.currency),
+        )
+
+
+class AddWorkspaceMemberRequest(BaseSchema):
+    student_id: UserId
+
+
+class WorkspaceResponse(BaseSchema):
+    id: WorkspaceId
+    tutor_id: TutorId
+    name: str
+    description: str | None
+    lesson_price: Decimal | None
+    currency: str | None
+    status: WorkspaceStatus
+    created_at: UtcTimestamp
+    updated_at: UtcTimestamp
+
+    @classmethod
+    def of(cls, workspace: Workspace) -> Self:
+        price = workspace.lesson_price
+        return cls(
+            id=workspace.id,
+            tutor_id=workspace.tutor_id,
+            name=workspace.name,
+            description=workspace.description,
+            lesson_price=price.amount if price else None,
+            currency=price.currency if price else None,
+            status=workspace.status,
+            created_at=workspace.created_at,
+            updated_at=workspace.updated_at,
+        )
+
+
+class WorkspaceSummaryResponse(BaseSchema):
+    id: WorkspaceId
+    name: str
+    description: str | None
+    status: WorkspaceStatus
+
+
+class WorkspaceMemberResponse(BaseSchema):
+    id: WorkspaceMembershipId
+    student_id: StudentId
+    full_name: str
+    email: Email
+    joined_at: UtcTimestamp
+
+    @classmethod
+    def of(cls, member: WorkspaceMember) -> Self:
+        return cls(
+            id=member.membership.id,
+            student_id=member.membership.student_id,
+            full_name=member.student.full_name,
+            email=member.student.email,
+            joined_at=member.membership.joined_at,
+        )
