@@ -22,6 +22,7 @@ from lumen.identity.presentation.api.dependencies import (
     get_refresh_token_use_case,
     get_register_user_use_case,
 )
+from lumen.identity.presentation.api.endpoints import oauth
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
@@ -29,6 +30,7 @@ from lumen.identity.presentation.api.schemas.auth import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+router.include_router(oauth.router)
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)

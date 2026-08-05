@@ -6,11 +6,11 @@ from lumen.identity.domain.entities import OAuthConnection, TutorProfile, User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import UserDeactivatedError
 from lumen.identity.domain.interfaces.repositories import (
-    IOAuthConnectionRepository,
-    ITutorProfileRepository,
-    IUserRepository,
+    OAuthConnectionRepository,
+    TutorProfileRepository,
+    UserRepository,
 )
-from lumen.identity.domain.interfaces.security import ITokenService
+from lumen.identity.domain.interfaces.security import TokenService
 
 DEFAULT_ROLE = Role.TUTOR
 
@@ -18,10 +18,10 @@ DEFAULT_ROLE = Role.TUTOR
 class OAuthLoginUseCase(UseCase):
     def __init__(
         self,
-        user_repo: IUserRepository,
-        oauth_connection_repo: IOAuthConnectionRepository,
-        tutor_profile_repo: ITutorProfileRepository,
-        token_service: ITokenService,
+        user_repo: UserRepository,
+        oauth_connection_repo: OAuthConnectionRepository,
+        tutor_profile_repo: TutorProfileRepository,
+        token_service: TokenService,
     ) -> None:
         self.user_repo = user_repo
         self.oauth_connection_repo = oauth_connection_repo

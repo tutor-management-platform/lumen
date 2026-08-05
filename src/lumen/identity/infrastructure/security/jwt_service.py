@@ -6,7 +6,8 @@ from pydantic import ValidationError
 
 from lumen.core.errors import AuthenticationError
 from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.security import AccessClaims, ITokenService, RefreshClaims
+from lumen.identity.domain.exceptions import TokenExpiredError
+from lumen.identity.domain.interfaces.security import AccessClaims, RefreshClaims, TokenService
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 
@@ -15,7 +16,7 @@ ACCESS: Final = "access"
 REFRESH: Final = "refresh"
 
 
-class PyJWTService(ITokenService):
+class PyJWTService(TokenService):
     def __init__(
         self, secret: str, access_expiration: timedelta, refresh_expiration: timedelta
     ) -> None:
@@ -57,6 +58,8 @@ class PyJWTService(ITokenService):
     def _decode(self, token: str, expected_type: Literal["access", "refresh"]) -> dict[str, Any]:
         try:
             claims: dict[str, Any] = jwt.decode(token, self.secret, algorithms=[ALGORITHM])
+        except jwt.ExpiredSignatureError as error:
+            raise TokenExpiredError("Token has expired") from error
         except jwt.PyJWTError as error:
             raise AuthenticationError("Invalid token") from error
 

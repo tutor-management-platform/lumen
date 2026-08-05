@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.entities import User
-from lumen.identity.domain.interfaces.repositories import IUserRepository
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.identity.infrastructure.db.mappers import user_mapper
 from lumen.identity.infrastructure.db.models import UserModel
 from lumen.shared.domain.ids import UserId
@@ -28,7 +28,7 @@ UPDATABLE = (
 )
 
 
-class SqlAlchemyUserRepository(IUserRepository):
+class SqlAlchemyUserRepository(UserRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

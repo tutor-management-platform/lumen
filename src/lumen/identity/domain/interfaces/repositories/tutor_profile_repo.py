@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from typing import Protocol
 
 from lumen.identity.domain.entities import TutorProfile
 from lumen.shared.domain.ids import UserId
 
 
-class ITutorProfileRepository(ABC):
+class TutorProfileRepository(Protocol):
     @abstractmethod
     async def save(self, profile: TutorProfile) -> None: ...
 

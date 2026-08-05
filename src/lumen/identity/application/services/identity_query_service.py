@@ -1,12 +1,12 @@
 from collections.abc import Sequence
 
 from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.domain.interfaces.repositories import IUserRepository
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import UserId
 
 
 class IdentityQueryService:
-    def __init__(self, user_repo: IUserRepository) -> None:
+    def __init__(self, user_repo: UserRepository) -> None:
         self.user_repo = user_repo
 
     async def get_by_id(self, user_id: UserId) -> UserSummary | None:

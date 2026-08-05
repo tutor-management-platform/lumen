@@ -1,12 +1,12 @@
 from lumen.identity.application.dto.auth import RefreshTokenCommand, TokenPair
 from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.exceptions import TokenRevokedError, UserDeactivatedError
-from lumen.identity.domain.interfaces.repositories import IUserRepository
-from lumen.identity.domain.interfaces.security import ITokenService
+from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.domain.interfaces.security import TokenService
 
 
 class RefreshTokenUseCase(UseCase):
-    def __init__(self, user_repo: IUserRepository, token_service: ITokenService) -> None:
+    def __init__(self, user_repo: UserRepository, token_service: TokenService) -> None:
         self.user_repo = user_repo
         self.token_service = token_service
 

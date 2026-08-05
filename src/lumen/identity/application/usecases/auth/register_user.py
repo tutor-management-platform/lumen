@@ -4,18 +4,18 @@ from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import (
-    ITutorProfileRepository,
-    IUserRepository,
+    TutorProfileRepository,
+    UserRepository,
 )
-from lumen.identity.domain.interfaces.security import IPasswordHasher
+from lumen.identity.domain.interfaces.security import PasswordHasher
 
 
 class RegisterUserUseCase(UseCase):
     def __init__(
         self,
-        user_repo: IUserRepository,
-        tutor_profile_repo: ITutorProfileRepository,
-        password_hasher: IPasswordHasher,
+        user_repo: UserRepository,
+        tutor_profile_repo: TutorProfileRepository,
+        password_hasher: PasswordHasher,
     ) -> None:
         self.user_repo = user_repo
         self.tutor_profile_repo = tutor_profile_repo
@@ -27,7 +27,7 @@ class RegisterUserUseCase(UseCase):
 
         user = User(
             email=command.email,
-            password_hash=self.password_hasher.hash(command.password),
+            password_hash=await self.password_hasher.hash(command.password),
             full_name=command.full_name,
             role=command.role,
         )

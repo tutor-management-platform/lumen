@@ -4,8 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.domain.interfaces.repositories import IOAuthConnectionRepository
-from lumen.identity.domain.interfaces.security import ITokenEncryptor
+from lumen.identity.domain.interfaces.repositories import OAuthConnectionRepository
+from lumen.identity.domain.interfaces.security import TokenEncryptor
 from lumen.identity.infrastructure.db.mappers import OAuthConnectionMapper
 from lumen.identity.infrastructure.db.models import OAuthConnectionModel
 from lumen.shared.domain.ids import UserId
@@ -21,8 +21,8 @@ UPDATABLE = (
 )
 
 
-class SqlAlchemyOAuthConnectionRepository(IOAuthConnectionRepository):
-    def __init__(self, session: AsyncSession, encryptor: ITokenEncryptor) -> None:
+class SqlAlchemyOAuthConnectionRepository(OAuthConnectionRepository):
+    def __init__(self, session: AsyncSession, encryptor: TokenEncryptor) -> None:
         self.session = session
         self.mapper = OAuthConnectionMapper(encryptor)
 

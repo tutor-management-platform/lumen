@@ -1,19 +1,11 @@
-from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from pydantic import Field, PlainSerializer
+from pydantic import Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
-
-
-def _timezone_key(value: ZoneInfo) -> str:
-    return value.key
-
-
-Timezone = Annotated[ZoneInfo, PlainSerializer(_timezone_key, return_type=str)]
 
 
 class UserUpdateRequest(BaseSchema):
@@ -33,7 +25,7 @@ class UserResponse(BaseSchema):
     avatar_url: str | None
     bio: str | None
     role: Role
-    timezone: Timezone
+    timezone: ZoneInfo
     locale: LocaleCode
     is_active: bool
     created_at: UtcTimestamp

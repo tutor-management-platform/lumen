@@ -1,14 +1,14 @@
 from datetime import timedelta
 
 from lumen.identity.application.usecases.base import UseCase
-from lumen.identity.domain.interfaces.repositories import IUserRepository
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.mixins import utcnow
 
 RETENTION_PERIOD = timedelta(days=30)
 
 
 class PurgeDeactivatedUsersUseCase(UseCase):
-    def __init__(self, user_repo: IUserRepository) -> None:
+    def __init__(self, user_repo: UserRepository) -> None:
         self.user_repo = user_repo
 
     async def execute(self) -> int:

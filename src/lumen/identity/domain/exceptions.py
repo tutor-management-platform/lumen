@@ -13,6 +13,10 @@ class TokenRevokedError(AuthenticationError):
     pass
 
 
+class TokenExpiredError(AuthenticationError):
+    pass
+
+
 class IncorrectPasswordError(InvalidInputError):
     pass
 

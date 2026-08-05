@@ -69,8 +69,8 @@ identity/
     entities/          pydantic-модели поверх TimestampMixin, с бизнес-методами
     enums/             Role
     interfaces/
-      repositories/    IUserRepository, ITutorProfileRepository (ABC, префикс I)
-      security/        IPasswordHasher, ITokenService, AccessClaims, RefreshClaims
+      repositories/    UserRepository, TutorProfileRepository, OAuthConnectionRepository (Protocol)
+      security/        PasswordHasher, TokenService, TokenEncryptor, AccessClaims, RefreshClaims
     exceptions.py      InvalidCredentialsError, UserDeactivatedError, TokenRevokedError,
                        IncorrectPasswordError, PasswordlessAccountError
   application/
@@ -85,7 +85,7 @@ identity/
     db/models/         UserModel, TutorProfileModel
     db/mappers/        BaseMapper[DomainT, ModelT], синглтоны user_mapper, tutor_profile_mapper
     db/repositories/   SqlAlchemyUserRepository, SqlAlchemyTutorProfileRepository
-    security/          PyJWTService, BcryptPasswordHasher, AuthCookieManager
+    security/          PyJWTService, Argon2PasswordHasher, AuthCookieManager
   presentation/api/    dependencies.py (провайдеры + CurrentUserId), router.py,
                        endpoints/{auth,user}.py, schemas/{auth,user}.py
 ```
@@ -104,6 +104,8 @@ identity/
 
 **Value objects — аннотированные типы, а не датаклассы.** Датакласс не умеет валидироваться из строки, которую отдаёт колонка БД, а сущности теперь pydantic. `Email` = `EmailStr` + strip + lower (без `str.lower` два написания адреса дадут два аккаунта). `PhoneNumber` = `pydantic-extra-types` с `number_format="E164"` — по умолчанию он пишет `tel:+48-22-...`, а джава писала E.164. `Timezone` удалён: pydantic валидирует `ZoneInfo` сам. `Money` остался моделью (сумма + валюта). Таблица ISO 4217 своя: в stdlib аналога `java.util.Currency` нет, а `pycountry` тяжёлый и не знает ANG/SLL/ZWL.
 
+**Интерфейсы — `typing.Protocol` + `@abstractmethod`, реализации наследуют явно, префикса `I` нет.** Префикс `I` — конвенция C#/Java, PEP 8 её не знает. `@abstractmethod` обязателен: в `Protocol` тело `...` само по себе абстрактным метод не делает, и без декоратора забытый метод молча наследуется и возвращает `None` вместо ошибки. С ним поведение как у ABC — `TypeError` при создании объекта, — плюс структурная проверка остаётся доступной для моков. Проверено на опечатке в имени метода: ловится и в рантайме, и mypy.
+
 **Сущности — pydantic с бизнес-методами.** Эталон держит сущности голыми, а логику в use case; пользователь выбрал гибрид, чтобы нельзя было забыть бампнуть `token_version` или деактивировать дважды. Джавовская пара «приватный конструктор + `reconstitute`» не нужна: конструктор датакласса/модели и есть реконструкция, id приходит из `default_factory`.
 
 **Имена таблиц и колонок — ровно как в джаве**, включая зарезервированное `"user"`, чтобы питон мог смотреть в ту же базу. Имена констрейнтов — по питоновской конвенции из `NAMING_CONVENTION`, на запросы они не влияют.
@@ -116,10 +118,11 @@ identity/
 |---|---|---|---|
 | `IllegalStateException` | 409 в коде, 400 в CLAUDE.md | 409 | Пошёл за кодом. В джавовском `CLAUDE.md` ошибка |
 | 401 | пустое тело | единый `ErrorResponse` | Не было исключения, дающего 401 — добавлен `AuthenticationError` |
-| Пароль >72 байт | Spring молча обрезал | обрезаем так же | bcrypt 5.0 бросает `ValueError`; иначе юзер из джавы не войдёт |
+| Хеш пароля | bcrypt (`BCryptPasswordEncoder`) | argon2id, m=19456 t=2 p=1 (OWASP) | Продовых юзеров из джавы не оказалось, так что переносить хеши не пришлось. argon2 memory-hard, bcrypt — нет |
+| Пароль >72 байт | Spring молча обрезал | читается целиком | Лимит был бековый, у argon2 его нет. Обрезка склеивала пароли с общими первыми 72 байтами |
 | JWT-секрет | любой длины | минимум 32 символа, иначе старт падает | Короче — слабее рекомендации RFC 7518 для HS256 |
 | Логин в OAuth-аккаунт | «This account uses social login» | «Invalid email or password» | Отдельное сообщение выдаёт, что адрес зарегистрирован и сидит на Google |
-| Логин с несуществующим адресом | bcrypt не вызывается | вызывается вхолостую | Иначе разница ~100 мс позволяет перебором собрать список почт |
+| Логин с несуществующим адресом | хеширование не вызывается | `spend_verify_time` вхолостую | Иначе разница ~100 мс позволяет перебором собрать список почт |
 | `a@b.c` | отвергался | принимается | `email-validator` считает синтаксически валидным; односимвольных TLD не бывает |
 | Провал логина и refresh | 400 (`IllegalArgumentException`) | 401 (`AuthenticationError`) | 400 значит «запрос кривой», а он корректен — не подошли данные. Фронтовый перехватчик разлогинивает по 401 |
 | Refresh с токеном удалённого юзера | 404 | 401, «Token has been revoked» | Токен мёртв в любом случае, а 404 подтверждал бы, у каких id ещё есть аккаунт |

@@ -4,12 +4,12 @@ from lumen.identity.infrastructure.security.google_oauth import (
     build_oauth_registry,
 )
 from lumen.identity.infrastructure.security.jwt_service import PyJWTService
-from lumen.identity.infrastructure.security.password_hasher import BcryptPasswordHasher
+from lumen.identity.infrastructure.security.password_hasher import Argon2PasswordHasher
 from lumen.identity.infrastructure.security.token_encryptor import FernetTokenEncryptor
 
 __all__ = [
+    "Argon2PasswordHasher",
     "AuthCookieManager",
-    "BcryptPasswordHasher",
     "FernetTokenEncryptor",
     "GoogleOAuthClient",
     "PyJWTService",

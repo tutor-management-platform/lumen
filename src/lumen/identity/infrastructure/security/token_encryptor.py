@@ -1,10 +1,10 @@
 from cryptography.fernet import Fernet, InvalidToken
 
 from lumen.core.errors import InvalidStateError
-from lumen.identity.domain.interfaces.security import ITokenEncryptor
+from lumen.identity.domain.interfaces.security import TokenEncryptor
 
 
-class FernetTokenEncryptor(ITokenEncryptor):
+class FernetTokenEncryptor(TokenEncryptor):
     def __init__(self, key: str) -> None:
         self.fernet = Fernet(key)
 

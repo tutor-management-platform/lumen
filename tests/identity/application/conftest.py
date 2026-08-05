@@ -3,25 +3,25 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.identity.domain.interfaces.repositories import (
-    ITutorProfileRepository,
-    IUserRepository,
+    TutorProfileRepository,
+    UserRepository,
 )
-from lumen.identity.domain.interfaces.security import IPasswordHasher, ITokenService
+from lumen.identity.domain.interfaces.security import PasswordHasher, TokenService
 
 
 @pytest.fixture
 def user_repo() -> AsyncMock:
-    return AsyncMock(spec=IUserRepository)
+    return AsyncMock(spec=UserRepository)
 
 
 @pytest.fixture
 def tutor_profile_repo() -> AsyncMock:
-    return AsyncMock(spec=ITutorProfileRepository)
+    return AsyncMock(spec=TutorProfileRepository)
 
 
 @pytest.fixture
-def password_hasher() -> Mock:
-    hasher = Mock(spec=IPasswordHasher)
+def password_hasher() -> AsyncMock:
+    hasher = AsyncMock(spec=PasswordHasher)
     hasher.hash.return_value = "hashed"
     hasher.verify.return_value = True
     return hasher
@@ -29,7 +29,7 @@ def password_hasher() -> Mock:
 
 @pytest.fixture
 def token_service() -> Mock:
-    service = Mock(spec=ITokenService)
+    service = Mock(spec=TokenService)
     service.create_access_token.return_value = "access-token"
     service.create_refresh_token.return_value = "refresh-token"
     return service

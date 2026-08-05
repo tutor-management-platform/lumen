@@ -6,6 +6,7 @@ import pytest
 
 from lumen.core.errors import AuthenticationError
 from lumen.identity.domain.enums import Role
+from lumen.identity.domain.exceptions import TokenExpiredError
 from lumen.identity.infrastructure.security import PyJWTService
 from lumen.shared.domain.ids import UserId
 
@@ -101,10 +102,23 @@ class TestValidation:
     def test_rejects_an_expired_token(self, user_id):
         expired = PyJWTService(SECRET, timedelta(minutes=-1), timedelta(days=7))
 
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(TokenExpiredError, match="expired"):
             PyJWTService(SECRET, timedelta(minutes=15), timedelta(days=7)).decode_access_token(
                 expired.create_access_token(user_id, "tutor@lumen.io", Role.TUTOR)
             )
+
+    def test_tells_an_expired_token_apart_from_a_broken_one(self, tokens, user_id):
+        expired = PyJWTService(SECRET, timedelta(minutes=-1), timedelta(days=7))
+
+        with pytest.raises(AuthenticationError) as broken:
+            tokens.decode_access_token("not.a.token")
+        with pytest.raises(TokenExpiredError) as stale:
+            tokens.decode_access_token(
+                expired.create_access_token(user_id, "tutor@lumen.io", Role.TUTOR)
+            )
+
+        assert not isinstance(broken.value, TokenExpiredError)
+        assert str(broken.value) != str(stale.value)
 
     @pytest.mark.parametrize("token", ["", "not.a.token", "a.b.c"])
     def test_rejects_a_malformed_token(self, tokens, token):

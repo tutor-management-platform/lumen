@@ -80,7 +80,7 @@ class TestLoginUser:
 
         assert str(unknown.value) == str(social.value)
 
-    async def test_hashes_even_when_no_user_matches_to_level_the_timing(
+    async def test_spends_a_verification_even_when_no_user_matches_to_level_the_timing(
         self, use_case, command, user_repo, password_hasher
     ):
         user_repo.get_by_email.return_value = None
@@ -88,7 +88,7 @@ class TestLoginUser:
         with pytest.raises(InvalidCredentialsError):
             await use_case.execute(command)
 
-        password_hasher.hash.assert_called_once_with("s3cret-password")
+        password_hasher.spend_verify_time.assert_called_once_with("s3cret-password")
 
     async def test_rejects_a_deactivated_account(self, use_case, command, user_repo, user):
         user.deactivate()

@@ -2,13 +2,13 @@ from typing import Any
 
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.domain.interfaces.security import ITokenEncryptor
+from lumen.identity.domain.interfaces.security import TokenEncryptor
 from lumen.identity.infrastructure.db.mappers.base import BaseMapper
 from lumen.identity.infrastructure.db.models import OAuthConnectionModel
 
 
 class OAuthConnectionMapper(BaseMapper[OAuthConnection, OAuthConnectionModel]):
-    def __init__(self, encryptor: ITokenEncryptor) -> None:
+    def __init__(self, encryptor: TokenEncryptor) -> None:
         super().__init__(OAuthConnection, OAuthConnectionModel)
         self.encryptor = encryptor
 

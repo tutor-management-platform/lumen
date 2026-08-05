@@ -20,13 +20,13 @@ def build_oauth_registry(settings: Settings) -> OAuth:
         client_id=settings.google_client_id,
         client_secret=settings.google_client_secret.get_secret_value(),
         server_metadata_url=GOOGLE_METADATA_URL,
-        client_kwargs={"scope": GOOGLE_SCOPE},
+        client_kwargs={"scope": GOOGLE_SCOPE, "code_challenge_method": "S256"},
     )
     return oauth
 
 
 def to_user_info(claims: dict[str, Any], token: dict[str, Any]) -> OAuthUserInfo:
-    if claims.get("email_verified") is False:
+    if not claims.get("email_verified"):
         raise AuthenticationError("Google has not verified this email address")
 
     subject = claims.get("sub")

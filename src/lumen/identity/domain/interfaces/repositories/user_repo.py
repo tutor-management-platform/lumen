@@ -1,12 +1,13 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Protocol
 
 from lumen.identity.domain.entities import User
 from lumen.shared.domain.ids import UserId
 
 
-class IUserRepository(ABC):
+class UserRepository(Protocol):
     @abstractmethod
     async def save(self, user: User) -> None: ...
 

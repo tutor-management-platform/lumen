@@ -1,7 +1,8 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from typing import Protocol
 
 
-class ITokenEncryptor(ABC):
+class TokenEncryptor(Protocol):
     @abstractmethod
     def encrypt(self, plaintext: str | None) -> str | None: ...
 

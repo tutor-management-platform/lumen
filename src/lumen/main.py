@@ -5,7 +5,6 @@ from starlette.middleware.sessions import SessionMiddleware
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
 from lumen.identity.infrastructure.security import build_oauth_registry
-from lumen.identity.presentation.api import oauth_router
 from lumen.identity.presentation.api import router as identity_router
 
 API_PREFIX = "/api"
@@ -38,7 +37,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(identity_router, prefix=API_PREFIX)
-    app.include_router(oauth_router)
 
     @app.get("/health", tags=["health"])
     async def health() -> dict[str, str]:

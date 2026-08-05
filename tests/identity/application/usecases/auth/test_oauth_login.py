@@ -9,13 +9,13 @@ from lumen.identity.application.usecases.auth import OAuthLoginUseCase
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile
 from lumen.identity.domain.enums import OAuthProvider, Role
 from lumen.identity.domain.exceptions import UserDeactivatedError
-from lumen.identity.domain.interfaces.repositories import IOAuthConnectionRepository
+from lumen.identity.domain.interfaces.repositories import OAuthConnectionRepository
 from lumen.shared.domain.mixins import utcnow
 
 
 @pytest.fixture
 def oauth_connection_repo() -> AsyncMock:
-    repo = AsyncMock(spec=IOAuthConnectionRepository)
+    repo = AsyncMock(spec=OAuthConnectionRepository)
     repo.get_by_provider_user_id.return_value = None
     return repo
 

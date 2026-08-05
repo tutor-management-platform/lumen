@@ -1,4 +1,5 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -16,7 +17,7 @@ class RefreshClaims(BaseModel):
     token_version: int
 
 
-class ITokenService(ABC):
+class TokenService(Protocol):
     @abstractmethod
     def create_access_token(self, user_id: UserId, email: str, role: Role) -> str: ...
 

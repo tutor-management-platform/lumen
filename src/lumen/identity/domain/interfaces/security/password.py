@@ -1,9 +1,13 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from typing import Protocol
 
 
-class IPasswordHasher(ABC):
+class PasswordHasher(Protocol):
     @abstractmethod
-    def hash(self, raw_password: str) -> str: ...
+    async def hash(self, raw_password: str) -> str: ...
 
     @abstractmethod
-    def verify(self, raw_password: str, password_hash: str) -> bool: ...
+    async def verify(self, raw_password: str, password_hash: str) -> bool: ...
+
+    @abstractmethod
+    async def spend_verify_time(self, raw_password: str) -> None: ...

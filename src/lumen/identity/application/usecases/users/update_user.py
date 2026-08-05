@@ -2,12 +2,12 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.application.dto.user import UpdateUserCommand
 from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.entities import User
-from lumen.identity.domain.interfaces.repositories import IUserRepository
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import UserId
 
 
 class UpdateUserUseCase(UseCase):
-    def __init__(self, user_repo: IUserRepository) -> None:
+    def __init__(self, user_repo: UserRepository) -> None:
         self.user_repo = user_repo
 
     async def execute(self, user_id: UserId, command: UpdateUserCommand) -> User:

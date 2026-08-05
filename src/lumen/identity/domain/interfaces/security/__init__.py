@@ -1,15 +1,15 @@
-from lumen.identity.domain.interfaces.security.encryption import ITokenEncryptor
-from lumen.identity.domain.interfaces.security.password import IPasswordHasher
+from lumen.identity.domain.interfaces.security.encryption import TokenEncryptor
+from lumen.identity.domain.interfaces.security.password import PasswordHasher
 from lumen.identity.domain.interfaces.security.token import (
     AccessClaims,
-    ITokenService,
     RefreshClaims,
+    TokenService,
 )
 
 __all__ = [
     "AccessClaims",
-    "IPasswordHasher",
-    "ITokenEncryptor",
-    "ITokenService",
+    "PasswordHasher",
     "RefreshClaims",
+    "TokenEncryptor",
+    "TokenService",
 ]

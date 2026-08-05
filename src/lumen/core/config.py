@@ -60,7 +60,8 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
-    oauth_state_max_age: int = 180
+    oauth_redirect_uri: str | None = None
+    oauth_state_max_age: int = 600
     session_secret: SecretStr = Field(min_length=32)
 
     @property

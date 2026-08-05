@@ -20,14 +20,14 @@ from lumen.identity.application.usecases.users import (
     UpdateUserUseCase,
 )
 from lumen.identity.domain.interfaces.repositories import (
-    IOAuthConnectionRepository,
-    ITutorProfileRepository,
-    IUserRepository,
+    OAuthConnectionRepository,
+    TutorProfileRepository,
+    UserRepository,
 )
 from lumen.identity.domain.interfaces.security import (
-    IPasswordHasher,
-    ITokenEncryptor,
-    ITokenService,
+    PasswordHasher,
+    TokenEncryptor,
+    TokenService,
 )
 from lumen.identity.infrastructure.db.repositories import (
     SqlAlchemyOAuthConnectionRepository,
@@ -35,8 +35,8 @@ from lumen.identity.infrastructure.db.repositories import (
     SqlAlchemyUserRepository,
 )
 from lumen.identity.infrastructure.security import (
+    Argon2PasswordHasher,
     AuthCookieManager,
-    BcryptPasswordHasher,
     FernetTokenEncryptor,
     GoogleOAuthClient,
     PyJWTService,
@@ -49,22 +49,22 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-def get_user_repository(session: SessionDep) -> IUserRepository:
+def get_user_repository(session: SessionDep) -> UserRepository:
     return SqlAlchemyUserRepository(session)
 
 
-def get_tutor_profile_repository(session: SessionDep) -> ITutorProfileRepository:
+def get_tutor_profile_repository(session: SessionDep) -> TutorProfileRepository:
     return SqlAlchemyTutorProfileRepository(session)
 
 
-def get_token_encryptor(settings: SettingsDep) -> ITokenEncryptor:
+def get_token_encryptor(settings: SettingsDep) -> TokenEncryptor:
     return FernetTokenEncryptor(settings.oauth_token_encryption_key.get_secret_value())
 
 
 def get_oauth_connection_repository(
     session: SessionDep,
-    encryptor: Annotated[ITokenEncryptor, Depends(get_token_encryptor)],
-) -> IOAuthConnectionRepository:
+    encryptor: Annotated[TokenEncryptor, Depends(get_token_encryptor)],
+) -> OAuthConnectionRepository:
     return SqlAlchemyOAuthConnectionRepository(session, encryptor)
 
 
@@ -72,11 +72,11 @@ def get_google_oauth_client(request: Request) -> GoogleOAuthClient:
     return GoogleOAuthClient(request.app.state.oauth)
 
 
-def get_password_hasher() -> IPasswordHasher:
-    return BcryptPasswordHasher()
+def get_password_hasher() -> PasswordHasher:
+    return Argon2PasswordHasher()
 
 
-def get_token_service(settings: SettingsDep) -> ITokenService:
+def get_token_service(settings: SettingsDep) -> TokenService:
     return PyJWTService(
         secret=settings.jwt_secret.get_secret_value(),
         access_expiration=settings.access_token_expiration,
@@ -92,16 +92,14 @@ def get_cookie_manager(settings: SettingsDep) -> AuthCookieManager:
     )
 
 
-UserRepositoryDep = Annotated[IUserRepository, Depends(get_user_repository)]
-TutorProfileRepositoryDep = Annotated[
-    ITutorProfileRepository, Depends(get_tutor_profile_repository)
-]
+UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
+TutorProfileRepositoryDep = Annotated[TutorProfileRepository, Depends(get_tutor_profile_repository)]
 OAuthConnectionRepositoryDep = Annotated[
-    IOAuthConnectionRepository, Depends(get_oauth_connection_repository)
+    OAuthConnectionRepository, Depends(get_oauth_connection_repository)
 ]
 GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
-PasswordHasherDep = Annotated[IPasswordHasher, Depends(get_password_hasher)]
-TokenServiceDep = Annotated[ITokenService, Depends(get_token_service)]
+PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
+TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
 
 

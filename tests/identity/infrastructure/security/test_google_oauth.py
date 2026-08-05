@@ -4,7 +4,7 @@ import pytest
 
 from lumen.core.errors import AuthenticationError
 from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.security.google_oauth import to_user_info
+from lumen.identity.infrastructure.security.google_oauth import build_oauth_registry, to_user_info
 
 CLAIMS = {
     "sub": "108371829371",
@@ -22,6 +22,18 @@ TOKEN = {
 }
 
 
+class TestRegistry:
+    def test_asks_google_for_the_scopes_the_profile_needs(self, settings):
+        client = build_oauth_registry(settings).create_client("google")
+
+        assert client.client_kwargs["scope"] == "openid email profile"
+
+    def test_binds_the_code_to_this_browser_with_pkce(self, settings):
+        client = build_oauth_registry(settings).create_client("google")
+
+        assert client.client_kwargs["code_challenge_method"] == "S256"
+
+
 class TestProfile:
     def test_reads_the_google_subject_as_the_provider_id(self):
         assert to_user_info(CLAIMS, TOKEN).provider_user_id == "108371829371"
@@ -37,7 +49,7 @@ class TestProfile:
         assert info.avatar_url == "https://lh3.googleusercontent.com/ada"
 
     def test_survives_a_profile_without_a_name_or_picture(self):
-        info = to_user_info({"sub": "1", "email": "ada@gmail.com"}, TOKEN)
+        info = to_user_info({"sub": "1", "email": "ada@gmail.com", "email_verified": True}, TOKEN)
 
         assert info.full_name is None
         assert info.avatar_url is None
@@ -69,10 +81,11 @@ class TestRejections:
         with pytest.raises(AuthenticationError, match="not verified"):
             to_user_info(CLAIMS | {"email_verified": False}, TOKEN)
 
-    def test_accepts_a_profile_that_omits_the_verified_flag(self):
+    def test_refuses_a_profile_that_omits_the_verified_flag(self):
         claims = {key: value for key, value in CLAIMS.items() if key != "email_verified"}
 
-        assert to_user_info(claims, TOKEN).email == "ada@gmail.com"
+        with pytest.raises(AuthenticationError, match="not verified"):
+            to_user_info(claims, TOKEN)
 
     def test_refuses_a_profile_without_a_subject(self):
         claims = {key: value for key, value in CLAIMS.items() if key != "sub"}

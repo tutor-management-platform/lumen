@@ -1,11 +1,12 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from typing import Protocol
 
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.shared.domain.ids import UserId
 
 
-class IOAuthConnectionRepository(ABC):
+class OAuthConnectionRepository(Protocol):
     @abstractmethod
     async def save(self, connection: OAuthConnection) -> None: ...
 
