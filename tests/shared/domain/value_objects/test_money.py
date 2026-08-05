@@ -44,3 +44,19 @@ class TestMoney:
         assert Money(amount=Decimal("1.00"), currency="PLN") == Money(
             amount=Decimal("1.00"), currency="PLN"
         )
+
+
+class TestOf:
+    def test_builds_money_from_a_complete_pair(self):
+        assert Money.of(Decimal("1.00"), "PLN") == Money(amount=Decimal("1.00"), currency="PLN")
+
+    @pytest.mark.parametrize(
+        ("amount", "currency"),
+        [(None, "PLN"), (Decimal("1.00"), None), (None, None)],
+    )
+    def test_answers_none_for_an_incomplete_pair(self, amount, currency):
+        assert Money.of(amount, currency) is None
+
+    def test_still_validates_the_currency(self):
+        with pytest.raises(ValidationError):
+            Money.of(Decimal("1.00"), "XYZ")

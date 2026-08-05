@@ -1,9 +1,9 @@
 from typing import Any
 
+from lumen.core.db.mapper import BaseMapper
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.domain.interfaces.security import TokenEncryptor
-from lumen.identity.infrastructure.db.mappers.base import BaseMapper
 from lumen.identity.infrastructure.db.models import OAuthConnectionModel
 
 

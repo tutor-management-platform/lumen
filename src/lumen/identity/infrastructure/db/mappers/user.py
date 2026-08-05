@@ -1,7 +1,7 @@
 from typing import Any
 
+from lumen.core.db.mapper import BaseMapper
 from lumen.identity.domain.entities import TutorProfile, User
-from lumen.identity.infrastructure.db.mappers.base import BaseMapper
 from lumen.identity.infrastructure.db.models import TutorProfileModel, UserModel
 from lumen.shared.domain.value_objects import Money
 
@@ -24,14 +24,9 @@ class TutorProfileMapper(BaseMapper[TutorProfile, TutorProfileModel]):
         super().__init__(TutorProfile, TutorProfileModel)
 
     def to_domain(self, model: TutorProfileModel) -> TutorProfile:
-        price = (
-            Money(amount=model.default_lesson_price, currency=model.currency)
-            if model.default_lesson_price is not None
-            else None
-        )
         return TutorProfile(
             user_id=model.user_id,
-            default_lesson_price=price,
+            default_lesson_price=Money.of(model.default_lesson_price, model.currency),
             created_at=model.created_at,
             updated_at=model.updated_at,
         )

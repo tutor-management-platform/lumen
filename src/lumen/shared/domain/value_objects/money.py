@@ -37,6 +37,12 @@ class Money(BaseModel):
     amount: Decimal = Field(ge=0, allow_inf_nan=False, decimal_places=2)
     currency: CurrencyCode
 
+    @classmethod
+    def of(cls, amount: Decimal | None, currency: str | None) -> "Money | None":
+        if amount is None or currency is None:
+            return None
+        return cls(amount=amount, currency=currency)
+
     @model_validator(mode="after")
     def _check_currency(self) -> Self:
         if self.currency not in ISO_4217_CODES:
