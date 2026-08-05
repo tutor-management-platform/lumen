@@ -1,5 +1,5 @@
+from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import RefreshTokenCommand, TokenPair
-from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.exceptions import TokenRevokedError, UserDeactivatedError
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.identity.domain.interfaces.security import TokenService

@@ -1,5 +1,5 @@
+from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import LoginCommand, TokenPair
-from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.exceptions import InvalidCredentialsError, UserDeactivatedError
 from lumen.identity.domain.interfaces.repositories import UserRepository

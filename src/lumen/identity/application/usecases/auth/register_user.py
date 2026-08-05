@@ -1,6 +1,6 @@
 from lumen.core.errors import ResourceAlreadyExistsError
+from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import RegisterUserCommand
-from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import (

@@ -1,6 +1,6 @@
 from lumen.core.errors import ResourceNotFoundError
+from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.user import ChangePasswordCommand
-from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.identity.domain.interfaces.security import PasswordHasher

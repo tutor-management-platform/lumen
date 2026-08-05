@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from lumen.identity.application.usecases.base import UseCase
+from lumen.core.usecase import UseCase
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.mixins import utcnow
 

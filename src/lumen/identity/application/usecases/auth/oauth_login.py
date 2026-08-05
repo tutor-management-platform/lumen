@@ -1,7 +1,7 @@
 from lumen.core.errors import ResourceNotFoundError
+from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import TokenPair
 from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.usecases.base import UseCase
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile, User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import UserDeactivatedError
