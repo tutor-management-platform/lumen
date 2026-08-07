@@ -57,26 +57,37 @@ def postgres() -> Iterator[PostgresContainer]:
 
 @pytest.fixture(scope="session")
 def database_env(postgres: PostgresContainer) -> dict[str, str]:
-    return os.environ | {
-        "POSTGRES_HOST": postgres.get_container_host_ip(),
-        "POSTGRES_PORT": str(postgres.get_exposed_port(5432)),
-        "POSTGRES_DB": postgres.dbname,
-        "POSTGRES_USER": postgres.username,
-        "POSTGRES_PASSWORD": postgres.password,
-    }
+    # Alembic runs in a subprocess that builds the whole Settings object, so it needs every
+    # required secret and not only the database ones. Locally those come from .env, which
+    # CI does not have, so hand them over explicitly.
+    return (
+        os.environ
+        | TEST_ENV
+        | {
+            "POSTGRES_HOST": postgres.get_container_host_ip(),
+            "POSTGRES_PORT": str(postgres.get_exposed_port(5432)),
+            "POSTGRES_DB": postgres.dbname,
+            "POSTGRES_USER": postgres.username,
+            "POSTGRES_PASSWORD": postgres.password,
+        }
+    )
 
 
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
     def run(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
+        result = subprocess.run(  # noqa: S603
             [sys.executable, "-m", "alembic", *args],
             cwd=PROJECT_ROOT,
             env=database_env,
             capture_output=True,
             text=True,
-            check=True,
+            check=False,
         )
+        if result.returncode:
+            # CalledProcessError hides the output, which leaves a CI failure unreadable.
+            pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
+        return result
 
     return run
 

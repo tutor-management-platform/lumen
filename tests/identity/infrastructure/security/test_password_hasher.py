@@ -56,16 +56,33 @@ class TestPasswordHasher:
 
 class TestKeepsTheEventLoopFree:
     hasher = Argon2PasswordHasher()
-    concurrency = 8
+
+    async def _ticks_during(self, work) -> int:
+        """Count how many times the loop gets to run another task while `work` is awaited."""
+        ticks = 0
+
+        async def tick() -> None:
+            nonlocal ticks
+            while True:
+                await asyncio.sleep(0)
+                ticks += 1
+
+        ticker = asyncio.create_task(tick())
+        await asyncio.sleep(0)
+        await work()
+        ticker.cancel()
+        return ticks
 
     async def test_hashes_off_the_event_loop(self):
-        start = time.perf_counter()
-        for _ in range(self.concurrency):
-            await self.hasher.hash("s3cret!")
-        one_at_a_time = time.perf_counter() - start
+        assert await self._ticks_during(lambda: self.hasher.hash("s3cret!")) > 100
 
-        start = time.perf_counter()
-        await asyncio.gather(*[self.hasher.hash("s3cret!") for _ in range(self.concurrency)])
-        together = time.perf_counter() - start
+    async def test_a_blocking_hash_would_starve_the_loop(self):
+        async def blocking() -> None:
+            self.hasher.hasher.hash("s3cret!")
 
-        assert together < one_at_a_time / 2
+        assert await self._ticks_during(blocking) == 0
+
+    async def test_verifies_off_the_event_loop(self):
+        stored = await self.hasher.hash("s3cret!")
+
+        assert await self._ticks_during(lambda: self.hasher.verify("s3cret!", stored)) > 100
