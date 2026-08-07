@@ -20,7 +20,7 @@ uv sync                                  # install dependencies
 cp .env.example .env                     # fill in the values
 docker compose up -d postgres            # start the database on port 5433
 uv run alembic upgrade head              # apply migrations
-uv run uvicorn lumen.main:app --reload   # start the app
+uv run uvicorn lumen.main:create_app --factory --reload   # start the app
 ```
 
 Alternatively `docker compose up` runs the app and the database together.

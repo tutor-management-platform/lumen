@@ -47,6 +47,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "UP"}
 
     return app
-
-
-app = create_app()
