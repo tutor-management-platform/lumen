@@ -2,7 +2,7 @@ from lumen.core.errors import InvalidInputError, ResourceAlreadyExistsError, Res
 from lumen.core.usecase import UseCase
 from lumen.identity.application.services import IdentityQueryService
 from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId
-from lumen.student.application.services import StudentRosterQueryService
+from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.application.dto.workspace import WorkspaceMember
 from lumen.workspace.application.usecases.ownership import load_owned_workspace
 from lumen.workspace.domain.entities import WorkspaceMembership
@@ -17,12 +17,12 @@ class AddStudentToWorkspaceUseCase(UseCase):
         self,
         workspace_repo: WorkspaceRepository,
         membership_repo: WorkspaceMembershipRepository,
-        roster_query_service: StudentRosterQueryService,
+        tutor_student_repo: TutorStudentRepository,
         identity_query_service: IdentityQueryService,
     ) -> None:
         self.workspace_repo = workspace_repo
         self.membership_repo = membership_repo
-        self.roster_query_service = roster_query_service
+        self.tutor_student_repo = tutor_student_repo
         self.identity_query_service = identity_query_service
 
     async def execute(
@@ -30,7 +30,7 @@ class AddStudentToWorkspaceUseCase(UseCase):
     ) -> WorkspaceMember:
         await load_owned_workspace(self.workspace_repo, tutor_id, workspace_id)
 
-        if not await self.roster_query_service.exists_in_roster(tutor_id, student_id):
+        if not await self.tutor_student_repo.exists(tutor_id, student_id):
             raise InvalidInputError("Student is not in tutor's roster")
 
         if await self.membership_repo.exists(workspace_id, student_id):

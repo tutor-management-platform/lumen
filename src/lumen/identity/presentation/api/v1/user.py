@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, status
 
 from lumen.identity.application.dto.user import UpdateUserCommand
 from lumen.identity.application.usecases.users import (
@@ -9,6 +9,7 @@ from lumen.identity.application.usecases.users import (
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
+from lumen.identity.domain.entities import User
 from lumen.identity.presentation.api.dependencies import (
     CurrentUserId,
     get_current_user_use_case,
@@ -35,7 +36,7 @@ async def update_me(
     user_id: CurrentUserId,
     use_case: Annotated[UpdateUserUseCase, Depends(get_update_user_use_case)],
 ) -> UserResponse:
-    user = await use_case.execute(user_id, UpdateUserCommand(**request.model_dump()))
+    user: User = await use_case.execute(user_id, UpdateUserCommand(**request.model_dump()))
     return UserResponse.model_validate(user)
 
 
@@ -43,15 +44,13 @@ async def update_me(
 async def deactivate_me(
     user_id: CurrentUserId,
     use_case: Annotated[DeactivateUserUseCase, Depends(get_deactivate_user_use_case)],
-) -> Response:
+) -> None:
     await use_case.execute(user_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/me/reactivate", status_code=status.HTTP_204_NO_CONTENT)
 async def reactivate_me(
     user_id: CurrentUserId,
     use_case: Annotated[ReactivateUserUseCase, Depends(get_reactivate_user_use_case)],
-) -> Response:
+) -> None:
     await use_case.execute(user_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

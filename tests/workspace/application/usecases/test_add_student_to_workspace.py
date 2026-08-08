@@ -11,10 +11,10 @@ from lumen.workspace.application.usecases import AddStudentToWorkspaceUseCase
 
 @pytest.fixture
 def use_case(
-    workspace_repo, membership_repo, roster_query_service, identity_query_service
+    workspace_repo, membership_repo, tutor_student_repo, identity_query_service
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        workspace_repo, membership_repo, roster_query_service, identity_query_service
+        workspace_repo, membership_repo, tutor_student_repo, identity_query_service
     )
 
 
@@ -37,9 +37,9 @@ class TestAddStudentToWorkspace:
         assert result.student.email == "john@lumen.io"
 
     async def test_rejects_a_student_outside_the_roster(
-        self, use_case, membership_repo, roster_query_service, workspace, tutor_id, student_id
+        self, use_case, membership_repo, tutor_student_repo, workspace, tutor_id, student_id
     ):
-        roster_query_service.exists_in_roster.return_value = False
+        tutor_student_repo.exists.return_value = False
 
         with pytest.raises(InvalidInputError, match="roster"):
             await use_case.execute(tutor_id, workspace.id, student_id)
@@ -47,11 +47,11 @@ class TestAddStudentToWorkspace:
         membership_repo.save.assert_not_awaited()
 
     async def test_checks_the_roster_against_the_calling_tutor(
-        self, use_case, roster_query_service, workspace, tutor_id, student_id
+        self, use_case, tutor_student_repo, workspace, tutor_id, student_id
     ):
         await use_case.execute(tutor_id, workspace.id, student_id)
 
-        roster_query_service.exists_in_roster.assert_awaited_once_with(tutor_id, student_id)
+        tutor_student_repo.exists.assert_awaited_once_with(tutor_id, student_id)
 
     async def test_rejects_a_student_already_in_the_workspace(
         self, use_case, membership_repo, workspace, tutor_id, student_id

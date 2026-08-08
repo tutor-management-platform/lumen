@@ -6,7 +6,7 @@ import pytest
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.domain.enums import Role
-from lumen.student.application.services import StudentRosterQueryService
+from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.domain.interfaces.repositories import (
     WorkspaceMembershipRepository,
     WorkspaceRepository,
@@ -29,10 +29,10 @@ def membership_repo() -> AsyncMock:
 
 
 @pytest.fixture
-def roster_query_service() -> AsyncMock:
-    service = AsyncMock(spec=StudentRosterQueryService)
-    service.exists_in_roster.return_value = True
-    return service
+def tutor_student_repo() -> AsyncMock:
+    repo = AsyncMock(spec=TutorStudentRepository)
+    repo.exists.return_value = True
+    return repo
 
 
 @pytest.fixture

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_session
 from lumen.identity.presentation.api import IdentityQueryServiceDep
-from lumen.student.presentation.api import StudentRosterQueryServiceDep
+from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.usecases import (
     ActivateWorkspaceUseCase,
     AddStudentToWorkspaceUseCase,
@@ -78,11 +78,11 @@ def get_activate_workspace_use_case(
 def get_add_student_use_case(
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    roster_query_service: StudentRosterQueryServiceDep,
+    tutor_student_repo: TutorStudentRepositoryDep,
     identity_query_service: IdentityQueryServiceDep,
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        workspace_repo, membership_repo, roster_query_service, identity_query_service
+        workspace_repo, membership_repo, tutor_student_repo, identity_query_service
     )
 
 

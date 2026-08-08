@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pydantic import AwareDatetime, BaseModel, Field
 
 
-def utcnow() -> datetime:
+def utcnow() -> AwareDatetime:
     return datetime.now(UTC)
 
 

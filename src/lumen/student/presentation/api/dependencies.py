@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_session
 from lumen.identity.presentation.api import IdentityQueryServiceDep
-from lumen.student.application.services import StudentRosterQueryService
 from lumen.student.application.usecases import (
     ActivateStudentUseCase,
     AddStudentToRosterUseCase,
@@ -25,17 +24,6 @@ def get_tutor_student_repository(session: SessionDep) -> TutorStudentRepository:
 
 
 TutorStudentRepositoryDep = Annotated[TutorStudentRepository, Depends(get_tutor_student_repository)]
-
-
-def get_student_roster_query_service(
-    tutor_student_repo: TutorStudentRepositoryDep,
-) -> StudentRosterQueryService:
-    return StudentRosterQueryService(tutor_student_repo)
-
-
-StudentRosterQueryServiceDep = Annotated[
-    StudentRosterQueryService, Depends(get_student_roster_query_service)
-]
 
 
 def get_add_student_use_case(

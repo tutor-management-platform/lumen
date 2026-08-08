@@ -22,12 +22,12 @@ from lumen.identity.presentation.api.dependencies import (
     get_refresh_token_use_case,
     get_register_user_use_case,
 )
-from lumen.identity.presentation.api.endpoints import oauth
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
     RegisterRequest,
 )
+from lumen.identity.presentation.api.v1 import oauth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 router.include_router(oauth.router)
@@ -39,8 +39,6 @@ async def register(
     use_case: Annotated[RegisterUserUseCase, Depends(get_register_user_use_case)],
 ) -> Response:
     await use_case.execute(RegisterUserCommand(**request.model_dump()))
-    return Response(status_code=status.HTTP_201_CREATED)
-
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 async def login(

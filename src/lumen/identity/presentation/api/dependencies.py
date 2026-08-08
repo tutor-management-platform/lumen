@@ -46,7 +46,7 @@ from lumen.identity.infrastructure.security import (
 )
 from lumen.shared.domain.ids import TutorId, UserId
 
-BEARER_PREFIX: Final = "Bearer "
+BEARER_PREFIX = "Bearer "
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -97,9 +97,7 @@ def get_cookie_manager(settings: SettingsDep) -> AuthCookieManager:
 
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 TutorProfileRepositoryDep = Annotated[TutorProfileRepository, Depends(get_tutor_profile_repository)]
-OAuthConnectionRepositoryDep = Annotated[
-    OAuthConnectionRepository, Depends(get_oauth_connection_repository)
-]
+OAuthConnectionRepositoryDep = Annotated[OAuthConnectionRepository, Depends(get_oauth_connection_repository)]
 GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
