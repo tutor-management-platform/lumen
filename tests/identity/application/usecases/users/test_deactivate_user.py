@@ -11,7 +11,7 @@ def use_case(uow, user_repo) -> DeactivateUserUseCase:
 
 class TestDeactivateUser:
     async def test_marks_the_user_deactivated(self, use_case, user_repo, user):
-        await use_case.execute(user.id)
+        await use_case(user.id)
 
         assert not user.is_active
         user_repo.update.assert_awaited_once_with(user)
@@ -20,7 +20,7 @@ class TestDeactivateUser:
         user.deactivate()
 
         with pytest.raises(InvalidStateError, match="already deactivated"):
-            await use_case.execute(user.id)
+            await use_case(user.id)
 
         user_repo.update.assert_not_awaited()
 
@@ -28,4 +28,4 @@ class TestDeactivateUser:
         user_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(user.id)
+            await use_case(user.id)

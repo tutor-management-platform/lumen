@@ -1,6 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceAlreadyExistsError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import RegisterUserCommand
 from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.domain.enums import Role
@@ -11,7 +10,7 @@ from lumen.identity.domain.interfaces.repositories import (
 from lumen.identity.domain.interfaces.security import PasswordHasher
 
 
-class RegisterUserUseCase(UseCase):
+class RegisterUserUseCase:
     def __init__(
         self,
         uow: UnitOfWork,
@@ -24,7 +23,7 @@ class RegisterUserUseCase(UseCase):
         self.tutor_profile_repo = tutor_profile_repo
         self.password_hasher = password_hasher
 
-    async def execute(self, command: RegisterUserCommand) -> User:
+    async def __call__(self, command: RegisterUserCommand) -> User:
         if await self.user_repo.exists_by_email(command.email):
             raise ResourceAlreadyExistsError("User", command.email)
 

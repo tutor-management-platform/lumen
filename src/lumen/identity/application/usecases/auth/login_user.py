@@ -1,5 +1,4 @@
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import LoginCommand, TokenPair
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.exceptions import InvalidCredentialsError, UserDeactivatedError
@@ -7,7 +6,7 @@ from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.identity.domain.interfaces.security import PasswordHasher, TokenService
 
 
-class LoginUserUseCase(UseCase):
+class LoginUserUseCase:
     def __init__(
         self,
         uow: UnitOfWork,
@@ -20,7 +19,7 @@ class LoginUserUseCase(UseCase):
         self.password_hasher = password_hasher
         self.token_service = token_service
 
-    async def execute(self, command: LoginCommand) -> TokenPair:
+    async def __call__(self, command: LoginCommand) -> TokenPair:
         user: User | None = await self.user_repo.get_by_email(command.email)
 
         if not await self._password_accepted(user, command.password):

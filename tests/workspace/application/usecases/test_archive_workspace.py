@@ -14,7 +14,7 @@ class TestArchiveWorkspace:
     async def test_archives_an_active_workspace(
         self, use_case, workspace_repo, workspace, tutor_id
     ):
-        await use_case.execute(tutor_id, workspace.id)
+        await use_case(tutor_id, workspace.id)
 
         assert workspace.status is WorkspaceStatus.ARCHIVED
         workspace_repo.update.assert_awaited_once_with(workspace)
@@ -23,7 +23,7 @@ class TestArchiveWorkspace:
         workspace.archive()
 
         with pytest.raises(InvalidStateError):
-            await use_case.execute(tutor_id, workspace.id)
+            await use_case(tutor_id, workspace.id)
 
     async def test_rejects_an_unknown_workspace(
         self, use_case, workspace_repo, workspace, tutor_id
@@ -31,7 +31,7 @@ class TestArchiveWorkspace:
         workspace_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(tutor_id, workspace.id)
+            await use_case(tutor_id, workspace.id)
 
         workspace_repo.update.assert_not_awaited()
 
@@ -39,6 +39,6 @@ class TestArchiveWorkspace:
         self, use_case, workspace_repo, workspace, other_tutor_id
     ):
         with pytest.raises(AccessDeniedError):
-            await use_case.execute(other_tutor_id, workspace.id)
+            await use_case(other_tutor_id, workspace.id)
 
         workspace_repo.update.assert_not_awaited()

@@ -22,7 +22,7 @@ class TestGetWorkspaces:
         workspace_repo.list_by_tutor.return_value = [workspace]
         workspace_repo.count_by_tutor.return_value = 1
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert result.content == [workspace]
         assert result.total_elements == 1
@@ -31,7 +31,7 @@ class TestGetWorkspaces:
         workspace_repo.list_by_tutor.return_value = []
         workspace_repo.count_by_tutor.return_value = 42
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert result.page == 0
         assert result.size == 20
@@ -41,7 +41,7 @@ class TestGetWorkspaces:
         workspace_repo.list_by_tutor.return_value = []
         workspace_repo.count_by_tutor.return_value = 0
 
-        await use_case.execute(tutor_id, WorkspaceStatus.ARCHIVED, page)
+        await use_case(tutor_id, WorkspaceStatus.ARCHIVED, page)
 
         workspace_repo.count_by_tutor.assert_awaited_once_with(tutor_id, WorkspaceStatus.ARCHIVED)
         workspace_repo.list_by_tutor.assert_awaited_once_with(
@@ -52,6 +52,6 @@ class TestGetWorkspaces:
         workspace_repo.list_by_tutor.return_value = []
         workspace_repo.count_by_tutor.return_value = 0
 
-        await use_case.execute(tutor_id, None, PageRequest(page=2, size=5))
+        await use_case(tutor_id, None, PageRequest(page=2, size=5))
 
         workspace_repo.list_by_tutor.assert_awaited_once_with(tutor_id, None, 5, 10)

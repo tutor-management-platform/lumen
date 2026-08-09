@@ -20,7 +20,7 @@ class TestLoginUser:
     async def test_returns_both_tokens(self, use_case, command, user_repo, user):
         user_repo.get_by_email.return_value = user
 
-        tokens = await use_case.execute(command)
+        tokens = await use_case(command)
 
         assert tokens.access_token == "access-token"
         assert tokens.refresh_token == "refresh-token"
@@ -30,7 +30,7 @@ class TestLoginUser:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(command)
+        await use_case(command)
 
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
@@ -40,7 +40,7 @@ class TestLoginUser:
     async def test_records_the_login(self, use_case, command, user_repo, user):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(command)
+        await use_case(command)
 
         assert user_repo.update.await_args.args[0].last_login_at is not None
 
@@ -48,7 +48,7 @@ class TestLoginUser:
         user_repo.get_by_email.return_value = None
 
         with pytest.raises(InvalidCredentialsError):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_rejects_a_wrong_password(
         self, use_case, command, user_repo, password_hasher, user
@@ -57,7 +57,7 @@ class TestLoginUser:
         password_hasher.verify.return_value = False
 
         with pytest.raises(InvalidCredentialsError):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_rejects_an_account_without_a_password(
         self, use_case, command, user_repo, make_user
@@ -65,18 +65,18 @@ class TestLoginUser:
         user_repo.get_by_email.return_value = make_user(password_hash=None)
 
         with pytest.raises(InvalidCredentialsError):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_hides_whether_the_account_exists_or_uses_social_login(
         self, use_case, command, user_repo, make_user
     ):
         user_repo.get_by_email.return_value = None
         with pytest.raises(InvalidCredentialsError) as unknown:
-            await use_case.execute(command)
+            await use_case(command)
 
         user_repo.get_by_email.return_value = make_user(password_hash=None)
         with pytest.raises(InvalidCredentialsError) as social:
-            await use_case.execute(command)
+            await use_case(command)
 
         assert str(unknown.value) == str(social.value)
 
@@ -86,7 +86,7 @@ class TestLoginUser:
         user_repo.get_by_email.return_value = None
 
         with pytest.raises(InvalidCredentialsError):
-            await use_case.execute(command)
+            await use_case(command)
 
         password_hasher.spend_verify_time.assert_called_once_with("s3cret-password")
 
@@ -95,7 +95,7 @@ class TestLoginUser:
         user_repo.get_by_email.return_value = user
 
         with pytest.raises(UserDeactivatedError, match="deactivated"):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_issues_no_tokens_when_the_login_fails(
         self, use_case, command, user_repo, token_service
@@ -103,6 +103,6 @@ class TestLoginUser:
         user_repo.get_by_email.return_value = None
 
         with pytest.raises(InvalidCredentialsError):
-            await use_case.execute(command)
+            await use_case(command)
 
         token_service.create_access_token.assert_not_called()

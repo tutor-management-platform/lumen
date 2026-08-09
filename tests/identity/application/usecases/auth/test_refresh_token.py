@@ -34,7 +34,7 @@ def command() -> RefreshTokenCommand:
 
 class TestRefreshToken:
     async def test_returns_both_tokens(self, use_case, command):
-        tokens = await use_case.execute(command)
+        tokens = await use_case(command)
 
         assert tokens.access_token == "access-token"
         assert tokens.refresh_token == "refresh-token"
@@ -42,13 +42,13 @@ class TestRefreshToken:
     async def test_reads_the_user_named_by_the_token(
         self, use_case, command, user_repo, token_service, user
     ):
-        await use_case.execute(command)
+        await use_case(command)
 
         token_service.decode_refresh_token.assert_called_once_with("old-refresh-token")
         user_repo.get_by_id.assert_awaited_once_with(user.id)
 
     async def test_signs_the_pair_for_the_user_found(self, use_case, command, token_service, user):
-        await use_case.execute(command)
+        await use_case(command)
 
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
@@ -56,7 +56,7 @@ class TestRefreshToken:
         token_service.create_refresh_token.assert_called_once_with(user.id)
 
     async def test_leaves_the_user_untouched(self, use_case, command, user_repo):
-        await use_case.execute(command)
+        await use_case(command)
 
         user_repo.update.assert_not_awaited()
 
@@ -66,7 +66,7 @@ class TestRefreshToken:
         token_service.decode_refresh_token.side_effect = AuthenticationError("Invalid token")
 
         with pytest.raises(AuthenticationError):
-            await use_case.execute(command)
+            await use_case(command)
 
         user_repo.get_by_id.assert_not_awaited()
 
@@ -74,13 +74,13 @@ class TestRefreshToken:
         user_repo.get_by_id.return_value = None
 
         with pytest.raises(TokenRevokedError, match="revoked"):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_rejects_a_deactivated_account(self, use_case, command, user):
         user.deactivate()
 
         with pytest.raises(UserDeactivatedError, match="deactivated"):
-            await use_case.execute(command)
+            await use_case(command)
 
     async def test_issues_no_tokens_when_the_refresh_fails(
         self, use_case, command, user_repo, token_service
@@ -88,7 +88,7 @@ class TestRefreshToken:
         user_repo.get_by_id.return_value = None
 
         with pytest.raises(TokenRevokedError):
-            await use_case.execute(command)
+            await use_case(command)
 
         token_service.create_access_token.assert_not_called()
         token_service.create_refresh_token.assert_not_called()

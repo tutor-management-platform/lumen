@@ -1,6 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.user import ChangePasswordCommand
 from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
 from lumen.identity.domain.interfaces.repositories import UserRepository
@@ -8,7 +7,7 @@ from lumen.identity.domain.interfaces.security import PasswordHasher
 from lumen.shared.domain.ids import UserId
 
 
-class ChangePasswordUseCase(UseCase):
+class ChangePasswordUseCase:
     def __init__(
         self, uow: UnitOfWork, user_repo: UserRepository, password_hasher: PasswordHasher
     ) -> None:
@@ -16,7 +15,7 @@ class ChangePasswordUseCase(UseCase):
         self.user_repo = user_repo
         self.password_hasher = password_hasher
 
-    async def execute(self, user_id: UserId, command: ChangePasswordCommand) -> None:
+    async def __call__(self, user_id: UserId, command: ChangePasswordCommand) -> None:
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ResourceNotFoundError("User", user_id)

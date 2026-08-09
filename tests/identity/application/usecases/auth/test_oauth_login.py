@@ -57,13 +57,13 @@ def existing_connection(user) -> OAuthConnection:
 
 class TestFirstEverLogin:
     async def test_returns_both_tokens(self, use_case, info):
-        tokens = await use_case.execute(info)
+        tokens = await use_case(info)
 
         assert tokens.access_token == "access-token"
         assert tokens.refresh_token == "refresh-token"
 
     async def test_creates_the_account_from_the_provider_profile(self, use_case, info, user_repo):
-        await use_case.execute(info)
+        await use_case(info)
 
         created = user_repo.create.await_args.args[0]
         assert created.email == "tutor@lumen.io"
@@ -71,7 +71,7 @@ class TestFirstEverLogin:
         assert created.avatar_url == "https://lh3.googleusercontent.com/ada"
 
     async def test_creates_a_tutor(self, use_case, info, user_repo, tutor_profile_repo):
-        await use_case.execute(info)
+        await use_case(info)
 
         created = user_repo.create.await_args.args[0]
         assert created.role is Role.TUTOR
@@ -80,7 +80,7 @@ class TestFirstEverLogin:
         assert profile.user_id == created.id
 
     async def test_leaves_the_account_without_a_password(self, use_case, info, user_repo):
-        await use_case.execute(info)
+        await use_case(info)
 
         created = user_repo.create.await_args.args[0]
         assert created.password_hash is None
@@ -89,12 +89,12 @@ class TestFirstEverLogin:
     async def test_falls_back_to_the_email_when_google_sends_no_name(
         self, use_case, info, user_repo
     ):
-        await use_case.execute(info.model_copy(update={"full_name": None}))
+        await use_case(info.model_copy(update={"full_name": None}))
 
         assert user_repo.create.await_args.args[0].full_name == "tutor@lumen.io"
 
     async def test_records_the_connection(self, use_case, info, oauth_connection_repo, user_repo):
-        await use_case.execute(info)
+        await use_case(info)
 
         connection = oauth_connection_repo.create.await_args.args[0]
         assert connection.user_id == user_repo.create.await_args.args[0].id
@@ -112,7 +112,7 @@ class TestLinkingAnExistingAccount:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         user_repo.create.assert_not_awaited()
         assert user_repo.update.await_args.args[0] is user
@@ -122,7 +122,7 @@ class TestLinkingAnExistingAccount:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert oauth_connection_repo.create.await_args.args[0].user_id == user.id
 
@@ -131,7 +131,7 @@ class TestLinkingAnExistingAccount:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert user.password_hash == "hashed"
 
@@ -141,7 +141,7 @@ class TestLinkingAnExistingAccount:
         student = make_user(role=Role.STUDENT)
         user_repo.get_by_email.return_value = student
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert student.role is Role.STUDENT
 
@@ -150,14 +150,14 @@ class TestLinkingAnExistingAccount:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         tutor_profile_repo.create.assert_not_awaited()
 
     async def test_leaves_the_stored_profile_fields_alone(self, use_case, info, user_repo, user):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert user.full_name == "Ada Lovelace"
         assert user.avatar_url is None
@@ -170,7 +170,7 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         user_repo.get_by_id.assert_awaited_once_with(user.id)
         user_repo.get_by_email.assert_not_awaited()
@@ -181,7 +181,7 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert existing_connection.access_token == "google-access"
         oauth_connection_repo.update.assert_awaited_once_with(existing_connection)
@@ -192,7 +192,7 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
-        await use_case.execute(info.model_copy(update={"refresh_token": None}))
+        await use_case(info.model_copy(update={"refresh_token": None}))
 
         assert existing_connection.refresh_token == "first-consent-refresh"
 
@@ -202,7 +202,7 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
-        await use_case.execute(info.model_copy(update={"email": "new@lumen.io"}))
+        await use_case(info.model_copy(update={"email": "new@lumen.io"}))
 
         assert existing_connection.provider_account_email == "new@lumen.io"
         assert user.email == "tutor@lumen.io"
@@ -213,7 +213,7 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         assert user.last_login_at is not None
         user_repo.update.assert_awaited_once_with(user)
@@ -225,7 +225,7 @@ class TestReturningUser:
         user_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(info)
+            await use_case(info)
 
 
 class TestDeactivatedAccount:
@@ -234,14 +234,14 @@ class TestDeactivatedAccount:
         user_repo.get_by_email.return_value = user
 
         with pytest.raises(UserDeactivatedError, match="deactivated"):
-            await use_case.execute(info)
+            await use_case(info)
 
     async def test_issues_no_tokens(self, use_case, info, user_repo, token_service, user):
         user.deactivate()
         user_repo.get_by_email.return_value = user
 
         with pytest.raises(UserDeactivatedError):
-            await use_case.execute(info)
+            await use_case(info)
 
         token_service.create_access_token.assert_not_called()
 
@@ -250,7 +250,7 @@ class TestDeactivatedAccount:
         user_repo.get_by_email.return_value = user
 
         with pytest.raises(UserDeactivatedError):
-            await use_case.execute(info)
+            await use_case(info)
 
         assert user.last_login_at is None
 
@@ -261,7 +261,7 @@ class TestTokens:
     ):
         user_repo.get_by_email.return_value = user
 
-        await use_case.execute(info)
+        await use_case(info)
 
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR

@@ -22,7 +22,7 @@ class TestAddStudentToWorkspace:
     async def test_stores_the_membership(
         self, use_case, membership_repo, workspace, tutor_id, student_id
     ):
-        result = await use_case.execute(tutor_id, workspace.id, student_id)
+        result = await use_case(tutor_id, workspace.id, student_id)
 
         assert result.membership.workspace_id == workspace.id
         assert result.membership.student_id == student_id
@@ -31,7 +31,7 @@ class TestAddStudentToWorkspace:
     async def test_returns_the_student_alongside_the_membership(
         self, use_case, workspace, tutor_id, student_id
     ):
-        result = await use_case.execute(tutor_id, workspace.id, student_id)
+        result = await use_case(tutor_id, workspace.id, student_id)
 
         assert result.student.full_name == "John Doe"
         assert result.student.email == "john@lumen.io"
@@ -42,14 +42,14 @@ class TestAddStudentToWorkspace:
         tutor_student_repo.exists.return_value = False
 
         with pytest.raises(InvalidInputError, match="roster"):
-            await use_case.execute(tutor_id, workspace.id, student_id)
+            await use_case(tutor_id, workspace.id, student_id)
 
         membership_repo.create.assert_not_awaited()
 
     async def test_checks_the_roster_against_the_calling_tutor(
         self, use_case, tutor_student_repo, workspace, tutor_id, student_id
     ):
-        await use_case.execute(tutor_id, workspace.id, student_id)
+        await use_case(tutor_id, workspace.id, student_id)
 
         tutor_student_repo.exists.assert_awaited_once_with(tutor_id, student_id)
 
@@ -59,7 +59,7 @@ class TestAddStudentToWorkspace:
         membership_repo.exists.return_value = True
 
         with pytest.raises(ResourceAlreadyExistsError):
-            await use_case.execute(tutor_id, workspace.id, student_id)
+            await use_case(tutor_id, workspace.id, student_id)
 
         membership_repo.create.assert_not_awaited()
 
@@ -69,7 +69,7 @@ class TestAddStudentToWorkspace:
         workspace_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(tutor_id, workspace.id, student_id)
+            await use_case(tutor_id, workspace.id, student_id)
 
         membership_repo.create.assert_not_awaited()
 
@@ -77,7 +77,7 @@ class TestAddStudentToWorkspace:
         self, use_case, membership_repo, workspace, other_tutor_id, student_id
     ):
         with pytest.raises(AccessDeniedError):
-            await use_case.execute(other_tutor_id, workspace.id, student_id)
+            await use_case(other_tutor_id, workspace.id, student_id)
 
         membership_repo.create.assert_not_awaited()
 
@@ -87,4 +87,4 @@ class TestAddStudentToWorkspace:
         identity_query_service.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError, match="User"):
-            await use_case.execute(tutor_id, workspace.id, student_id)
+            await use_case(tutor_id, workspace.id, student_id)

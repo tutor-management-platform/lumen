@@ -1,8 +1,3 @@
-from abc import ABC, abstractmethod
-from typing import Any
+from collections.abc import Awaitable, Callable
 
-
-class UseCase(ABC):
-    @abstractmethod
-    async def execute(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        ...
+type UseCase[**P, R] = Callable[P, Awaitable[R]]

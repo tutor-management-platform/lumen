@@ -1,6 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.domain.enums import Role
@@ -10,7 +9,7 @@ from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 
 
-class AddStudentToRosterUseCase(UseCase):
+class AddStudentToRosterUseCase:
     def __init__(
         self,
         uow: UnitOfWork,
@@ -21,7 +20,7 @@ class AddStudentToRosterUseCase(UseCase):
         self.tutor_student_repo = tutor_student_repo
         self.identity_query_service = identity_query_service
 
-    async def execute(self, tutor_id: TutorId, command: AddStudentCommand) -> StudentEntry:
+    async def __call__(self, tutor_id: TutorId, command: AddStudentCommand) -> StudentEntry:
         student = await self._resolve(command)
 
         if student.role is not Role.STUDENT:

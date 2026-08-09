@@ -27,7 +27,7 @@ class TestUpdateStudent:
     ):
         command = UpdateStudentCommand(notes="Prefers evenings", custom_price=PRICE)
 
-        await use_case.execute(tutor_id, tutor_student.id, command)
+        await use_case(tutor_id, tutor_student.id, command)
 
         assert tutor_student.notes == "Prefers evenings"
         assert tutor_student.custom_price == PRICE
@@ -36,7 +36,7 @@ class TestUpdateStudent:
     async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
         tutor_student.update(notes="Prefers evenings", custom_price=PRICE)
 
-        await use_case.execute(tutor_id, tutor_student.id, UpdateStudentCommand())
+        await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
 
         assert tutor_student.notes is None
         assert tutor_student.custom_price is None
@@ -44,7 +44,7 @@ class TestUpdateStudent:
     async def test_leaves_the_status_alone(self, use_case, tutor_student, tutor_id):
         tutor_student.archive()
 
-        await use_case.execute(tutor_id, tutor_student.id, UpdateStudentCommand(notes="x"))
+        await use_case(tutor_id, tutor_student.id, UpdateStudentCommand(notes="x"))
 
         assert not tutor_student.is_active
 
@@ -54,7 +54,7 @@ class TestUpdateStudent:
         tutor_student_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(tutor_id, tutor_student.id, UpdateStudentCommand())
+            await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
 
         tutor_student_repo.update.assert_not_awaited()
 
@@ -62,7 +62,7 @@ class TestUpdateStudent:
         self, use_case, tutor_student_repo, tutor_student, other_tutor_id
     ):
         with pytest.raises(AccessDeniedError):
-            await use_case.execute(other_tutor_id, tutor_student.id, UpdateStudentCommand())
+            await use_case(other_tutor_id, tutor_student.id, UpdateStudentCommand())
 
         tutor_student_repo.update.assert_not_awaited()
 

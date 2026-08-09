@@ -15,10 +15,10 @@ def use_case(uow, user_repo) -> PurgeDeactivatedUsersUseCase:
 
 class TestPurgeDeactivatedUsers:
     async def test_reports_how_many_were_removed(self, use_case):
-        assert await use_case.execute() == 3
+        assert await use_case() == 3
 
     async def test_spares_anyone_deactivated_inside_the_retention_period(self, use_case, user_repo):
-        await use_case.execute()
+        await use_case()
 
         cutoff = user_repo.delete_deactivated_before.await_args.args[0]
         assert utcnow() - RETENTION_PERIOD - cutoff < timedelta(seconds=1)

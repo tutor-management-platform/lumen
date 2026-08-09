@@ -22,7 +22,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = [tutor_student]
         tutor_student_repo.count_by_tutor.return_value = 1
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert len(result.content) == 1
         assert result.content[0].entry == tutor_student
@@ -34,7 +34,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = [tutor_student]
         tutor_student_repo.count_by_tutor.return_value = 42
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert result.total_elements == 42
         assert result.total_pages == 3
@@ -45,7 +45,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = []
         tutor_student_repo.count_by_tutor.return_value = 0
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert result.content == []
         identity_query_service.get_by_ids.assert_not_awaited()
@@ -57,7 +57,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.count_by_tutor.return_value = 1
         identity_query_service.get_by_ids.return_value = []
 
-        result = await use_case.execute(tutor_id, None, page)
+        result = await use_case(tutor_id, None, page)
 
         assert result.content == []
         assert result.total_elements == 1
@@ -68,7 +68,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = []
         tutor_student_repo.count_by_tutor.return_value = 0
 
-        await use_case.execute(tutor_id, StudentStatus.ARCHIVED, page)
+        await use_case(tutor_id, StudentStatus.ARCHIVED, page)
 
         tutor_student_repo.count_by_tutor.assert_awaited_once_with(tutor_id, StudentStatus.ARCHIVED)
         tutor_student_repo.list_by_tutor.assert_awaited_once_with(
@@ -79,7 +79,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = []
         tutor_student_repo.count_by_tutor.return_value = 0
 
-        await use_case.execute(tutor_id, None, PageRequest(page=2, size=5))
+        await use_case(tutor_id, None, PageRequest(page=2, size=5))
 
         tutor_student_repo.list_by_tutor.assert_awaited_once_with(tutor_id, None, 5, 10)
 
@@ -97,7 +97,7 @@ class TestGetStudentDirectory:
         tutor_student_repo.list_by_tutor.return_value = [tutor_student, other]
         tutor_student_repo.count_by_tutor.return_value = 2
 
-        await use_case.execute(tutor_id, None, page)
+        await use_case(tutor_id, None, page)
 
         identity_query_service.get_by_ids.assert_awaited_once_with(
             [tutor_student.student_id, other.student_id]

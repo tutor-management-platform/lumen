@@ -1,5 +1,4 @@
 from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.services import IdentityQueryService
 from lumen.shared.domain.ids import TutorId, WorkspaceId
 from lumen.workspace.application.dto.workspace import WorkspaceMember
@@ -9,7 +8,7 @@ from lumen.workspace.domain.interfaces.repositories import (
 )
 
 
-class GetWorkspaceMembersUseCase(UseCase):
+class GetWorkspaceMembersUseCase:
     def __init__(
         self,
         workspace_repo: WorkspaceRepository,
@@ -20,7 +19,7 @@ class GetWorkspaceMembersUseCase(UseCase):
         self.membership_repo = membership_repo
         self.identity_query_service = identity_query_service
 
-    async def execute(self, tutor_id: TutorId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
+    async def __call__(self, tutor_id: TutorId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
         workspace = await self.workspace_repo.get_by_id(workspace_id)
         if workspace is None:
             raise ResourceNotFoundError("Workspace", workspace_id)

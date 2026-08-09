@@ -1,12 +1,11 @@
 from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.services import IdentityQueryService
 from lumen.shared.domain.ids import TutorId, TutorStudentId
 from lumen.student.application.dto.student import StudentEntry
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 
 
-class GetStudentDetailUseCase(UseCase):
+class GetStudentDetailUseCase:
     def __init__(
         self,
         tutor_student_repo: TutorStudentRepository,
@@ -15,7 +14,7 @@ class GetStudentDetailUseCase(UseCase):
         self.tutor_student_repo = tutor_student_repo
         self.identity_query_service = identity_query_service
 
-    async def execute(self, tutor_id: TutorId, tutor_student_id: TutorStudentId) -> StudentEntry:
+    async def __call__(self, tutor_id: TutorId, tutor_student_id: TutorStudentId) -> StudentEntry:
         entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
         if entry is None:
             raise ResourceNotFoundError("TutorStudent", tutor_student_id)

@@ -22,7 +22,7 @@ class TestUpdateWorkspace:
             name="Physics", description="Evening group", lesson_price=PRICE
         )
 
-        updated = await use_case.execute(tutor_id, workspace.id, command)
+        updated = await use_case(tutor_id, workspace.id, command)
 
         assert updated.name == "Physics"
         assert updated.description == "Evening group"
@@ -32,7 +32,7 @@ class TestUpdateWorkspace:
     async def test_keeps_the_fields_left_out(self, use_case, workspace, tutor_id):
         workspace.update(name="Math", description="Morning group", lesson_price=PRICE)
 
-        updated = await use_case.execute(
+        updated = await use_case(
             tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
         )
 
@@ -43,7 +43,7 @@ class TestUpdateWorkspace:
     async def test_bumps_the_update_timestamp(self, use_case, workspace, tutor_id):
         before = workspace.updated_at
 
-        updated = await use_case.execute(
+        updated = await use_case(
             tutor_id, workspace.id, UpdateWorkspaceCommand(description="Evening group")
         )
 
@@ -52,7 +52,7 @@ class TestUpdateWorkspace:
     async def test_leaves_the_status_alone(self, use_case, workspace, tutor_id):
         workspace.archive()
 
-        updated = await use_case.execute(
+        updated = await use_case(
             tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
         )
 
@@ -64,7 +64,7 @@ class TestUpdateWorkspace:
         workspace_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
+            await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
         workspace_repo.update.assert_not_awaited()
 
@@ -72,7 +72,7 @@ class TestUpdateWorkspace:
         self, use_case, workspace_repo, workspace, other_tutor_id
     ):
         with pytest.raises(AccessDeniedError):
-            await use_case.execute(
+            await use_case(
                 other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
             )
 

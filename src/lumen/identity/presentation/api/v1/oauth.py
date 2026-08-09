@@ -1,19 +1,17 @@
 import logging
-from typing import Annotated
 from urllib.parse import urlencode
 
 from authlib.integrations.base_client import OAuthError
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from starlette.responses import RedirectResponse
 
 from lumen.core.config import Settings
-from lumen.identity.application.usecases.auth import OAuthLoginUseCase
 from lumen.identity.presentation.api.dependencies import (
     CookieManagerDep,
     GoogleOAuthClientDep,
+    OAuthLoginUseCaseDep,
     SettingsDep,
     UowDep,
-    get_oauth_login_use_case,
 )
 
 log = logging.getLogger(__name__)
@@ -42,14 +40,14 @@ async def google_authorization(
 async def google_callback(
     request: Request,
     client: GoogleOAuthClientDep,
-    use_case: Annotated[OAuthLoginUseCase, Depends(get_oauth_login_use_case)],
+    use_case: OAuthLoginUseCaseDep,
     cookie_manager: CookieManagerDep,
     uow: UowDep,
     settings: SettingsDep,
 ) -> RedirectResponse:
     try:
         info = await client.complete(request)
-        tokens = await use_case.execute(info)
+        tokens = await use_case(info)
     except Exception as error:
         await uow.rollback()
         log.warning("Google login failed", exc_info=True)

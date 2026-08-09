@@ -1,33 +1,22 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.shared.domain.ids import StudentId, WorkspaceId
-from lumen.workspace.application.usecases import (
-    ActivateWorkspaceUseCase,
-    AddStudentToWorkspaceUseCase,
-    ArchiveWorkspaceUseCase,
-    CreateWorkspaceUseCase,
-    GetWorkspaceMembersUseCase,
-    GetWorkspacesUseCase,
-    GetWorkspaceUseCase,
-    RemoveStudentFromWorkspaceUseCase,
-    UpdateWorkspaceUseCase,
-)
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.presentation.api.dependencies import (
-    get_activate_workspace_use_case,
-    get_add_student_use_case,
-    get_archive_workspace_use_case,
-    get_create_workspace_use_case,
-    get_remove_student_use_case,
-    get_update_workspace_use_case,
-    get_workspace_members_use_case,
-    get_workspace_use_case,
-    get_workspaces_use_case,
+    ActivateWorkspaceUseCaseDep,
+    AddStudentToWorkspaceUseCaseDep,
+    ArchiveWorkspaceUseCaseDep,
+    CreateWorkspaceUseCaseDep,
+    GetWorkspacesUseCaseDep,
+    GetWorkspaceUseCaseDep,
+    RemoveStudentFromWorkspaceUseCaseDep,
+    UpdateWorkspaceUseCaseDep,
+    WorkspaceMembersUseCaseDep,
 )
 from lumen.workspace.presentation.api.schemas.workspace import (
     AddWorkspaceMemberRequest,
@@ -45,19 +34,19 @@ router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 async def create_workspace(
     request: CreateWorkspaceRequest,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[CreateWorkspaceUseCase, Depends(get_create_workspace_use_case)],
+    use_case: CreateWorkspaceUseCaseDep,
 ) -> WorkspaceResponse:
-    return WorkspaceResponse.of(await use_case.execute(tutor_id, request.to_command()))
+    return WorkspaceResponse.of(await use_case(tutor_id, request.to_command()))
 
 
 @router.get("")
 async def get_workspaces(
     tutor_id: CurrentTutorId,
     page_request: PageRequestDep,
-    use_case: Annotated[GetWorkspacesUseCase, Depends(get_workspaces_use_case)],
+    use_case: GetWorkspacesUseCaseDep,
     status_filter: Annotated[WorkspaceStatus | None, Query(alias="status")] = None,
 ) -> PageResponse[WorkspaceSummaryResponse]:
-    page = await use_case.execute(tutor_id, status_filter, page_request)
+    page = await use_case(tutor_id, status_filter, page_request)
     return PageResponse.of(
         [WorkspaceSummaryResponse.model_validate(item) for item in page.content],
         page_request,
@@ -69,9 +58,9 @@ async def get_workspaces(
 async def get_workspace(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[GetWorkspaceUseCase, Depends(get_workspace_use_case)],
+    use_case: GetWorkspaceUseCaseDep,
 ) -> WorkspaceResponse:
-    return WorkspaceResponse.of(await use_case.execute(tutor_id, workspace_id))
+    return WorkspaceResponse.of(await use_case(tutor_id, workspace_id))
 
 
 @router.patch("/{workspace_id}")
@@ -79,9 +68,9 @@ async def update_workspace(
     workspace_id: WorkspaceId,
     request: UpdateWorkspaceRequest,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[UpdateWorkspaceUseCase, Depends(get_update_workspace_use_case)],
+    use_case: UpdateWorkspaceUseCaseDep,
 ) -> WorkspaceResponse:
-    workspace = await use_case.execute(tutor_id, workspace_id, request.to_command())
+    workspace = await use_case(tutor_id, workspace_id, request.to_command())
     return WorkspaceResponse.of(workspace)
 
 
@@ -89,9 +78,9 @@ async def update_workspace(
 async def archive_workspace(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[ArchiveWorkspaceUseCase, Depends(get_archive_workspace_use_case)],
+    use_case: ArchiveWorkspaceUseCaseDep,
 ) -> Response:
-    await use_case.execute(tutor_id, workspace_id)
+    await use_case(tutor_id, workspace_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -99,9 +88,9 @@ async def archive_workspace(
 async def activate_workspace(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[ActivateWorkspaceUseCase, Depends(get_activate_workspace_use_case)],
+    use_case: ActivateWorkspaceUseCaseDep,
 ) -> Response:
-    await use_case.execute(tutor_id, workspace_id)
+    await use_case(tutor_id, workspace_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -110,9 +99,9 @@ async def add_member(
     workspace_id: WorkspaceId,
     request: AddWorkspaceMemberRequest,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[AddStudentToWorkspaceUseCase, Depends(get_add_student_use_case)],
+    use_case: AddStudentToWorkspaceUseCaseDep,
 ) -> WorkspaceMemberResponse:
-    member = await use_case.execute(tutor_id, workspace_id, StudentId(request.student_id))
+    member = await use_case(tutor_id, workspace_id, StudentId(request.student_id))
     return WorkspaceMemberResponse.of(member)
 
 
@@ -120,9 +109,9 @@ async def add_member(
 async def get_members(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[GetWorkspaceMembersUseCase, Depends(get_workspace_members_use_case)],
+    use_case: WorkspaceMembersUseCaseDep,
 ) -> list[WorkspaceMemberResponse]:
-    members = await use_case.execute(tutor_id, workspace_id)
+    members = await use_case(tutor_id, workspace_id)
     return [WorkspaceMemberResponse.of(member) for member in members]
 
 
@@ -131,7 +120,7 @@ async def remove_member(
     workspace_id: WorkspaceId,
     student_id: StudentId,
     tutor_id: CurrentTutorId,
-    use_case: Annotated[RemoveStudentFromWorkspaceUseCase, Depends(get_remove_student_use_case)],
+    use_case: RemoveStudentFromWorkspaceUseCaseDep,
 ) -> Response:
-    await use_case.execute(tutor_id, workspace_id, student_id)
+    await use_case(tutor_id, workspace_id, student_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

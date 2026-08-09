@@ -26,7 +26,7 @@ def command() -> RegisterUserCommand:
 
 class TestRegisterUser:
     async def test_stores_the_user(self, use_case, command, user_repo):
-        await use_case.execute(command)
+        await use_case(command)
 
         saved = user_repo.create.await_args.args[0]
         assert saved.email == "tutor@lumen.io"
@@ -34,26 +34,26 @@ class TestRegisterUser:
         assert saved.role is Role.TUTOR
 
     async def test_never_stores_the_raw_password(self, use_case, command, user_repo):
-        await use_case.execute(command)
+        await use_case(command)
 
         assert user_repo.create.await_args.args[0].password_hash == "hashed"
 
     async def test_hashes_the_password_given(self, use_case, command, password_hasher):
-        await use_case.execute(command)
+        await use_case(command)
 
         password_hasher.hash.assert_called_once_with("s3cret-password")
 
     async def test_creates_a_profile_for_a_tutor(
         self, use_case, command, user_repo, tutor_profile_repo
     ):
-        await use_case.execute(command)
+        await use_case(command)
 
         profile = tutor_profile_repo.create.await_args.args[0]
         assert isinstance(profile, TutorProfile)
         assert profile.user_id == user_repo.create.await_args.args[0].id
 
     async def test_creates_no_profile_for_a_student(self, use_case, command, tutor_profile_repo):
-        await use_case.execute(command.model_copy(update={"role": Role.STUDENT}))
+        await use_case(command.model_copy(update={"role": Role.STUDENT}))
 
         tutor_profile_repo.create.assert_not_awaited()
 
@@ -63,7 +63,7 @@ class TestRegisterUser:
         user_repo.exists_by_email.return_value = True
 
         with pytest.raises(ResourceAlreadyExistsError, match=re.escape("tutor@lumen.io")):
-            await use_case.execute(command)
+            await use_case(command)
 
         user_repo.create.assert_not_awaited()
         tutor_profile_repo.create.assert_not_awaited()

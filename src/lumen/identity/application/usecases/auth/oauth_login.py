@@ -1,6 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import TokenPair
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile, User
@@ -16,7 +15,7 @@ from lumen.identity.domain.interfaces.security import TokenService
 DEFAULT_ROLE = Role.TUTOR
 
 
-class OAuthLoginUseCase(UseCase):
+class OAuthLoginUseCase:
     def __init__(
         self,
         uow: UnitOfWork,
@@ -31,7 +30,7 @@ class OAuthLoginUseCase(UseCase):
         self.tutor_profile_repo = tutor_profile_repo
         self.token_service = token_service
 
-    async def execute(self, info: OAuthUserInfo) -> TokenPair:
+    async def __call__(self, info: OAuthUserInfo) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
             info.provider, info.provider_user_id
         )

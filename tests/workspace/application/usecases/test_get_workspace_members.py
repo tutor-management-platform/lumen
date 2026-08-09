@@ -16,7 +16,7 @@ class TestGetWorkspaceMembers:
     ):
         membership_repo.list_by_workspace.return_value = [membership]
 
-        members = await use_case.execute(tutor_id, workspace.id)
+        members = await use_case(tutor_id, workspace.id)
 
         assert len(members) == 1
         assert members[0].membership == membership
@@ -25,7 +25,7 @@ class TestGetWorkspaceMembers:
     async def test_skips_the_identity_lookup_when_empty(
         self, use_case, identity_query_service, workspace, tutor_id
     ):
-        members = await use_case.execute(tutor_id, workspace.id)
+        members = await use_case(tutor_id, workspace.id)
 
         assert members == []
         identity_query_service.get_by_ids.assert_not_awaited()
@@ -36,7 +36,7 @@ class TestGetWorkspaceMembers:
         membership_repo.list_by_workspace.return_value = [membership]
         identity_query_service.get_by_ids.return_value = []
 
-        assert await use_case.execute(tutor_id, workspace.id) == []
+        assert await use_case(tutor_id, workspace.id) == []
 
     async def test_looks_the_students_up_in_one_call(
         self,
@@ -51,7 +51,7 @@ class TestGetWorkspaceMembers:
         other = WorkspaceMembership(workspace_id=workspace.id, student_id=other_student_id)
         membership_repo.list_by_workspace.return_value = [membership, other]
 
-        await use_case.execute(tutor_id, workspace.id)
+        await use_case(tutor_id, workspace.id)
 
         identity_query_service.get_by_ids.assert_awaited_once_with(
             [membership.student_id, other_student_id]
@@ -63,8 +63,8 @@ class TestGetWorkspaceMembers:
         workspace_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(tutor_id, workspace.id)
+            await use_case(tutor_id, workspace.id)
 
     async def test_rejects_another_tutors_workspace(self, use_case, workspace, other_tutor_id):
         with pytest.raises(AccessDeniedError):
-            await use_case.execute(other_tutor_id, workspace.id)
+            await use_case(other_tutor_id, workspace.id)

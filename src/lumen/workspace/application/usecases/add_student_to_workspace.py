@@ -5,7 +5,6 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.core.usecase import UseCase
 from lumen.identity.application.services import IdentityQueryService
 from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
@@ -17,7 +16,7 @@ from lumen.workspace.domain.interfaces.repositories import (
 )
 
 
-class AddStudentToWorkspaceUseCase(UseCase):
+class AddStudentToWorkspaceUseCase:
     def __init__(
         self,
         uow: UnitOfWork,
@@ -32,7 +31,7 @@ class AddStudentToWorkspaceUseCase(UseCase):
         self.tutor_student_repo = tutor_student_repo
         self.identity_query_service = identity_query_service
 
-    async def execute(
+    async def __call__(
         self, tutor_id: TutorId, workspace_id: WorkspaceId, student_id: StudentId
     ) -> WorkspaceMember:
         workspace = await self.workspace_repo.get_by_id(workspace_id)

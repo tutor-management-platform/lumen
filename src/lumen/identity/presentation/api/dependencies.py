@@ -7,6 +7,15 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
+from lumen.core.usecase import UseCase
+from lumen.identity.application.dto.auth import (
+    LoginCommand,
+    RefreshTokenCommand,
+    RegisterUserCommand,
+    TokenPair,
+)
+from lumen.identity.application.dto.oauth import OAuthUserInfo
+from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
 from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.application.usecases.auth import (
     LoginUserUseCase,
@@ -21,6 +30,7 @@ from lumen.identity.application.usecases.users import (
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
+from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
@@ -158,6 +168,12 @@ def get_register_user_use_case(
     return RegisterUserUseCase(uow, user_repo, tutor_profile_repo, password_hasher)
 
 
+RegisterUserUseCaseDep = Annotated[
+    UseCase[[RegisterUserCommand], User],
+    Depends(get_register_user_use_case),
+]
+
+
 def get_login_use_case(
     uow: UowDep,
     user_repo: UserRepositoryDep,
@@ -167,10 +183,22 @@ def get_login_use_case(
     return LoginUserUseCase(uow, user_repo, password_hasher, token_service)
 
 
+LoginUseCaseDep = Annotated[
+    UseCase[[LoginCommand], TokenPair],
+    Depends(get_login_use_case),
+]
+
+
 def get_refresh_token_use_case(
     user_repo: UserRepositoryDep, token_service: TokenServiceDep
 ) -> RefreshTokenUseCase:
     return RefreshTokenUseCase(user_repo, token_service)
+
+
+RefreshTokenUseCaseDep = Annotated[
+    UseCase[[RefreshTokenCommand], TokenPair],
+    Depends(get_refresh_token_use_case),
+]
 
 
 def get_oauth_login_use_case(
@@ -185,18 +213,42 @@ def get_oauth_login_use_case(
     )
 
 
+OAuthLoginUseCaseDep = Annotated[
+    UseCase[[OAuthUserInfo], TokenPair],
+    Depends(get_oauth_login_use_case),
+]
+
+
 def get_change_password_use_case(
     uow: UowDep, user_repo: UserRepositoryDep, password_hasher: PasswordHasherDep
 ) -> ChangePasswordUseCase:
     return ChangePasswordUseCase(uow, user_repo, password_hasher)
 
 
+ChangePasswordUseCaseDep = Annotated[
+    UseCase[[UserId, ChangePasswordCommand], None],
+    Depends(get_change_password_use_case),
+]
+
+
 def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(user_repo)
 
 
+CurrentUserUseCaseDep = Annotated[
+    UseCase[[UserId], User],
+    Depends(get_current_user_use_case),
+]
+
+
 def get_update_user_use_case(uow: UowDep, user_repo: UserRepositoryDep) -> UpdateUserUseCase:
     return UpdateUserUseCase(uow, user_repo)
+
+
+UpdateUserUseCaseDep = Annotated[
+    UseCase[[UserId, UpdateUserCommand], User],
+    Depends(get_update_user_use_case),
+]
 
 
 def get_deactivate_user_use_case(
@@ -205,7 +257,19 @@ def get_deactivate_user_use_case(
     return DeactivateUserUseCase(uow, user_repo)
 
 
+DeactivateUserUseCaseDep = Annotated[
+    UseCase[[UserId], None],
+    Depends(get_deactivate_user_use_case),
+]
+
+
 def get_reactivate_user_use_case(
     uow: UowDep, user_repo: UserRepositoryDep
 ) -> ReactivateUserUseCase:
     return ReactivateUserUseCase(uow, user_repo)
+
+
+ReactivateUserUseCaseDep = Annotated[
+    UseCase[[UserId], None],
+    Depends(get_reactivate_user_use_case),
+]

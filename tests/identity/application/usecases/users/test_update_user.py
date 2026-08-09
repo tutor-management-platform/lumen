@@ -24,7 +24,7 @@ class TestUpdateUser:
             locale="pl",
         )
 
-        updated = await use_case.execute(user.id, command)
+        updated = await use_case(user.id, command)
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
@@ -44,7 +44,7 @@ class TestUpdateUser:
             locale="en",
         )
 
-        updated = await use_case.execute(user.id, UpdateUserCommand(full_name="Ada King"))
+        updated = await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
@@ -56,12 +56,12 @@ class TestUpdateUser:
     async def test_bumps_the_update_timestamp(self, use_case, user):
         before = user.updated_at
 
-        updated = await use_case.execute(user.id, UpdateUserCommand(bio="Mathematician"))
+        updated = await use_case(user.id, UpdateUserCommand(bio="Mathematician"))
 
         assert updated.updated_at > before
 
     async def test_leaves_the_email_and_role_alone(self, use_case, user):
-        updated = await use_case.execute(user.id, UpdateUserCommand(full_name="Ada King"))
+        updated = await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
 
         assert updated.email == "tutor@lumen.io"
         assert updated.role is Role.TUTOR
@@ -70,7 +70,7 @@ class TestUpdateUser:
         user_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case.execute(user.id, UpdateUserCommand(full_name="Ada King"))
+            await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
 
         user_repo.update.assert_not_awaited()
 
