@@ -9,20 +9,20 @@ from lumen.shared.domain.value_objects import Money
 class TestTutorProfileRepository:
     async def test_round_trips_a_profile_without_a_price(self, users, profiles, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
         profile = TutorProfile(user_id=user.id)
 
-        await profiles.save(profile)
+        await profiles.create(profile)
 
         assert (await profiles.get_by_user_id(user.id)).default_lesson_price is None
 
     async def test_round_trips_the_price_and_its_currency(self, users, profiles, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
         profile = TutorProfile(user_id=user.id)
         profile.update_pricing(Money(amount=Decimal("150.00"), currency="EUR"))
 
-        await profiles.save(profile)
+        await profiles.create(profile)
 
         assert (await profiles.get_by_user_id(user.id)).default_lesson_price == Money(
             amount=Decimal("150.00"), currency="EUR"
@@ -30,12 +30,12 @@ class TestTutorProfileRepository:
 
     async def test_updates_an_existing_profile(self, users, profiles, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
         profile = TutorProfile(user_id=user.id)
-        await profiles.save(profile)
+        await profiles.create(profile)
 
         profile.update_pricing(Money(amount=Decimal("200.00"), currency="PLN"))
-        await profiles.save(profile)
+        await profiles.update(profile)
 
         assert (await profiles.get_by_user_id(user.id)).default_lesson_price == Money(
             amount=Decimal("200.00"), currency="PLN"
@@ -48,8 +48,8 @@ class TestTutorProfileRepository:
         self, users, profiles, session, make_stored_user
     ):
         user = make_stored_user()
-        await users.save(user)
-        await profiles.save(TutorProfile(user_id=user.id))
+        await users.create(user)
+        await profiles.create(TutorProfile(user_id=user.id))
         await session.commit()
 
         await users.delete(user.id)

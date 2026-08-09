@@ -6,8 +6,8 @@ from lumen.student.domain.enums import StudentStatus
 
 
 @pytest.fixture
-def use_case(tutor_student_repo) -> ActivateStudentUseCase:
-    return ActivateStudentUseCase(tutor_student_repo)
+def use_case(uow, tutor_student_repo) -> ActivateStudentUseCase:
+    return ActivateStudentUseCase(uow, tutor_student_repo)
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ class TestActivateStudent:
         await use_case.execute(tutor_id, tutor_student.id)
 
         assert tutor_student.status is StudentStatus.ACTIVE
-        tutor_student_repo.save.assert_awaited_once_with(tutor_student)
+        tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_rejects_an_already_active_entry(self, use_case, tutor_student, tutor_id):
         tutor_student.activate()
@@ -40,7 +40,7 @@ class TestActivateStudent:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(tutor_id, tutor_student.id)
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.update.assert_not_awaited()
 
     async def test_rejects_another_tutors_entry(
         self, use_case, tutor_student_repo, tutor_student, other_tutor_id
@@ -48,4 +48,4 @@ class TestActivateStudent:
         with pytest.raises(AccessDeniedError):
             await use_case.execute(other_tutor_id, tutor_student.id)
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.update.assert_not_awaited()

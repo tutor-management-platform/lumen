@@ -11,8 +11,8 @@ PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(workspace_repo) -> CreateWorkspaceUseCase:
-    return CreateWorkspaceUseCase(workspace_repo)
+def use_case(uow, workspace_repo) -> CreateWorkspaceUseCase:
+    return CreateWorkspaceUseCase(uow, workspace_repo)
 
 
 class TestCreateWorkspace:
@@ -22,7 +22,7 @@ class TestCreateWorkspace:
         assert created.tutor_id == tutor_id
         assert created.name == "Math"
         assert created.status is WorkspaceStatus.ACTIVE
-        workspace_repo.save.assert_awaited_once_with(created)
+        workspace_repo.create.assert_awaited_once_with(created)
 
     async def test_keeps_the_optional_fields(self, use_case, tutor_id):
         command = CreateWorkspaceCommand(

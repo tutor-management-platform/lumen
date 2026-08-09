@@ -7,8 +7,8 @@ from lumen.identity.domain.exceptions import InvalidCredentialsError, UserDeacti
 
 
 @pytest.fixture
-def use_case(user_repo, password_hasher, token_service) -> LoginUserUseCase:
-    return LoginUserUseCase(user_repo, password_hasher, token_service)
+def use_case(uow, user_repo, password_hasher, token_service) -> LoginUserUseCase:
+    return LoginUserUseCase(uow, user_repo, password_hasher, token_service)
 
 
 @pytest.fixture
@@ -35,14 +35,14 @@ class TestLoginUser:
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
+        token_service.create_refresh_token.assert_called_once_with(user.id)
 
     async def test_records_the_login(self, use_case, command, user_repo, user):
         user_repo.get_by_email.return_value = user
 
         await use_case.execute(command)
 
-        assert user_repo.save.await_args.args[0].last_login_at is not None
+        assert user_repo.update.await_args.args[0].last_login_at is not None
 
     async def test_rejects_an_unknown_email(self, use_case, command, user_repo):
         user_repo.get_by_email.return_value = None

@@ -1,10 +1,11 @@
-from typing import Annotated, Final
+from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import Settings, get_settings
-from lumen.core.db.session import get_session
+from lumen.core.db.session import get_session, get_uow
+from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
 from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.application.usecases.auth import (
@@ -48,6 +49,7 @@ from lumen.shared.domain.ids import TutorId, UserId
 
 BEARER_PREFIX = "Bearer "
 
+UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -97,7 +99,9 @@ def get_cookie_manager(settings: SettingsDep) -> AuthCookieManager:
 
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 TutorProfileRepositoryDep = Annotated[TutorProfileRepository, Depends(get_tutor_profile_repository)]
-OAuthConnectionRepositoryDep = Annotated[OAuthConnectionRepository, Depends(get_oauth_connection_repository)]
+OAuthConnectionRepositoryDep = Annotated[
+    OAuthConnectionRepository, Depends(get_oauth_connection_repository)
+]
 GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
@@ -146,19 +150,21 @@ IdentityQueryServiceDep = Annotated[IdentityQueryService, Depends(get_identity_q
 
 
 def get_register_user_use_case(
+    uow: UowDep,
     user_repo: UserRepositoryDep,
     tutor_profile_repo: TutorProfileRepositoryDep,
     password_hasher: PasswordHasherDep,
 ) -> RegisterUserUseCase:
-    return RegisterUserUseCase(user_repo, tutor_profile_repo, password_hasher)
+    return RegisterUserUseCase(uow, user_repo, tutor_profile_repo, password_hasher)
 
 
 def get_login_use_case(
+    uow: UowDep,
     user_repo: UserRepositoryDep,
     password_hasher: PasswordHasherDep,
     token_service: TokenServiceDep,
 ) -> LoginUserUseCase:
-    return LoginUserUseCase(user_repo, password_hasher, token_service)
+    return LoginUserUseCase(uow, user_repo, password_hasher, token_service)
 
 
 def get_refresh_token_use_case(
@@ -168,31 +174,38 @@ def get_refresh_token_use_case(
 
 
 def get_oauth_login_use_case(
+    uow: UowDep,
     user_repo: UserRepositoryDep,
     oauth_connection_repo: OAuthConnectionRepositoryDep,
     tutor_profile_repo: TutorProfileRepositoryDep,
     token_service: TokenServiceDep,
 ) -> OAuthLoginUseCase:
-    return OAuthLoginUseCase(user_repo, oauth_connection_repo, tutor_profile_repo, token_service)
+    return OAuthLoginUseCase(
+        uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+    )
 
 
 def get_change_password_use_case(
-    user_repo: UserRepositoryDep, password_hasher: PasswordHasherDep
+    uow: UowDep, user_repo: UserRepositoryDep, password_hasher: PasswordHasherDep
 ) -> ChangePasswordUseCase:
-    return ChangePasswordUseCase(user_repo, password_hasher)
+    return ChangePasswordUseCase(uow, user_repo, password_hasher)
 
 
 def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(user_repo)
 
 
-def get_update_user_use_case(user_repo: UserRepositoryDep) -> UpdateUserUseCase:
-    return UpdateUserUseCase(user_repo)
+def get_update_user_use_case(uow: UowDep, user_repo: UserRepositoryDep) -> UpdateUserUseCase:
+    return UpdateUserUseCase(uow, user_repo)
 
 
-def get_deactivate_user_use_case(user_repo: UserRepositoryDep) -> DeactivateUserUseCase:
-    return DeactivateUserUseCase(user_repo)
+def get_deactivate_user_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep
+) -> DeactivateUserUseCase:
+    return DeactivateUserUseCase(uow, user_repo)
 
 
-def get_reactivate_user_use_case(user_repo: UserRepositoryDep) -> ReactivateUserUseCase:
-    return ReactivateUserUseCase(user_repo)
+def get_reactivate_user_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep
+) -> ReactivateUserUseCase:
+    return ReactivateUserUseCase(uow, user_repo)

@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.domain.enums import Role
@@ -61,3 +62,8 @@ def identity_query_service(student_summary) -> AsyncMock:
     service.get_by_id.return_value = student_summary
     service.get_by_ids.return_value = [student_summary]
     return service
+
+
+@pytest.fixture
+def uow() -> AsyncMock:
+    return AsyncMock(spec=UnitOfWork)

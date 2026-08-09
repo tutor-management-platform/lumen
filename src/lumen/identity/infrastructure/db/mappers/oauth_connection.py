@@ -28,7 +28,7 @@ class OAuthConnectionMapper(BaseMapper[OAuthConnection, OAuthConnectionModel]):
             updated_at=model.updated_at,
         )
 
-    def to_columns(self, entity: OAuthConnection) -> dict[str, Any]:
+    def to_dict(self, entity: OAuthConnection) -> dict[str, Any]:
         return {
             "id": entity.id,
             "user_id": entity.user_id,

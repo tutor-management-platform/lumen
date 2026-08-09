@@ -23,9 +23,9 @@ class WorkspaceMapper(BaseMapper[Workspace, WorkspaceModel]):
             updated_at=model.updated_at,
         )
 
-    def to_columns(self, entity: Workspace) -> dict[str, Any]:
+    def to_dict(self, entity: Workspace) -> dict[str, Any]:
         price = entity.lesson_price
-        return super().to_columns(entity) | {
+        return super().to_dict(entity) | {
             "lesson_price": price.amount if price else None,
             "currency": price.currency if price else None,
             "status": entity.status.value,

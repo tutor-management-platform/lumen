@@ -310,7 +310,7 @@ class TestCallbackFailure:
         async def boom(self, connection):
             raise RuntimeError("connection store is down")
 
-        monkeypatch.setattr(SqlAlchemyOAuthConnectionRepository, "save", boom)
+        monkeypatch.setattr(SqlAlchemyOAuthConnectionRepository, "create", boom)
 
         await client.get("/api/auth/callback/google")
 

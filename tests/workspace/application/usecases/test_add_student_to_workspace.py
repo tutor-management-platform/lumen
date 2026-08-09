@@ -11,10 +11,10 @@ from lumen.workspace.application.usecases import AddStudentToWorkspaceUseCase
 
 @pytest.fixture
 def use_case(
-    workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+    uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+        uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
     )
 
 
@@ -26,7 +26,7 @@ class TestAddStudentToWorkspace:
 
         assert result.membership.workspace_id == workspace.id
         assert result.membership.student_id == student_id
-        membership_repo.save.assert_awaited_once_with(result.membership)
+        membership_repo.create.assert_awaited_once_with(result.membership)
 
     async def test_returns_the_student_alongside_the_membership(
         self, use_case, workspace, tutor_id, student_id
@@ -44,7 +44,7 @@ class TestAddStudentToWorkspace:
         with pytest.raises(InvalidInputError, match="roster"):
             await use_case.execute(tutor_id, workspace.id, student_id)
 
-        membership_repo.save.assert_not_awaited()
+        membership_repo.create.assert_not_awaited()
 
     async def test_checks_the_roster_against_the_calling_tutor(
         self, use_case, tutor_student_repo, workspace, tutor_id, student_id
@@ -61,7 +61,7 @@ class TestAddStudentToWorkspace:
         with pytest.raises(ResourceAlreadyExistsError):
             await use_case.execute(tutor_id, workspace.id, student_id)
 
-        membership_repo.save.assert_not_awaited()
+        membership_repo.create.assert_not_awaited()
 
     async def test_rejects_an_unknown_workspace(
         self, use_case, workspace_repo, membership_repo, workspace, tutor_id, student_id
@@ -71,7 +71,7 @@ class TestAddStudentToWorkspace:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(tutor_id, workspace.id, student_id)
 
-        membership_repo.save.assert_not_awaited()
+        membership_repo.create.assert_not_awaited()
 
     async def test_rejects_another_tutors_workspace(
         self, use_case, membership_repo, workspace, other_tutor_id, student_id
@@ -79,7 +79,7 @@ class TestAddStudentToWorkspace:
         with pytest.raises(AccessDeniedError):
             await use_case.execute(other_tutor_id, workspace.id, student_id)
 
-        membership_repo.save.assert_not_awaited()
+        membership_repo.create.assert_not_awaited()
 
     async def test_rejects_a_student_whose_account_is_gone(
         self, use_case, identity_query_service, workspace, tutor_id, student_id

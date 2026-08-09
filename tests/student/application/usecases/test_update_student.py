@@ -11,8 +11,8 @@ PRICE = Money(amount=Decimal("120.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(tutor_student_repo) -> UpdateStudentUseCase:
-    return UpdateStudentUseCase(tutor_student_repo)
+def use_case(uow, tutor_student_repo) -> UpdateStudentUseCase:
+    return UpdateStudentUseCase(uow, tutor_student_repo)
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ class TestUpdateStudent:
 
         assert tutor_student.notes == "Prefers evenings"
         assert tutor_student.custom_price == PRICE
-        tutor_student_repo.save.assert_awaited_once_with(tutor_student)
+        tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
         tutor_student.update(notes="Prefers evenings", custom_price=PRICE)
@@ -56,7 +56,7 @@ class TestUpdateStudent:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(tutor_id, tutor_student.id, UpdateStudentCommand())
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.update.assert_not_awaited()
 
     async def test_rejects_another_tutors_entry(
         self, use_case, tutor_student_repo, tutor_student, other_tutor_id
@@ -64,7 +64,7 @@ class TestUpdateStudent:
         with pytest.raises(AccessDeniedError):
             await use_case.execute(other_tutor_id, tutor_student.id, UpdateStudentCommand())
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.update.assert_not_awaited()
 
     def test_rejects_oversized_notes(self):
         with pytest.raises(ValueError, match="notes"):

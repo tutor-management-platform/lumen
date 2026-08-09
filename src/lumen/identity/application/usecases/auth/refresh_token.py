@@ -20,10 +20,7 @@ class RefreshTokenUseCase(UseCase):
         if not user.is_active:
             raise UserDeactivatedError("Account is deactivated")
 
-        if claims.token_version != user.token_version:
-            raise TokenRevokedError("Token has been revoked")
-
         return TokenPair(
             access_token=self.token_service.create_access_token(user.id, user.email, user.role),
-            refresh_token=self.token_service.create_refresh_token(user.id, user.token_version),
+            refresh_token=self.token_service.create_refresh_token(user.id),
         )

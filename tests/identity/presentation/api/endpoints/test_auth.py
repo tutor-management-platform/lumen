@@ -112,19 +112,6 @@ class TestRefresh:
 
         assert response.status_code == 401
 
-    async def test_rejects_a_token_revoked_by_a_password_change(self, client, signed_in):
-        stale = client.cookies.get("refresh_token")
-        await client.post(
-            "/api/auth/change-password",
-            json={"currentPassword": signed_in["password"], "newPassword": "n3w-password"},
-        )
-        client.cookies.set("refresh_token", stale, path="/api/auth")
-
-        response = await client.post("/api/auth/refresh")
-
-        assert response.status_code == 401
-        assert response.json()["message"] == "Token has been revoked"
-
 
 class TestChangePassword:
     async def test_swaps_the_password(self, client, signed_in):

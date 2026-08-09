@@ -7,8 +7,8 @@ from lumen.identity.domain.exceptions import IncorrectPasswordError, Passwordles
 
 
 @pytest.fixture
-def use_case(user_repo, password_hasher) -> ChangePasswordUseCase:
-    return ChangePasswordUseCase(user_repo, password_hasher)
+def use_case(uow, user_repo, password_hasher) -> ChangePasswordUseCase:
+    return ChangePasswordUseCase(uow, user_repo, password_hasher)
 
 
 @pytest.fixture
@@ -25,14 +25,7 @@ class TestChangePassword:
         password_hasher.verify.assert_called_once_with("s3cret-password", "hashed")
         password_hasher.hash.assert_called_once_with("n3w-password")
         assert user.password_hash == "new-hash"
-        user_repo.save.assert_awaited_once_with(user)
-
-    async def test_revokes_the_refresh_tokens_already_issued(self, use_case, command, user):
-        before = user.token_version
-
-        await use_case.execute(user.id, command)
-
-        assert user.token_version == before + 1
+        user_repo.update.assert_awaited_once_with(user)
 
     async def test_rejects_a_wrong_current_password(
         self, use_case, command, user_repo, password_hasher, user
@@ -43,7 +36,7 @@ class TestChangePassword:
             await use_case.execute(user.id, command)
 
         assert user.password_hash == "hashed"
-        user_repo.save.assert_not_awaited()
+        user_repo.update.assert_not_awaited()
 
     async def test_rejects_an_account_without_a_password(
         self, use_case, command, user_repo, password_hasher, user
@@ -54,7 +47,7 @@ class TestChangePassword:
             await use_case.execute(user.id, command)
 
         password_hasher.verify.assert_not_called()
-        user_repo.save.assert_not_awaited()
+        user_repo.update.assert_not_awaited()
 
     async def test_rejects_an_unknown_user(self, use_case, command, user_repo, user):
         user_repo.get_by_id.return_value = None

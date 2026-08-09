@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from lumen.identity.presentation.api.endpoints import auth, user
+from lumen.identity.presentation.api.v1 import auth, user
 
 router = APIRouter()
 router.include_router(auth.router)

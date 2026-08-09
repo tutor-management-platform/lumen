@@ -1,8 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.entities import User
@@ -11,34 +10,18 @@ from lumen.identity.infrastructure.db.mappers import user_mapper
 from lumen.identity.infrastructure.db.models import UserModel
 from lumen.shared.domain.ids import UserId
 
-UPDATABLE = (
-    "email",
-    "password_hash",
-    "full_name",
-    "phone",
-    "avatar_url",
-    "bio",
-    "role",
-    "timezone",
-    "locale",
-    "last_login_at",
-    "deactivated_at",
-    "token_version",
-    "updated_at",
-)
-
 
 class SqlAlchemyUserRepository(UserRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save(self, user: User) -> None:
-        statement = insert(UserModel).values(**user_mapper.to_columns(user))
+    async def create(self, user: User) -> None:
+        await self.session.execute(insert(UserModel).values(**user_mapper.to_dict(user)))
+
+    async def update(self, user: User) -> None:
+        values = user_mapper.to_dict(user)
         await self.session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[UserModel.id],
-                set_={column: statement.excluded[column] for column in UPDATABLE},
-            )
+            update(UserModel).where(UserModel.id == values.pop("id")).values(**values)
         )
 
     async def get_by_id(self, user_id: UserId) -> User | None:

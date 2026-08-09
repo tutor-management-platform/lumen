@@ -30,7 +30,7 @@ async def stored_roster(roster, make_entry, stored_users):
         entry = make_entry(student_id=StudentId(other.id))
         if index == 0:
             entry.archive()
-        await roster.save(entry)
+        await roster.create(entry)
         entries.append(entry)
     return entries
 
@@ -39,7 +39,7 @@ class TestSave:
     async def test_round_trips_a_new_entry(self, roster, make_entry):
         entry = make_entry()
 
-        await roster.save(entry)
+        await roster.create(entry)
 
         assert await roster.get_by_id(entry.id) == entry
 
@@ -48,7 +48,7 @@ class TestSave:
         entry.update(notes="Prefers evenings", custom_price=PRICE)
         entry.archive()
 
-        await roster.save(entry)
+        await roster.create(entry)
         loaded = await roster.get_by_id(entry.id)
 
         assert loaded.notes == "Prefers evenings"
@@ -58,7 +58,7 @@ class TestSave:
     async def test_keeps_a_missing_price_empty(self, roster, make_entry):
         entry = make_entry()
 
-        await roster.save(entry)
+        await roster.create(entry)
 
         assert (await roster.get_by_id(entry.id)).custom_price is None
 
@@ -66,10 +66,10 @@ class TestSave:
         self, roster, make_entry, tutor_id
     ):
         entry = make_entry()
-        await roster.save(entry)
+        await roster.create(entry)
 
         entry.update(notes="Second pass", custom_price=None)
-        await roster.save(entry)
+        await roster.update(entry)
 
         assert (await roster.get_by_id(entry.id)).notes == "Second pass"
         assert await roster.count_by_tutor(tutor_id, None) == 1
@@ -80,7 +80,7 @@ class TestSave:
 
 class TestExists:
     async def test_finds_a_stored_pairing(self, roster, make_entry, tutor_id, student_id):
-        await roster.save(make_entry())
+        await roster.create(make_entry())
 
         assert await roster.exists(tutor_id, student_id) is True
 
@@ -88,7 +88,7 @@ class TestExists:
         assert await roster.exists(tutor_id, student_id) is False
 
     async def test_does_not_leak_across_tutors(self, roster, make_entry, student_id):
-        await roster.save(make_entry())
+        await roster.create(make_entry())
 
         assert await roster.exists(student_id, student_id) is False
 
@@ -124,7 +124,7 @@ class TestListByTutor:
 
 class TestCountByTutor:
     async def test_counts_the_matching_rows(self, roster, make_entry, tutor_id):
-        await roster.save(make_entry())
+        await roster.create(make_entry())
 
         assert await roster.count_by_tutor(tutor_id, None) == 1
         assert await roster.count_by_tutor(tutor_id, StudentStatus.ACTIVE) == 1
@@ -140,7 +140,7 @@ class TestCountByTutor:
 class TestCascade:
     async def test_drops_the_row_with_the_student(self, roster, make_entry, session, student_id):
         entry = make_entry()
-        await roster.save(entry)
+        await roster.create(entry)
 
         await session.execute(
             sa.text('DELETE FROM "user" WHERE id = :id'), {"id": UserId(student_id)}

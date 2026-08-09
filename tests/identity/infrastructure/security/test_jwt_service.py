@@ -51,28 +51,26 @@ class TestAccessToken:
 
 
 class TestRefreshToken:
-    def test_carries_the_version_used_for_revocation(self, tokens, user_id):
-        claims = decode(tokens.create_refresh_token(user_id, 3))
+    def test_carries_the_user_it_was_issued_for(self, tokens, user_id):
+        claims = decode(tokens.create_refresh_token(user_id))
 
         assert claims["sub"] == str(user_id)
         assert claims["type"] == "refresh"
-        assert claims["ver"] == 3
 
-    def test_round_trips_the_user_and_version(self, tokens, user_id):
-        validated = tokens.decode_refresh_token(tokens.create_refresh_token(user_id, 7))
+    def test_round_trips_the_user(self, tokens, user_id):
+        validated = tokens.decode_refresh_token(tokens.create_refresh_token(user_id))
 
         assert validated.user_id == user_id
-        assert validated.token_version == 7
 
     def test_expires_after_the_configured_window(self, tokens, user_id):
-        claims = decode(tokens.create_refresh_token(user_id, 0))
+        claims = decode(tokens.create_refresh_token(user_id))
 
         assert claims["exp"] - claims["iat"] == timedelta(days=7).total_seconds()
 
 
 class TestValidation:
     def test_rejects_a_refresh_token_used_as_an_access_token(self, tokens, user_id):
-        refresh = tokens.create_refresh_token(user_id, 0)
+        refresh = tokens.create_refresh_token(user_id)
 
         with pytest.raises(AuthenticationError, match="Invalid token type"):
             tokens.decode_access_token(refresh)

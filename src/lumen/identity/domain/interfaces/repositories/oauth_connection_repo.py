@@ -8,7 +8,10 @@ from lumen.shared.domain.ids import UserId
 
 class OAuthConnectionRepository(Protocol):
     @abstractmethod
-    async def save(self, connection: OAuthConnection) -> None: ...
+    async def create(self, connection: OAuthConnection) -> None: ...
+
+    @abstractmethod
+    async def update(self, connection: OAuthConnection) -> None: ...
 
     @abstractmethod
     async def get_by_provider_user_id(

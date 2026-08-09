@@ -12,8 +12,8 @@ from lumen.student.domain.enums import StudentStatus
 
 
 @pytest.fixture
-def use_case(tutor_student_repo, identity_query_service) -> AddStudentToRosterUseCase:
-    return AddStudentToRosterUseCase(tutor_student_repo, identity_query_service)
+def use_case(uow, tutor_student_repo, identity_query_service) -> AddStudentToRosterUseCase:
+    return AddStudentToRosterUseCase(uow, tutor_student_repo, identity_query_service)
 
 
 class TestAddStudentToRoster:
@@ -25,7 +25,7 @@ class TestAddStudentToRoster:
         assert result.entry.tutor_id == tutor_id
         assert result.entry.student_id == student_id
         assert result.entry.status is StudentStatus.ACTIVE
-        tutor_student_repo.save.assert_awaited_once_with(result.entry)
+        tutor_student_repo.create.assert_awaited_once_with(result.entry)
 
     async def test_returns_the_student_alongside_the_entry(self, use_case, tutor_id, student_id):
         result = await use_case.execute(tutor_id, AddStudentCommand(student_id=student_id))
@@ -53,7 +53,7 @@ class TestAddStudentToRoster:
         with pytest.raises(InvalidInputError, match="studentId or email"):
             await use_case.execute(tutor_id, AddStudentCommand())
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.create.assert_not_awaited()
 
     @pytest.mark.parametrize("field", ["student_id", "email"])
     async def test_rejects_an_unknown_user(
@@ -90,4 +90,4 @@ class TestAddStudentToRoster:
         with pytest.raises(ResourceAlreadyExistsError):
             await use_case.execute(tutor_id, AddStudentCommand(student_id=student_id))
 
-        tutor_student_repo.save.assert_not_awaited()
+        tutor_student_repo.create.assert_not_awaited()

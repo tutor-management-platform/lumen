@@ -1,5 +1,4 @@
-from sqlalchemy import ColumnElement, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.shared.domain.ids import TutorId, WorkspaceId
@@ -8,8 +7,6 @@ from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
 from lumen.workspace.infrastructure.db.mappers import workspace_mapper
 from lumen.workspace.infrastructure.db.models import WorkspaceModel
-
-UPDATABLE = ("name", "description", "lesson_price", "currency", "status", "updated_at")
 
 
 def _filters(tutor_id: TutorId, status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
@@ -23,13 +20,15 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save(self, workspace: Workspace) -> None:
-        statement = insert(WorkspaceModel).values(**workspace_mapper.to_columns(workspace))
+    async def create(self, workspace: Workspace) -> None:
         await self.session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[WorkspaceModel.id],
-                set_={column: statement.excluded[column] for column in UPDATABLE},
-            )
+            insert(WorkspaceModel).values(**workspace_mapper.to_dict(workspace))
+        )
+
+    async def update(self, workspace: Workspace) -> None:
+        values = workspace_mapper.to_dict(workspace)
+        await self.session.execute(
+            update(WorkspaceModel).where(WorkspaceModel.id == values.pop("id")).values(**values)
         )
 
     async def get_by_id(self, workspace_id: WorkspaceId) -> Workspace | None:

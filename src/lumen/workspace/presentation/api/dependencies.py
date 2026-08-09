@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session
+from lumen.core.db.session import get_session, get_uow
+from lumen.core.db.uow import UnitOfWork
 from lumen.identity.presentation.api import IdentityQueryServiceDep
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.usecases import (
@@ -26,6 +27,7 @@ from lumen.workspace.infrastructure.db.repositories import (
     SqlAlchemyWorkspaceRepository,
 )
 
+UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
@@ -44,15 +46,17 @@ MembershipRepositoryDep = Annotated[
 
 
 def get_create_workspace_use_case(
+    uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
 ) -> CreateWorkspaceUseCase:
-    return CreateWorkspaceUseCase(workspace_repo)
+    return CreateWorkspaceUseCase(uow, workspace_repo)
 
 
 def get_update_workspace_use_case(
+    uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
 ) -> UpdateWorkspaceUseCase:
-    return UpdateWorkspaceUseCase(workspace_repo)
+    return UpdateWorkspaceUseCase(uow, workspace_repo)
 
 
 def get_workspace_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspaceUseCase:
@@ -64,32 +68,37 @@ def get_workspaces_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorksp
 
 
 def get_archive_workspace_use_case(
+    uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
 ) -> ArchiveWorkspaceUseCase:
-    return ArchiveWorkspaceUseCase(workspace_repo)
+    return ArchiveWorkspaceUseCase(uow, workspace_repo)
 
 
 def get_activate_workspace_use_case(
+    uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
 ) -> ActivateWorkspaceUseCase:
-    return ActivateWorkspaceUseCase(workspace_repo)
+    return ActivateWorkspaceUseCase(uow, workspace_repo)
 
 
 def get_add_student_use_case(
+    uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     identity_query_service: IdentityQueryServiceDep,
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+        uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
     )
 
 
 def get_remove_student_use_case(
-    workspace_repo: WorkspaceRepositoryDep, membership_repo: MembershipRepositoryDep
+    uow: UowDep,
+    workspace_repo: WorkspaceRepositoryDep,
+    membership_repo: MembershipRepositoryDep,
 ) -> RemoveStudentFromWorkspaceUseCase:
-    return RemoveStudentFromWorkspaceUseCase(workspace_repo, membership_repo)
+    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo)
 
 
 def get_workspace_members_use_case(

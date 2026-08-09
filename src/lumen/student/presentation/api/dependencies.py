@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session
+from lumen.core.db.session import get_session, get_uow
+from lumen.core.db.uow import UnitOfWork
 from lumen.identity.presentation.api import IdentityQueryServiceDep
 from lumen.student.application.usecases import (
     ActivateStudentUseCase,
@@ -16,6 +17,7 @@ from lumen.student.application.usecases import (
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
 
+UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
@@ -27,10 +29,11 @@ TutorStudentRepositoryDep = Annotated[TutorStudentRepository, Depends(get_tutor_
 
 
 def get_add_student_use_case(
+    uow: UowDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     identity_query_service: IdentityQueryServiceDep,
 ) -> AddStudentToRosterUseCase:
-    return AddStudentToRosterUseCase(tutor_student_repo, identity_query_service)
+    return AddStudentToRosterUseCase(uow, tutor_student_repo, identity_query_service)
 
 
 def get_student_directory_use_case(
@@ -48,18 +51,21 @@ def get_student_detail_use_case(
 
 
 def get_update_student_use_case(
+    uow: UowDep,
     tutor_student_repo: TutorStudentRepositoryDep,
 ) -> UpdateStudentUseCase:
-    return UpdateStudentUseCase(tutor_student_repo)
+    return UpdateStudentUseCase(uow, tutor_student_repo)
 
 
 def get_archive_student_use_case(
+    uow: UowDep,
     tutor_student_repo: TutorStudentRepositoryDep,
 ) -> ArchiveStudentUseCase:
-    return ArchiveStudentUseCase(tutor_student_repo)
+    return ArchiveStudentUseCase(uow, tutor_student_repo)
 
 
 def get_activate_student_use_case(
+    uow: UowDep,
     tutor_student_repo: TutorStudentRepositoryDep,
 ) -> ActivateStudentUseCase:
-    return ActivateStudentUseCase(tutor_student_repo)
+    return ActivateStudentUseCase(uow, tutor_student_repo)

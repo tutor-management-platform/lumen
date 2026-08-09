@@ -12,8 +12,8 @@ PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(workspace_repo) -> UpdateWorkspaceUseCase:
-    return UpdateWorkspaceUseCase(workspace_repo)
+def use_case(uow, workspace_repo) -> UpdateWorkspaceUseCase:
+    return UpdateWorkspaceUseCase(uow, workspace_repo)
 
 
 class TestUpdateWorkspace:
@@ -27,7 +27,7 @@ class TestUpdateWorkspace:
         assert updated.name == "Physics"
         assert updated.description == "Evening group"
         assert updated.lesson_price == PRICE
-        workspace_repo.save.assert_awaited_once_with(workspace)
+        workspace_repo.update.assert_awaited_once_with(workspace)
 
     async def test_keeps_the_fields_left_out(self, use_case, workspace, tutor_id):
         workspace.update(name="Math", description="Morning group", lesson_price=PRICE)
@@ -66,7 +66,7 @@ class TestUpdateWorkspace:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
-        workspace_repo.save.assert_not_awaited()
+        workspace_repo.update.assert_not_awaited()
 
     async def test_rejects_another_tutors_workspace(
         self, use_case, workspace_repo, workspace, other_tutor_id
@@ -76,7 +76,7 @@ class TestUpdateWorkspace:
                 other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
             )
 
-        workspace_repo.save.assert_not_awaited()
+        workspace_repo.update.assert_not_awaited()
 
     @pytest.mark.parametrize("name", ["", "   ", "x" * 256])
     def test_rejects_an_unusable_name(self, name):

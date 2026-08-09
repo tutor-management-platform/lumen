@@ -18,14 +18,14 @@ async def stored_workspaces(workspaces, make_workspace):
         workspace = make_workspace(name=f"Class {index}")
         if index == 0:
             workspace.archive()
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
         built.append(workspace)
     return built
 
 
 class TestSave:
     async def test_round_trips_a_new_workspace(self, workspaces, workspace):
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
 
         assert await workspaces.get_by_id(workspace.id) == workspace
 
@@ -33,7 +33,7 @@ class TestSave:
         workspace.update(name="Physics", description="Evening group", lesson_price=PRICE)
         workspace.archive()
 
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
         loaded = await workspaces.get_by_id(workspace.id)
 
         assert loaded.name == "Physics"
@@ -42,17 +42,17 @@ class TestSave:
         assert loaded.status is WorkspaceStatus.ARCHIVED
 
     async def test_keeps_a_missing_price_empty(self, workspaces, workspace):
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
 
         assert (await workspaces.get_by_id(workspace.id)).lesson_price is None
 
     async def test_updates_an_existing_workspace_instead_of_inserting(
         self, workspaces, workspace, tutor_id
     ):
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
 
         workspace.update(name="Physics", description=None, lesson_price=None)
-        await workspaces.save(workspace)
+        await workspaces.update(workspace)
 
         assert (await workspaces.get_by_id(workspace.id)).name == "Physics"
         assert await workspaces.count_by_tutor(tutor_id, None) == 1
@@ -105,7 +105,7 @@ class TestCascade:
     async def test_drops_the_workspace_with_its_tutor(
         self, workspaces, workspace, session, tutor_id
     ):
-        await workspaces.save(workspace)
+        await workspaces.create(workspace)
 
         await session.execute(
             sa.text('DELETE FROM "user" WHERE id = :id'), {"id": UserId(tutor_id)}

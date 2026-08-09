@@ -5,15 +5,13 @@ from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.infrastructure.db.models import TutorProfileModel, UserModel
 from lumen.shared.domain.value_objects import Money
 
-DEFAULT_CURRENCY = "PLN"
-
 
 class UserMapper(BaseMapper[User, UserModel]):
     def __init__(self) -> None:
         super().__init__(User, UserModel)
 
-    def to_columns(self, entity: User) -> dict[str, Any]:
-        return super().to_columns(entity) | {
+    def to_dict(self, entity: User) -> dict[str, Any]:
+        return super().to_dict(entity) | {
             "role": entity.role.value,
             "timezone": str(entity.timezone),
         }
@@ -31,12 +29,12 @@ class TutorProfileMapper(BaseMapper[TutorProfile, TutorProfileModel]):
             updated_at=model.updated_at,
         )
 
-    def to_columns(self, entity: TutorProfile) -> dict[str, Any]:
+    def to_dict(self, entity: TutorProfile) -> dict[str, Any]:
         price = entity.default_lesson_price
         return {
             "user_id": entity.user_id,
             "default_lesson_price": price.amount if price else None,
-            "currency": price.currency if price else DEFAULT_CURRENCY,
+            "currency": price.currency if price else "PLN",
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
         }

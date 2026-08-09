@@ -40,6 +40,9 @@ async def register(
 ) -> Response:
     await use_case.execute(RegisterUserCommand(**request.model_dump()))
 
+    return Response(status_code=status.HTTP_201_CREATED)
+
+
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 async def login(
     request: LoginRequest,

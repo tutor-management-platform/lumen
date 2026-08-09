@@ -13,5 +13,5 @@ class BaseMapper[DomainT: BaseModel, ModelT: Base]:
     def to_domain(self, model: ModelT) -> DomainT:
         return self._domain_type.model_validate(model, from_attributes=True)
 
-    def to_columns(self, entity: DomainT) -> dict[str, Any]:
+    def to_dict(self, entity: DomainT) -> dict[str, Any]:
         return entity.model_dump()

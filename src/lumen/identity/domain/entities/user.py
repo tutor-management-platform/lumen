@@ -9,9 +9,6 @@ from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
 
-DEFAULT_TIMEZONE = ZoneInfo("Europe/Warsaw")
-DEFAULT_LOCALE = "en"
-
 
 class User(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
@@ -21,14 +18,13 @@ class User(TimestampMixin):
     password_hash: str | None
     full_name: str = Field(min_length=1, max_length=150)
     role: Role
-    timezone: ZoneInfo = DEFAULT_TIMEZONE
-    locale: LocaleCode = DEFAULT_LOCALE
+    timezone: ZoneInfo = ZoneInfo("Europe/Warsaw")
+    locale: LocaleCode = "en"
     phone: PhoneNumber | None = None
     avatar_url: str | None = None
     bio: str | None = None
     deactivated_at: AwareDatetime | None = None
     last_login_at: AwareDatetime | None = None
-    token_version: int = 0
 
     @property
     def is_active(self) -> bool:
@@ -57,7 +53,6 @@ class User(TimestampMixin):
 
     def change_password(self, password_hash: str) -> None:
         self.password_hash = password_hash
-        self.token_version += 1
         self.updated_at = utcnow()
 
     def record_login(self) -> None:

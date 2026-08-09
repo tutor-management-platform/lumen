@@ -12,9 +12,7 @@ from lumen.identity.domain.interfaces.security import RefreshClaims
 
 @pytest.fixture
 def token_service(token_service, user) -> Mock:
-    token_service.decode_refresh_token.return_value = RefreshClaims(
-        user_id=user.id, token_version=user.token_version
-    )
+    token_service.decode_refresh_token.return_value = RefreshClaims(user_id=user.id)
     return token_service
 
 
@@ -55,12 +53,12 @@ class TestRefreshToken:
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
+        token_service.create_refresh_token.assert_called_once_with(user.id)
 
     async def test_leaves_the_user_untouched(self, use_case, command, user_repo):
         await use_case.execute(command)
 
-        user_repo.save.assert_not_awaited()
+        user_repo.update.assert_not_awaited()
 
     async def test_rejects_a_token_the_service_refuses(
         self, use_case, command, user_repo, token_service
@@ -83,26 +81,6 @@ class TestRefreshToken:
 
         with pytest.raises(UserDeactivatedError, match="deactivated"):
             await use_case.execute(command)
-
-    async def test_rejects_a_token_issued_before_the_password_changed(
-        self, use_case, command, user
-    ):
-        user.change_password("new-hash")
-
-        with pytest.raises(TokenRevokedError, match="revoked"):
-            await use_case.execute(command)
-
-    async def test_rotates_on_the_current_version_not_the_one_presented(
-        self, use_case, command, token_service, user
-    ):
-        user.change_password("new-hash")
-        token_service.decode_refresh_token.return_value = RefreshClaims(
-            user_id=user.id, token_version=user.token_version
-        )
-
-        await use_case.execute(command)
-
-        token_service.create_refresh_token.assert_called_once_with(user.id, 1)
 
     async def test_issues_no_tokens_when_the_refresh_fails(
         self, use_case, command, user_repo, token_service

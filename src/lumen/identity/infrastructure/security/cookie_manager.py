@@ -1,4 +1,3 @@
-
 from fastapi import Response
 
 from lumen.identity.application.dto.auth import TokenPair

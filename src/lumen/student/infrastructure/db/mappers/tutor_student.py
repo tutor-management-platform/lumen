@@ -23,9 +23,9 @@ class TutorStudentMapper(BaseMapper[TutorStudent, TutorStudentModel]):
             updated_at=model.updated_at,
         )
 
-    def to_columns(self, entity: TutorStudent) -> dict[str, Any]:
+    def to_dict(self, entity: TutorStudent) -> dict[str, Any]:
         price = entity.custom_price
-        return super().to_columns(entity) | {
+        return super().to_dict(entity) | {
             "custom_price": price.amount if price else None,
             "currency": price.currency if price else None,
             "status": entity.status.value,

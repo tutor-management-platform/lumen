@@ -9,8 +9,8 @@ from lumen.identity.domain.enums import Role
 
 
 @pytest.fixture
-def use_case(user_repo) -> UpdateUserUseCase:
-    return UpdateUserUseCase(user_repo)
+def use_case(uow, user_repo) -> UpdateUserUseCase:
+    return UpdateUserUseCase(uow, user_repo)
 
 
 class TestUpdateUser:
@@ -32,7 +32,7 @@ class TestUpdateUser:
         assert updated.bio == "Mathematician"
         assert updated.timezone == ZoneInfo("America/New_York")
         assert updated.locale == "pl"
-        user_repo.save.assert_awaited_once_with(user)
+        user_repo.update.assert_awaited_once_with(user)
 
     async def test_keeps_the_fields_left_out(self, use_case, user):
         user.update_profile(
@@ -72,7 +72,7 @@ class TestUpdateUser:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(user.id, UpdateUserCommand(full_name="Ada King"))
 
-        user_repo.save.assert_not_awaited()
+        user_repo.update.assert_not_awaited()
 
     @pytest.mark.parametrize(
         ("field", "value"),

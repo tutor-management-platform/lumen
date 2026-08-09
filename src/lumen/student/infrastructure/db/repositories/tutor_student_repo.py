@@ -1,5 +1,4 @@
-from sqlalchemy import ColumnElement, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.shared.domain.ids import StudentId, TutorId, TutorStudentId
@@ -8,8 +7,6 @@ from lumen.student.domain.enums import StudentStatus
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.student.infrastructure.db.mappers import tutor_student_mapper
 from lumen.student.infrastructure.db.models import TutorStudentModel
-
-UPDATABLE = ("notes", "custom_price", "currency", "status", "updated_at")
 
 
 def _filters(tutor_id: TutorId, status: StudentStatus | None) -> list[ColumnElement[bool]]:
@@ -23,15 +20,17 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save(self, tutor_student: TutorStudent) -> None:
-        statement = insert(TutorStudentModel).values(
-            **tutor_student_mapper.to_columns(tutor_student)
-        )
+    async def create(self, tutor_student: TutorStudent) -> None:
         await self.session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[TutorStudentModel.id],
-                set_={column: statement.excluded[column] for column in UPDATABLE},
-            )
+            insert(TutorStudentModel).values(**tutor_student_mapper.to_dict(tutor_student))
+        )
+
+    async def update(self, tutor_student: TutorStudent) -> None:
+        values = tutor_student_mapper.to_dict(tutor_student)
+        await self.session.execute(
+            update(TutorStudentModel)
+            .where(TutorStudentModel.id == values.pop("id"))
+            .values(**values)
         )
 
     async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None:

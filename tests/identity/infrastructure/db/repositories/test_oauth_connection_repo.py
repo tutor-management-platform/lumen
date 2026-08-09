@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
@@ -27,7 +28,7 @@ def connections(session, encryptor) -> SqlAlchemyOAuthConnectionRepository:
 @pytest.fixture
 async def stored_user(users, make_stored_user):
     user = make_stored_user()
-    await users.save(user)
+    await users.create(user)
     return user
 
 
@@ -53,14 +54,14 @@ class TestSave:
     async def test_round_trips_a_new_connection(self, connections, make_connection):
         connection = make_connection()
 
-        await connections.save(connection)
+        await connections.create(connection)
 
         assert await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
 
     async def test_round_trips_every_field(self, connections, make_connection, stored_user):
         connection = make_connection(synced_calendar_id="primary")
 
-        await connections.save(connection)
+        await connections.create(connection)
         loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
 
         assert loaded.id == connection.id
@@ -74,7 +75,7 @@ class TestSave:
         assert loaded.synced_calendar_id == "primary"
 
     async def test_keeps_a_connection_without_tokens(self, connections, make_connection):
-        await connections.save(
+        await connections.create(
             make_connection(access_token=None, refresh_token=None, token_expires_at=None)
         )
 
@@ -86,10 +87,10 @@ class TestSave:
         self, connections, make_connection, session
     ):
         connection = make_connection()
-        await connections.save(connection)
+        await connections.create(connection)
 
         connection.update_tokens("second-access", "second-refresh", None)
-        await connections.save(connection)
+        await connections.update(connection)
 
         loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
         assert loaded.access_token == "second-access"
@@ -98,21 +99,19 @@ class TestSave:
     async def test_refuses_a_second_row_for_the_same_google_account(
         self, connections, make_connection, users, make_stored_user
     ):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
         other = make_stored_user("second@lumen.io")
-        await users.save(other)
+        await users.create(other)
 
-        await connections.save(make_connection(user_id=other.id))
-
-        loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
-        assert loaded.user_id != other.id
+        with pytest.raises(IntegrityError):
+            await connections.create(make_connection(user_id=other.id))
 
 
 class TestEncryptionAtRest:
     async def test_never_stores_the_access_token_in_the_clear(
         self, connections, make_connection, session
     ):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
 
         stored = await stored_columns(session)
         assert stored.access_token_encrypted != "access-token"
@@ -121,7 +120,7 @@ class TestEncryptionAtRest:
     async def test_never_stores_the_refresh_token_in_the_clear(
         self, connections, make_connection, session
     ):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
 
         stored = await stored_columns(session)
         assert "refresh-token" not in stored.refresh_token_encrypted
@@ -129,14 +128,14 @@ class TestEncryptionAtRest:
     async def test_leaves_a_missing_token_null_rather_than_encrypting_nothing(
         self, connections, make_connection, session
     ):
-        await connections.save(make_connection(refresh_token=None))
+        await connections.create(make_connection(refresh_token=None))
 
         assert (await stored_columns(session)).refresh_token_encrypted is None
 
     async def test_a_reader_with_another_key_cannot_decrypt(
         self, session, make_connection, connections
     ):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
         stranger = SqlAlchemyOAuthConnectionRepository(
             session, FernetTokenEncryptor("Zk8vXQ3n2mBcVfR7tYuIoP1aSdFgHjKlZxCvBnM0qWe=")
         )
@@ -150,7 +149,7 @@ class TestQueries:
         assert await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "nobody") is None
 
     async def test_finds_by_user_and_provider(self, connections, make_connection, stored_user):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
 
         found = await connections.get_by_user_id(stored_user.id, OAuthProvider.GOOGLE)
 
@@ -164,7 +163,7 @@ class TestCascade:
     async def test_is_removed_together_with_its_user(
         self, connections, make_connection, users, stored_user, session
     ):
-        await connections.save(make_connection())
+        await connections.create(make_connection())
         await session.commit()
 
         await users.delete(stored_user.id)

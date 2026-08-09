@@ -1,3 +1,4 @@
+from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import TokenPair
@@ -18,11 +19,13 @@ DEFAULT_ROLE = Role.TUTOR
 class OAuthLoginUseCase(UseCase):
     def __init__(
         self,
+        uow: UnitOfWork,
         user_repo: UserRepository,
         oauth_connection_repo: OAuthConnectionRepository,
         tutor_profile_repo: TutorProfileRepository,
         token_service: TokenService,
     ) -> None:
+        self.uow = uow
         self.user_repo = user_repo
         self.oauth_connection_repo = oauth_connection_repo
         self.tutor_profile_repo = tutor_profile_repo
@@ -43,11 +46,12 @@ class OAuthLoginUseCase(UseCase):
             raise UserDeactivatedError("Account is deactivated")
 
         user.record_login()
-        await self.user_repo.save(user)
+        await self.user_repo.update(user)
+        await self.uow.commit()
 
         return TokenPair(
             access_token=self.token_service.create_access_token(user.id, user.email, user.role),
-            refresh_token=self.token_service.create_refresh_token(user.id, user.token_version),
+            refresh_token=self.token_service.create_refresh_token(user.id),
         )
 
     async def _returning_user(self, connection: OAuthConnection, info: OAuthUserInfo) -> User:
@@ -55,7 +59,7 @@ class OAuthLoginUseCase(UseCase):
         connection.update_tokens(
             info.access_token, info.refresh_token, info.token_expires_at, info.scope
         )
-        await self.oauth_connection_repo.save(connection)
+        await self.oauth_connection_repo.update(connection)
 
         user = await self.user_repo.get_by_id(connection.user_id)
         if user is None:
@@ -67,7 +71,7 @@ class OAuthLoginUseCase(UseCase):
         if user is None:
             user = await self._create_user(info)
 
-        await self.oauth_connection_repo.save(
+        await self.oauth_connection_repo.create(
             OAuthConnection(
                 user_id=user.id,
                 provider=info.provider,
@@ -89,6 +93,6 @@ class OAuthLoginUseCase(UseCase):
             role=DEFAULT_ROLE,
             avatar_url=info.avatar_url,
         )
-        await self.user_repo.save(user)
-        await self.tutor_profile_repo.save(TutorProfile(user_id=user.id))
+        await self.user_repo.create(user)
+        await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))
         return user

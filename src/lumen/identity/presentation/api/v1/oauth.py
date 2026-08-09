@@ -11,8 +11,8 @@ from lumen.identity.application.usecases.auth import OAuthLoginUseCase
 from lumen.identity.presentation.api.dependencies import (
     CookieManagerDep,
     GoogleOAuthClientDep,
-    SessionDep,
     SettingsDep,
+    UowDep,
     get_oauth_login_use_case,
 )
 
@@ -44,14 +44,14 @@ async def google_callback(
     client: GoogleOAuthClientDep,
     use_case: Annotated[OAuthLoginUseCase, Depends(get_oauth_login_use_case)],
     cookie_manager: CookieManagerDep,
-    session: SessionDep,
+    uow: UowDep,
     settings: SettingsDep,
 ) -> RedirectResponse:
     try:
         info = await client.complete(request)
         tokens = await use_case.execute(info)
     except Exception as error:
-        await session.rollback()
+        await uow.rollback()
         log.warning("Google login failed", exc_info=True)
         return _failed(settings, error)
 

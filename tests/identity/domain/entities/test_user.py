@@ -6,7 +6,6 @@ import pytest
 
 from lumen.core.errors import InvalidStateError
 from lumen.identity.domain.entities import User
-from lumen.identity.domain.entities.user import DEFAULT_LOCALE, DEFAULT_TIMEZONE
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 
@@ -28,8 +27,8 @@ class TestCreate:
     def test_applies_the_default_localisation(self):
         user = make_user()
 
-        assert user.timezone == DEFAULT_TIMEZONE
-        assert user.locale == DEFAULT_LOCALE
+        assert user.timezone == ZoneInfo("Europe/Warsaw")
+        assert user.locale == "en"
 
     def test_starts_active_with_no_login_recorded(self):
         user = make_user()
@@ -37,9 +36,6 @@ class TestCreate:
         assert user.is_active
         assert user.deactivated_at is None
         assert user.last_login_at is None
-
-    def test_starts_at_token_version_zero(self):
-        assert make_user().token_version == 0
 
     def test_normalises_the_email(self):
         assert make_user(email="  Tutor@Lumen.IO  ").email == "tutor@lumen.io"
@@ -72,9 +68,9 @@ class TestUpdateProfile:
 
     def test_clears_the_optional_fields(self):
         user = make_user()
-        user.update_profile("Ada", "+48221234567", "url", "bio", DEFAULT_TIMEZONE, DEFAULT_LOCALE)
+        user.update_profile("Ada", "+48221234567", "url", "bio", ZoneInfo("Europe/Warsaw"), "en")
 
-        user.update_profile("Ada", None, None, None, DEFAULT_TIMEZONE, DEFAULT_LOCALE)
+        user.update_profile("Ada", None, None, None, ZoneInfo("Europe/Warsaw"), "en")
 
         assert user.phone is None
         assert user.avatar_url is None
@@ -84,7 +80,7 @@ class TestUpdateProfile:
         user = make_user()
         user.updated_at = datetime.now(UTC) - timedelta(hours=1)
 
-        user.update_profile("Ada", None, None, None, DEFAULT_TIMEZONE, DEFAULT_LOCALE)
+        user.update_profile("Ada", None, None, None, ZoneInfo("Europe/Warsaw"), "en")
 
         assert user.updated_at > user.created_at
 
@@ -96,14 +92,6 @@ class TestChangePassword:
         user.change_password("new-hash")
 
         assert user.password_hash == "new-hash"
-
-    def test_bumps_the_token_version_to_revoke_refresh_tokens(self):
-        user = make_user()
-
-        user.change_password("new-hash")
-        user.change_password("newer-hash")
-
-        assert user.token_version == 2
 
 
 class TestRecordLogin:

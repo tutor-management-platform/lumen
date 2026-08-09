@@ -10,8 +10,8 @@ from lumen.identity.domain.enums import Role
 
 
 @pytest.fixture
-def use_case(user_repo, tutor_profile_repo, password_hasher) -> RegisterUserUseCase:
-    return RegisterUserUseCase(user_repo, tutor_profile_repo, password_hasher)
+def use_case(uow, user_repo, tutor_profile_repo, password_hasher) -> RegisterUserUseCase:
+    return RegisterUserUseCase(uow, user_repo, tutor_profile_repo, password_hasher)
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ class TestRegisterUser:
     async def test_stores_the_user(self, use_case, command, user_repo):
         await use_case.execute(command)
 
-        saved = user_repo.save.await_args.args[0]
+        saved = user_repo.create.await_args.args[0]
         assert saved.email == "tutor@lumen.io"
         assert saved.full_name == "Ada Lovelace"
         assert saved.role is Role.TUTOR
@@ -36,7 +36,7 @@ class TestRegisterUser:
     async def test_never_stores_the_raw_password(self, use_case, command, user_repo):
         await use_case.execute(command)
 
-        assert user_repo.save.await_args.args[0].password_hash == "hashed"
+        assert user_repo.create.await_args.args[0].password_hash == "hashed"
 
     async def test_hashes_the_password_given(self, use_case, command, password_hasher):
         await use_case.execute(command)
@@ -48,14 +48,14 @@ class TestRegisterUser:
     ):
         await use_case.execute(command)
 
-        profile = tutor_profile_repo.save.await_args.args[0]
+        profile = tutor_profile_repo.create.await_args.args[0]
         assert isinstance(profile, TutorProfile)
-        assert profile.user_id == user_repo.save.await_args.args[0].id
+        assert profile.user_id == user_repo.create.await_args.args[0].id
 
     async def test_creates_no_profile_for_a_student(self, use_case, command, tutor_profile_repo):
         await use_case.execute(command.model_copy(update={"role": Role.STUDENT}))
 
-        tutor_profile_repo.save.assert_not_awaited()
+        tutor_profile_repo.create.assert_not_awaited()
 
     async def test_rejects_an_email_already_registered(
         self, use_case, command, user_repo, tutor_profile_repo
@@ -65,8 +65,8 @@ class TestRegisterUser:
         with pytest.raises(ResourceAlreadyExistsError, match=re.escape("tutor@lumen.io")):
             await use_case.execute(command)
 
-        user_repo.save.assert_not_awaited()
-        tutor_profile_repo.save.assert_not_awaited()
+        user_repo.create.assert_not_awaited()
+        tutor_profile_repo.create.assert_not_awaited()
 
     @pytest.mark.parametrize("password", ["short", "", "x" * 129])
     def test_rejects_a_password_outside_the_allowed_length(self, password):

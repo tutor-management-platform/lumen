@@ -1,4 +1,4 @@
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import insert, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.entities import TutorProfile
@@ -7,20 +7,22 @@ from lumen.identity.infrastructure.db.mappers import tutor_profile_mapper
 from lumen.identity.infrastructure.db.models import TutorProfileModel
 from lumen.shared.domain.ids import UserId
 
-UPDATABLE = ("default_lesson_price", "currency", "updated_at")
-
 
 class SqlAlchemyTutorProfileRepository(TutorProfileRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save(self, profile: TutorProfile) -> None:
-        statement = insert(TutorProfileModel).values(**tutor_profile_mapper.to_columns(profile))
+    async def create(self, profile: TutorProfile) -> None:
         await self.session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[TutorProfileModel.user_id],
-                set_={column: statement.excluded[column] for column in UPDATABLE},
-            )
+            insert(TutorProfileModel).values(**tutor_profile_mapper.to_dict(profile))
+        )
+
+    async def update(self, profile: TutorProfile) -> None:
+        values = tutor_profile_mapper.to_dict(profile)
+        await self.session.execute(
+            update(TutorProfileModel)
+            .where(TutorProfileModel.user_id == values.pop("user_id"))
+            .values(**values)
         )
 
     async def get_by_user_id(self, user_id: UserId) -> TutorProfile | None:

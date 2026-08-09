@@ -22,9 +22,11 @@ def oauth_connection_repo() -> AsyncMock:
 
 @pytest.fixture
 def use_case(
-    user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+    uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
 ) -> OAuthLoginUseCase:
-    return OAuthLoginUseCase(user_repo, oauth_connection_repo, tutor_profile_repo, token_service)
+    return OAuthLoginUseCase(
+        uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+    )
 
 
 @pytest.fixture
@@ -63,7 +65,7 @@ class TestFirstEverLogin:
     async def test_creates_the_account_from_the_provider_profile(self, use_case, info, user_repo):
         await use_case.execute(info)
 
-        created = user_repo.save.await_args_list[0].args[0]
+        created = user_repo.create.await_args.args[0]
         assert created.email == "tutor@lumen.io"
         assert created.full_name == "Ada Lovelace"
         assert created.avatar_url == "https://lh3.googleusercontent.com/ada"
@@ -71,16 +73,16 @@ class TestFirstEverLogin:
     async def test_creates_a_tutor(self, use_case, info, user_repo, tutor_profile_repo):
         await use_case.execute(info)
 
-        created = user_repo.save.await_args_list[0].args[0]
+        created = user_repo.create.await_args.args[0]
         assert created.role is Role.TUTOR
-        profile = tutor_profile_repo.save.await_args.args[0]
+        profile = tutor_profile_repo.create.await_args.args[0]
         assert isinstance(profile, TutorProfile)
         assert profile.user_id == created.id
 
     async def test_leaves_the_account_without_a_password(self, use_case, info, user_repo):
         await use_case.execute(info)
 
-        created = user_repo.save.await_args_list[0].args[0]
+        created = user_repo.create.await_args.args[0]
         assert created.password_hash is None
         assert not created.has_password
 
@@ -89,13 +91,13 @@ class TestFirstEverLogin:
     ):
         await use_case.execute(info.model_copy(update={"full_name": None}))
 
-        assert user_repo.save.await_args_list[0].args[0].full_name == "tutor@lumen.io"
+        assert user_repo.create.await_args.args[0].full_name == "tutor@lumen.io"
 
     async def test_records_the_connection(self, use_case, info, oauth_connection_repo, user_repo):
         await use_case.execute(info)
 
-        connection = oauth_connection_repo.save.await_args.args[0]
-        assert connection.user_id == user_repo.save.await_args_list[0].args[0].id
+        connection = oauth_connection_repo.create.await_args.args[0]
+        assert connection.user_id == user_repo.create.await_args.args[0].id
         assert connection.provider is OAuthProvider.GOOGLE
         assert connection.provider_user_id == "google-sub-1"
         assert connection.provider_account_email == "tutor@lumen.io"
@@ -112,8 +114,8 @@ class TestLinkingAnExistingAccount:
 
         await use_case.execute(info)
 
-        assert user_repo.save.await_count == 1
-        assert user_repo.save.await_args.args[0] is user
+        user_repo.create.assert_not_awaited()
+        assert user_repo.update.await_args.args[0] is user
 
     async def test_points_the_connection_at_the_account_found(
         self, use_case, info, user_repo, oauth_connection_repo, user
@@ -122,7 +124,7 @@ class TestLinkingAnExistingAccount:
 
         await use_case.execute(info)
 
-        assert oauth_connection_repo.save.await_args.args[0].user_id == user.id
+        assert oauth_connection_repo.create.await_args.args[0].user_id == user.id
 
     async def test_keeps_the_password_that_account_already_had(
         self, use_case, info, user_repo, user
@@ -150,7 +152,7 @@ class TestLinkingAnExistingAccount:
 
         await use_case.execute(info)
 
-        tutor_profile_repo.save.assert_not_awaited()
+        tutor_profile_repo.create.assert_not_awaited()
 
     async def test_leaves_the_stored_profile_fields_alone(self, use_case, info, user_repo, user):
         user_repo.get_by_email.return_value = user
@@ -182,7 +184,7 @@ class TestReturningUser:
         await use_case.execute(info)
 
         assert existing_connection.access_token == "google-access"
-        oauth_connection_repo.save.assert_awaited_once_with(existing_connection)
+        oauth_connection_repo.update.assert_awaited_once_with(existing_connection)
 
     async def test_keeps_the_refresh_token_google_only_sends_once(
         self, use_case, info, oauth_connection_repo, user_repo, existing_connection, user
@@ -214,7 +216,7 @@ class TestReturningUser:
         await use_case.execute(info)
 
         assert user.last_login_at is not None
-        user_repo.save.assert_awaited_once_with(user)
+        user_repo.update.assert_awaited_once_with(user)
 
     async def test_refuses_a_connection_whose_user_is_gone(
         self, use_case, info, oauth_connection_repo, user_repo, existing_connection
@@ -264,7 +266,7 @@ class TestTokens:
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
+        token_service.create_refresh_token.assert_called_once_with(user.id)
 
 
 class TestUserInfo:

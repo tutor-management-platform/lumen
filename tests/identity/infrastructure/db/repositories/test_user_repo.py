@@ -10,7 +10,7 @@ class TestSave:
     async def test_round_trips_a_new_user(self, users, make_stored_user):
         user = make_stored_user()
 
-        await users.save(user)
+        await users.create(user)
 
         assert await users.get_by_id(user.id) == user
 
@@ -27,7 +27,7 @@ class TestSave:
         user.record_login()
         user.change_password("second-hash")
 
-        await users.save(user)
+        await users.create(user)
         loaded = await users.get_by_id(user.id)
 
         assert loaded.full_name == "Ada King"
@@ -38,15 +38,14 @@ class TestSave:
         assert loaded.locale == "pl"
         assert loaded.role == Role.TUTOR
         assert loaded.password_hash == "second-hash"
-        assert loaded.token_version == 1
         assert loaded.last_login_at is not None
 
     async def test_updates_an_existing_user_instead_of_inserting(self, users, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
 
         user.update_profile("Ada King", None, None, None, user.timezone, user.locale)
-        await users.save(user)
+        await users.update(user)
 
         assert (await users.get_by_id(user.id)).full_name == "Ada King"
         assert len(await users.get_by_ids([user.id])) == 1
@@ -54,7 +53,7 @@ class TestSave:
     async def test_keeps_the_optional_fields_empty(self, users, make_stored_user):
         user = make_stored_user()
 
-        await users.save(user)
+        await users.create(user)
         loaded = await users.get_by_id(user.id)
 
         assert loaded.phone is None
@@ -67,7 +66,7 @@ class TestSave:
         user = make_stored_user()
         user.password_hash = None
 
-        await users.save(user)
+        await users.create(user)
 
         assert not (await users.get_by_id(user.id)).has_password
 
@@ -78,7 +77,7 @@ class TestQueries:
 
     async def test_finds_by_email(self, users, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
 
         assert await users.get_by_email("tutor@lumen.io") == user
 
@@ -86,7 +85,7 @@ class TestQueries:
         assert await users.get_by_email("nobody@lumen.io") is None
 
     async def test_reports_an_existing_email(self, users, make_stored_user):
-        await users.save(make_stored_user())
+        await users.create(make_stored_user())
 
         assert await users.exists_by_email("tutor@lumen.io")
         assert not await users.exists_by_email("other@lumen.io")
@@ -94,8 +93,8 @@ class TestQueries:
     async def test_finds_several_users_by_id(self, users, make_stored_user):
         first = make_stored_user("first@lumen.io")
         second = make_stored_user("second@lumen.io")
-        await users.save(first)
-        await users.save(second)
+        await users.create(first)
+        await users.create(second)
 
         found = await users.get_by_ids([first.id, second.id, UserId(uuid4())])
 
@@ -108,7 +107,7 @@ class TestQueries:
 class TestDelete:
     async def test_deletes_by_id(self, users, make_stored_user):
         user = make_stored_user()
-        await users.save(user)
+        await users.create(user)
 
         await users.delete(user.id)
 
@@ -122,7 +121,7 @@ class TestDelete:
         old.deactivated_at = datetime.now(UTC) - timedelta(days=40)
         recent.deactivate()
         for user in (old, recent, active):
-            await users.save(user)
+            await users.create(user)
 
         deleted = await users.delete_deactivated_before(datetime.now(UTC) - timedelta(days=30))
 

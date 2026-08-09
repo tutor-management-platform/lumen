@@ -1,15 +1,22 @@
+from lumen.core.db.uow import UnitOfWork
+from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
 from lumen.core.usecase import UseCase
 from lumen.shared.domain.ids import TutorId, TutorStudentId
-from lumen.student.application.usecases.ownership import load_owned_entry
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 
 
 class ArchiveStudentUseCase(UseCase):
-    def __init__(self, tutor_student_repo: TutorStudentRepository) -> None:
+    def __init__(self, uow: UnitOfWork, tutor_student_repo: TutorStudentRepository) -> None:
+        self.uow = uow
         self.tutor_student_repo = tutor_student_repo
 
     async def execute(self, tutor_id: TutorId, tutor_student_id: TutorStudentId) -> None:
-        entry = await load_owned_entry(self.tutor_student_repo, tutor_id, tutor_student_id)
+        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
+        if entry is None:
+            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
+        if entry.tutor_id != tutor_id:
+            raise AccessDeniedError("Access denied")
 
         entry.archive()
-        await self.tutor_student_repo.save(entry)
+        await self.tutor_student_repo.update(entry)
+        await self.uow.commit()

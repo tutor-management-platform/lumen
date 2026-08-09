@@ -1,5 +1,4 @@
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.shared.domain.ids import StudentId, WorkspaceId
@@ -13,12 +12,9 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save(self, membership: WorkspaceMembership) -> None:
-        statement = insert(WorkspaceMembershipModel).values(
-            **membership_mapper.to_columns(membership)
-        )
+    async def create(self, membership: WorkspaceMembership) -> None:
         await self.session.execute(
-            statement.on_conflict_do_nothing(index_elements=[WorkspaceMembershipModel.id])
+            insert(WorkspaceMembershipModel).values(**membership_mapper.to_dict(membership))
         )
 
     async def exists(self, workspace_id: WorkspaceId, student_id: StudentId) -> bool:

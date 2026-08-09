@@ -5,8 +5,8 @@ from lumen.workspace.application.usecases import RemoveStudentFromWorkspaceUseCa
 
 
 @pytest.fixture
-def use_case(workspace_repo, membership_repo) -> RemoveStudentFromWorkspaceUseCase:
-    return RemoveStudentFromWorkspaceUseCase(workspace_repo, membership_repo)
+def use_case(uow, workspace_repo, membership_repo) -> RemoveStudentFromWorkspaceUseCase:
+    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo)
 
 
 class TestRemoveStudentFromWorkspace:

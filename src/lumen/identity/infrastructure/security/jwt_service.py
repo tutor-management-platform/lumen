@@ -1,5 +1,5 @@
 from datetime import timedelta
-from typing import Any, Final, Literal
+from typing import Any, Literal
 
 import jwt
 from pydantic import ValidationError
@@ -30,10 +30,8 @@ class PyJWTService(TokenService):
             self.access_expiration,
         )
 
-    def create_refresh_token(self, user_id: UserId, token_version: int) -> str:
-        return self._encode(
-            {"sub": str(user_id), "type": REFRESH, "ver": token_version}, self.refresh_expiration
-        )
+    def create_refresh_token(self, user_id: UserId) -> str:
+        return self._encode({"sub": str(user_id), "type": REFRESH}, self.refresh_expiration)
 
     def decode_access_token(self, token: str) -> AccessClaims:
         claims = self._decode(token, ACCESS)
@@ -45,7 +43,7 @@ class PyJWTService(TokenService):
     def decode_refresh_token(self, token: str) -> RefreshClaims:
         claims = self._decode(token, REFRESH)
         try:
-            return RefreshClaims(user_id=claims.get("sub"), token_version=claims.get("ver", 0))
+            return RefreshClaims(user_id=claims.get("sub"))
         except ValidationError as error:
             raise AuthenticationError("Invalid token") from error
 

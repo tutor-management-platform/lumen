@@ -8,9 +8,9 @@ from lumen.shared.domain.mixins import utcnow
 
 
 @pytest.fixture
-def use_case(user_repo) -> PurgeDeactivatedUsersUseCase:
+def use_case(uow, user_repo) -> PurgeDeactivatedUsersUseCase:
     user_repo.delete_deactivated_before.return_value = 3
-    return PurgeDeactivatedUsersUseCase(user_repo)
+    return PurgeDeactivatedUsersUseCase(uow, user_repo)
 
 
 class TestPurgeDeactivatedUsers:

@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from lumen.core.db.uow import UnitOfWork
 from lumen.identity.domain.interfaces.repositories import (
     TutorProfileRepository,
     UserRepository,
@@ -33,3 +34,8 @@ def token_service() -> Mock:
     service.create_access_token.return_value = "access-token"
     service.create_refresh_token.return_value = "refresh-token"
     return service
+
+
+@pytest.fixture
+def uow() -> AsyncMock:
+    return AsyncMock(spec=UnitOfWork)

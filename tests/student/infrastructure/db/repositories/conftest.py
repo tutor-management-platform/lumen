@@ -18,7 +18,7 @@ async def stored_users(session):
 
     async def build(email: str, role: Role) -> User:
         user = User(email=email, password_hash="hashed", full_name="Ada Lovelace", role=role)
-        await users.save(user)
+        await users.create(user)
         return user
 
     return build

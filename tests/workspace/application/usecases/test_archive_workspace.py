@@ -6,8 +6,8 @@ from lumen.workspace.domain.enums import WorkspaceStatus
 
 
 @pytest.fixture
-def use_case(workspace_repo) -> ArchiveWorkspaceUseCase:
-    return ArchiveWorkspaceUseCase(workspace_repo)
+def use_case(uow, workspace_repo) -> ArchiveWorkspaceUseCase:
+    return ArchiveWorkspaceUseCase(uow, workspace_repo)
 
 
 class TestArchiveWorkspace:
@@ -17,7 +17,7 @@ class TestArchiveWorkspace:
         await use_case.execute(tutor_id, workspace.id)
 
         assert workspace.status is WorkspaceStatus.ARCHIVED
-        workspace_repo.save.assert_awaited_once_with(workspace)
+        workspace_repo.update.assert_awaited_once_with(workspace)
 
     async def test_rejects_an_already_archived_workspace(self, use_case, workspace, tutor_id):
         workspace.archive()
@@ -33,7 +33,7 @@ class TestArchiveWorkspace:
         with pytest.raises(ResourceNotFoundError):
             await use_case.execute(tutor_id, workspace.id)
 
-        workspace_repo.save.assert_not_awaited()
+        workspace_repo.update.assert_not_awaited()
 
     async def test_rejects_another_tutors_workspace(
         self, use_case, workspace_repo, workspace, other_tutor_id
@@ -41,4 +41,4 @@ class TestArchiveWorkspace:
         with pytest.raises(AccessDeniedError):
             await use_case.execute(other_tutor_id, workspace.id)
 
-        workspace_repo.save.assert_not_awaited()
+        workspace_repo.update.assert_not_awaited()

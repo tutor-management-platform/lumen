@@ -1,3 +1,4 @@
+from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.user import UpdateUserCommand
@@ -7,7 +8,8 @@ from lumen.shared.domain.ids import UserId
 
 
 class UpdateUserUseCase(UseCase):
-    def __init__(self, user_repo: UserRepository) -> None:
+    def __init__(self, uow: UnitOfWork, user_repo: UserRepository) -> None:
+        self.uow = uow
         self.user_repo = user_repo
 
     async def execute(self, user_id: UserId, command: UpdateUserCommand) -> User:
@@ -23,6 +25,7 @@ class UpdateUserUseCase(UseCase):
             timezone=command.timezone if command.timezone is not None else user.timezone,
             locale=command.locale if command.locale is not None else user.locale,
         )
-        await self.user_repo.save(user)
+        await self.user_repo.update(user)
+        await self.uow.commit()
 
         return user
