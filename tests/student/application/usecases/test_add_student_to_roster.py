@@ -42,9 +42,7 @@ class TestAddStudentToRoster:
     async def test_prefers_the_id_when_both_are_given(
         self, use_case, user_repo, tutor_id, student_id
     ):
-        await use_case(
-            tutor_id, AddStudentCommand(student_id=student_id, email="john@lumen.io")
-        )
+        await use_case(tutor_id, AddStudentCommand(student_id=student_id, email="john@lumen.io"))
 
         user_repo.get_by_id.assert_awaited_once_with(student_id)
         user_repo.get_by_email.assert_not_awaited()
@@ -56,9 +54,7 @@ class TestAddStudentToRoster:
         tutor_student_repo.create.assert_not_awaited()
 
     @pytest.mark.parametrize("field", ["student_id", "email"])
-    async def test_rejects_an_unknown_user(
-        self, use_case, user_repo, tutor_id, student_id, field
-    ):
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, tutor_id, student_id, field):
         user_repo.get_by_id.return_value = None
         user_repo.get_by_email.return_value = None
         command = AddStudentCommand(**{field: student_id if field == "student_id" else "a@b.io"})
@@ -74,9 +70,7 @@ class TestAddStudentToRoster:
         with pytest.raises(InvalidInputError, match="not a student"):
             await use_case(tutor_id, AddStudentCommand(student_id=student_id))
 
-    async def test_rejects_adding_yourself(
-        self, use_case, user_repo, make_student, tutor_id
-    ):
+    async def test_rejects_adding_yourself(self, use_case, user_repo, make_student, tutor_id):
         user_repo.get_by_id.return_value = make_student(id=tutor_id)
 
         with pytest.raises(InvalidInputError, match="yourself"):

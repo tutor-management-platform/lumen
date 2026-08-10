@@ -32,9 +32,7 @@ class TestUpdateWorkspace:
     async def test_keeps_the_fields_left_out(self, use_case, workspace, tutor_id):
         workspace.update(name="Math", description="Morning group", lesson_price=PRICE)
 
-        updated = await use_case(
-            tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
-        )
+        updated = await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
         assert updated.name == "Physics"
         assert updated.description == "Morning group"
@@ -52,9 +50,7 @@ class TestUpdateWorkspace:
     async def test_leaves_the_status_alone(self, use_case, workspace, tutor_id):
         workspace.archive()
 
-        updated = await use_case(
-            tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
-        )
+        updated = await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
         assert updated.status is WorkspaceStatus.ARCHIVED
 
@@ -72,9 +68,7 @@ class TestUpdateWorkspace:
         self, use_case, workspace_repo, workspace, other_tutor_id
     ):
         with pytest.raises(AccessDeniedError):
-            await use_case(
-                other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics")
-            )
+            await use_case(other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
         workspace_repo.update.assert_not_awaited()
 

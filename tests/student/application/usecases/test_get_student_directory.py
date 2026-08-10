@@ -99,6 +99,4 @@ class TestGetStudentDirectory:
 
         await use_case(tutor_id, None, page)
 
-        user_repo.get_by_ids.assert_awaited_once_with(
-            [tutor_student.student_id, other.student_id]
-        )
+        user_repo.get_by_ids.assert_awaited_once_with([tutor_student.student_id, other.student_id])

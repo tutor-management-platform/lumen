@@ -53,9 +53,7 @@ class TestGetWorkspaceMembers:
 
         await use_case(tutor_id, workspace.id)
 
-        user_repo.get_by_ids.assert_awaited_once_with(
-            [membership.student_id, other_student_id]
-        )
+        user_repo.get_by_ids.assert_awaited_once_with([membership.student_id, other_student_id])
 
     async def test_rejects_an_unknown_workspace(
         self, use_case, workspace_repo, workspace, tutor_id
