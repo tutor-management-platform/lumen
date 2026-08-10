@@ -1,7 +1,9 @@
+from typing import Self
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
@@ -33,3 +35,7 @@ class UserSummary(BaseModel):
     email: Email
     avatar_url: str | None
     role: Role
+
+    @classmethod
+    def of(cls, user: User) -> Self:
+        return cls.model_validate(user)

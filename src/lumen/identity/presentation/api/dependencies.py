@@ -16,7 +16,6 @@ from lumen.identity.application.dto.auth import (
 )
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
-from lumen.identity.application.services import IdentityQueryService
 from lumen.identity.application.usecases.auth import (
     LoginUserUseCase,
     OAuthLoginUseCase,
@@ -150,13 +149,6 @@ def get_current_tutor_id(claims: CurrentClaims) -> TutorId:
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
 CurrentTutorId = Annotated[TutorId, Depends(get_current_tutor_id)]
-
-
-def get_identity_query_service(user_repo: UserRepositoryDep) -> IdentityQueryService:
-    return IdentityQueryService(user_repo)
-
-
-IdentityQueryServiceDep = Annotated[IdentityQueryService, Depends(get_identity_query_service)]
 
 
 def get_register_user_use_case(

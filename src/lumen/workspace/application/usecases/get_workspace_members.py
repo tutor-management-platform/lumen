@@ -1,5 +1,6 @@
 from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
-from lumen.identity.application.services import IdentityQueryService
+from lumen.identity.application.dto.user import UserSummary
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import TutorId, WorkspaceId
 from lumen.workspace.application.dto.workspace import WorkspaceMember
 from lumen.workspace.domain.interfaces.repositories import (
@@ -13,11 +14,11 @@ class GetWorkspaceMembersUseCase:
         self,
         workspace_repo: WorkspaceRepository,
         membership_repo: WorkspaceMembershipRepository,
-        identity_query_service: IdentityQueryService,
+        user_repo: UserRepository,
     ) -> None:
         self.workspace_repo = workspace_repo
         self.membership_repo = membership_repo
-        self.identity_query_service = identity_query_service
+        self.user_repo = user_repo
 
     async def __call__(self, tutor_id: TutorId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
         workspace = await self.workspace_repo.get_by_id(workspace_id)
@@ -30,10 +31,10 @@ class GetWorkspaceMembersUseCase:
         if not memberships:
             return []
 
-        students = await self.identity_query_service.get_by_ids(
+        students = await self.user_repo.get_by_ids(
             [membership.student_id for membership in memberships]
         )
-        by_id = {student.id: student for student in students}
+        by_id = {student.id: UserSummary.of(student) for student in students}
 
         return [
             WorkspaceMember(membership=membership, student=by_id[membership.student_id])

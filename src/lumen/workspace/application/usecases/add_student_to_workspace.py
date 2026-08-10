@@ -5,7 +5,8 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.identity.application.services import IdentityQueryService
+from lumen.identity.application.dto.user import UserSummary
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.application.dto.workspace import WorkspaceMember
@@ -23,13 +24,13 @@ class AddStudentToWorkspaceUseCase:
         workspace_repo: WorkspaceRepository,
         membership_repo: WorkspaceMembershipRepository,
         tutor_student_repo: TutorStudentRepository,
-        identity_query_service: IdentityQueryService,
+        user_repo: UserRepository,
     ) -> None:
         self.uow = uow
         self.workspace_repo = workspace_repo
         self.membership_repo = membership_repo
         self.tutor_student_repo = tutor_student_repo
-        self.identity_query_service = identity_query_service
+        self.user_repo = user_repo
 
     async def __call__(
         self, tutor_id: TutorId, workspace_id: WorkspaceId, student_id: StudentId
@@ -49,10 +50,10 @@ class AddStudentToWorkspaceUseCase:
         membership = WorkspaceMembership(workspace_id=workspace_id, student_id=student_id)
         await self.membership_repo.create(membership)
 
-        student = await self.identity_query_service.get_by_id(student_id)
+        student = await self.user_repo.get_by_id(student_id)
         if student is None:
             raise ResourceNotFoundError("User", student_id)
 
         await self.uow.commit()
 
-        return WorkspaceMember(membership=membership, student=student)
+        return WorkspaceMember(membership=membership, student=UserSummary.of(student))

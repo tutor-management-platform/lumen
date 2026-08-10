@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
@@ -63,9 +63,8 @@ async def update_student(
     request: UpdateStudentRequest,
     tutor_id: CurrentTutorId,
     use_case: UpdateStudentUseCaseDep,
-) -> Response:
+) -> None:
     await use_case(tutor_id, tutor_student_id, request.to_command())
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/{tutor_student_id}/archive", status_code=status.HTTP_204_NO_CONTENT)
@@ -73,9 +72,8 @@ async def archive_student(
     tutor_student_id: TutorStudentId,
     tutor_id: CurrentTutorId,
     use_case: ArchiveStudentUseCaseDep,
-) -> Response:
+) -> None:
     await use_case(tutor_id, tutor_student_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/{tutor_student_id}/activate", status_code=status.HTTP_204_NO_CONTENT)
@@ -83,6 +81,5 @@ async def activate_student(
     tutor_student_id: TutorStudentId,
     tutor_id: CurrentTutorId,
     use_case: ActivateStudentUseCaseDep,
-) -> Response:
+) -> None:
     await use_case(tutor_id, tutor_student_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

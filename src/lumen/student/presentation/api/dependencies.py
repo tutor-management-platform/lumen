@@ -7,7 +7,7 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import IdentityQueryServiceDep
+from lumen.identity.presentation.api import UserRepositoryDep
 from lumen.shared.domain.ids import TutorId, TutorStudentId
 from lumen.student.application.dto import AddStudentCommand, StudentEntry, UpdateStudentCommand
 from lumen.student.application.usecases import (
@@ -36,9 +36,9 @@ TutorStudentRepositoryDep = Annotated[TutorStudentRepository, Depends(get_tutor_
 def get_add_student_use_case(
     uow: UowDep,
     tutor_student_repo: TutorStudentRepositoryDep,
-    identity_query_service: IdentityQueryServiceDep,
+    user_repo: UserRepositoryDep,
 ) -> AddStudentToRosterUseCase:
-    return AddStudentToRosterUseCase(uow, tutor_student_repo, identity_query_service)
+    return AddStudentToRosterUseCase(uow, tutor_student_repo, user_repo)
 
 
 AddStudentUseCaseDep = Annotated[
@@ -49,9 +49,9 @@ AddStudentUseCaseDep = Annotated[
 
 def get_student_directory_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
-    identity_query_service: IdentityQueryServiceDep,
+    user_repo: UserRepositoryDep,
 ) -> GetStudentDirectoryUseCase:
-    return GetStudentDirectoryUseCase(tutor_student_repo, identity_query_service)
+    return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
 
 
 StudentDirectoryUseCaseDep = Annotated[
@@ -62,9 +62,9 @@ StudentDirectoryUseCaseDep = Annotated[
 
 def get_student_detail_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
-    identity_query_service: IdentityQueryServiceDep,
+    user_repo: UserRepositoryDep,
 ) -> GetStudentDetailUseCase:
-    return GetStudentDetailUseCase(tutor_student_repo, identity_query_service)
+    return GetStudentDetailUseCase(tutor_student_repo, user_repo)
 
 
 StudentDetailUseCaseDep = Annotated[

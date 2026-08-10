@@ -4,9 +4,9 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.application.services import IdentityQueryService
+from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.domain.interfaces.repositories import (
     WorkspaceMembershipRepository,
@@ -37,31 +37,32 @@ def tutor_student_repo() -> AsyncMock:
 
 
 @pytest.fixture
-def make_summary():
-    def build(**overrides) -> UserSummary:
+def make_student():
+    def build(**overrides) -> User:
         defaults = {
             "id": uuid4(),
             "full_name": "John Doe",
             "email": "john@lumen.io",
+            "password_hash": "hashed",
             "avatar_url": None,
             "role": Role.STUDENT,
         }
-        return UserSummary(**(defaults | overrides))
+        return User(**(defaults | overrides))
 
     return build
 
 
 @pytest.fixture
-def student_summary(make_summary, student_id) -> UserSummary:
-    return make_summary(id=student_id)
+def student_user(make_student, student_id) -> User:
+    return make_student(id=student_id)
 
 
 @pytest.fixture
-def identity_query_service(student_summary) -> AsyncMock:
-    service = AsyncMock(spec=IdentityQueryService)
-    service.get_by_id.return_value = student_summary
-    service.get_by_ids.return_value = [student_summary]
-    return service
+def user_repo(student_user) -> AsyncMock:
+    repo = AsyncMock(spec=UserRepository)
+    repo.get_by_id.return_value = student_user
+    repo.get_by_ids.return_value = [student_user]
+    return repo
 
 
 @pytest.fixture

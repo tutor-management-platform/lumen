@@ -6,8 +6,8 @@ from lumen.workspace.domain.entities import WorkspaceMembership
 
 
 @pytest.fixture
-def use_case(workspace_repo, membership_repo, identity_query_service) -> GetWorkspaceMembersUseCase:
-    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, identity_query_service)
+def use_case(workspace_repo, membership_repo, user_repo) -> GetWorkspaceMembersUseCase:
+    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, user_repo)
 
 
 class TestGetWorkspaceMembers:
@@ -23,18 +23,18 @@ class TestGetWorkspaceMembers:
         assert members[0].student.full_name == "John Doe"
 
     async def test_skips_the_identity_lookup_when_empty(
-        self, use_case, identity_query_service, workspace, tutor_id
+        self, use_case, user_repo, workspace, tutor_id
     ):
         members = await use_case(tutor_id, workspace.id)
 
         assert members == []
-        identity_query_service.get_by_ids.assert_not_awaited()
+        user_repo.get_by_ids.assert_not_awaited()
 
     async def test_drops_a_membership_whose_user_is_gone(
-        self, use_case, membership_repo, identity_query_service, membership, workspace, tutor_id
+        self, use_case, membership_repo, user_repo, membership, workspace, tutor_id
     ):
         membership_repo.list_by_workspace.return_value = [membership]
-        identity_query_service.get_by_ids.return_value = []
+        user_repo.get_by_ids.return_value = []
 
         assert await use_case(tutor_id, workspace.id) == []
 
@@ -42,7 +42,7 @@ class TestGetWorkspaceMembers:
         self,
         use_case,
         membership_repo,
-        identity_query_service,
+        user_repo,
         membership,
         workspace,
         tutor_id,
@@ -53,7 +53,7 @@ class TestGetWorkspaceMembers:
 
         await use_case(tutor_id, workspace.id)
 
-        identity_query_service.get_by_ids.assert_awaited_once_with(
+        user_repo.get_by_ids.assert_awaited_once_with(
             [membership.student_id, other_student_id]
         )
 

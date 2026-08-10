@@ -6,8 +6,8 @@ from lumen.student.application.usecases import GetStudentDetailUseCase
 
 
 @pytest.fixture
-def use_case(tutor_student_repo, identity_query_service) -> GetStudentDetailUseCase:
-    return GetStudentDetailUseCase(tutor_student_repo, identity_query_service)
+def use_case(tutor_student_repo, user_repo) -> GetStudentDetailUseCase:
+    return GetStudentDetailUseCase(tutor_student_repo, user_repo)
 
 
 @pytest.fixture
@@ -34,9 +34,9 @@ class TestGetStudentDetail:
             await use_case(other_tutor_id, tutor_student.id)
 
     async def test_rejects_an_entry_whose_user_is_gone(
-        self, use_case, identity_query_service, tutor_student, tutor_id
+        self, use_case, user_repo, tutor_student, tutor_id
     ):
-        identity_query_service.get_by_id.return_value = None
+        user_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError, match="User"):
             await use_case(tutor_id, tutor_student.id)

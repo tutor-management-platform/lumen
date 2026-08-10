@@ -1,8 +1,9 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceAlreadyExistsError, ResourceNotFoundError
 from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.application.services import IdentityQueryService
+from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import StudentId, TutorId
 from lumen.student.application.dto.student import AddStudentCommand, StudentEntry
 from lumen.student.domain.entities import TutorStudent
@@ -14,11 +15,11 @@ class AddStudentToRosterUseCase:
         self,
         uow: UnitOfWork,
         tutor_student_repo: TutorStudentRepository,
-        identity_query_service: IdentityQueryService,
+        user_repo: UserRepository,
     ) -> None:
         self.uow = uow
         self.tutor_student_repo = tutor_student_repo
-        self.identity_query_service = identity_query_service
+        self.user_repo = user_repo
 
     async def __call__(self, tutor_id: TutorId, command: AddStudentCommand) -> StudentEntry:
         student = await self._resolve(command)
@@ -37,17 +38,17 @@ class AddStudentToRosterUseCase:
         await self.tutor_student_repo.create(entry)
         await self.uow.commit()
 
-        return StudentEntry(entry=entry, student=student)
+        return StudentEntry(entry=entry, student=UserSummary.of(student))
 
-    async def _resolve(self, command: AddStudentCommand) -> UserSummary:
+    async def _resolve(self, command: AddStudentCommand) -> User:
         if command.student_id is not None:
-            student = await self.identity_query_service.get_by_id(command.student_id)
+            student = await self.user_repo.get_by_id(command.student_id)
             if student is None:
                 raise ResourceNotFoundError("User", command.student_id)
             return student
 
         if command.email is not None:
-            student = await self.identity_query_service.get_by_email(command.email)
+            student = await self.user_repo.get_by_email(command.email)
             if student is None:
                 raise ResourceNotFoundError("User", command.email)
             return student

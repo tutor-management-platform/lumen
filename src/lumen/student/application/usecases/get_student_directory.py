@@ -1,5 +1,6 @@
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.identity.application.services import IdentityQueryService
+from lumen.identity.application.dto.user import UserSummary
+from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import TutorId
 from lumen.student.application.dto.student import StudentEntry
 from lumen.student.domain.enums import StudentStatus
@@ -10,10 +11,10 @@ class GetStudentDirectoryUseCase:
     def __init__(
         self,
         tutor_student_repo: TutorStudentRepository,
-        identity_query_service: IdentityQueryService,
+        user_repo: UserRepository,
     ) -> None:
         self.tutor_student_repo = tutor_student_repo
-        self.identity_query_service = identity_query_service
+        self.user_repo = user_repo
 
     async def __call__(
         self, tutor_id: TutorId, status: StudentStatus | None, page_request: PageRequest
@@ -25,10 +26,8 @@ class GetStudentDirectoryUseCase:
         if not entries:
             return PageResponse.of([], page_request, total)
 
-        students = await self.identity_query_service.get_by_ids(
-            [entry.student_id for entry in entries]
-        )
-        by_id = {student.id: student for student in students}
+        students = await self.user_repo.get_by_ids([entry.student_id for entry in entries])
+        by_id = {student.id: UserSummary.of(student) for student in students}
 
         content = [
             StudentEntry(entry=entry, student=by_id[entry.student_id])

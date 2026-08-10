@@ -7,7 +7,7 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import IdentityQueryServiceDep
+from lumen.identity.presentation.api import UserRepositoryDep
 from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto.workspace import (
@@ -132,10 +132,10 @@ def get_add_student_use_case(
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
-    identity_query_service: IdentityQueryServiceDep,
+    user_repo: UserRepositoryDep,
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+        uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
     )
 
 
@@ -162,9 +162,9 @@ RemoveStudentFromWorkspaceUseCaseDep = Annotated[
 def get_workspace_members_use_case(
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    identity_query_service: IdentityQueryServiceDep,
+    user_repo: UserRepositoryDep,
 ) -> GetWorkspaceMembersUseCase:
-    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, identity_query_service)
+    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, user_repo)
 
 
 WorkspaceMembersUseCaseDep = Annotated[

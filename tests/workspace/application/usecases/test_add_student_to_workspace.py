@@ -11,10 +11,10 @@ from lumen.workspace.application.usecases import AddStudentToWorkspaceUseCase
 
 @pytest.fixture
 def use_case(
-    uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+    uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
 ) -> AddStudentToWorkspaceUseCase:
     return AddStudentToWorkspaceUseCase(
-        uow, workspace_repo, membership_repo, tutor_student_repo, identity_query_service
+        uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
     )
 
 
@@ -82,9 +82,9 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_not_awaited()
 
     async def test_rejects_a_student_whose_account_is_gone(
-        self, use_case, identity_query_service, workspace, tutor_id, student_id
+        self, use_case, user_repo, workspace, tutor_id, student_id
     ):
-        identity_query_service.get_by_id.return_value = None
+        user_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError, match="User"):
             await use_case(tutor_id, workspace.id, student_id)
