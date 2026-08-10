@@ -16,7 +16,7 @@ from lumen.identity.presentation.api.dependencies import (
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(tags=["auth"])
+router = APIRouter()
 
 CALLBACK_ROUTE = "google_callback"
 FAILURE_REASON = "oauth_failed"

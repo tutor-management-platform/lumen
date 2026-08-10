@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from scalar_fastapi import get_scalar_api_reference
 from starlette.middleware.sessions import SessionMiddleware
 
 from lumen.core.config import Settings, get_settings
@@ -11,12 +13,20 @@ from lumen.workspace.presentation.api import router as workspace_router
 
 API_PREFIX = "/api"
 OAUTH_SESSION_COOKIE = "oauth_state"
+DOCS_URL = "/docs"
+OPENAPI_URL = "/openapi.json"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
-    app = FastAPI(title="Lumen API", version="0.1.0")
+    app = FastAPI(
+        title="Lumen API",
+        version="0.1.0",
+        openapi_url=OPENAPI_URL,
+        docs_url=None,
+        redoc_url=None,
+    )
     app.state.oauth = build_oauth_registry(settings)
 
     register_exception_handlers(app)
@@ -41,6 +51,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)
+
+    @app.get(DOCS_URL, include_in_schema=False)
+    async def scalar_docs() -> HTMLResponse:
+        return get_scalar_api_reference(
+            openapi_url=OPENAPI_URL,
+            title=app.title,
+            persist_auth=True,
+        )
 
     @app.get("/health", tags=["health"])
     async def health() -> dict[str, str]:
