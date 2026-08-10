@@ -56,14 +56,16 @@ class User(TimestampMixin):
         self.updated_at = utcnow()
 
     def record_login(self) -> None:
-        self.last_login_at = utcnow()
-        self.updated_at = utcnow()
+        now = utcnow()
+        self.last_login_at = now
+        self.updated_at = now
 
     def deactivate(self) -> None:
         if not self.is_active:
             raise InvalidStateError("User is already deactivated")
-        self.deactivated_at = utcnow()
-        self.updated_at = utcnow()
+        now = utcnow()
+        self.deactivated_at = now
+        self.updated_at = now
 
     def reactivate(self) -> None:
         if self.is_active:

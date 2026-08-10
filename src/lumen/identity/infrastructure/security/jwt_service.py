@@ -12,8 +12,8 @@ from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 
 ALGORITHM = "HS256"
-ACCESS = "access"
-REFRESH = "refresh"
+ACCESS: Literal["access"] = "access"
+REFRESH: Literal["refresh"] = "refresh"
 
 
 class PyJWTService(TokenService):

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import Response
 
 from lumen.identity.application.dto.auth import TokenPair
@@ -6,7 +8,7 @@ ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
 ACCESS_COOKIE_PATH = "/"
 REFRESH_COOKIE_PATH = "/api/auth"
-SAME_SITE = "lax"
+SAME_SITE: Literal["lax"] = "lax"
 
 
 class AuthCookieManager:

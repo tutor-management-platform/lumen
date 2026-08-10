@@ -37,6 +37,13 @@ def pytest_collection_modifyitems(items):
             item.add_marker("integration")
 
 
+@pytest.fixture(autouse=True)
+def ignore_dotenv(monkeypatch):
+    # Settings reads .env by default, so any key a developer has locally but TEST_ENV does not
+    # pin leaks into the app under test. CI has no .env, so those runs disagree with local ones.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+
+
 @pytest.fixture
 def test_env() -> dict[str, str]:
     return TEST_ENV
