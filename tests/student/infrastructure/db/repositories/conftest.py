@@ -3,7 +3,7 @@ import pytest
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-from lumen.shared.domain.ids import StudentId, TutorId
+from lumen.shared.domain.ids import UserId
 from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
 
 
@@ -25,10 +25,10 @@ async def stored_users(session):
 
 
 @pytest.fixture
-async def tutor_id(stored_users) -> TutorId:
-    return TutorId((await stored_users("tutor@lumen.io", Role.TUTOR)).id)
+async def tutor_id(stored_users) -> UserId:
+    return UserId((await stored_users("tutor@lumen.io", Role.TUTOR)).id)
 
 
 @pytest.fixture
-async def student_id(stored_users) -> StudentId:
-    return StudentId((await stored_users("student@lumen.io", Role.STUDENT)).id)
+async def student_id(stored_users) -> UserId:
+    return UserId((await stored_users("student@lumen.io", Role.STUDENT)).id)

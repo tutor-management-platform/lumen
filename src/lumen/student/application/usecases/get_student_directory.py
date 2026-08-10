@@ -1,7 +1,7 @@
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.shared.domain.ids import TutorId
+from lumen.shared.domain.ids import UserId
 from lumen.student.application.dto.student import StudentEntry
 from lumen.student.domain.enums import StudentStatus
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
@@ -17,7 +17,7 @@ class GetStudentDirectoryUseCase:
         self.user_repo = user_repo
 
     async def __call__(
-        self, tutor_id: TutorId, status: StudentStatus | None, page_request: PageRequest
+        self, tutor_id: UserId, status: StudentStatus | None, page_request: PageRequest
     ) -> PageResponse[StudentEntry]:
         total = await self.tutor_student_repo.count_by_tutor(tutor_id, status)
         entries = await self.tutor_student_repo.list_by_tutor(

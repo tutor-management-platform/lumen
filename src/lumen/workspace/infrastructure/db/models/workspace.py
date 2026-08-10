@@ -14,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
-from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId, WorkspaceMembershipId
+from lumen.shared.domain.ids import UserId, WorkspaceId, WorkspaceMembershipId
 
 
 class WorkspaceModel(Base):
@@ -24,7 +24,7 @@ class WorkspaceModel(Base):
     id: Mapped[WorkspaceId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
     )
-    tutor_id: Mapped[TutorId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
     lesson_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
@@ -48,7 +48,7 @@ class WorkspaceMembershipModel(Base):
     workspace_id: Mapped[WorkspaceId] = mapped_column(
         ForeignKey("workspace.id", ondelete="CASCADE"), index=True
     )
-    student_id: Mapped[StudentId] = mapped_column(
+    student_id: Mapped[UserId] = mapped_column(
         ForeignKey("user.id", ondelete="CASCADE"), index=True
     )
     joined_at: Mapped[datetime] = mapped_column(

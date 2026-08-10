@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.application.usecases import GetStudentDetailUseCase
 
@@ -30,7 +30,7 @@ class TestGetStudentDetail:
             await use_case(tutor_id, TutorStudentId(UserId(tutor_id)))
 
     async def test_rejects_another_tutors_entry(self, use_case, tutor_student, other_tutor_id):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, tutor_student.id)
 
     async def test_rejects_an_entry_whose_user_is_gone(

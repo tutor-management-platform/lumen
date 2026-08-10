@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from lumen.shared.domain.ids import StudentId, TutorId, TutorStudentId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.enums import StudentStatus
 
@@ -17,12 +17,12 @@ class TutorStudentRepository(Protocol):
     async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None: ...
 
     @abstractmethod
-    async def exists(self, tutor_id: TutorId, student_id: StudentId) -> bool: ...
+    async def exists(self, *, tutor_id: UserId, student_id: UserId) -> bool: ...
 
     @abstractmethod
     async def list_by_tutor(
-        self, tutor_id: TutorId, status: StudentStatus | None, limit: int, offset: int
+        self, tutor_id: UserId, status: StudentStatus | None, limit: int, offset: int
     ) -> list[TutorStudent]: ...
 
     @abstractmethod
-    async def count_by_tutor(self, tutor_id: TutorId, status: StudentStatus | None) -> int: ...
+    async def count_by_tutor(self, tutor_id: UserId, status: StudentStatus | None) -> int: ...

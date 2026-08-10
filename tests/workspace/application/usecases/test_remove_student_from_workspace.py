@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.workspace.application.usecases import RemoveStudentFromWorkspaceUseCase
 
 
@@ -35,7 +35,7 @@ class TestRemoveStudentFromWorkspace:
     async def test_rejects_another_tutors_workspace(
         self, use_case, membership_repo, workspace, other_tutor_id, student_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, student_id)
 
         membership_repo.delete.assert_not_awaited()

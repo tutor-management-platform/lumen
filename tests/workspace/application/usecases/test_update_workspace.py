@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.application.dto import UpdateWorkspaceCommand
 from lumen.workspace.application.usecases import UpdateWorkspaceUseCase
@@ -67,7 +67,7 @@ class TestUpdateWorkspace:
     async def test_rejects_another_tutors_workspace(
         self, use_case, workspace_repo, workspace, other_tutor_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
         workspace_repo.update.assert_not_awaited()

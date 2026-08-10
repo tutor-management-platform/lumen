@@ -1,5 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
-from lumen.shared.domain.ids import TutorId
+from lumen.shared.domain.ids import UserId
 from lumen.workspace.application.dto.workspace import CreateWorkspaceCommand
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
@@ -10,7 +10,7 @@ class CreateWorkspaceUseCase:
         self.uow = uow
         self.workspace_repo = workspace_repo
 
-    async def __call__(self, tutor_id: TutorId, command: CreateWorkspaceCommand) -> Workspace:
+    async def __call__(self, tutor_id: UserId, command: CreateWorkspaceCommand) -> Workspace:
         workspace = Workspace(
             tutor_id=tutor_id,
             name=command.name,

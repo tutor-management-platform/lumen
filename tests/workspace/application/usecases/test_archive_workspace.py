@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.core.errors import AccessDeniedError, InvalidStateError, ResourceNotFoundError
+from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.workspace.application.usecases import ArchiveWorkspaceUseCase
 from lumen.workspace.domain.enums import WorkspaceStatus
 
@@ -38,7 +38,7 @@ class TestArchiveWorkspace:
     async def test_rejects_another_tutors_workspace(
         self, use_case, workspace_repo, workspace, other_tutor_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id)
 
         workspace_repo.update.assert_not_awaited()

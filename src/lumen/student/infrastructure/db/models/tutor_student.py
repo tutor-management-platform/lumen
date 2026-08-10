@@ -14,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
-from lumen.shared.domain.ids import StudentId, TutorId, TutorStudentId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 
 
 class TutorStudentModel(Base):
@@ -27,8 +27,8 @@ class TutorStudentModel(Base):
     id: Mapped[TutorStudentId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
     )
-    tutor_id: Mapped[TutorId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
-    student_id: Mapped[StudentId] = mapped_column(
+    tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[UserId] = mapped_column(
         ForeignKey("user.id", ondelete="CASCADE"), index=True
     )
     notes: Mapped[str | None] = mapped_column(Text)

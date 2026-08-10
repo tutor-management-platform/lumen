@@ -1,7 +1,7 @@
 from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import TutorId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
@@ -9,7 +9,7 @@ from lumen.workspace.infrastructure.db.mappers import workspace_mapper
 from lumen.workspace.infrastructure.db.models import WorkspaceModel
 
 
-def _filters(tutor_id: TutorId, status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
+def _filters(tutor_id: UserId, status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
     filters: list[ColumnElement[bool]] = [WorkspaceModel.tutor_id == tutor_id]
     if status is not None:
         filters.append(WorkspaceModel.status == status.value)
@@ -36,7 +36,7 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         return workspace_mapper.to_domain(model) if model else None
 
     async def list_by_tutor(
-        self, tutor_id: TutorId, status: WorkspaceStatus | None, limit: int, offset: int
+        self, tutor_id: UserId, status: WorkspaceStatus | None, limit: int, offset: int
     ) -> list[Workspace]:
         models = (
             (
@@ -53,7 +53,7 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         )
         return [workspace_mapper.to_domain(model) for model in models]
 
-    async def count_by_tutor(self, tutor_id: TutorId, status: WorkspaceStatus | None) -> int:
+    async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int:
         return (
             await self.session.execute(
                 select(func.count()).select_from(WorkspaceModel).where(*_filters(tutor_id, status))

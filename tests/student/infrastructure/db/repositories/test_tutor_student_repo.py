@@ -5,7 +5,7 @@ import pytest
 import sqlalchemy as sa
 
 from lumen.identity.domain.enums import Role
-from lumen.shared.domain.ids import StudentId, TutorStudentId, UserId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.enums import StudentStatus
@@ -27,7 +27,7 @@ async def stored_roster(roster, make_entry, stored_users):
     entries = []
     for index in range(3):
         other = await stored_users(f"student{index}@lumen.io", Role.STUDENT)
-        entry = make_entry(student_id=StudentId(other.id))
+        entry = make_entry(student_id=UserId(other.id))
         if index == 0:
             entry.archive()
         await roster.create(entry)
@@ -82,15 +82,15 @@ class TestExists:
     async def test_finds_a_stored_pairing(self, roster, make_entry, tutor_id, student_id):
         await roster.create(make_entry())
 
-        assert await roster.exists(tutor_id, student_id) is True
+        assert await roster.exists(tutor_id=tutor_id, student_id=student_id) is True
 
     async def test_rejects_an_unknown_pairing(self, roster, tutor_id, student_id):
-        assert await roster.exists(tutor_id, student_id) is False
+        assert await roster.exists(tutor_id=tutor_id, student_id=student_id) is False
 
     async def test_does_not_leak_across_tutors(self, roster, make_entry, student_id):
         await roster.create(make_entry())
 
-        assert await roster.exists(student_id, student_id) is False
+        assert await roster.exists(tutor_id=student_id, student_id=student_id) is False
 
 
 class TestListByTutor:

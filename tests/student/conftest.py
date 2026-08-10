@@ -2,28 +2,28 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.shared.domain.ids import StudentId, TutorId, UserId
+from lumen.shared.domain.ids import UserId
 from lumen.student.domain.entities import TutorStudent
 
 
 @pytest.fixture
-def tutor_id() -> TutorId:
-    return TutorId(UserId(uuid4()))
+def tutor_id() -> UserId:
+    return UserId(UserId(uuid4()))
 
 
 @pytest.fixture
-def other_tutor_id() -> TutorId:
-    return TutorId(UserId(uuid4()))
+def other_tutor_id() -> UserId:
+    return UserId(UserId(uuid4()))
 
 
 @pytest.fixture
-def student_id() -> StudentId:
-    return StudentId(UserId(uuid4()))
+def student_id() -> UserId:
+    return UserId(UserId(uuid4()))
 
 
 @pytest.fixture
-def other_student_id() -> StudentId:
-    return StudentId(UserId(uuid4()))
+def other_student_id() -> UserId:
+    return UserId(UserId(uuid4()))
 
 
 @pytest.fixture

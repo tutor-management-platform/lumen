@@ -17,8 +17,6 @@ ID_TYPES = (
     ids.WorkspaceId,
     ids.WorkspaceMembershipId,
     ids.TutorStudentId,
-    ids.TutorId,
-    ids.StudentId,
 )
 
 

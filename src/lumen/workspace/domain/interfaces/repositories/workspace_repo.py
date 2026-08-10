@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from lumen.shared.domain.ids import TutorId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 
@@ -18,8 +18,8 @@ class WorkspaceRepository(Protocol):
 
     @abstractmethod
     async def list_by_tutor(
-        self, tutor_id: TutorId, status: WorkspaceStatus | None, limit: int, offset: int
+        self, tutor_id: UserId, status: WorkspaceStatus | None, limit: int, offset: int
     ) -> list[Workspace]: ...
 
     @abstractmethod
-    async def count_by_tutor(self, tutor_id: TutorId, status: WorkspaceStatus | None) -> int: ...
+    async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int: ...

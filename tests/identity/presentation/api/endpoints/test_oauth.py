@@ -165,7 +165,7 @@ class TestCallbackSuccess:
 
         response = await client.get("/api/auth/callback/google")
 
-        assert response.status_code == 307
+        assert response.status_code == 302
         assert response.headers["location"] == FRONTEND
 
     async def test_sets_both_auth_cookies(self, google_returns, client):
@@ -268,7 +268,7 @@ class TestCallbackFailure:
 
         response = await client.get("/api/auth/callback/google")
 
-        assert response.status_code == 307
+        assert response.status_code == 302
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
 
     async def test_sets_no_auth_cookies(self, google_returns, client):

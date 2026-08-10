@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.value_objects import Money
 from lumen.student.application.dto import UpdateStudentCommand
 from lumen.student.application.usecases import UpdateStudentUseCase
@@ -61,7 +61,7 @@ class TestUpdateStudent:
     async def test_rejects_another_tutors_entry(
         self, use_case, tutor_student_repo, tutor_student, other_tutor_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, tutor_student.id, UpdateStudentCommand())
 
         tutor_student_repo.update.assert_not_awaited()

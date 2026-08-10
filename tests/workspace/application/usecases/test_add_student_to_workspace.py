@@ -1,7 +1,6 @@
 import pytest
 
 from lumen.core.errors import (
-    AccessDeniedError,
     InvalidInputError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
@@ -51,7 +50,7 @@ class TestAddStudentToWorkspace:
     ):
         await use_case(tutor_id, workspace.id, student_id)
 
-        tutor_student_repo.exists.assert_awaited_once_with(tutor_id, student_id)
+        tutor_student_repo.exists.assert_awaited_once_with(tutor_id=tutor_id, student_id=student_id)
 
     async def test_rejects_a_student_already_in_the_workspace(
         self, use_case, membership_repo, workspace, tutor_id, student_id
@@ -76,7 +75,7 @@ class TestAddStudentToWorkspace:
     async def test_rejects_another_tutors_workspace(
         self, use_case, membership_repo, workspace, other_tutor_id, student_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, student_id)
 
         membership_repo.create.assert_not_awaited()

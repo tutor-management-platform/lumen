@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from lumen.shared.domain.ids import StudentId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.domain.entities import WorkspaceMembership
 
 
@@ -10,10 +10,10 @@ class WorkspaceMembershipRepository(Protocol):
     async def create(self, membership: WorkspaceMembership) -> None: ...
 
     @abstractmethod
-    async def exists(self, workspace_id: WorkspaceId, student_id: StudentId) -> bool: ...
+    async def exists(self, workspace_id: WorkspaceId, student_id: UserId) -> bool: ...
 
     @abstractmethod
     async def list_by_workspace(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]: ...
 
     @abstractmethod
-    async def delete(self, workspace_id: WorkspaceId, student_id: StudentId) -> None: ...
+    async def delete(self, workspace_id: WorkspaceId, student_id: UserId) -> None: ...

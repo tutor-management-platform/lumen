@@ -30,12 +30,17 @@ class TestCreateWorkspace:
         assert body["lessonPrice"] is None
         assert body["currency"] is None
 
-    async def test_drops_a_price_without_a_currency(self, client, signed_in):
-        body = (
-            await client.post("/api/workspaces", json={"name": "Math", "lessonPrice": "150.00"})
-        ).json()
+    async def test_rejects_a_price_without_a_currency(self, client, signed_in):
+        response = await client.post(
+            "/api/workspaces", json={"name": "Math", "lessonPrice": "150.00"}
+        )
 
-        assert body["lessonPrice"] is None
+        assert response.status_code == 400
+
+    async def test_rejects_a_currency_without_a_price(self, client, signed_in):
+        response = await client.post("/api/workspaces", json={"name": "Math", "currency": "PLN"})
+
+        assert response.status_code == 400
 
     async def test_serialises_the_timestamps_as_utc(self, client, workspace):
         assert workspace["createdAt"].endswith("Z")
@@ -98,12 +103,12 @@ class TestGetWorkspace:
     async def test_answers_404_for_an_unknown_workspace(self, client, signed_in):
         assert (await client.get(f"/api/workspaces/{uuid4()}")).status_code == 404
 
-    async def test_answers_403_for_another_tutors_workspace(self, client, workspace):
+    async def test_answers_404_for_another_tutors_workspace(self, client, workspace):
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"})
         await client.post("/api/auth/login", json=other)
 
-        assert (await client.get(f"/api/workspaces/{workspace['id']}")).status_code == 403
+        assert (await client.get(f"/api/workspaces/{workspace['id']}")).status_code == 404
 
 
 class TestUpdateWorkspace:

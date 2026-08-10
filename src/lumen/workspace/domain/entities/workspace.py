@@ -4,7 +4,7 @@ from uuid import uuid4
 from pydantic import ConfigDict, Field, StringConstraints
 
 from lumen.core.errors import InvalidStateError
-from lumen.shared.domain.ids import TutorId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.enums import WorkspaceStatus
@@ -20,7 +20,7 @@ class Workspace(TimestampMixin):
     model_config = ConfigDict(from_attributes=True, validate_assignment=True)
 
     id: WorkspaceId = Field(default_factory=lambda: WorkspaceId(uuid4()))
-    tutor_id: TutorId
+    tutor_id: UserId
     name: WorkspaceName
     description: str | None = None
     lesson_price: Money | None = None

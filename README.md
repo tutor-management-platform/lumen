@@ -18,7 +18,7 @@ handle payments and send notifications.
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # fill in the values
-docker compose up -d postgres            # start the database on port 5433
+docker compose up -d postgres            # start the database on port 5432
 uv run alembic upgrade head              # apply migrations
 uv run uvicorn lumen.main:create_app --factory --reload   # start the app
 ```

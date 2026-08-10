@@ -1,16 +1,10 @@
 from decimal import Decimal
 from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.shared.domain.ids import (
-    StudentId,
-    TutorId,
-    UserId,
-    WorkspaceId,
-    WorkspaceMembershipId,
-)
+from lumen.shared.domain.ids import UserId, WorkspaceId, WorkspaceMembershipId
 from lumen.shared.domain.value_objects import CurrencyCode, Email, Money
 from lumen.workspace.application.dto import (
     CreateWorkspaceCommand,
@@ -27,6 +21,12 @@ class CreateWorkspaceRequest(BaseSchema):
     lesson_price: Decimal | None = None
     currency: CurrencyCode | None = None
 
+    @model_validator(mode="after")
+    def _check_price_is_complete(self) -> Self:
+        if (self.lesson_price is None) != (self.currency is None):
+            raise ValueError("lessonPrice and currency must be given together")
+        return self
+
     def to_command(self) -> CreateWorkspaceCommand:
         return CreateWorkspaceCommand(
             name=self.name,
@@ -40,6 +40,12 @@ class UpdateWorkspaceRequest(BaseSchema):
     description: str | None = None
     lesson_price: Decimal | None = None
     currency: CurrencyCode | None = None
+
+    @model_validator(mode="after")
+    def _check_price_is_complete(self) -> Self:
+        if (self.lesson_price is None) != (self.currency is None):
+            raise ValueError("lessonPrice and currency must be given together")
+        return self
 
     def to_command(self) -> UpdateWorkspaceCommand:
         return UpdateWorkspaceCommand(
@@ -55,7 +61,7 @@ class AddWorkspaceMemberRequest(BaseSchema):
 
 class WorkspaceResponse(BaseSchema):
     id: WorkspaceId
-    tutor_id: TutorId
+    tutor_id: UserId
     name: str
     description: str | None
     lesson_price: Decimal | None
@@ -89,7 +95,7 @@ class WorkspaceSummaryResponse(BaseSchema):
 
 class WorkspaceMemberResponse(BaseSchema):
     id: WorkspaceMembershipId
-    student_id: StudentId
+    student_id: UserId
     full_name: str
     email: Email
     joined_at: UtcTimestamp

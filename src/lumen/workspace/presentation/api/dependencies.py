@@ -8,7 +8,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
-from lumen.shared.domain.ids import StudentId, TutorId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto.workspace import (
     CreateWorkspaceCommand,
@@ -63,7 +63,7 @@ def get_create_workspace_use_case(
 
 
 CreateWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, CreateWorkspaceCommand], Workspace],
+    UseCase[[UserId, CreateWorkspaceCommand], Workspace],
     Depends(get_create_workspace_use_case),
 ]
 
@@ -76,7 +76,7 @@ def get_update_workspace_use_case(
 
 
 UpdateWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId, UpdateWorkspaceCommand], Workspace],
+    UseCase[[UserId, WorkspaceId, UpdateWorkspaceCommand], Workspace],
     Depends(get_update_workspace_use_case),
 ]
 
@@ -86,7 +86,7 @@ def get_workspace_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspa
 
 
 GetWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId], Workspace],
+    UseCase[[UserId, WorkspaceId], Workspace],
     Depends(get_workspace_use_case),
 ]
 
@@ -96,7 +96,7 @@ def get_workspaces_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorksp
 
 
 GetWorkspacesUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
+    UseCase[[UserId, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
     Depends(get_workspaces_use_case),
 ]
 
@@ -109,7 +109,7 @@ def get_archive_workspace_use_case(
 
 
 ArchiveWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId], None],
+    UseCase[[UserId, WorkspaceId], None],
     Depends(get_archive_workspace_use_case),
 ]
 
@@ -122,7 +122,7 @@ def get_activate_workspace_use_case(
 
 
 ActivateWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId], None],
+    UseCase[[UserId, WorkspaceId], None],
     Depends(get_activate_workspace_use_case),
 ]
 
@@ -140,7 +140,7 @@ def get_add_student_use_case(
 
 
 AddStudentToWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId, StudentId], WorkspaceMember],
+    UseCase[[UserId, WorkspaceId, UserId], WorkspaceMember],
     Depends(get_add_student_use_case),
 ]
 
@@ -154,7 +154,7 @@ def get_remove_student_use_case(
 
 
 RemoveStudentFromWorkspaceUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId, StudentId], None],
+    UseCase[[UserId, WorkspaceId, UserId], None],
     Depends(get_remove_student_use_case),
 ]
 
@@ -168,6 +168,6 @@ def get_workspace_members_use_case(
 
 
 WorkspaceMembersUseCaseDep = Annotated[
-    UseCase[[TutorId, WorkspaceId], list[WorkspaceMember]],
+    UseCase[[UserId, WorkspaceId], list[WorkspaceMember]],
     Depends(get_workspace_members_use_case),
 ]

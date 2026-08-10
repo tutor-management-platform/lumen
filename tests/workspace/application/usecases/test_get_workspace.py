@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.workspace.application.usecases import GetWorkspaceUseCase
 
 
@@ -22,5 +22,5 @@ class TestGetWorkspace:
             await use_case(tutor_id, workspace.id)
 
     async def test_rejects_another_tutors_workspace(self, use_case, workspace, other_tutor_id):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id)

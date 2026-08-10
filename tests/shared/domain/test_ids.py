@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 import pytest
 
 from lumen.shared.domain.ids import (
-    TutorId,
     TutorStudentId,
     UserId,
     WorkspaceId,
@@ -16,17 +15,15 @@ UUID_IDS = [UserId, WorkspaceId, TutorStudentId, WorkspaceMembershipId]
 
 SNIPPET = """
 from uuid import uuid4
-from lumen.shared.domain.ids import StudentId, TutorId, UserId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 
 
 def needs_user(user_id: UserId) -> None: ...
 
 
 needs_user(UserId(uuid4()))
-needs_user(TutorId(UserId(uuid4())))
 needs_user(WorkspaceId(uuid4()))
 needs_user(uuid4())
-needs_user(StudentId(UserId(uuid4())))
 """
 
 
@@ -52,20 +49,14 @@ class TestRuntime:
     def test_is_a_plain_uuid(self, id_type):
         assert isinstance(id_type(uuid4()), UUID)
 
-    def test_role_id_keeps_the_user_uuid(self):
-        user_id = UserId(uuid4())
-
-        assert TutorId(user_id) == user_id
-
 
 class TestTypeChecking:
-    @pytest.mark.parametrize("line", [9, 10, 14])
-    def test_accepts_a_matching_id(self, mypy_errors, line):
-        assert line not in mypy_errors
+    def test_accepts_a_matching_id(self, mypy_errors):
+        assert 9 not in mypy_errors
 
     def test_rejects_a_different_id_type(self, mypy_errors):
-        assert "incompatible type" in mypy_errors[11]
-        assert "WorkspaceId" in mypy_errors[11]
+        assert "incompatible type" in mypy_errors[10]
+        assert "WorkspaceId" in mypy_errors[10]
 
     def test_rejects_a_bare_uuid(self, mypy_errors):
-        assert "incompatible type" in mypy_errors[12]
+        assert "incompatible type" in mypy_errors[11]

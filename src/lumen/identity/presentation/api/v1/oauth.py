@@ -2,7 +2,7 @@ import logging
 from urllib.parse import urlencode
 
 from authlib.integrations.base_client import OAuthError
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, status
 from starlette.responses import RedirectResponse
 
 from lumen.core.config import Settings
@@ -53,7 +53,9 @@ async def google_callback(
         log.warning("Google login failed", exc_info=True)
         return _failed(settings, error)
 
-    response = RedirectResponse(settings.oauth_frontend_redirect_url)
+    response = RedirectResponse(
+        settings.oauth_frontend_redirect_url, status_code=status.HTTP_302_FOUND
+    )
     cookie_manager.set_auth_cookies(response, tokens)
     return response
 
@@ -64,4 +66,6 @@ def _failed(settings: Settings, error: Exception) -> RedirectResponse:
 
     url = settings.oauth_frontend_redirect_url
     separator = "&" if "?" in url else "?"
-    return RedirectResponse(f"{url}{separator}{urlencode({'error': reason})}")
+    return RedirectResponse(
+        f"{url}{separator}{urlencode({'error': reason})}", status_code=status.HTTP_302_FOUND
+    )

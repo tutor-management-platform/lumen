@@ -110,14 +110,14 @@ class TestGetStudent:
     async def test_answers_404_for_an_unknown_entry(self, client, signed_in):
         assert (await client.get(f"/api/students/{uuid4()}")).status_code == 404
 
-    async def test_answers_403_for_another_tutors_entry(self, client, roster_entry):
+    async def test_answers_404_for_another_tutors_entry(self, client, roster_entry):
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"})
         await client.post("/api/auth/login", json=other)
 
         response = await client.get(f"/api/students/{roster_entry['id']}")
 
-        assert response.status_code == 403
+        assert response.status_code == 404
 
 
 class TestUpdateStudent:
@@ -145,12 +145,19 @@ class TestUpdateStudent:
         assert body["notes"] is None
         assert body["customPrice"] is None
 
-    async def test_drops_a_price_without_a_currency(self, client, roster_entry):
-        await client.patch(f"/api/students/{roster_entry['id']}", json={"customPrice": "120.00"})
+    async def test_rejects_a_price_without_a_currency(self, client, roster_entry):
+        response = await client.patch(
+            f"/api/students/{roster_entry['id']}", json={"customPrice": "120.00"}
+        )
 
-        assert (await client.get(f"/api/students/{roster_entry['id']}")).json()[
-            "customPrice"
-        ] is None
+        assert response.status_code == 400
+
+    async def test_rejects_a_currency_without_a_price(self, client, roster_entry):
+        response = await client.patch(
+            f"/api/students/{roster_entry['id']}", json={"currency": "PLN"}
+        )
+
+        assert response.status_code == 400
 
     async def test_rejects_an_unknown_currency(self, client, roster_entry):
         response = await client.patch(

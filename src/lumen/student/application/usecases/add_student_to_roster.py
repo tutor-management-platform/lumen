@@ -4,7 +4,7 @@ from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.shared.domain.ids import StudentId, TutorId
+from lumen.shared.domain.ids import UserId
 from lumen.student.application.dto.student import AddStudentCommand, StudentEntry
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
@@ -21,17 +21,17 @@ class AddStudentToRosterUseCase:
         self.tutor_student_repo = tutor_student_repo
         self.user_repo = user_repo
 
-    async def __call__(self, tutor_id: TutorId, command: AddStudentCommand) -> StudentEntry:
+    async def __call__(self, tutor_id: UserId, command: AddStudentCommand) -> StudentEntry:
         student = await self._resolve(command)
 
         if student.role is not Role.STUDENT:
             raise InvalidInputError("User is not a student")
 
-        student_id = StudentId(student.id)
+        student_id = UserId(student.id)
         if student_id == tutor_id:
             raise InvalidInputError("Cannot add yourself as a student")
 
-        if await self.tutor_student_repo.exists(tutor_id, student_id):
+        if await self.tutor_student_repo.exists(tutor_id=tutor_id, student_id=student_id):
             raise ResourceAlreadyExistsError("TutorStudent", student.id)
 
         entry = TutorStudent(tutor_id=tutor_id, student_id=student_id)

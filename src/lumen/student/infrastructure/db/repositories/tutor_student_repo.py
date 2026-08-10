@@ -1,7 +1,7 @@
 from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import StudentId, TutorId, TutorStudentId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.enums import StudentStatus
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
@@ -9,7 +9,7 @@ from lumen.student.infrastructure.db.mappers import tutor_student_mapper
 from lumen.student.infrastructure.db.models import TutorStudentModel
 
 
-def _filters(tutor_id: TutorId, status: StudentStatus | None) -> list[ColumnElement[bool]]:
+def _filters(tutor_id: UserId, status: StudentStatus | None) -> list[ColumnElement[bool]]:
     filters: list[ColumnElement[bool]] = [TutorStudentModel.tutor_id == tutor_id]
     if status is not None:
         filters.append(TutorStudentModel.status == status.value)
@@ -37,7 +37,7 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         model = await self.session.get(TutorStudentModel, tutor_student_id)
         return tutor_student_mapper.to_domain(model) if model else None
 
-    async def exists(self, tutor_id: TutorId, student_id: StudentId) -> bool:
+    async def exists(self, *, tutor_id: UserId, student_id: UserId) -> bool:
         found = (
             await self.session.execute(
                 select(TutorStudentModel.id).where(
@@ -49,7 +49,7 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         return found is not None
 
     async def list_by_tutor(
-        self, tutor_id: TutorId, status: StudentStatus | None, limit: int, offset: int
+        self, tutor_id: UserId, status: StudentStatus | None, limit: int, offset: int
     ) -> list[TutorStudent]:
         models = (
             (
@@ -66,7 +66,7 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         )
         return [tutor_student_mapper.to_domain(model) for model in models]
 
-    async def count_by_tutor(self, tutor_id: TutorId, status: StudentStatus | None) -> int:
+    async def count_by_tutor(self, tutor_id: UserId, status: StudentStatus | None) -> int:
         return (
             await self.session.execute(
                 select(func.count())

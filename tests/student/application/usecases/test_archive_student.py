@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.core.errors import AccessDeniedError, InvalidStateError, ResourceNotFoundError
+from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.student.application.usecases import ArchiveStudentUseCase
 from lumen.student.domain.enums import StudentStatus
 
@@ -44,7 +44,7 @@ class TestArchiveStudent:
     async def test_rejects_another_tutors_entry(
         self, use_case, tutor_student_repo, tutor_student, other_tutor_id
     ):
-        with pytest.raises(AccessDeniedError):
+        with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, tutor_student.id)
 
         tutor_student_repo.update.assert_not_awaited()

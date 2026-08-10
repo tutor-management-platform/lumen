@@ -8,7 +8,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
-from lumen.shared.domain.ids import TutorId, TutorStudentId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.application.dto import AddStudentCommand, StudentEntry, UpdateStudentCommand
 from lumen.student.application.usecases import (
     ActivateStudentUseCase,
@@ -42,7 +42,7 @@ def get_add_student_use_case(
 
 
 AddStudentUseCaseDep = Annotated[
-    UseCase[[TutorId, AddStudentCommand], StudentEntry],
+    UseCase[[UserId, AddStudentCommand], StudentEntry],
     Depends(get_add_student_use_case),
 ]
 
@@ -55,7 +55,7 @@ def get_student_directory_use_case(
 
 
 StudentDirectoryUseCaseDep = Annotated[
-    UseCase[[TutorId, StudentStatus | None, PageRequest], PageResponse[StudentEntry]],
+    UseCase[[UserId, StudentStatus | None, PageRequest], PageResponse[StudentEntry]],
     Depends(get_student_directory_use_case),
 ]
 
@@ -68,7 +68,7 @@ def get_student_detail_use_case(
 
 
 StudentDetailUseCaseDep = Annotated[
-    UseCase[[TutorId, TutorStudentId], StudentEntry],
+    UseCase[[UserId, TutorStudentId], StudentEntry],
     Depends(get_student_detail_use_case),
 ]
 
@@ -81,7 +81,7 @@ def get_update_student_use_case(
 
 
 UpdateStudentUseCaseDep = Annotated[
-    UseCase[[TutorId, TutorStudentId, UpdateStudentCommand], None],
+    UseCase[[UserId, TutorStudentId, UpdateStudentCommand], None],
     Depends(get_update_student_use_case),
 ]
 
@@ -94,7 +94,7 @@ def get_archive_student_use_case(
 
 
 ArchiveStudentUseCaseDep = Annotated[
-    UseCase[[TutorId, TutorStudentId], None],
+    UseCase[[UserId, TutorStudentId], None],
     Depends(get_archive_student_use_case),
 ]
 
@@ -107,6 +107,6 @@ def get_activate_student_use_case(
 
 
 ActivateStudentUseCaseDep = Annotated[
-    UseCase[[TutorId, TutorStudentId], None],
+    UseCase[[UserId, TutorStudentId], None],
     Depends(get_activate_student_use_case),
 ]

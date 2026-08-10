@@ -3,7 +3,7 @@ from uuid import uuid4
 from pydantic import ConfigDict, Field
 
 from lumen.core.errors import InvalidStateError
-from lumen.shared.domain.ids import StudentId, TutorId, TutorStudentId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.student.domain.enums import StudentStatus
@@ -15,8 +15,8 @@ class TutorStudent(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
     id: TutorStudentId = Field(default_factory=lambda: TutorStudentId(uuid4()))
-    tutor_id: TutorId
-    student_id: StudentId
+    tutor_id: UserId
+    student_id: UserId
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
     custom_price: Money | None = None
     status: StudentStatus = StudentStatus.ACTIVE

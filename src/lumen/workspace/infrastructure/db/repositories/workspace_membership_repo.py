@@ -1,7 +1,7 @@
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import StudentId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import WorkspaceMembershipRepository
 from lumen.workspace.infrastructure.db.mappers import membership_mapper
@@ -17,7 +17,7 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
             insert(WorkspaceMembershipModel).values(**membership_mapper.to_dict(membership))
         )
 
-    async def exists(self, workspace_id: WorkspaceId, student_id: StudentId) -> bool:
+    async def exists(self, workspace_id: WorkspaceId, student_id: UserId) -> bool:
         found = (
             await self.session.execute(
                 select(WorkspaceMembershipModel.id).where(
@@ -42,7 +42,7 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         )
         return [membership_mapper.to_domain(model) for model in models]
 
-    async def delete(self, workspace_id: WorkspaceId, student_id: StudentId) -> None:
+    async def delete(self, workspace_id: WorkspaceId, student_id: UserId) -> None:
         await self.session.execute(
             delete(WorkspaceMembershipModel).where(
                 WorkspaceMembershipModel.workspace_id == workspace_id,

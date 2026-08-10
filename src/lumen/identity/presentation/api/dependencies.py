@@ -54,7 +54,7 @@ from lumen.identity.infrastructure.security import (
     GoogleOAuthClient,
     PyJWTService,
 )
-from lumen.shared.domain.ids import TutorId, UserId
+from lumen.shared.domain.ids import UserId
 
 BEARER_PREFIX = "Bearer "
 
@@ -141,14 +141,14 @@ def get_current_user_id(claims: CurrentClaims) -> UserId:
     return claims.user_id
 
 
-def get_current_tutor_id(claims: CurrentClaims) -> TutorId:
+def get_current_tutor_id(claims: CurrentClaims) -> UserId:
     if claims.role is not Role.TUTOR:
         raise AccessDeniedError("Tutor role required")
-    return TutorId(claims.user_id)
+    return claims.user_id
 
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
-CurrentTutorId = Annotated[TutorId, Depends(get_current_tutor_id)]
+CurrentTutorId = Annotated[UserId, Depends(get_current_tutor_id)]
 
 
 def get_register_user_use_case(
