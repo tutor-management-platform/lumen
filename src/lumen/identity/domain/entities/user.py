@@ -1,7 +1,7 @@
-from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.errors import InvalidStateError
 from lumen.identity.domain.enums import Role
@@ -13,7 +13,7 @@ from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
 class User(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
-    id: UserId = Field(default_factory=lambda: UserId(uuid4()))
+    id: UserId = Field(default_factory=lambda: UserId(uuid7()))
     email: Email
     password_hash: str | None
     full_name: str = Field(min_length=1, max_length=150)
