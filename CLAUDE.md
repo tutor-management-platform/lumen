@@ -1,0 +1,56 @@
+# Lumen
+
+Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.0 async, PostgreSQL 17, uv.
+
+## Working rules
+
+- Follow KISS, DRY, YAGNI. No abstraction without a second caller, no constant for a one-off value, no option nobody asked for.
+- Talk to the user in Russian. Code, identifiers and commit messages stay English.
+- No docstrings, no explanatory comments. Only directives: `# noqa`, `# type: ignore`, `# pragma: no cover`. The "why" belongs in the commit message. After deleting a docstring run `uv run ruff format .`.
+- Small, frequent conventional commits. Never mention Claude/AI, never add `Co-Authored-By`.
+- Every feature ships with tests. No feature is done until `ruff`, `mypy` and `pytest` are green.
+
+## Architecture
+
+Clean architecture inside each module: `src/lumen/<module>/{domain,application,infrastructure,presentation}`.
+Modules: `identity`, `student`, `workspace`. Shared: `core` (config, db, errors, deps), `shared` (ids, cross-module value objects).
+
+| Layer | Holds | May import |
+|---|---|---|
+| `domain` | entities, enums, exceptions, repository/service interfaces | stdlib, `shared` |
+| `application` | use cases (callable classes), DTO commands | `domain`, `core` |
+| `infrastructure` | SQLAlchemy models, mappers, repository impls, security adapters | `domain`, `application`, `core` |
+| `presentation` | FastAPI routers, API schemas, DI dependencies | `application`, `core` |
+
+Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
+
+Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/api/schemas` and never leak into `application`.
+
+## Tests
+
+`tests/` mirrors `src/lumen/` one-to-one — `src/lumen/workspace/application/usecases/x.py` → `tests/workspace/application/usecases/test_x.py`.
+
+- domain/application: pure unit tests with fakes, no DB.
+- infrastructure/presentation: hit Postgres via Testcontainers. Any test touching the `postgres`, `database_env`, `alembic`, `session` or `client` fixtures is auto-marked `integration` (see `tests/conftest.py`).
+- `asyncio_mode = auto` — write `async def test_...` without decorators.
+
+## Commands
+
+```bash
+uv sync --dev                                              # install deps
+docker compose up -d postgres                              # database on 5432
+uv run alembic upgrade head                                # migrations
+uv run alembic revision --autogenerate -m "..."            # new migration
+uv run uvicorn lumen.main:create_app --factory --reload    # run app
+
+uv run ruff check .            # lint
+uv run ruff format .           # format
+uv run mypy src                # types (strict)
+uv run pytest                  # tests (Docker required)
+uv run pytest -m "not integration"   # unit tests only, no Docker
+uv run pytest --cov=src/lumen        # coverage
+```
+
+CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check`, `mypy src`, `pytest`, plus a Docker build.
+
+`import-linter` is installed but not configured yet (ticket #8) — `uv run lint-imports` fails until contracts land in `pyproject.toml`.

@@ -14,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
-from lumen.shared.domain.ids import UserId, WorkspaceId, WorkspaceMembershipId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId, WorkspaceMembershipId
 
 
 class WorkspaceModel(Base):
@@ -27,7 +27,7 @@ class WorkspaceModel(Base):
     tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
-    lesson_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    lesson_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'ACTIVE'"))
     created_at: Mapped[datetime] = mapped_column(
@@ -40,7 +40,7 @@ class WorkspaceModel(Base):
 
 class WorkspaceMembershipModel(Base):
     __tablename__ = "workspace_student"
-    __table_args__ = (UniqueConstraint("workspace_id", "student_id"),)
+    __table_args__ = (UniqueConstraint("workspace_id", "tutor_student_id"),)
 
     id: Mapped[WorkspaceMembershipId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
@@ -48,9 +48,9 @@ class WorkspaceMembershipModel(Base):
     workspace_id: Mapped[WorkspaceId] = mapped_column(
         ForeignKey("workspace.id", ondelete="CASCADE"), index=True
     )
-    student_id: Mapped[UserId] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), index=True
+    tutor_student_id: Mapped[TutorStudentId] = mapped_column(
+        ForeignKey("tutor_student.id", ondelete="CASCADE"), index=True
     )
-    joined_at: Mapped[datetime] = mapped_column(
+    added_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

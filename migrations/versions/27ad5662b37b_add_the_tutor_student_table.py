@@ -24,7 +24,7 @@ def upgrade() -> None:
         sa.Column("tutor_id", sa.Uuid(), nullable=False),
         sa.Column("student_id", sa.Uuid(), nullable=False),
         sa.Column("notes", sa.Text(), nullable=True),
-        sa.Column("custom_price", sa.Numeric(precision=10, scale=2), nullable=True),
+        sa.Column("custom_lesson_price", sa.Numeric(precision=12, scale=2), nullable=True),
         sa.Column("currency", sa.String(length=3), nullable=True),
         sa.Column(
             "status", sa.String(length=20), server_default=sa.text("'ACTIVE'"), nullable=False

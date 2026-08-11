@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Response, status
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.presentation.api import CurrentTutorId
-from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, WorkspaceId
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.presentation.api.dependencies import (
     ActivateWorkspaceUseCaseDep,
@@ -101,7 +101,7 @@ async def add_member(
     tutor_id: CurrentTutorId,
     use_case: AddStudentToWorkspaceUseCaseDep,
 ) -> WorkspaceMemberResponse:
-    member = await use_case(tutor_id, workspace_id, request.student_id)
+    member = await use_case(tutor_id, workspace_id, request.tutor_student_id)
     return WorkspaceMemberResponse.of(member)
 
 
@@ -115,12 +115,14 @@ async def get_members(
     return [WorkspaceMemberResponse.of(member) for member in members]
 
 
-@router.delete("/{workspace_id}/students/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{workspace_id}/students/{tutor_student_id}", status_code=status.HTTP_204_NO_CONTENT
+)
 async def remove_member(
     workspace_id: WorkspaceId,
-    student_id: UserId,
+    tutor_student_id: TutorStudentId,
     tutor_id: CurrentTutorId,
     use_case: RemoveStudentFromWorkspaceUseCaseDep,
 ) -> Response:
-    await use_case(tutor_id, workspace_id, student_id)
+    await use_case(tutor_id, workspace_id, tutor_student_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

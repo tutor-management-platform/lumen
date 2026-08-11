@@ -46,13 +46,13 @@ class TestProfile:
 
         assert info.email == "ada@gmail.com"
         assert info.full_name == "Ada Lovelace"
-        assert info.avatar_url == "https://lh3.googleusercontent.com/ada"
+        assert info.photo_url == "https://lh3.googleusercontent.com/ada"
 
     def test_survives_a_profile_without_a_name_or_picture(self):
         info = to_user_info({"sub": "1", "email": "ada@gmail.com", "email_verified": True}, TOKEN)
 
         assert info.full_name is None
-        assert info.avatar_url is None
+        assert info.photo_url is None
 
 
 class TestTokens:

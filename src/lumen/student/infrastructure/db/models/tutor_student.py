@@ -32,7 +32,7 @@ class TutorStudentModel(Base):
         ForeignKey("user.id", ondelete="CASCADE"), index=True
     )
     notes: Mapped[str | None] = mapped_column(Text)
-    custom_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    custom_lesson_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'ACTIVE'"))
     created_at: Mapped[datetime] = mapped_column(

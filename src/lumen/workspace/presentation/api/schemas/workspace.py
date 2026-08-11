@@ -4,7 +4,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.shared.domain.ids import UserId, WorkspaceId, WorkspaceMembershipId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId, WorkspaceMembershipId
 from lumen.shared.domain.value_objects import CurrencyCode, Email, Money
 from lumen.workspace.application.dto import (
     CreateWorkspaceCommand,
@@ -56,7 +56,7 @@ class UpdateWorkspaceRequest(BaseSchema):
 
 
 class AddWorkspaceMemberRequest(BaseSchema):
-    student_id: UserId
+    tutor_student_id: TutorStudentId
 
 
 class WorkspaceResponse(BaseSchema):
@@ -95,17 +95,19 @@ class WorkspaceSummaryResponse(BaseSchema):
 
 class WorkspaceMemberResponse(BaseSchema):
     id: WorkspaceMembershipId
+    tutor_student_id: TutorStudentId
     student_id: UserId
     full_name: str
     email: Email
-    joined_at: UtcTimestamp
+    added_at: UtcTimestamp
 
     @classmethod
     def of(cls, member: WorkspaceMember) -> Self:
         return cls(
             id=member.membership.id,
-            student_id=member.membership.student_id,
+            tutor_student_id=member.membership.tutor_student_id,
+            student_id=member.student.id,
             full_name=member.student.full_name,
             email=member.student.email,
-            joined_at=member.membership.joined_at,
+            added_at=member.membership.added_at,
         )

@@ -14,7 +14,7 @@ class UpdateUserCommand(BaseModel):
 
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     phone_number: PhoneNumber | None = None
-    avatar_url: str | None = Field(default=None, max_length=2048)
+    photo_url: str | None = Field(default=None, max_length=512)
     bio: str | None = Field(default=None, max_length=1000)
     timezone: ZoneInfo | None = None
     locale: LocaleCode | None = None
@@ -33,7 +33,7 @@ class UserSummary(BaseModel):
     id: UserId
     full_name: str
     email: Email
-    avatar_url: str | None
+    photo_url: str | None
     role: Role
 
     @classmethod

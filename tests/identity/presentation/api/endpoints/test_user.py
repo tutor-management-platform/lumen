@@ -17,7 +17,7 @@ class TestGetMe:
             "email",
             "fullName",
             "phone",
-            "avatarUrl",
+            "photoUrl",
             "bio",
             "role",
             "timezone",
@@ -67,7 +67,7 @@ class TestUpdateMe:
             json={
                 "fullName": "Ada King",
                 "phoneNumber": "+48221234567",
-                "avatarUrl": "https://cdn.lumen.io/ada.png",
+                "photoUrl": "https://cdn.lumen.io/ada.png",
                 "bio": "Mathematician",
                 "timezone": "America/New_York",
                 "locale": "pl",
@@ -78,7 +78,7 @@ class TestUpdateMe:
         body = response.json()
         assert body["fullName"] == "Ada King"
         assert body["phone"] == "+48221234567"
-        assert body["avatarUrl"] == "https://cdn.lumen.io/ada.png"
+        assert body["photoUrl"] == "https://cdn.lumen.io/ada.png"
         assert body["bio"] == "Mathematician"
         assert body["timezone"] == "America/New_York"
         assert body["locale"] == "pl"

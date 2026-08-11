@@ -55,7 +55,7 @@ class TestUpdateProfile:
         user.update_profile(
             full_name="Ada King",
             phone="+48221234567",
-            avatar_url="https://cdn.lumen.io/a.png",
+            photo_url="https://cdn.lumen.io/a.png",
             bio="Mathematician",
             timezone=ZoneInfo("UTC"),
             locale="pl",
@@ -73,7 +73,7 @@ class TestUpdateProfile:
         user.update_profile("Ada", None, None, None, ZoneInfo("Europe/Warsaw"), "en")
 
         assert user.phone is None
-        assert user.avatar_url is None
+        assert user.photo_url is None
         assert user.bio is None
 
     def test_touches_the_update_timestamp(self):

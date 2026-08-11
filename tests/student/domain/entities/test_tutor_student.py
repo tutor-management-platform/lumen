@@ -18,7 +18,7 @@ class TestCreate:
         assert tutor_student.status is StudentStatus.ACTIVE
         assert tutor_student.is_active
         assert tutor_student.notes is None
-        assert tutor_student.custom_price is None
+        assert tutor_student.custom_lesson_price is None
 
     def test_generates_an_id(self, make_tutor_student):
         assert make_tutor_student().id != make_tutor_student().id
@@ -30,23 +30,23 @@ class TestCreate:
 
 class TestUpdate:
     def test_writes_the_notes_and_price(self, tutor_student, price):
-        tutor_student.update(notes="Prefers evenings", custom_price=price)
+        tutor_student.update(notes="Prefers evenings", custom_lesson_price=price)
 
         assert tutor_student.notes == "Prefers evenings"
-        assert tutor_student.custom_price == price
+        assert tutor_student.custom_lesson_price == price
 
     def test_clears_what_is_left_out(self, tutor_student, price):
-        tutor_student.update(notes="Prefers evenings", custom_price=price)
+        tutor_student.update(notes="Prefers evenings", custom_lesson_price=price)
 
-        tutor_student.update(notes=None, custom_price=None)
+        tutor_student.update(notes=None, custom_lesson_price=None)
 
         assert tutor_student.notes is None
-        assert tutor_student.custom_price is None
+        assert tutor_student.custom_lesson_price is None
 
     def test_bumps_the_update_timestamp(self, tutor_student):
         before = tutor_student.updated_at
 
-        tutor_student.update(notes="Prefers evenings", custom_price=None)
+        tutor_student.update(notes="Prefers evenings", custom_lesson_price=None)
 
         assert tutor_student.updated_at > before
 

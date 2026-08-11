@@ -11,7 +11,7 @@ from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
 class UserUpdateRequest(BaseSchema):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     phone_number: PhoneNumber | None = None
-    avatar_url: str | None = Field(default=None, max_length=2048)
+    photo_url: str | None = Field(default=None, max_length=512)
     bio: str | None = Field(default=None, max_length=1000)
     timezone: ZoneInfo | None = None
     locale: LocaleCode | None = None
@@ -22,7 +22,7 @@ class UserResponse(BaseSchema):
     email: Email
     full_name: str
     phone: PhoneNumber | None
-    avatar_url: str | None
+    photo_url: str | None
     bio: str | None
     role: Role
     timezone: ZoneInfo

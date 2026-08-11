@@ -25,21 +25,21 @@ class TestUpdateStudent:
     async def test_writes_the_notes_and_price(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
-        command = UpdateStudentCommand(notes="Prefers evenings", custom_price=PRICE)
+        command = UpdateStudentCommand(notes="Prefers evenings", custom_lesson_price=PRICE)
 
         await use_case(tutor_id, tutor_student.id, command)
 
         assert tutor_student.notes == "Prefers evenings"
-        assert tutor_student.custom_price == PRICE
+        assert tutor_student.custom_lesson_price == PRICE
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
-        tutor_student.update(notes="Prefers evenings", custom_price=PRICE)
+        tutor_student.update(notes="Prefers evenings", custom_lesson_price=PRICE)
 
         await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
 
         assert tutor_student.notes is None
-        assert tutor_student.custom_price is None
+        assert tutor_student.custom_lesson_price is None
 
     async def test_leaves_the_status_alone(self, use_case, tutor_student, tutor_id):
         tutor_student.archive()

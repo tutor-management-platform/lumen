@@ -25,7 +25,7 @@ def upgrade() -> None:
         sa.Column("password_hash", sa.String(length=255), nullable=True),
         sa.Column("full_name", sa.String(length=150), nullable=False),
         sa.Column("phone", sa.String(length=30), nullable=True),
-        sa.Column("avatar_url", sa.String(length=2048), nullable=True),
+        sa.Column("photo_url", sa.String(length=512), nullable=True),
         sa.Column("bio", sa.Text(), nullable=True),
         sa.Column("role", sa.String(length=10), nullable=False),
         sa.Column(

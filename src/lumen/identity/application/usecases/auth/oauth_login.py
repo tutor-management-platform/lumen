@@ -90,7 +90,7 @@ class OAuthLoginUseCase:
             password_hash=None,
             full_name=info.full_name or info.email,
             role=DEFAULT_ROLE,
-            avatar_url=info.avatar_url,
+            photo_url=info.photo_url,
         )
         await self.user_repo.create(user)
         await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))

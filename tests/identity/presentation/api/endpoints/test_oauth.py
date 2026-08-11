@@ -42,7 +42,7 @@ def info() -> OAuthUserInfo:
         provider_user_id="108371829371",
         email="ada@gmail.com",
         full_name="Ada Lovelace",
-        avatar_url="https://lh3.googleusercontent.com/ada",
+        photo_url="https://lh3.googleusercontent.com/ada",
         access_token="ya29.a0-access",
         refresh_token="1//0e-refresh",
         token_expires_at=utcnow() + timedelta(hours=1),
@@ -206,7 +206,7 @@ class TestCallbackSuccess:
 
         assert me["role"] == "TUTOR"
         assert me["fullName"] == "Ada Lovelace"
-        assert me["avatarUrl"] == "https://lh3.googleusercontent.com/ada"
+        assert me["photoUrl"] == "https://lh3.googleusercontent.com/ada"
 
     async def test_signing_in_twice_reuses_the_same_account(self, google_returns, client):
         google_returns()
@@ -241,7 +241,7 @@ class TestCallbackLinking:
 
         me = (await client.get("/api/users/me")).json()
         assert me["fullName"] == "Ada Lovelace"
-        assert me["avatarUrl"] is None
+        assert me["photoUrl"] is None
 
     async def test_the_password_still_works_after_linking(
         self, google_returns, client, registered, info

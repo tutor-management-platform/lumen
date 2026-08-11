@@ -18,18 +18,18 @@ class AddStudentRequest(BaseSchema):
 
 class UpdateStudentRequest(BaseSchema):
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_price: Decimal | None = None
+    custom_lesson_price: Decimal | None = None
     currency: CurrencyCode | None = None
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        if (self.custom_price is None) != (self.currency is None):
-            raise ValueError("customPrice and currency must be given together")
+        if (self.custom_lesson_price is None) != (self.currency is None):
+            raise ValueError("customLessonPrice and currency must be given together")
         return self
 
     def to_command(self) -> UpdateStudentCommand:
         return UpdateStudentCommand(
-            notes=self.notes, custom_price=Money.of(self.custom_price, self.currency)
+            notes=self.notes, custom_lesson_price=Money.of(self.custom_lesson_price, self.currency)
         )
 
 
@@ -38,9 +38,9 @@ class StudentResponse(BaseSchema):
     student_id: UserId
     full_name: str
     email: Email
-    avatar_url: str | None
+    photo_url: str | None
     notes: str | None
-    custom_price: Decimal | None
+    custom_lesson_price: Decimal | None
     currency: str | None
     status: StudentStatus
     created_at: UtcTimestamp
@@ -49,15 +49,15 @@ class StudentResponse(BaseSchema):
     @classmethod
     def of(cls, item: StudentEntry) -> Self:
         entry, student = item.entry, item.student
-        price = entry.custom_price
+        price = entry.custom_lesson_price
         return cls(
             id=entry.id,
             student_id=entry.student_id,
             full_name=student.full_name,
             email=student.email,
-            avatar_url=student.avatar_url,
+            photo_url=student.photo_url,
             notes=entry.notes,
-            custom_price=price.amount if price else None,
+            custom_lesson_price=price.amount if price else None,
             currency=price.currency if price else None,
             status=entry.status,
             created_at=entry.created_at,

@@ -17,7 +17,7 @@ class UpdateStudentCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_price: Money | None = None
+    custom_lesson_price: Money | None = None
 
 
 class StudentEntry(BaseModel):

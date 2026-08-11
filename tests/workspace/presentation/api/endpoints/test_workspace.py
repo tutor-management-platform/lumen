@@ -173,21 +173,35 @@ class TestArchiveAndActivate:
 
 
 class TestAddMember:
-    async def test_adds_a_rostered_student(self, client, workspace, rostered_student):
+    async def test_adds_a_rostered_student(
+        self, client, workspace, rostered_student, student_account
+    ):
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/students", json={"studentId": rostered_student}
+            f"/api/workspaces/{workspace['id']}/students",
+            json={"tutorStudentId": rostered_student},
         )
 
         assert response.status_code == 201
         body = response.json()
-        assert body["studentId"] == rostered_student
+        assert body["tutorStudentId"] == rostered_student
+        assert body["studentId"] == student_account
         assert body["fullName"] == "John Doe"
         assert body["email"] == "john@lumen.io"
-        assert body["joinedAt"].endswith("Z")
+        assert body["addedAt"].endswith("Z")
 
-    async def test_rejects_a_student_outside_the_roster(self, client, workspace, student_account):
+    async def test_answers_404_for_an_unknown_roster_entry(self, client, workspace):
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/students", json={"studentId": student_account}
+            f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": str(uuid4())}
+        )
+
+        assert response.status_code == 404
+
+    async def test_rejects_an_archived_roster_entry(self, client, workspace, rostered_student):
+        await client.patch(f"/api/students/{rostered_student}/archive")
+
+        response = await client.post(
+            f"/api/workspaces/{workspace['id']}/students",
+            json={"tutorStudentId": rostered_student},
         )
 
         assert response.status_code == 400
@@ -195,14 +209,14 @@ class TestAddMember:
     async def test_rejects_a_duplicate(self, client, workspace_with_member, rostered_student):
         response = await client.post(
             f"/api/workspaces/{workspace_with_member['id']}/students",
-            json={"studentId": rostered_student},
+            json={"tutorStudentId": rostered_student},
         )
 
         assert response.status_code == 409
 
     async def test_answers_404_for_an_unknown_workspace(self, client, rostered_student):
         response = await client.post(
-            f"/api/workspaces/{uuid4()}/students", json={"studentId": rostered_student}
+            f"/api/workspaces/{uuid4()}/students", json={"tutorStudentId": rostered_student}
         )
 
         assert response.status_code == 404
@@ -220,7 +234,7 @@ class TestGetMembers:
         assert response.status_code == 200
         body = response.json()
         assert len(body) == 1
-        assert body[0]["studentId"] == rostered_student
+        assert body[0]["tutorStudentId"] == rostered_student
 
     async def test_returns_an_empty_list_for_an_empty_workspace(self, client, workspace):
         response = await client.get(f"/api/workspaces/{workspace['id']}/students")

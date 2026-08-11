@@ -1,6 +1,6 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.domain.interfaces.repositories import (
     WorkspaceMembershipRepository,
     WorkspaceRepository,
@@ -19,11 +19,11 @@ class RemoveStudentFromWorkspaceUseCase:
         self.membership_repo = membership_repo
 
     async def __call__(
-        self, tutor_id: UserId, workspace_id: WorkspaceId, student_id: UserId
+        self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> None:
         workspace = await self.workspace_repo.get_by_id(workspace_id)
         if workspace is None or workspace.tutor_id != tutor_id:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
-        await self.membership_repo.delete(workspace_id, student_id)
+        await self.membership_repo.delete(workspace_id, tutor_student_id)
         await self.uow.commit()

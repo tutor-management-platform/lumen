@@ -3,27 +3,38 @@ from uuid import uuid4
 import pytest
 
 from lumen.shared.domain.ids import UserId
+from lumen.student.domain.entities import TutorStudent
 from lumen.workspace.domain.entities import Workspace, WorkspaceMembership
 
 
 @pytest.fixture
 def tutor_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def other_tutor_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def student_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def other_student_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
+
+
+@pytest.fixture
+def roster_entry(tutor_id, student_id) -> TutorStudent:
+    return TutorStudent(tutor_id=tutor_id, student_id=student_id)
+
+
+@pytest.fixture
+def other_roster_entry(tutor_id, other_student_id) -> TutorStudent:
+    return TutorStudent(tutor_id=tutor_id, student_id=other_student_id)
 
 
 @pytest.fixture
@@ -41,5 +52,5 @@ def workspace(make_workspace) -> Workspace:
 
 
 @pytest.fixture
-def membership(workspace, student_id) -> WorkspaceMembership:
-    return WorkspaceMembership(workspace_id=workspace.id, student_id=student_id)
+def membership(workspace, roster_entry) -> WorkspaceMembership:
+    return WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)

@@ -14,7 +14,7 @@ class TestAddStudent:
         assert body["email"] == "john@lumen.io"
         assert body["status"] == "ACTIVE"
         assert body["notes"] is None
-        assert body["customPrice"] is None
+        assert body["customLessonPrice"] is None
 
     async def test_accepts_an_email_instead_of_an_id(self, client, student_account):
         response = await client.post("/api/students", json={"email": "john@lumen.io"})
@@ -124,30 +124,30 @@ class TestUpdateStudent:
     async def test_writes_the_notes_and_price(self, client, roster_entry):
         response = await client.patch(
             f"/api/students/{roster_entry['id']}",
-            json={"notes": "Prefers evenings", "customPrice": "120.00", "currency": "PLN"},
+            json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
         )
 
         assert response.status_code == 204
         body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
         assert body["notes"] == "Prefers evenings"
-        assert body["customPrice"] == "120.00"
+        assert body["customLessonPrice"] == "120.00"
         assert body["currency"] == "PLN"
 
     async def test_clears_the_fields_left_out(self, client, roster_entry):
         await client.patch(
             f"/api/students/{roster_entry['id']}",
-            json={"notes": "Prefers evenings", "customPrice": "120.00", "currency": "PLN"},
+            json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
         )
 
         await client.patch(f"/api/students/{roster_entry['id']}", json={})
 
         body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
         assert body["notes"] is None
-        assert body["customPrice"] is None
+        assert body["customLessonPrice"] is None
 
     async def test_rejects_a_price_without_a_currency(self, client, roster_entry):
         response = await client.patch(
-            f"/api/students/{roster_entry['id']}", json={"customPrice": "120.00"}
+            f"/api/students/{roster_entry['id']}", json={"customLessonPrice": "120.00"}
         )
 
         assert response.status_code == 400
@@ -162,7 +162,7 @@ class TestUpdateStudent:
     async def test_rejects_an_unknown_currency(self, client, roster_entry):
         response = await client.patch(
             f"/api/students/{roster_entry['id']}",
-            json={"customPrice": "120.00", "currency": "XYZ"},
+            json={"customLessonPrice": "120.00", "currency": "XYZ"},
         )
 
         assert response.status_code == 400

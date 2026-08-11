@@ -21,8 +21,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 @pytest.fixture
 async def rostered_student(client, student_account) -> str:
-    await client.post("/api/students", json={"studentId": student_account})
-    return student_account
+    response = await client.post("/api/students", json={"studentId": student_account})
+    return response.json()["id"]
 
 
 @pytest.fixture
@@ -34,6 +34,6 @@ async def workspace(client, signed_in) -> dict:
 @pytest.fixture
 async def workspace_with_member(client, workspace, rostered_student) -> dict:
     await client.post(
-        f"/api/workspaces/{workspace['id']}/students", json={"studentId": rostered_student}
+        f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": rostered_student}
     )
     return workspace

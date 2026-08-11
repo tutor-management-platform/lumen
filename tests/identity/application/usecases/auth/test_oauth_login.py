@@ -36,7 +36,7 @@ def info() -> OAuthUserInfo:
         provider_user_id="google-sub-1",
         email="tutor@lumen.io",
         full_name="Ada Lovelace",
-        avatar_url="https://lh3.googleusercontent.com/ada",
+        photo_url="https://lh3.googleusercontent.com/ada",
         access_token="google-access",
         refresh_token="google-refresh",
         token_expires_at=utcnow() + timedelta(hours=1),
@@ -68,7 +68,7 @@ class TestFirstEverLogin:
         created = user_repo.create.await_args.args[0]
         assert created.email == "tutor@lumen.io"
         assert created.full_name == "Ada Lovelace"
-        assert created.avatar_url == "https://lh3.googleusercontent.com/ada"
+        assert created.photo_url == "https://lh3.googleusercontent.com/ada"
 
     async def test_creates_a_tutor(self, use_case, info, user_repo, tutor_profile_repo):
         await use_case(info)
@@ -160,7 +160,7 @@ class TestLinkingAnExistingAccount:
         await use_case(info)
 
         assert user.full_name == "Ada Lovelace"
-        assert user.avatar_url is None
+        assert user.photo_url is None
 
 
 class TestReturningUser:

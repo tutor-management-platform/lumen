@@ -25,7 +25,7 @@ class UserModel(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(150))
     phone: Mapped[str | None] = mapped_column(String(30))
-    avatar_url: Mapped[str | None] = mapped_column(String(2048))
+    photo_url: Mapped[str | None] = mapped_column(String(512))
     bio: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(String(10))
     timezone: Mapped[str] = mapped_column(String(50), server_default=text("'Europe/Warsaw'"))

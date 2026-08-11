@@ -19,7 +19,7 @@ class TestSave:
         user.update_profile(
             full_name="Ada King",
             phone="+48221234567",
-            avatar_url="https://cdn.lumen.io/a.png",
+            photo_url="https://cdn.lumen.io/a.png",
             bio="Mathematician",
             timezone=ZoneInfo("America/New_York"),
             locale="pl",
@@ -32,7 +32,7 @@ class TestSave:
 
         assert loaded.full_name == "Ada King"
         assert loaded.phone == "+48221234567"
-        assert loaded.avatar_url == "https://cdn.lumen.io/a.png"
+        assert loaded.photo_url == "https://cdn.lumen.io/a.png"
         assert loaded.bio == "Mathematician"
         assert loaded.timezone == ZoneInfo("America/New_York")
         assert loaded.locale == "pl"
@@ -57,7 +57,7 @@ class TestSave:
         loaded = await users.get_by_id(user.id)
 
         assert loaded.phone is None
-        assert loaded.avatar_url is None
+        assert loaded.photo_url is None
         assert loaded.bio is None
         assert loaded.last_login_at is None
         assert loaded.deactivated_at is None

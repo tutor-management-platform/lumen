@@ -30,9 +30,10 @@ def membership_repo() -> AsyncMock:
 
 
 @pytest.fixture
-def tutor_student_repo() -> AsyncMock:
+def tutor_student_repo(roster_entry) -> AsyncMock:
     repo = AsyncMock(spec=TutorStudentRepository)
-    repo.exists.return_value = True
+    repo.get_by_id.return_value = roster_entry
+    repo.get_by_ids.return_value = [roster_entry]
     return repo
 
 
@@ -44,7 +45,7 @@ def make_student():
             "full_name": "John Doe",
             "email": "john@lumen.io",
             "password_hash": "hashed",
-            "avatar_url": None,
+            "photo_url": None,
             "role": Role.STUDENT,
         }
         return User(**(defaults | overrides))

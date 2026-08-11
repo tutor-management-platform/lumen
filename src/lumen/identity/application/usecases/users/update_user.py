@@ -19,7 +19,7 @@ class UpdateUserUseCase:
         user.update_profile(
             full_name=command.full_name if command.full_name is not None else user.full_name,
             phone=command.phone_number if command.phone_number is not None else user.phone,
-            avatar_url=command.avatar_url if command.avatar_url is not None else user.avatar_url,
+            photo_url=command.photo_url if command.photo_url is not None else user.photo_url,
             bio=command.bio if command.bio is not None else user.bio,
             timezone=command.timezone if command.timezone is not None else user.timezone,
             locale=command.locale if command.locale is not None else user.locale,

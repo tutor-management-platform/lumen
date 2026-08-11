@@ -17,6 +17,6 @@ class UpdateStudentUseCase:
         if entry is None or entry.tutor_id != tutor_id:
             raise ResourceNotFoundError("TutorStudent", tutor_student_id)
 
-        entry.update(notes=command.notes, custom_price=command.custom_price)
+        entry.update(notes=command.notes, custom_lesson_price=command.custom_lesson_price)
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()

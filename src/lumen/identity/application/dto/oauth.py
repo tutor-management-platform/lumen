@@ -11,7 +11,7 @@ class OAuthUserInfo(BaseModel):
     provider_user_id: str = Field(min_length=1, max_length=255)
     email: Email
     full_name: str | None = Field(default=None, max_length=150)
-    avatar_url: str | None = Field(default=None, max_length=2048)
+    photo_url: str | None = Field(default=None, max_length=512)
     access_token: str | None = None
     refresh_token: str | None = None
     token_expires_at: AwareDatetime | None = None

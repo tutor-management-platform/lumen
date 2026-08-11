@@ -6,7 +6,7 @@ from lumen.core.errors import (
 )
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.application.dto.workspace import WorkspaceMember
 from lumen.workspace.domain.entities import WorkspaceMembership
@@ -32,23 +32,29 @@ class AddStudentToWorkspaceUseCase:
         self.user_repo = user_repo
 
     async def __call__(
-        self, tutor_id: UserId, workspace_id: WorkspaceId, student_id: UserId
+        self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> WorkspaceMember:
         workspace = await self.workspace_repo.get_by_id(workspace_id)
         if workspace is None or workspace.tutor_id != tutor_id:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
-        student = await self.user_repo.get_by_id(student_id)
+        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
+        if entry is None or entry.tutor_id != tutor_id:
+            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
+
+        if not entry.is_active:
+            raise InvalidInputError("Student is archived")
+
+        if await self.membership_repo.exists(workspace_id, tutor_student_id):
+            raise ResourceAlreadyExistsError("WorkspaceMembership", tutor_student_id)
+
+        student = await self.user_repo.get_by_id(entry.student_id)
         if student is None:
-            raise ResourceNotFoundError("User", student_id)
+            raise ResourceNotFoundError("User", entry.student_id)
 
-        if not await self.tutor_student_repo.exists(tutor_id=tutor_id, student_id=student_id):
-            raise InvalidInputError("Student is not in tutor's roster")
-
-        if await self.membership_repo.exists(workspace_id, student_id):
-            raise ResourceAlreadyExistsError("WorkspaceMembership", student_id)
-
-        membership = WorkspaceMembership(workspace_id=workspace_id, student_id=student_id)
+        membership = WorkspaceMembership(
+            workspace_id=workspace_id, tutor_student_id=tutor_student_id
+        )
         await self.membership_repo.create(membership)
 
         await self.uow.commit()

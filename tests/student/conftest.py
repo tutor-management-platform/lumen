@@ -8,22 +8,22 @@ from lumen.student.domain.entities import TutorStudent
 
 @pytest.fixture
 def tutor_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def other_tutor_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def student_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture
 def other_student_id() -> UserId:
-    return UserId(UserId(uuid4()))
+    return UserId(uuid4())
 
 
 @pytest.fixture

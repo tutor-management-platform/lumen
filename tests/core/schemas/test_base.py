@@ -5,7 +5,7 @@ from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 
 class Sample(BaseSchema):
     full_name: str
-    avatar_url: str | None = None
+    photo_url: str | None = None
 
 
 class Stamped(BaseSchema):
@@ -16,7 +16,7 @@ class TestBaseSchema:
     def test_serialises_field_names_as_camel_case(self):
         dumped = Sample(full_name="Ada Lovelace").model_dump(by_alias=True)
 
-        assert dumped == {"fullName": "Ada Lovelace", "avatarUrl": None}
+        assert dumped == {"fullName": "Ada Lovelace", "photoUrl": None}
 
     def test_accepts_camel_case_input(self):
         assert Sample.model_validate({"fullName": "Ada"}).full_name == "Ada"

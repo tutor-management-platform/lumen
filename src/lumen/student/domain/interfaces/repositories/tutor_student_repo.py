@@ -17,6 +17,9 @@ class TutorStudentRepository(Protocol):
     async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None: ...
 
     @abstractmethod
+    async def get_by_ids(self, tutor_student_ids: list[TutorStudentId]) -> list[TutorStudent]: ...
+
+    @abstractmethod
     async def exists(self, *, tutor_id: UserId, student_id: UserId) -> bool: ...
 
     @abstractmethod

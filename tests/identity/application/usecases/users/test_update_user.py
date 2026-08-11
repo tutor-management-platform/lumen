@@ -18,7 +18,7 @@ class TestUpdateUser:
         command = UpdateUserCommand(
             full_name="Ada King",
             phone_number="+48221234567",
-            avatar_url="https://cdn.lumen.io/ada.png",
+            photo_url="https://cdn.lumen.io/ada.png",
             bio="Mathematician",
             timezone="America/New_York",
             locale="pl",
@@ -28,7 +28,7 @@ class TestUpdateUser:
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
-        assert updated.avatar_url == "https://cdn.lumen.io/ada.png"
+        assert updated.photo_url == "https://cdn.lumen.io/ada.png"
         assert updated.bio == "Mathematician"
         assert updated.timezone == ZoneInfo("America/New_York")
         assert updated.locale == "pl"
@@ -38,7 +38,7 @@ class TestUpdateUser:
         user.update_profile(
             full_name="Ada Lovelace",
             phone="+48221234567",
-            avatar_url="https://cdn.lumen.io/ada.png",
+            photo_url="https://cdn.lumen.io/ada.png",
             bio="Mathematician",
             timezone=ZoneInfo("Europe/Warsaw"),
             locale="en",
@@ -48,7 +48,7 @@ class TestUpdateUser:
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
-        assert updated.avatar_url == "https://cdn.lumen.io/ada.png"
+        assert updated.photo_url == "https://cdn.lumen.io/ada.png"
         assert updated.bio == "Mathematician"
         assert updated.timezone == ZoneInfo("Europe/Warsaw")
         assert updated.locale == "en"
@@ -80,7 +80,7 @@ class TestUpdateUser:
             ("full_name", ""),
             ("full_name", "x" * 151),
             ("phone_number", "not-a-phone"),
-            ("avatar_url", "x" * 2049),
+            ("photo_url", "x" * 2049),
             ("bio", "x" * 1001),
             ("timezone", "Mars/Olympus"),
             ("locale", "english!"),

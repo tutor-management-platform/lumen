@@ -39,7 +39,7 @@ def to_user_info(claims: dict[str, Any], token: dict[str, Any]) -> OAuthUserInfo
         provider_user_id=subject,
         email=email,
         full_name=claims.get("name"),
-        avatar_url=claims.get("picture"),
+        photo_url=claims.get("picture"),
         access_token=token.get("access_token"),
         refresh_token=token.get("refresh_token"),
         token_expires_at=_expiry(token.get("expires_at")),

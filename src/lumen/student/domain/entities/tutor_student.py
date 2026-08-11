@@ -18,16 +18,16 @@ class TutorStudent(TimestampMixin):
     tutor_id: UserId
     student_id: UserId
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_price: Money | None = None
+    custom_lesson_price: Money | None = None
     status: StudentStatus = StudentStatus.ACTIVE
 
     @property
     def is_active(self) -> bool:
         return self.status is StudentStatus.ACTIVE
 
-    def update(self, notes: str | None, custom_price: Money | None) -> None:
+    def update(self, notes: str | None, custom_lesson_price: Money | None) -> None:
         self.notes = notes
-        self.custom_price = custom_price
+        self.custom_lesson_price = custom_lesson_price
         self.updated_at = utcnow()
 
     def archive(self) -> None:

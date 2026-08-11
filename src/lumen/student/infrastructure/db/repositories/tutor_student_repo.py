@@ -37,6 +37,18 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         model = await self.session.get(TutorStudentModel, tutor_student_id)
         return tutor_student_mapper.to_domain(model) if model else None
 
+    async def get_by_ids(self, tutor_student_ids: list[TutorStudentId]) -> list[TutorStudent]:
+        models = (
+            (
+                await self.session.execute(
+                    select(TutorStudentModel).where(TutorStudentModel.id.in_(tutor_student_ids))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [tutor_student_mapper.to_domain(model) for model in models]
+
     async def exists(self, *, tutor_id: UserId, student_id: UserId) -> bool:
         found = (
             await self.session.execute(

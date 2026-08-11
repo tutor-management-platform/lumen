@@ -17,16 +17,16 @@ class TutorStudentMapper(BaseMapper[TutorStudent, TutorStudentModel]):
             tutor_id=model.tutor_id,
             student_id=model.student_id,
             notes=model.notes,
-            custom_price=Money.of(model.custom_price, model.currency),
+            custom_lesson_price=Money.of(model.custom_lesson_price, model.currency),
             status=StudentStatus(model.status),
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
 
     def to_dict(self, entity: TutorStudent) -> dict[str, Any]:
-        price = entity.custom_price
+        price = entity.custom_lesson_price
         return super().to_dict(entity) | {
-            "custom_price": price.amount if price else None,
+            "custom_lesson_price": price.amount if price else None,
             "currency": price.currency if price else None,
             "status": entity.status.value,
         }

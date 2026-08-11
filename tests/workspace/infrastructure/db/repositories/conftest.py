@@ -4,6 +4,8 @@ from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 from lumen.shared.domain.ids import UserId
+from lumen.student.domain.entities import TutorStudent
+from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
 from lumen.workspace.infrastructure.db.repositories import (
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
@@ -50,3 +52,25 @@ async def student_id(stored_users) -> UserId:
 @pytest.fixture
 async def other_student_id(stored_users) -> UserId:
     return UserId((await stored_users("student2@lumen.io", Role.STUDENT)).id)
+
+
+@pytest.fixture
+async def stored_roster_entries(session):
+    roster = SqlAlchemyTutorStudentRepository(session)
+
+    async def build(tutor_id: UserId, student_id: UserId) -> TutorStudent:
+        entry = TutorStudent(tutor_id=tutor_id, student_id=student_id)
+        await roster.create(entry)
+        return entry
+
+    return build
+
+
+@pytest.fixture
+async def roster_entry(stored_roster_entries, tutor_id, student_id) -> TutorStudent:
+    return await stored_roster_entries(tutor_id, student_id)
+
+
+@pytest.fixture
+async def other_roster_entry(stored_roster_entries, tutor_id, other_student_id) -> TutorStudent:
+    return await stored_roster_entries(tutor_id, other_student_id)

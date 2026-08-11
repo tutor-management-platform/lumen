@@ -1,7 +1,7 @@
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, WorkspaceId
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import WorkspaceMembershipRepository
 from lumen.workspace.infrastructure.db.mappers import membership_mapper
@@ -17,12 +17,12 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
             insert(WorkspaceMembershipModel).values(**membership_mapper.to_dict(membership))
         )
 
-    async def exists(self, workspace_id: WorkspaceId, student_id: UserId) -> bool:
+    async def exists(self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId) -> bool:
         found = (
             await self.session.execute(
                 select(WorkspaceMembershipModel.id).where(
                     WorkspaceMembershipModel.workspace_id == workspace_id,
-                    WorkspaceMembershipModel.student_id == student_id,
+                    WorkspaceMembershipModel.tutor_student_id == tutor_student_id,
                 )
             )
         ).scalar_one_or_none()
@@ -34,7 +34,7 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
                 await self.session.execute(
                     select(WorkspaceMembershipModel)
                     .where(WorkspaceMembershipModel.workspace_id == workspace_id)
-                    .order_by(WorkspaceMembershipModel.joined_at.asc())
+                    .order_by(WorkspaceMembershipModel.added_at.asc())
                 )
             )
             .scalars()
@@ -42,10 +42,10 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         )
         return [membership_mapper.to_domain(model) for model in models]
 
-    async def delete(self, workspace_id: WorkspaceId, student_id: UserId) -> None:
+    async def delete(self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId) -> None:
         await self.session.execute(
             delete(WorkspaceMembershipModel).where(
                 WorkspaceMembershipModel.workspace_id == workspace_id,
-                WorkspaceMembershipModel.student_id == student_id,
+                WorkspaceMembershipModel.tutor_student_id == tutor_student_id,
             )
         )

@@ -21,7 +21,7 @@ class User(TimestampMixin):
     timezone: ZoneInfo = ZoneInfo("Europe/Warsaw")
     locale: LocaleCode = "en"
     phone: PhoneNumber | None = None
-    avatar_url: str | None = None
+    photo_url: str | None = None
     bio: str | None = None
     deactivated_at: AwareDatetime | None = None
     last_login_at: AwareDatetime | None = None
@@ -38,14 +38,14 @@ class User(TimestampMixin):
         self,
         full_name: str,
         phone: PhoneNumber | None,
-        avatar_url: str | None,
+        photo_url: str | None,
         bio: str | None,
         timezone: ZoneInfo,
         locale: LocaleCode,
     ) -> None:
         self.full_name = full_name
         self.phone = phone
-        self.avatar_url = avatar_url
+        self.photo_url = photo_url
         self.bio = bio
         self.timezone = timezone
         self.locale = locale
