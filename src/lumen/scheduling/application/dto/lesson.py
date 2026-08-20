@@ -1,0 +1,28 @@
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.domain.value_objects import Money
+
+
+class CreateLessonCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    workspace_id: WorkspaceId | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    meeting_url: str | None = None
+    scheduled_start: AwareDatetime
+    duration_minutes: int = Field(gt=0)
+    price: Money | None = None
+
+
+class UpdateLessonCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    workspace_id: WorkspaceId | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    meeting_url: str | None = None
+    scheduled_start: AwareDatetime | None = None
+    duration_minutes: int | None = Field(default=None, gt=0)
+    price: Money | None = None

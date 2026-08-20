@@ -5,7 +5,7 @@ from pydantic import Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId, WorkspaceMembershipId
-from lumen.shared.domain.value_objects import CurrencyCode, Email, Money
+from lumen.shared.domain.value_objects import CurrencyCode, Email, Money, MoneyAmount
 from lumen.workspace.application.dto import (
     CreateWorkspaceCommand,
     UpdateWorkspaceCommand,
@@ -18,7 +18,7 @@ from lumen.workspace.domain.enums import WorkspaceStatus
 class CreateWorkspaceRequest(BaseSchema):
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
     description: str | None = None
-    lesson_price: Decimal | None = None
+    lesson_price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
 
     @model_validator(mode="after")
@@ -38,7 +38,7 @@ class CreateWorkspaceRequest(BaseSchema):
 class UpdateWorkspaceRequest(BaseSchema):
     name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME_LENGTH)
     description: str | None = None
-    lesson_price: Decimal | None = None
+    lesson_price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
 
     @model_validator(mode="after")
