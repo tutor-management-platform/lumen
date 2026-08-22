@@ -10,6 +10,7 @@ from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
+from lumen.homework.presentation.api import router as homework_router
 
 API_PREFIX = "/api"
 OAUTH_SESSION_COOKIE = "oauth_state"
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)
+    app.include_router(homework_router, prefix=API_PREFIX)
 
     @app.get(DOCS_URL, include_in_schema=False)
     async def scalar_docs() -> HTMLResponse:
