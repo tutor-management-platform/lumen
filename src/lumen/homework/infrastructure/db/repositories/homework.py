@@ -61,6 +61,38 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
 
         return PageResponse.of(content, page, total_elements)
 
+    async def get_all_for_student(
+        self, student_id: UserId, status: HomeworkStatus | None, page: PageRequest
+    ) -> PageResponse[Homework]:
+        stmt = (
+            select(HomeworkModel, UserModel.full_name)
+            .join(TutorStudentModel, TutorStudentModel.id == HomeworkModel.tutor_student_id)
+            .join(UserModel, UserModel.id == TutorStudentModel.tutor_id) # Get tutor name
+            .where(TutorStudentModel.student_id == student_id)
+        )
+
+        if status:
+            stmt = stmt.where(HomeworkModel.status == status.value)
+
+        total_elements = (
+            await self.session.execute(
+                select(func.count()).select_from(stmt.subquery())
+            )
+        ).scalar_one()
+
+        stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
+        stmt = stmt.limit(page.limit).offset(page.offset)
+        
+        result = await self.session.execute(stmt)
+        content = []
+        for row in result:
+            model, tutor_name = row
+            # Since the frontend might use student_name to display the related person, 
+            # we populate it with the tutor_name for students.
+            content.append(to_domain(model, student_name=tutor_name))
+
+        return PageResponse.of(content, page, total_elements)
+
     async def save(self, homework: Homework) -> None:
         model = HomeworkModel(**to_model(homework))
         self.session.add(model)

@@ -4,6 +4,9 @@ from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.shared.domain.ids import UserId
+from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.domain.enums import Role
+from lumen.core.errors import AccessDeniedError
 
 
 class GetHomeworksUseCase:
@@ -12,7 +15,11 @@ class GetHomeworksUseCase:
         self.homework_repo = homework_repo
 
     async def __call__(
-        self, tutor_id: UserId, status: HomeworkStatus | None, page: PageRequest
+        self, claims: AccessClaims, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
-        async with self.uow:
-            return await self.homework_repo.get_all(tutor_id, status, page)
+        if claims.role == Role.TUTOR:
+            return await self.homework_repo.get_all(claims.user_id, status, page)
+        elif claims.role == Role.STUDENT:
+            return await self.homework_repo.get_all_for_student(claims.user_id, status, page)
+        else:
+            raise AccessDeniedError("Role not allowed to view homeworks")

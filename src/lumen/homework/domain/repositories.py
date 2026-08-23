@@ -16,6 +16,11 @@ class HomeworkRepository(ABC):
         self, tutor_id: UserId, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
         """Get all homeworks for the tutor's students, paginated and optionally filtered by status."""
+    @abstractmethod
+    async def get_all_for_student(
+        self, student_id: UserId, status: HomeworkStatus | None, page: PageRequest
+    ) -> PageResponse[Homework]:
+        """Get all homeworks assigned to a student, paginated and optionally filtered by status."""
 
     @abstractmethod
     async def save(self, homework: Homework) -> None:
