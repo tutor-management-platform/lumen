@@ -6,11 +6,11 @@ from pydantic import Field
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
-from lumen.shared.domain.ids import HomeworkId, TutorStudentId
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
 class CreateHomeworkRequest(BaseSchema):
-    tutor_student_id: TutorStudentId
+    workspace_id: WorkspaceId
     title: str = Field(max_length=255)
     description: str = Field(max_length=10000)
     due_date: UtcTimestamp | None = None
@@ -26,8 +26,8 @@ class UpdateHomeworkRequest(BaseSchema):
 
 class HomeworkResponse(BaseSchema):
     id: HomeworkId
-    tutor_student_id: TutorStudentId
-    student_name: str | None
+    workspace_id: WorkspaceId
+    workspace_name: str | None
     title: str
     description: str
     due_date: UtcTimestamp | None
@@ -39,8 +39,8 @@ class HomeworkResponse(BaseSchema):
     def of(cls, item: Homework) -> Self:
         return cls(
             id=item.id,
-            tutor_student_id=item.tutor_student_id,
-            student_name=item.student_name,
+            workspace_id=item.workspace_id,
+            workspace_name=item.workspace_name,
             title=item.title,
             description=item.description,
             due_date=item.due_date,

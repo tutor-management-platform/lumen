@@ -5,7 +5,7 @@ from pydantic import ConfigDict, Field
 
 from lumen.core.errors import InvalidStateError
 from lumen.homework.domain.enums import HomeworkStatus
-from lumen.shared.domain.ids import HomeworkId, TutorStudentId
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 
 
@@ -13,14 +13,14 @@ class Homework(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
     id: HomeworkId = Field(default_factory=lambda: HomeworkId(uuid4()))
-    tutor_student_id: TutorStudentId
+    workspace_id: WorkspaceId
     title: str = Field(max_length=255)
     description: str = Field(max_length=10000)
     due_date: datetime | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 
     # Resolved field (not stored in the homework table directly)
-    student_name: str | None = None
+    workspace_name: str | None = None
 
     def update(self, title: str | None, description: str | None, due_date: datetime | None, status: HomeworkStatus | None) -> None:
         if title is not None:

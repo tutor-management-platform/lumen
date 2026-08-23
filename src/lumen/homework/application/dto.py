@@ -3,11 +3,11 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from lumen.homework.domain.enums import HomeworkStatus
-from lumen.shared.domain.ids import TutorStudentId
+from lumen.shared.domain.ids import WorkspaceId
 
 
 class CreateHomeworkCommand(BaseModel):
-    tutor_student_id: TutorStudentId
+    workspace_id: WorkspaceId
     title: str = Field(max_length=255)
     description: str = Field(max_length=10000)
     due_date: datetime | None = None

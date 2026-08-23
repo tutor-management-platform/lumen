@@ -19,7 +19,7 @@ class UpdateHomeworkUseCase:
     ) -> None:
         homework = await self.homework_repo.get_by_id(tutor_id, homework_id)
         if not homework:
-            raise ResourceNotFoundError("Homework not found")
+            raise ResourceNotFoundError("Homework not found", identifier=str(homework_id))
 
         homework.update(
             title=command.title,

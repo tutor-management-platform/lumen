@@ -11,8 +11,8 @@ from lumen.homework.application.use_cases.get_homeworks import GetHomeworksUseCa
 from lumen.homework.application.use_cases.update_homework import UpdateHomeworkUseCase
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.homework.infrastructure.db.repositories.homework import SQLAlchemyHomeworkRepository
-from lumen.student.domain.interfaces.repositories.tutor_student_repo import TutorStudentRepository
-from lumen.student.infrastructure.db.repositories.tutor_student_repo import SqlAlchemyTutorStudentRepository
+from lumen.workspace.domain.interfaces.repositories.workspace_repo import WorkspaceRepository
+from lumen.workspace.infrastructure.db.repositories.workspace_repo import SqlAlchemyWorkspaceRepository
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -22,20 +22,20 @@ async def get_homework_repository(session: SessionDep) -> HomeworkRepository:
 
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
 
-async def get_tutor_student_repository(session: SessionDep) -> TutorStudentRepository:
-    return SqlAlchemyTutorStudentRepository(session)
+async def get_workspace_repository(session: SessionDep) -> WorkspaceRepository:
+    return SqlAlchemyWorkspaceRepository(session)
 
-TutorStudentRepositoryDep = Annotated[TutorStudentRepository, Depends(get_tutor_student_repository)]
+WorkspaceRepositoryDep = Annotated[WorkspaceRepository, Depends(get_workspace_repository)]
 
 UnitOfWorkDep = Annotated[UnitOfWork, Depends(get_uow)]
 
 
 def get_create_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
-    student_repo: TutorStudentRepositoryDep,
+    workspace_repo: WorkspaceRepositoryDep,
     uow: UnitOfWorkDep,
 ) -> CreateHomeworkUseCase:
-    return CreateHomeworkUseCase(homework_repo, student_repo, uow)
+    return CreateHomeworkUseCase(homework_repo, workspace_repo, uow)
 
 CreateHomeworkUseCaseDep = Annotated[CreateHomeworkUseCase, Depends(get_create_homework_use_case)]
 
