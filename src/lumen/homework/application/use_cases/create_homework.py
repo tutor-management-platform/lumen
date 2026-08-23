@@ -1,5 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import AuthorizationError
+from lumen.core.errors import AccessDeniedError
 from lumen.homework.application.dto import CreateHomeworkCommand
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.repositories import HomeworkRepository
@@ -22,7 +22,7 @@ class CreateHomeworkUseCase:
         # Verify the student belongs to the tutor
         student = await self.student_repo.get_by_id(command.tutor_student_id)
         if not student or student.tutor_id != tutor_id:
-            raise AuthorizationError("Student not found or doesn't belong to the tutor")
+            raise AccessDeniedError("Student not found or doesn't belong to the tutor")
 
         # In this backend, we don't have student.name directly on TutorStudent
         # The homework response will resolve the student name in the repository query!
@@ -36,8 +36,7 @@ class CreateHomeworkUseCase:
             student_name=None, # Will be resolved on fetch
         )
 
-        async with self.uow:
-            await self.homework_repo.save(homework)
-            await self.uow.commit()
+        await self.homework_repo.save(homework)
+        await self.uow.commit()
 
         return homework

@@ -1,8 +1,7 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.pagination import paginate
-from lumen.core.schemas.pagination import Page, PageRequest
+from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
@@ -19,7 +18,7 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
 
     async def get_by_id(self, tutor_id: UserId, homework_id: HomeworkId) -> Homework | None:
         stmt = (
-            select(HomeworkModel, UserModel.first_name, UserModel.last_name)
+            select(HomeworkModel, UserModel.full_name)
             .join(TutorStudentModel, TutorStudentModel.id == HomeworkModel.tutor_student_id)
             .join(UserModel, UserModel.id == TutorStudentModel.student_id)
             .where(HomeworkModel.id == homework_id)
@@ -29,15 +28,14 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         if not result:
             return None
 
-        model, first_name, last_name = result
-        student_name = f"{first_name} {last_name}".strip()
+        model, student_name = result
         return to_domain(model, student_name=student_name)
 
     async def get_all(
         self, tutor_id: UserId, status: HomeworkStatus | None, page: PageRequest
-    ) -> Page[Homework]:
+    ) -> PageResponse[Homework]:
         stmt = (
-            select(HomeworkModel, UserModel.first_name, UserModel.last_name)
+            select(HomeworkModel, UserModel.full_name)
             .join(TutorStudentModel, TutorStudentModel.id == HomeworkModel.tutor_student_id)
             .join(UserModel, UserModel.id == TutorStudentModel.student_id)
             .where(TutorStudentModel.tutor_id == tutor_id)
@@ -46,14 +44,22 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         if status:
             stmt = stmt.where(HomeworkModel.status == status.value)
 
+        total_elements = (
+            await self.session.execute(
+                select(func.count()).select_from(stmt.subquery())
+            )
+        ).scalar_one()
+
         stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
+        stmt = stmt.limit(page.limit).offset(page.offset)
+        
+        result = await self.session.execute(stmt)
+        content = []
+        for row in result:
+            model, student_name = row
+            content.append(to_domain(model, student_name=student_name))
 
-        def map_row(row) -> Homework:
-            model, first_name, last_name = row
-            student_name = f"{first_name} {last_name}".strip()
-            return to_domain(model, student_name=student_name)
-
-        return await paginate(self.session, stmt, page, map_row)
+        return PageResponse.of(content, page, total_elements)
 
     async def save(self, homework: Homework) -> None:
         model = HomeworkModel(**to_model(homework))

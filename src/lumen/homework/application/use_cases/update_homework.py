@@ -1,5 +1,5 @@
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import NotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.homework.application.dto import UpdateHomeworkCommand
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.shared.domain.ids import HomeworkId, UserId
@@ -17,17 +17,16 @@ class UpdateHomeworkUseCase:
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: UpdateHomeworkCommand
     ) -> None:
-        async with self.uow:
-            homework = await self.homework_repo.get_by_id(tutor_id, homework_id)
-            if not homework:
-                raise NotFoundError("Homework not found")
+        homework = await self.homework_repo.get_by_id(tutor_id, homework_id)
+        if not homework:
+            raise ResourceNotFoundError("Homework not found")
 
-            homework.update(
-                title=command.title,
-                description=command.description,
-                due_date=command.due_date,
-                status=command.status,
-            )
+        homework.update(
+            title=command.title,
+            description=command.description,
+            due_date=command.due_date,
+            status=command.status,
+        )
 
-            await self.homework_repo.update(homework)
-            await self.uow.commit()
+        await self.homework_repo.update(homework)
+        await self.uow.commit()

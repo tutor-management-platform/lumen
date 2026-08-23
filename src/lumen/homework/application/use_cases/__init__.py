@@ -1,9 +1,11 @@
 from .create_homework import CreateHomeworkUseCase
-from .update_homework import UpdateHomeworkUseCase
 from .delete_homework import DeleteHomeworkUseCase
+from .get_homeworks import GetHomeworksUseCase
+from .update_homework import UpdateHomeworkUseCase
 
 __all__ = [
     "CreateHomeworkUseCase",
-    "UpdateHomeworkUseCase",
     "DeleteHomeworkUseCase",
+    "GetHomeworksUseCase",
+    "UpdateHomeworkUseCase",
 ]

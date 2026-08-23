@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.shared.domain.ids import HomeworkId
@@ -6,6 +6,7 @@ from lumen.homework.application.dto import CreateHomeworkCommand, UpdateHomework
 from lumen.homework.presentation.api.dependencies import (
     CreateHomeworkUseCaseDep,
     DeleteHomeworkUseCaseDep,
+    GetHomeworksUseCaseDep,
     UpdateHomeworkUseCaseDep,
 )
 from lumen.homework.presentation.api.schemas.homework import (
@@ -13,8 +14,26 @@ from lumen.homework.presentation.api.schemas.homework import (
     HomeworkResponse,
     UpdateHomeworkRequest,
 )
+from lumen.core.schemas.pagination import PageRequest, PageResponse
+
+from lumen.homework.domain.enums import HomeworkStatus
 
 router = APIRouter(prefix="/homeworks", tags=["homeworks"])
+
+
+@router.get("", response_model=PageResponse[HomeworkResponse])
+async def get_homeworks(
+    tutor_id: CurrentTutorId,
+    use_case: GetHomeworksUseCaseDep,
+    status: HomeworkStatus | None = None,
+    page: PageRequest = Depends(),
+) -> PageResponse[HomeworkResponse]:
+    homeworks_page = await use_case(tutor_id, status, page)
+    return PageResponse.of(
+        content=[HomeworkResponse.of(h) for h in homeworks_page.content],
+        page_request=page,
+        total_elements=homeworks_page.total_elements,
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

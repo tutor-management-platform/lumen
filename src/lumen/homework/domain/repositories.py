@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from lumen.core.schemas.pagination import Page, PageRequest
+from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId
@@ -14,7 +14,7 @@ class HomeworkRepository(ABC):
     @abstractmethod
     async def get_all(
         self, tutor_id: UserId, status: HomeworkStatus | None, page: PageRequest
-    ) -> Page[Homework]:
+    ) -> PageResponse[Homework]:
         """Get all homeworks for the tutor's students, paginated and optionally filtered by status."""
 
     @abstractmethod
