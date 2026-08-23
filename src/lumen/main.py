@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.routing import APIRoute
+from pydantic.alias_generators import to_camel
 from scalar_fastapi import get_scalar_api_reference
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -8,6 +10,7 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
+from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
 from lumen.homework.presentation.api import router as homework_router
@@ -16,6 +19,10 @@ API_PREFIX = "/api"
 OAUTH_SESSION_COOKIE = "oauth_state"
 DOCS_URL = "/docs"
 OPENAPI_URL = "/openapi.json"
+
+
+def operation_id(route: APIRoute) -> str:
+    return to_camel(route.name)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,7 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=OPENAPI_URL,
         docs_url=None,
         redoc_url=None,
-        generate_unique_id_function=lambda route: route.name,
+        generate_unique_id_function=operation_id,
     )
     app.state.oauth = build_oauth_registry(settings)
 
@@ -51,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(identity_router, prefix=API_PREFIX)
+    app.include_router(scheduling_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)
     app.include_router(homework_router, prefix=API_PREFIX)

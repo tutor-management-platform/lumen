@@ -1,0 +1,81 @@
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+
+from lumen.scheduling.domain.entities import LessonStatus
+from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.domain.value_objects import Money
+
+MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
+PRICE = Money(amount=Decimal("150.00"), currency="PLN")
+
+
+@pytest.fixture
+def unchanged(lesson) -> dict:
+    return {
+        "workspace_id": lesson.workspace_id,
+        "title": lesson.title,
+        "description": lesson.description,
+        "meeting_url": lesson.meeting_url,
+        "scheduled_start": lesson.scheduled_start,
+        "duration_minutes": lesson.duration_minutes,
+        "price": lesson.price,
+    }
+
+
+class TestUpdate:
+    def test_writes_every_field(self, lesson, unchanged):
+        workspace_id = WorkspaceId(uuid4())
+
+        lesson.update(
+            **(
+                unchanged
+                | {
+                    "workspace_id": workspace_id,
+                    "title": "Past simple",
+                    "description": "Bring the workbook",
+                    "meeting_url": "https://meet.lumen.io/abc",
+                    "scheduled_start": MOVED_START,
+                    "duration_minutes": 90,
+                    "price": PRICE,
+                }
+            )
+        )
+
+        assert lesson.workspace_id == workspace_id
+        assert lesson.title == "Past simple"
+        assert lesson.description == "Bring the workbook"
+        assert lesson.meeting_url == "https://meet.lumen.io/abc"
+        assert lesson.scheduled_start == MOVED_START
+        assert lesson.duration_minutes == 90
+        assert lesson.price == PRICE
+
+    def test_bumps_the_update_timestamp(self, lesson, unchanged):
+        before = lesson.updated_at
+
+        lesson.update(**(unchanged | {"title": "Past simple"}))
+
+        assert lesson.updated_at > before
+
+    def test_leaves_the_status_alone(self, lesson, unchanged):
+        lesson.update(**(unchanged | {"title": "Past simple"}))
+
+        assert lesson.status is LessonStatus.SCHEDULED
+
+
+class TestAssignment:
+    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
+    def test_rejects_an_unusable_title(self, lesson, title):
+        with pytest.raises(ValueError, match="title"):
+            lesson.title = title
+
+    @pytest.mark.parametrize("duration", [0, -30])
+    def test_rejects_a_non_positive_duration(self, lesson, duration):
+        with pytest.raises(ValueError, match="duration_minutes"):
+            lesson.duration_minutes = duration
+
+    def test_rejects_a_naive_scheduled_start(self, lesson):
+        with pytest.raises(ValueError, match="scheduled_start"):
+            lesson.scheduled_start = MOVED_START.replace(tzinfo=None)

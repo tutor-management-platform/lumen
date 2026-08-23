@@ -1,7 +1,7 @@
 from typing import Annotated
-from uuid import uuid4
 
 from pydantic import ConfigDict, Field, StringConstraints
+from uuid6 import uuid7
 
 from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import UserId, WorkspaceId
@@ -19,7 +19,7 @@ WorkspaceName = Annotated[
 class Workspace(TimestampMixin):
     model_config = ConfigDict(from_attributes=True, validate_assignment=True)
 
-    id: WorkspaceId = Field(default_factory=lambda: WorkspaceId(uuid4()))
+    id: WorkspaceId = Field(default_factory=lambda: WorkspaceId(uuid7()))
     tutor_id: UserId
     name: WorkspaceName
     description: str | None = None

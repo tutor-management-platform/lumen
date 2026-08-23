@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from lumen.shared.domain.value_objects import Money
+from lumen.shared.domain.value_objects import MAX_AMOUNT, Money
 
 
 class TestMoney:
@@ -19,6 +19,13 @@ class TestMoney:
     def test_rejects_negative_amount(self):
         with pytest.raises(ValidationError):
             Money(amount=Decimal("-0.01"), currency="PLN")
+
+    def test_allows_the_largest_amount_the_column_can_store(self):
+        assert Money(amount=MAX_AMOUNT, currency="PLN").amount == MAX_AMOUNT
+
+    def test_rejects_an_amount_the_column_cannot_store(self):
+        with pytest.raises(ValidationError):
+            Money(amount=MAX_AMOUNT + Decimal("0.01"), currency="PLN")
 
     def test_rejects_more_than_two_decimal_places(self):
         with pytest.raises(ValidationError):
