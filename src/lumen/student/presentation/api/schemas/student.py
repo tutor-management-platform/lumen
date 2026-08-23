@@ -5,7 +5,7 @@ from pydantic import Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import TutorStudentId, UserId
-from lumen.shared.domain.value_objects import CurrencyCode, Email, Money
+from lumen.shared.domain.value_objects import CurrencyCode, Email, Money, MoneyAmount
 from lumen.student.application.dto import StudentEntry, UpdateStudentCommand
 from lumen.student.domain.entities import MAX_NOTES_LENGTH
 from lumen.student.domain.enums import StudentStatus
@@ -18,7 +18,7 @@ class AddStudentRequest(BaseSchema):
 
 class UpdateStudentRequest(BaseSchema):
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_lesson_price: Decimal | None = None
+    custom_lesson_price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
 
     @model_validator(mode="after")

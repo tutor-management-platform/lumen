@@ -32,3 +32,24 @@ class TestCors:
             response = await client.get("/health", headers={"Origin": "http://evil.io"})
 
         assert "access-control-allow-origin" not in response.headers
+
+
+class TestOpenApi:
+    async def test_operation_ids_are_camel_case_route_names(self, client):
+        async with client:
+            schema = (await client.get("/openapi.json")).json()
+
+        assert schema["paths"]["/api/users/me"]["get"]["operationId"] == "getMe"
+        assert schema["paths"]["/api/auth/login"]["post"]["operationId"] == "login"
+
+    async def test_operation_ids_are_unique(self, client):
+        async with client:
+            schema = (await client.get("/openapi.json")).json()
+
+        ids = [
+            operation["operationId"]
+            for path in schema["paths"].values()
+            for operation in path.values()
+        ]
+
+        assert len(ids) == len(set(ids))

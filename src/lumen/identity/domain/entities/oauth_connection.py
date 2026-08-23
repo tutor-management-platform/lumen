@@ -1,6 +1,5 @@
-from uuid import uuid4
-
 from pydantic import AwareDatetime, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.shared.domain.ids import OAuthConnectionId, UserId
@@ -11,7 +10,7 @@ from lumen.shared.domain.value_objects import Email
 class OAuthConnection(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
-    id: OAuthConnectionId = Field(default_factory=lambda: OAuthConnectionId(uuid4()))
+    id: OAuthConnectionId = Field(default_factory=lambda: OAuthConnectionId(uuid7()))
     user_id: UserId
     provider: OAuthProvider
     provider_user_id: str = Field(min_length=1, max_length=255)

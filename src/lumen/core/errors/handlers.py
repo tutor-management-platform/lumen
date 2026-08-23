@@ -4,8 +4,9 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lumen.core.errors.exceptions import (
     AccessDeniedError,
@@ -18,6 +19,8 @@ from lumen.core.errors.exceptions import (
 from lumen.core.errors.schemas import ErrorResponse
 
 log = logging.getLogger(__name__)
+
+DATA_EXCEPTION_SQLSTATE_CLASS = "22"
 
 Handler = Callable[[Request, Exception], Awaitable[JSONResponse]]
 
@@ -55,6 +58,15 @@ async def _handle_integrity(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _handle_dbapi(request: Request, exc: Exception) -> JSONResponse:
+    sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None) or ""
+    if not sqlstate.startswith(DATA_EXCEPTION_SQLSTATE_CLASS):
+        return await _handle_unexpected(request, exc)
+
+    log.warning("Data exception %s: %s", sqlstate, exc)
+    return _error_response(status.HTTP_400_BAD_REQUEST, "A field value is out of the allowed range")
+
+
 async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -68,11 +80,38 @@ async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
     return _error_response(status.HTTP_500_INTERNAL_SERVER_ERROR, "Internal server error")
 
 
+class CatchAllMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal started
+            started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception as exc:
+            if started:
+                raise
+            response = await _handle_unexpected(Request(scope, receive), exc)
+            await response(scope, receive, send)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_middleware(CatchAllMiddleware)
 
     app.add_exception_handler(RequestValidationError, _handle_validation)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(IntegrityError, _handle_integrity)
+    app.add_exception_handler(DBAPIError, _handle_dbapi)
 
     app.add_exception_handler(
         ResourceNotFoundError, _handler(status.HTTP_404_NOT_FOUND, "Not found")
