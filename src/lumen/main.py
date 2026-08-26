@@ -8,12 +8,12 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
+from lumen.homework.presentation.api import router as homework_router
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
-from lumen.homework.presentation.api import router as homework_router
 
 API_PREFIX = "/api"
 OAUTH_SESSION_COOKIE = "oauth_state"

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, status
 
-from lumen.identity.presentation.api.dependencies import CurrentClaims, CurrentTutorId
-from lumen.shared.domain.ids import HomeworkId
+from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.application.dto import CreateHomeworkCommand, UpdateHomeworkCommand
+from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.presentation.api.dependencies import (
     CreateHomeworkUseCaseDep,
     DeleteHomeworkUseCaseDep,
@@ -14,9 +14,8 @@ from lumen.homework.presentation.api.schemas.homework import (
     HomeworkResponse,
     UpdateHomeworkRequest,
 )
-from lumen.core.schemas.pagination import PageRequest, PageResponse
-
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.identity.presentation.api.dependencies import CurrentClaims, CurrentTutorId
+from lumen.shared.domain.ids import HomeworkId
 
 router = APIRouter(prefix="/homeworks", tags=["homeworks"])
 

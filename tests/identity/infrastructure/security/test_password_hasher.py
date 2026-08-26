@@ -58,7 +58,7 @@ class TestKeepsTheEventLoopFree:
     hasher = Argon2PasswordHasher()
 
     async def _ticks_during(self, work) -> int:
-        """Count how many times the loop gets to run another task while `work` is awaited."""
+        ""
         ticks = 0
 
         async def tick() -> None:

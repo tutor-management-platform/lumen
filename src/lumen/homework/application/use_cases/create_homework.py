@@ -19,13 +19,10 @@ class CreateHomeworkUseCase:
         self.uow = uow
 
     async def __call__(self, tutor_id: UserId, command: CreateHomeworkCommand) -> Homework:
-        # Verify the workspace belongs to the tutor
+
         workspace = await self.workspace_repo.get_by_id(command.workspace_id)
         if not workspace or workspace.tutor_id != tutor_id:
             raise AccessDeniedError("Workspace not found or doesn't belong to the tutor")
-
-        # In this backend, we don't have workspace.name directly accessible from the command
-        # The homework response will resolve the workspace name in the repository query!
 
         homework = Homework(
             workspace_id=command.workspace_id,
@@ -33,7 +30,7 @@ class CreateHomeworkUseCase:
             description=command.description,
             due_date=command.due_date,
             status=command.status,
-            workspace_name=None, # Will be resolved on fetch
+            workspace_name=None,
         )
 
         await self.homework_repo.save(homework)

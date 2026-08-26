@@ -1,12 +1,11 @@
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.errors import AccessDeniedError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
-from lumen.shared.domain.ids import UserId
-from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.identity.domain.enums import Role
-from lumen.core.errors import AccessDeniedError
+from lumen.identity.domain.interfaces.security import AccessClaims
 
 
 class GetHomeworksUseCase:

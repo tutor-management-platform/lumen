@@ -8,7 +8,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId

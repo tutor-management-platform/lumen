@@ -7,9 +7,11 @@ from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.homework.infrastructure.db.mappers.homework import to_domain, to_model
 from lumen.homework.infrastructure.db.models.homework import HomeworkModel
-from lumen.identity.infrastructure.db.models import UserModel
 from lumen.shared.domain.ids import HomeworkId, UserId
-from lumen.workspace.infrastructure.db.models.workspace import WorkspaceModel, WorkspaceMembershipModel
+from lumen.workspace.infrastructure.db.models.workspace import (
+    WorkspaceMembershipModel,
+    WorkspaceModel,
+)
 
 
 class SQLAlchemyHomeworkRepository(HomeworkRepository):
@@ -43,14 +45,12 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
             stmt = stmt.where(HomeworkModel.status == status.value)
 
         total_elements = (
-            await self.session.execute(
-                select(func.count()).select_from(stmt.subquery())
-            )
+            await self.session.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()
 
         stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
         stmt = stmt.limit(page.limit).offset(page.offset)
-        
+
         result = await self.session.execute(stmt)
         content = []
         for row in result:
@@ -63,11 +63,16 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         self, student_id: UserId, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
         from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
+
         stmt = (
             select(HomeworkModel, WorkspaceModel.name)
             .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
-            .join(WorkspaceMembershipModel, WorkspaceMembershipModel.workspace_id == WorkspaceModel.id)
-            .join(TutorStudentModel, TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id)
+            .join(
+                WorkspaceMembershipModel, WorkspaceMembershipModel.workspace_id == WorkspaceModel.id
+            )
+            .join(
+                TutorStudentModel, TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id
+            )
             .where(TutorStudentModel.student_id == student_id)
         )
 
@@ -75,14 +80,12 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
             stmt = stmt.where(HomeworkModel.status == status.value)
 
         total_elements = (
-            await self.session.execute(
-                select(func.count()).select_from(stmt.subquery())
-            )
+            await self.session.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()
 
         stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
         stmt = stmt.limit(page.limit).offset(page.offset)
-        
+
         result = await self.session.execute(stmt)
         content = []
         for row in result:
