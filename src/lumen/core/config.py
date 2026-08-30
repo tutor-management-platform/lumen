@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     oauth_state_max_age: int = 600
     session_secret: SecretStr = Field(min_length=32)
 
+    # Object storage
+    s3_endpoint_url: str | None = None
+    s3_access_key_id: str
+    s3_secret_access_key: SecretStr
+    s3_bucket: str
+    s3_region: str = "us-east-1"
+    s3_presigned_url_max_age: timedelta = timedelta(minutes=15)
+    s3_max_upload_bytes: int = 104_857_600
+
     @property
     def database_url(self) -> URL:
         return URL.create(

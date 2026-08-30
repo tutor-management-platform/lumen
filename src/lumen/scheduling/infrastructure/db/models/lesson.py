@@ -1,0 +1,47 @@
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from lumen.core.db.base import Base
+from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+
+
+class LessonModel(Base):
+    __tablename__ = "lesson"
+    __table_args__ = (
+        CheckConstraint("status IN ('SCHEDULED')", name="status"),
+        CheckConstraint("duration_minutes > 0", name="duration_minutes"),
+        Index(None, "tutor_id", "scheduled_start"),
+    )
+
+    id: Mapped[LessonId] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))
+    workspace_id: Mapped[WorkspaceId | None] = mapped_column(
+        ForeignKey("workspace.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str | None] = mapped_column(String(255))
+    description: Mapped[str | None] = mapped_column(Text)
+    meeting_url: Mapped[str | None] = mapped_column(Text)
+    scheduled_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_minutes: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(20), server_default=text("'SCHEDULED'"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )

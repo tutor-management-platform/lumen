@@ -26,3 +26,7 @@ class AuthenticationError(DomainError):
 
 class AccessDeniedError(DomainError):
     pass
+
+
+class StorageUnavailableError(DomainError):
+    pass

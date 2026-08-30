@@ -3,8 +3,9 @@ from datetime import datetime
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from lumen.core.errors import (
     AccessDeniedError,
@@ -21,8 +22,13 @@ class Body(BaseModel):
     age: int
 
 
-@pytest.fixture
-def client() -> httpx.AsyncClient:
+class PostgresError(Exception):
+    def __init__(self, message: str, sqlstate: str | None) -> None:
+        super().__init__(message)
+        self.sqlstate = sqlstate
+
+
+def build_app() -> FastAPI:
     app = FastAPI()
     register_exception_handlers(app)
 
@@ -36,6 +42,8 @@ def client() -> httpx.AsyncClient:
             "denied": AccessDeniedError("Not your workspace"),
             "value": ValueError("Invalid email: nope"),
             "integrity": IntegrityError("INSERT", {}, Exception("duplicate key")),
+            "overflow": DBAPIError("INSERT", {}, PostgresError("numeric field overflow", "22003")),
+            "driver": DBAPIError("SELECT", {}, PostgresError("connection lost", None)),
             "boom": RuntimeError("something exploded"),
         }
         raise errors[kind]
@@ -44,10 +52,26 @@ def client() -> httpx.AsyncClient:
     async def validate(body: Body) -> Body:
         return body
 
+    return app
+
+
+def build_client(app: FastAPI) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
         base_url="http://test",
     )
+
+
+@pytest.fixture
+def client() -> httpx.AsyncClient:
+    return build_client(build_app())
+
+
+@pytest.fixture
+def cors_client() -> httpx.AsyncClient:
+    app = build_app()
+    app.add_middleware(CORSMiddleware, allow_origins=["http://front"], allow_credentials=True)
+    return build_client(app)
 
 
 class TestStatusMapping:
@@ -61,6 +85,8 @@ class TestStatusMapping:
             ("denied", 403),
             ("value", 400),
             ("integrity", 409),
+            ("overflow", 400),
+            ("driver", 500),
             ("boom", 500),
         ],
     )
@@ -99,6 +125,23 @@ class TestMessages:
 
         assert response.json()["message"] == "Internal server error"
         assert "exploded" not in response.text
+
+    async def test_data_exception_does_not_leak_the_statement(self, client):
+        async with client:
+            response = await client.get("/raise/overflow")
+
+        message = response.json()["message"]
+        assert message == "A field value is out of the allowed range"
+        assert "INSERT" not in message
+
+
+class TestCors:
+    @pytest.mark.parametrize("kind", ["boom", "overflow", "not-found"])
+    async def test_error_responses_keep_cors_headers(self, cors_client, kind):
+        async with cors_client:
+            response = await cors_client.get(f"/raise/{kind}", headers={"Origin": "http://front"})
+
+        assert response.headers["access-control-allow-origin"] == "http://front"
 
 
 class TestValidation:

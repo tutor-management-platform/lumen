@@ -1,0 +1,192 @@
+from datetime import timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+import sqlalchemy as sa
+
+from lumen.scheduling.domain.entities import LessonStatus
+from lumen.shared.domain.ids import LessonId, WorkspaceId
+from lumen.shared.domain.value_objects import Money
+
+from .conftest import SCHEDULED_START
+
+PRICE = Money(amount=Decimal("150.00"), currency="PLN")
+DAY_START = SCHEDULED_START - timedelta(hours=17)
+DAY_END = DAY_START + timedelta(days=1)
+
+
+@pytest.fixture
+def list_day(lessons, tutor_id):
+    async def query(status=None, workspace_id=None):
+        return await lessons.list_in_range(tutor_id, DAY_START, DAY_END, status, workspace_id)
+
+    return query
+
+
+class TestSave:
+    async def test_round_trips_a_standalone_lesson(self, lessons, lesson):
+        await lessons.create(lesson)
+
+        assert await lessons.get_by_id(lesson.id) == lesson
+
+    async def test_round_trips_every_field(self, lessons, make_lesson, workspace):
+        lesson = make_lesson(
+            workspace_id=workspace.id,
+            title="Past simple",
+            description="Bring the workbook",
+            meeting_url="https://meet.lumen.io/abc",
+            price=PRICE,
+        )
+
+        await lessons.create(lesson)
+        loaded = await lessons.get_by_id(lesson.id)
+
+        assert loaded.workspace_id == workspace.id
+        assert loaded.title == "Past simple"
+        assert loaded.description == "Bring the workbook"
+        assert loaded.meeting_url == "https://meet.lumen.io/abc"
+        assert loaded.price == PRICE
+
+    async def test_keeps_a_missing_price_empty(self, lessons, lesson):
+        await lessons.create(lesson)
+
+        assert (await lessons.get_by_id(lesson.id)).price is None
+
+    async def test_updates_an_existing_lesson_instead_of_inserting(self, lessons, lesson, list_day):
+        await lessons.create(lesson)
+
+        lesson.title = "Renamed"
+        await lessons.update(lesson)
+
+        assert (await lessons.get_by_id(lesson.id)).title == "Renamed"
+        assert len(await list_day()) == 1
+
+    async def test_answers_none_for_an_unknown_id(self, lessons):
+        assert await lessons.get_by_id(LessonId(uuid4())) is None
+
+
+class TestDelete:
+    async def test_removes_the_lesson(self, lessons, lesson):
+        await lessons.create(lesson)
+
+        await lessons.delete(lesson.id)
+
+        assert await lessons.get_by_id(lesson.id) is None
+
+    async def test_keeps_the_other_lessons(self, lessons, make_lesson, list_day):
+        removed = make_lesson()
+        kept = make_lesson()
+        for lesson in (removed, kept):
+            await lessons.create(lesson)
+
+        await lessons.delete(removed.id)
+
+        assert await list_day() == [kept]
+
+    async def test_stays_quiet_for_an_unknown_id(self, lessons):
+        await lessons.delete(LessonId(uuid4()))
+
+
+class TestListInRange:
+    async def test_orders_the_lessons_by_start(self, lessons, make_lesson, tutor_id):
+        later = make_lesson(scheduled_start=SCHEDULED_START + timedelta(days=1))
+        earlier = make_lesson(scheduled_start=SCHEDULED_START - timedelta(days=1))
+        for lesson in (later, earlier):
+            await lessons.create(lesson)
+
+        found = await lessons.list_in_range(
+            tutor_id,
+            SCHEDULED_START - timedelta(days=2),
+            SCHEDULED_START + timedelta(days=2),
+            None,
+            None,
+        )
+
+        assert found == [earlier, later]
+
+    async def test_skips_the_lessons_of_another_tutor(
+        self, lessons, make_lesson, other_tutor_id, list_day
+    ):
+        mine = make_lesson()
+        await lessons.create(mine)
+        await lessons.create(make_lesson(tutor_id=other_tutor_id))
+
+        assert await list_day() == [mine]
+
+    async def test_skips_the_lessons_outside_the_range(self, lessons, make_lesson, list_day):
+        await lessons.create(make_lesson(scheduled_start=SCHEDULED_START - timedelta(days=3)))
+        await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + timedelta(days=3)))
+
+        assert await list_day() == []
+
+    async def test_excludes_a_lesson_starting_exactly_at_the_end(
+        self, lessons, make_lesson, tutor_id
+    ):
+        await lessons.create(make_lesson(scheduled_start=DAY_END))
+
+        assert await lessons.list_in_range(tutor_id, DAY_START, DAY_END, None, None) == []
+
+    async def test_includes_a_lesson_running_into_the_range(self, lessons, make_lesson, list_day):
+        crossing = make_lesson(
+            scheduled_start=DAY_START - timedelta(minutes=30), duration_minutes=60
+        )
+        await lessons.create(crossing)
+
+        assert await list_day() == [crossing]
+
+    async def test_answers_an_empty_list_for_a_tutor_without_lessons(self, list_day):
+        assert await list_day() == []
+
+
+class TestFilters:
+    async def test_keeps_only_the_lessons_of_the_given_workspace(
+        self, lessons, make_lesson, workspace, list_day
+    ):
+        attached = make_lesson(workspace_id=workspace.id)
+        await lessons.create(attached)
+        await lessons.create(make_lesson())
+
+        assert await list_day(workspace_id=workspace.id) == [attached]
+
+    async def test_answers_an_empty_list_for_a_workspace_without_lessons(
+        self, lessons, make_lesson, list_day
+    ):
+        await lessons.create(make_lesson())
+
+        assert await list_day(workspace_id=WorkspaceId(uuid4())) == []
+
+    async def test_keeps_only_the_lessons_with_the_given_status(
+        self, lessons, make_lesson, list_day
+    ):
+        scheduled = make_lesson()
+        await lessons.create(scheduled)
+
+        assert await list_day(status=LessonStatus.SCHEDULED) == [scheduled]
+
+    async def test_combines_both_filters(self, lessons, make_lesson, workspace, list_day):
+        attached = make_lesson(workspace_id=workspace.id)
+        await lessons.create(attached)
+        await lessons.create(make_lesson())
+
+        found = await list_day(status=LessonStatus.SCHEDULED, workspace_id=workspace.id)
+
+        assert found == [attached]
+
+
+class TestWorkspaceLink:
+    async def test_detaches_the_lesson_when_the_workspace_is_deleted(
+        self, lessons, session, make_lesson, workspace
+    ):
+        lesson = make_lesson(workspace_id=workspace.id)
+        await lessons.create(lesson)
+
+        await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
+
+        assert (await lessons.get_by_id(lesson.id)).workspace_id is None
+
+
+@pytest.mark.parametrize("duration", [0, -30])
+def test_rejects_a_non_positive_duration(make_lesson, duration):
+    with pytest.raises(ValueError, match="duration_minutes"):
+        make_lesson(duration_minutes=duration)

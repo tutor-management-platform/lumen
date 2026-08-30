@@ -30,11 +30,15 @@ CurrencyCode = Annotated[
     str, StringConstraints(strip_whitespace=True, to_upper=True, min_length=3, max_length=3)
 ]
 
+MAX_AMOUNT = Decimal("9999999999.99")
+
+MoneyAmount = Annotated[Decimal, Field(ge=0, le=MAX_AMOUNT, allow_inf_nan=False, decimal_places=2)]
+
 
 class Money(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    amount: Decimal = Field(ge=0, allow_inf_nan=False, decimal_places=2)
+    amount: MoneyAmount
     currency: CurrencyCode
 
     @classmethod

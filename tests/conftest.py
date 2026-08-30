@@ -26,9 +26,14 @@ TEST_ENV = {
     "GOOGLE_CLIENT_ID": "client-id",
     "GOOGLE_CLIENT_SECRET": "client-secret",
     "OAUTH_TOKEN_ENCRYPTION_KEY": "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI=",
+    "S3_ACCESS_KEY_ID": "test-access-key",
+    "S3_SECRET_ACCESS_KEY": "test-secret-key",
+    "S3_BUCKET": "lumen-test",
 }
 
-CONTAINER_FIXTURES = frozenset({"postgres", "database_env", "alembic", "session", "client"})
+CONTAINER_FIXTURES = frozenset(
+    {"postgres", "database_env", "alembic", "session", "client", "minio", "storage", "s3_api"}
+)
 
 
 def pytest_collection_modifyitems(items):

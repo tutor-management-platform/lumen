@@ -1,13 +1,20 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.routing import APIRoute
+from pydantic.alias_generators import to_camel
 from scalar_fastapi import get_scalar_api_reference
 from starlette.middleware.sessions import SessionMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
+from lumen.core.storage import ObjectStorage, open_client
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
+from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
 
@@ -17,8 +24,18 @@ DOCS_URL = "/docs"
 OPENAPI_URL = "/openapi.json"
 
 
+def operation_id(route: APIRoute) -> str:
+    return to_camel(route.name)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with open_client(settings) as client:
+            app.state.storage = ObjectStorage(client, settings)
+            yield
 
     app = FastAPI(
         title="Lumen API",
@@ -26,6 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=OPENAPI_URL,
         docs_url=None,
         redoc_url=None,
+        generate_unique_id_function=operation_id,
+        lifespan=lifespan,
     )
     app.state.oauth = build_oauth_registry(settings)
 
@@ -49,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(identity_router, prefix=API_PREFIX)
+    app.include_router(scheduling_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)
 
