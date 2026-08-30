@@ -26,7 +26,7 @@ def content_disposition(filename: str) -> str:
 class PresignedUpload(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    key:
+    key: str
     url: str
     required_headers: dict[str, str]
     expires_at: AwareDatetime
