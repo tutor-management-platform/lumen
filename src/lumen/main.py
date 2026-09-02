@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
@@ -8,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
+from lumen.core.storage import ObjectStorage, open_client
 from lumen.homework.presentation.api import router as homework_router
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
@@ -28,6 +32,12 @@ def operation_id(route: APIRoute) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with open_client(settings) as client:
+            app.state.storage = ObjectStorage(client, settings)
+            yield
+
     app = FastAPI(
         title="Lumen API",
         version="0.1.0",
@@ -35,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         generate_unique_id_function=operation_id,
+        lifespan=lifespan,
     )
     app.state.oauth = build_oauth_registry(settings)
 

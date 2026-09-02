@@ -15,6 +15,7 @@ from lumen.core.errors.exceptions import (
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
+    StorageUnavailableError,
 )
 from lumen.core.errors.schemas import ErrorResponse
 
@@ -128,6 +129,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     )
     app.add_exception_handler(
         AccessDeniedError, _handler(status.HTTP_403_FORBIDDEN, "Access denied")
+    )
+    app.add_exception_handler(
+        StorageUnavailableError,
+        _handler(status.HTTP_503_SERVICE_UNAVAILABLE, "Storage unavailable"),
     )
     app.add_exception_handler(ValueError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request"))
 

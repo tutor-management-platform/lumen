@@ -9,6 +9,7 @@ handle payments and send notifications.
 
 - Python 3.13, FastAPI, Pydantic v2
 - SQLAlchemy 2.0 (async) + asyncpg, PostgreSQL 17
+- MinIO locally, S3-compatible object storage in deployment
 - Alembic for migrations
 - uv for dependency management
 - pytest + Testcontainers for tests
@@ -18,12 +19,28 @@ handle payments and send notifications.
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # fill in the values
-docker compose up -d postgres            # start the database on port 5432
+docker compose up -d postgres minio      # database on 5432, object storage on 9000
 uv run alembic upgrade head              # apply migrations
 uv run uvicorn lumen.main:create_app --factory --reload   # start the app
 ```
 
-Alternatively `docker compose up` runs the app and the database together.
+The `minio` service comes up with the bucket already created — a companion `minio-init`
+container makes it and exits. The MinIO console is at http://localhost:9001 with the
+credentials from `.env`.
+
+### Running the whole stack in Docker
+
+`docker compose up` runs the app alongside the database and storage. One extra step is
+needed for file downloads to work in a browser:
+
+```
+127.0.0.1 minio
+```
+
+Add that to `/etc/hosts`. Inside compose the app reaches storage as `minio:9000`, and the
+links it hands the browser are signed for that hostname — a signed URL is only valid for
+the host it was signed for, so the browser has to resolve the same name. `S3_ENDPOINT_URL`
+from `.env` is ignored in this mode — compose passes `http://minio:9000` to the app itself.
 
 ## Checks
 

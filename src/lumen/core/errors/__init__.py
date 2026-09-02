@@ -6,6 +6,7 @@ from lumen.core.errors.exceptions import (
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
+    StorageUnavailableError,
 )
 from lumen.core.errors.handlers import register_exception_handlers
 from lumen.core.errors.schemas import ErrorResponse
@@ -19,5 +20,6 @@ __all__ = [
     "InvalidStateError",
     "ResourceAlreadyExistsError",
     "ResourceNotFoundError",
+    "StorageUnavailableError",
     "register_exception_handlers",
 ]
