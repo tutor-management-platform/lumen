@@ -30,7 +30,6 @@ class CreateHomeworkUseCase:
             description=command.description,
             due_date=command.due_date,
             status=command.status,
-            workspace_name=None,
         )
 
         await self.homework_repo.save(homework)
