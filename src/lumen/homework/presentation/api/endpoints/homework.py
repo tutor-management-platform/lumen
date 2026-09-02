@@ -15,7 +15,7 @@ from lumen.homework.presentation.api.schemas.homework import (
     UpdateHomeworkRequest,
 )
 from lumen.identity.presentation.api.dependencies import CurrentClaims, CurrentTutorId
-from lumen.shared.domain.ids import HomeworkId
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 router = APIRouter(prefix="/homeworks", tags=["homeworks"])
 
@@ -24,10 +24,11 @@ router = APIRouter(prefix="/homeworks", tags=["homeworks"])
 async def get_homeworks(
     claims: CurrentClaims,
     use_case: GetHomeworksUseCaseDep,
+    workspace_id: WorkspaceId | None = None,
     status: HomeworkStatus | None = None,
     page: PageRequest = Depends(),
 ) -> PageResponse[HomeworkResponse]:
-    homeworks_page = await use_case(claims, status, page)
+    homeworks_page = await use_case(claims, workspace_id, status, page)
     return PageResponse.of(
         content=[HomeworkResponse.of(h) for h in homeworks_page.content],
         page_request=page,

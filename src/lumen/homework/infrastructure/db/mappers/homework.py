@@ -6,7 +6,7 @@ from lumen.homework.infrastructure.db.models.homework import HomeworkModel
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
-def to_domain(model: HomeworkModel, workspace_name: str | None = None) -> Homework:
+def to_domain(model: HomeworkModel) -> Homework:
     return Homework(
         id=HomeworkId(model.id),
         workspace_id=WorkspaceId(model.workspace_id),
@@ -16,7 +16,6 @@ def to_domain(model: HomeworkModel, workspace_name: str | None = None) -> Homewo
         status=HomeworkStatus(model.status),
         created_at=model.created_at,
         updated_at=model.updated_at,
-        workspace_name=workspace_name,
     )
 
 

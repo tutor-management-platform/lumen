@@ -18,8 +18,6 @@ class Homework(TimestampMixin):
     due_date: datetime | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 
-    workspace_name: str | None = None
-
     def update(
         self,
         title: str | None,

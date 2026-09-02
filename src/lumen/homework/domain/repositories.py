@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
-from lumen.shared.domain.ids import HomeworkId, UserId
+from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
 
 
 class HomeworkRepository(ABC):
@@ -13,13 +13,13 @@ class HomeworkRepository(ABC):
 
     @abstractmethod
     async def get_all(
-        self, tutor_id: UserId, status: HomeworkStatus | None, page: PageRequest
+        self, tutor_id: UserId, workspace_id: WorkspaceId | None, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
         ""
 
     @abstractmethod
     async def get_all_for_student(
-        self, student_id: UserId, status: HomeworkStatus | None, page: PageRequest
+        self, student_id: UserId, workspace_id: WorkspaceId | None, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
         ""
 

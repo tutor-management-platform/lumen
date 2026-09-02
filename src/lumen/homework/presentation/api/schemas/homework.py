@@ -26,7 +26,6 @@ class UpdateHomeworkRequest(BaseSchema):
 class HomeworkResponse(BaseSchema):
     id: HomeworkId
     workspace_id: WorkspaceId
-    workspace_name: str | None
     title: str
     description: str
     due_date: UtcTimestamp | None
@@ -39,7 +38,6 @@ class HomeworkResponse(BaseSchema):
         return cls(
             id=item.id,
             workspace_id=item.workspace_id,
-            workspace_name=item.workspace_name,
             title=item.title,
             description=item.description,
             due_date=item.due_date,
