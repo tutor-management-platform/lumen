@@ -19,6 +19,8 @@ ID_TYPES = (
     ids.TutorStudentId,
     ids.HomeworkId,
     ids.LessonId,
+    ids.MaterialId,
+    ids.MaterialCategoryId,
 )
 
 
