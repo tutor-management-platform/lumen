@@ -13,8 +13,8 @@ class Homework(TimestampMixin):
 
     id: HomeworkId = Field(default_factory=lambda: HomeworkId(uuid4()))
     workspace_id: WorkspaceId
-    title: str
-    description: str
+    title: str = Field(max_length=255)
+    description: str = Field(max_length=10000)
     due_date: datetime | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 

@@ -48,10 +48,9 @@ CreateHomeworkUseCaseDep = Annotated[CreateHomeworkUseCase, Depends(get_create_h
 
 def get_update_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
     uow: UnitOfWorkDep,
 ) -> UpdateHomeworkUseCase:
-    return UpdateHomeworkUseCase(homework_repo, workspace_repo, uow)
+    return UpdateHomeworkUseCase(homework_repo, uow)
 
 
 UpdateHomeworkUseCaseDep = Annotated[UpdateHomeworkUseCase, Depends(get_update_homework_use_case)]
@@ -59,10 +58,9 @@ UpdateHomeworkUseCaseDep = Annotated[UpdateHomeworkUseCase, Depends(get_update_h
 
 def get_delete_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
     uow: UnitOfWorkDep,
 ) -> DeleteHomeworkUseCase:
-    return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow)
+    return DeleteHomeworkUseCase(homework_repo, uow)
 
 
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
@@ -70,9 +68,9 @@ DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_h
 
 def get_get_homeworks_use_case(
     homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
+    uow: UnitOfWorkDep,
 ) -> GetHomeworksUseCase:
-    return GetHomeworksUseCase(homework_repo, workspace_repo)
+    return GetHomeworksUseCase(uow, homework_repo)
 
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]

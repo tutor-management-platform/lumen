@@ -23,6 +23,3 @@ class WorkspaceRepository(Protocol):
 
     @abstractmethod
     async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int: ...
-
-    @abstractmethod
-    async def list_by_student(self, student_id: UserId) -> list[Workspace]: ...

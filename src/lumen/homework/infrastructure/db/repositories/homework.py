@@ -5,27 +5,43 @@ from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
-from lumen.homework.infrastructure.db.mappers.homework import homework_mapper
+from lumen.homework.infrastructure.db.mappers.homework import to_domain, to_model
 from lumen.homework.infrastructure.db.models.homework import HomeworkModel
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
+from lumen.workspace.infrastructure.db.models.workspace import (
+    WorkspaceMembershipModel,
+    WorkspaceModel,
+)
 
 
 class SQLAlchemyHomeworkRepository(HomeworkRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def get_by_id(self, homework_id: HomeworkId) -> Homework | None:
-        stmt = select(HomeworkModel).where(HomeworkModel.id == homework_id)
+    async def get_by_id(self, tutor_id: UserId, homework_id: HomeworkId) -> Homework | None:
+        stmt = (
+            select(HomeworkModel)
+            .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
+            .where(HomeworkModel.id == homework_id)
+            .where(WorkspaceModel.tutor_id == tutor_id)
+        )
         result = (await self.session.execute(stmt)).first()
         if not result:
             return None
 
-        return homework_mapper.to_domain(result[0])
+        return to_domain(result[0])
 
     async def get_all(
-        self, workspace_ids: list[WorkspaceId], status: HomeworkStatus | None, page: PageRequest
+        self, tutor_id: UserId, workspace_id: WorkspaceId | None, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
-        stmt = select(HomeworkModel).where(HomeworkModel.workspace_id.in_(workspace_ids))
+        stmt = (
+            select(HomeworkModel)
+            .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
+            .where(WorkspaceModel.tutor_id == tutor_id)
+        )
+
+        if workspace_id:
+            stmt = stmt.where(HomeworkModel.workspace_id == workspace_id)
 
         if status:
             stmt = stmt.where(HomeworkModel.status == status.value)
@@ -38,22 +54,14 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         stmt = stmt.limit(page.limit).offset(page.offset)
 
         result = await self.session.execute(stmt)
-        content = [homework_mapper.to_domain(row[0]) for row in result]
+        content = [to_domain(row[0]) for row in result]
 
         return PageResponse.of(content, page, total_elements)
 
     async def get_all_for_student(
-        self,
-        student_id: UserId,
-        workspace_id: WorkspaceId | None,
-        status: HomeworkStatus | None,
-        page: PageRequest,
+        self, student_id: UserId, workspace_id: WorkspaceId | None, status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]:
         from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
-        from lumen.workspace.infrastructure.db.models.workspace import (
-            WorkspaceMembershipModel,
-            WorkspaceModel,
-        )
 
         stmt = (
             select(HomeworkModel)
@@ -81,17 +89,17 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         stmt = stmt.limit(page.limit).offset(page.offset)
 
         result = await self.session.execute(stmt)
-        content = [homework_mapper.to_domain(row[0]) for row in result]
+        content = [to_domain(row[0]) for row in result]
 
         return PageResponse.of(content, page, total_elements)
 
     async def save(self, homework: Homework) -> None:
-        model = HomeworkModel(**homework_mapper.to_dict(homework))
+        model = HomeworkModel(**to_model(homework))
         self.session.add(model)
         await self.session.flush()
 
     async def update(self, homework: Homework) -> None:
-        model = HomeworkModel(**homework_mapper.to_dict(homework))
+        model = HomeworkModel(**to_model(homework))
         await self.session.merge(model)
         await self.session.flush()
 
