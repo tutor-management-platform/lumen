@@ -28,3 +28,4 @@ test-results.xml
 ctx.py
 .specify/
 specs/
+.DS_Store

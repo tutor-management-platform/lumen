@@ -1,6 +1,6 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError
-from lumen.homework.application.dto import CreateHomeworkCommand
+from lumen.homework.application.dto.homework import CreateHomeworkCommand
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.shared.domain.ids import UserId
