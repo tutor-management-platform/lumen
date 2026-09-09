@@ -3,5 +3,15 @@ from lumen.material.application.dto.material import (
     MaterialUpload,
     UpdateMaterialCommand,
 )
+from lumen.material.application.dto.material_category import (
+    CreateMaterialCategoryCommand,
+    UpdateMaterialCategoryCommand,
+)
 
-__all__ = ["CreateMaterialCommand", "MaterialUpload", "UpdateMaterialCommand"]
+__all__ = [
+    "CreateMaterialCategoryCommand",
+    "CreateMaterialCommand",
+    "MaterialUpload",
+    "UpdateMaterialCategoryCommand",
+    "UpdateMaterialCommand",
+]

@@ -5,7 +5,7 @@ import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.storage import FileStorage, PresignedUpload
-from lumen.material.application.usecases import GetMaterialUseCase
+from lumen.material.application.usecases import GetMaterialCategoryUseCase, GetMaterialUseCase
 from lumen.material.domain.interfaces.repositories import (
     MaterialCategoryRepository,
     MaterialRepository,
@@ -33,9 +33,11 @@ def material_repo(material) -> AsyncMock:
 
 
 @pytest.fixture
-def category_repo() -> AsyncMock:
+def category_repo(category) -> AsyncMock:
     repo = AsyncMock(spec=MaterialCategoryRepository)
     repo.exists.return_value = True
+    repo.exists_with_name.return_value = False
+    repo.get_by_id.return_value = category
     return repo
 
 
@@ -50,3 +52,8 @@ def material_storage() -> AsyncMock:
 @pytest.fixture
 def get_material(material_repo) -> GetMaterialUseCase:
     return GetMaterialUseCase(material_repo)
+
+
+@pytest.fixture
+def get_category(category_repo) -> GetMaterialCategoryUseCase:
+    return GetMaterialCategoryUseCase(category_repo)

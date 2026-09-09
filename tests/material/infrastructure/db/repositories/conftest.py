@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.material.domain.entities import Material
+from lumen.material.domain.entities import Material, MaterialCategory
 from lumen.material.infrastructure.db.repositories import (
     SqlAlchemyMaterialCategoryRepository,
     SqlAlchemyMaterialRepository,
@@ -36,3 +36,18 @@ def make_material(tutor_id):
 @pytest.fixture
 def material(make_material) -> Material:
     return make_material()
+
+
+@pytest.fixture
+def make_category(tutor_id):
+    def build(**overrides) -> MaterialCategory:
+        return MaterialCategory(**({"tutor_id": tutor_id, "name": "Grammar"} | overrides))
+
+    return build
+
+
+@pytest.fixture
+async def stored_category(categories, make_category) -> MaterialCategory:
+    category = make_category()
+    await categories.create(category)
+    return category

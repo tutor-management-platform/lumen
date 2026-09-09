@@ -9,19 +9,26 @@ from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.material.application.dto import (
+    CreateMaterialCategoryCommand,
     CreateMaterialCommand,
     MaterialUpload,
+    UpdateMaterialCategoryCommand,
     UpdateMaterialCommand,
 )
 from lumen.material.application.usecases import (
+    CreateMaterialCategoryUseCase,
     CreateMaterialUseCase,
+    DeleteMaterialCategoryUseCase,
     DeleteMaterialUseCase,
+    GetMaterialCategoriesUseCase,
+    GetMaterialCategoryUseCase,
     GetMaterialDownloadUrlUseCase,
     GetMaterialsUseCase,
     GetMaterialUseCase,
+    UpdateMaterialCategoryUseCase,
     UpdateMaterialUseCase,
 )
-from lumen.material.domain.entities import Material
+from lumen.material.domain.entities import Material, MaterialCategory
 from lumen.material.domain.interfaces.repositories import (
     MaterialCategoryRepository,
     MaterialRepository,
@@ -122,4 +129,68 @@ def get_material_download_url_use_case(
 GetMaterialDownloadUrlUseCaseDep = Annotated[
     UseCase[[UserId, MaterialId], str],
     Depends(get_material_download_url_use_case),
+]
+
+
+def get_material_category_use_case(
+    category_repo: CategoryRepositoryDep,
+) -> GetMaterialCategoryUseCase:
+    return GetMaterialCategoryUseCase(category_repo)
+
+
+GetMaterialCategoryUseCaseDep = Annotated[
+    UseCase[[UserId, MaterialCategoryId], MaterialCategory],
+    Depends(get_material_category_use_case),
+]
+
+
+def get_create_material_category_use_case(
+    uow: UowDep, category_repo: CategoryRepositoryDep
+) -> CreateMaterialCategoryUseCase:
+    return CreateMaterialCategoryUseCase(uow, category_repo)
+
+
+CreateMaterialCategoryUseCaseDep = Annotated[
+    UseCase[[UserId, CreateMaterialCategoryCommand], MaterialCategory],
+    Depends(get_create_material_category_use_case),
+]
+
+
+def get_material_categories_use_case(
+    category_repo: CategoryRepositoryDep,
+) -> GetMaterialCategoriesUseCase:
+    return GetMaterialCategoriesUseCase(category_repo)
+
+
+GetMaterialCategoriesUseCaseDep = Annotated[
+    UseCase[[UserId], list[MaterialCategory]],
+    Depends(get_material_categories_use_case),
+]
+
+
+def get_update_material_category_use_case(
+    uow: UowDep,
+    category_repo: CategoryRepositoryDep,
+    get_category: GetMaterialCategoryUseCaseDep,
+) -> UpdateMaterialCategoryUseCase:
+    return UpdateMaterialCategoryUseCase(uow, category_repo, get_category)
+
+
+UpdateMaterialCategoryUseCaseDep = Annotated[
+    UseCase[[UserId, MaterialCategoryId, UpdateMaterialCategoryCommand], MaterialCategory],
+    Depends(get_update_material_category_use_case),
+]
+
+
+def get_delete_material_category_use_case(
+    uow: UowDep,
+    category_repo: CategoryRepositoryDep,
+    get_category: GetMaterialCategoryUseCaseDep,
+) -> DeleteMaterialCategoryUseCase:
+    return DeleteMaterialCategoryUseCase(uow, category_repo, get_category)
+
+
+DeleteMaterialCategoryUseCaseDep = Annotated[
+    UseCase[[UserId, MaterialCategoryId], None],
+    Depends(get_delete_material_category_use_case),
 ]
