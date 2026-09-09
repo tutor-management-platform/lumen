@@ -42,54 +42,6 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
 
         return PageResponse.of(content, page, total_elements)
 
-    async def get_all_for_student(
-        self,
-        student_id: UserId,
-        workspace_id: WorkspaceId | None,
-        status: HomeworkStatus | None,
-        page: PageRequest,
-    ) -> PageResponse[Homework]:
-        # ADR-001: Pragmatic layer violation for performance
-        # We import student/workspace models here to avoid N+1 queries when fetching
-        # all homeworks for a student. A cleaner architectural approach would require
-        # traversing WorkspaceMembership -> TutorStudent models via use cases.
-        # For now, we accept this JOIN as pragmatic for performance.
-        from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
-        from lumen.workspace.infrastructure.db.models.workspace import (
-            WorkspaceMembershipModel,
-            WorkspaceModel,
-        )
-
-        stmt = (
-            select(HomeworkModel)
-            .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
-            .join(
-                WorkspaceMembershipModel, WorkspaceMembershipModel.workspace_id == WorkspaceModel.id
-            )
-            .join(
-                TutorStudentModel, TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id
-            )
-            .where(TutorStudentModel.student_id == student_id)
-        )
-
-        if workspace_id:
-            stmt = stmt.where(HomeworkModel.workspace_id == workspace_id)
-
-        if status:
-            stmt = stmt.where(HomeworkModel.status == status.value)
-
-        total_elements = (
-            await self.session.execute(select(func.count()).select_from(stmt.subquery()))
-        ).scalar_one()
-
-        stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
-        stmt = stmt.limit(page.limit).offset(page.offset)
-
-        result = await self.session.execute(stmt)
-        content = [homework_mapper.to_domain(row[0]) for row in result]
-
-        return PageResponse.of(content, page, total_elements)
-
     async def save(self, homework: Homework) -> None:
         model = HomeworkModel(**homework_mapper.to_dict(homework))
         self.session.add(model)

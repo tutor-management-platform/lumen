@@ -40,13 +40,13 @@ class GetHomeworksUseCase:
             return await self.homework_repo.get_all(workspace_ids, status, page)
 
         elif claims.role == Role.STUDENT:
+            workspace_ids = await self.workspace_repo.get_workspace_ids_by_student(claims.user_id)
             if workspace_id:
-                return await self.homework_repo.get_all_for_student(
-                    claims.user_id, workspace_id, status, page
-                )
-            else:
-                return await self.homework_repo.get_all_for_student(
-                    claims.user_id, None, status, page
-                )
+                workspace_ids = [wid for wid in workspace_ids if wid == workspace_id]
+            
+            if not workspace_ids:
+                return PageResponse.of([], page, 0)
+
+            return await self.homework_repo.get_all(workspace_ids, status, page)
         else:
             raise AccessDeniedError("Role not allowed to view homeworks")

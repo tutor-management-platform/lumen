@@ -29,3 +29,6 @@ class WorkspaceRepository(Protocol):
 
     @abstractmethod
     async def list_by_student(self, student_id: UserId) -> list[Workspace]: ...
+
+    @abstractmethod
+    async def get_workspace_ids_by_student(self, student_id: UserId) -> list[WorkspaceId]: ...

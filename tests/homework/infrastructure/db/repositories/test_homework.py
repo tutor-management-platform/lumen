@@ -62,12 +62,12 @@ class TestHomeworkRepository:
         hw = make_homework(workspace_id=ws_id)
         await homework_repo.save(hw)
         
-        hw.update(title="Updated HW", description="Updated desc", due_date=None, status=HomeworkStatus.ARCHIVED)
+        hw.update(title="Updated HW", description="Updated desc", due_date=None, status=HomeworkStatus.COMPLETED)
         await homework_repo.update(hw)
         
         loaded = await homework_repo.get_by_id(hw.id)
         assert loaded.title == "Updated HW"
-        assert loaded.status == HomeworkStatus.ARCHIVED
+        assert loaded.status == HomeworkStatus.COMPLETED
 
     async def test_delete(self, homework_repo, session, make_homework, setup_workspace):
         ws_id, _ = setup_workspace

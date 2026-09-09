@@ -15,14 +15,7 @@ class HomeworkRepository(ABC):
         self, workspace_ids: list[WorkspaceId], status: HomeworkStatus | None, page: PageRequest
     ) -> PageResponse[Homework]: ...
 
-    @abstractmethod
-    async def get_all_for_student(
-        self,
-        student_id: UserId,
-        workspace_id: WorkspaceId | None,
-        status: HomeworkStatus | None,
-        page: PageRequest,
-    ) -> PageResponse[Homework]: ...
+
 
     @abstractmethod
     async def save(self, homework: Homework) -> None: ...

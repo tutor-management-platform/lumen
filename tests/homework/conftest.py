@@ -21,7 +21,7 @@ def make_homework(workspace_id):
             "title": "Math Homework",
             "description": "Solve equations",
             "due_date": datetime(2025, 1, 1, tzinfo=timezone.utc),
-            "status": HomeworkStatus.ACTIVE,
+            "status": HomeworkStatus.TODO,
         }
         return Homework(**(defaults | overrides))
 
