@@ -14,6 +14,7 @@ from lumen.core.errors import register_exception_handlers
 from lumen.core.storage import ObjectStorage, open_client
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
+from lumen.material.presentation.api import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(identity_router, prefix=API_PREFIX)
+    app.include_router(material_router, prefix=API_PREFIX)
     app.include_router(scheduling_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)

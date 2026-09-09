@@ -2,12 +2,12 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from lumen.core.storage.service import ObjectStorage
+from lumen.core.storage.interface import FileStorage
 
 
-def get_object_storage(request: Request) -> ObjectStorage:
-    storage: ObjectStorage = request.app.state.storage
+def get_file_storage(request: Request) -> FileStorage:
+    storage: FileStorage = request.app.state.storage
     return storage
 
 
-ObjectStorageDep = Annotated[ObjectStorage, Depends(get_object_storage)]
+FileStorageDep = Annotated[FileStorage, Depends(get_file_storage)]

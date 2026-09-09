@@ -2,7 +2,7 @@ from pydantic import ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
-from lumen.shared.domain.mixins import TimestampMixin
+from lumen.shared.domain.mixins import TimestampMixin, utcnow
 
 
 class Material(TimestampMixin):
@@ -24,3 +24,11 @@ class Material(TimestampMixin):
     @classmethod
     def blank_description_is_absent(cls, value: str | None) -> str | None:
         return value or None
+
+    def update(
+        self, title: str, description: str | None, category_id: MaterialCategoryId | None
+    ) -> None:
+        self.title = title
+        self.description = description
+        self.category_id = category_id
+        self.updated_at = utcnow()
