@@ -1,7 +1,8 @@
+from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.homework.application.dto import CreateHomeworkCommand, UpdateHomeworkCommand
+from lumen.homework.application.dto.homework import CreateHomeworkCommand, UpdateHomeworkCommand
 from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.presentation.api.dependencies import (
     CreateHomeworkUseCaseDep,
@@ -26,7 +27,7 @@ async def get_homeworks(
     use_case: GetHomeworksUseCaseDep,
     workspace_id: WorkspaceId | None = None,
     status: HomeworkStatus | None = None,
-    page: PageRequest = Depends(),
+    page: Annotated[PageRequest, Depends()],
 ) -> PageResponse[HomeworkResponse]:
     homeworks_page = await use_case(claims, workspace_id, status, page)
     return PageResponse.of(
