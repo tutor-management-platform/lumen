@@ -7,7 +7,7 @@ from lumen.homework.domain.enums import HomeworkStatus
 from lumen.homework.domain.repositories import HomeworkRepository
 from lumen.homework.infrastructure.db.mappers.homework import homework_mapper
 from lumen.homework.infrastructure.db.models.homework import HomeworkModel
-from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
 class SQLAlchemyHomeworkRepository(HomeworkRepository):
