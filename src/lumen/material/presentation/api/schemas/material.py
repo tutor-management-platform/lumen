@@ -40,11 +40,7 @@ class UpdateMaterialRequest(BaseSchema):
     category_id: MaterialCategoryId | None = None
 
     def to_command(self) -> UpdateMaterialCommand:
-        return UpdateMaterialCommand(
-            title=self.title,
-            description=self.description,
-            category_id=self.category_id,
-        )
+        return UpdateMaterialCommand(**self.model_dump(exclude_unset=True))
 
 
 class MaterialSummaryResponse(BaseSchema):

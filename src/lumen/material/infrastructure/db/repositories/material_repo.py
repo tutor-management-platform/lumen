@@ -58,7 +58,7 @@ class SqlAlchemyMaterialRepository(MaterialRepository):
         ).scalar_one()
 
     def _filters(
-        tutor_id: UserId, category_id: MaterialCategoryId | None
+        self, tutor_id: UserId, category_id: MaterialCategoryId | None
     ) -> list[ColumnElement[bool]]:
         filters: list[ColumnElement[bool]] = [MaterialModel.tutor_id == tutor_id]
         if category_id is not None:

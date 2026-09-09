@@ -42,6 +42,31 @@ class TestUpdateMaterial:
         assert updated.description == material.description
         assert updated.category_id == material.category_id
 
+    async def test_clears_the_description(self, use_case, material_repo, tutor_id, material):
+        material_repo.get_by_id.return_value = material.model_copy(
+            update={"description": "Bring the workbook"}
+        )
+
+        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(description=None))
+
+        assert updated.description is None
+
+    async def test_detaches_the_material_from_its_category(
+        self, use_case, material_repo, tutor_id, material, category
+    ):
+        material_repo.get_by_id.return_value = material.model_copy(
+            update={"category_id": category.id}
+        )
+
+        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(category_id=None))
+
+        assert updated.category_id is None
+
+    async def test_keeps_the_title_of_a_blanked_out_request(self, use_case, tutor_id, material):
+        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(title=None))
+
+        assert updated.title == material.title
+
     async def test_moves_the_material_to_the_category(
         self, use_case, category_repo, tutor_id, material, category
     ):

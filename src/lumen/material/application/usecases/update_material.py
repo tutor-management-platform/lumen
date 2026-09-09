@@ -33,10 +33,11 @@ class UpdateMaterialUseCase:
         ):
             raise ResourceNotFoundError("Material category", command.category_id)
 
+        changes = command.model_dump(exclude_unset=True)
         material.update(
-            title=command.title or material.title,
-            description=command.description or material.description,
-            category_id=command.category_id or material.category_id,
+            title=changes.get("title") or material.title,
+            description=changes.get("description", material.description),
+            category_id=changes.get("category_id", material.category_id),
         )
         await self.material_repo.update(material)
         await self.uow.commit()
