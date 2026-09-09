@@ -1,6 +1,6 @@
 from typing import Any
 
-from lumen.core.db.base_mapper import BaseMapper
+from lumen.core.db.mapper import BaseMapper
 
 from lumen.homework.domain.entities.homework import Homework
 from lumen.homework.domain.enums import HomeworkStatus

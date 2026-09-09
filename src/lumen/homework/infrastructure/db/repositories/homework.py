@@ -49,6 +49,11 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         status: HomeworkStatus | None,
         page: PageRequest,
     ) -> PageResponse[Homework]:
+        # ADR-001: Pragmatic layer violation for performance
+        # We import student/workspace models here to avoid N+1 queries when fetching
+        # all homeworks for a student. A cleaner architectural approach would require
+        # traversing WorkspaceMembership -> TutorStudent models via use cases.
+        # For now, we accept this JOIN as pragmatic for performance.
         from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
         from lumen.workspace.infrastructure.db.models.workspace import (
             WorkspaceMembershipModel,

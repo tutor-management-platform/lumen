@@ -51,17 +51,16 @@ async def test_get_homeworks_tutor_without_workspace_id(use_case, homework_repo,
     claims = AccessClaims(user_id=tutor_id, role=Role.TUTOR)
     page = PageRequest(limit=10, offset=0)
 
-    workspace_mock = AsyncMock()
-    workspace_mock.id = WorkspaceId(uuid4())
-    workspace_repo.list_by_tutor.return_value = [workspace_mock]
+    workspace_id = WorkspaceId(uuid4())
+    workspace_repo.get_workspace_ids_by_tutor.return_value = [workspace_id]
 
     expected_response = PageResponse.of([], page, 0)
     homework_repo.get_all.return_value = expected_response
 
     response = await use_case(claims, None, None, page)
 
-    workspace_repo.list_by_tutor.assert_called_once_with(tutor_id, None, 1000, 0)
-    homework_repo.get_all.assert_called_once_with([workspace_mock.id], None, page)
+    workspace_repo.get_workspace_ids_by_tutor.assert_called_once_with(tutor_id)
+    homework_repo.get_all.assert_called_once_with([workspace_id], None, page)
     assert response == expected_response
 
 
@@ -91,6 +90,36 @@ async def test_get_homeworks_student(use_case, homework_repo):
     response = await use_case(claims, workspace_id, None, page)
 
     homework_repo.get_all_for_student.assert_called_once_with(student_id, workspace_id, None, page)
+    assert response == expected_response
+
+
+async def test_get_homeworks_student_no_results(use_case, homework_repo):
+    student_id = UserId(uuid4())
+    workspace_id = WorkspaceId(uuid4())
+    claims = AccessClaims(user_id=student_id, role=Role.STUDENT)
+    page = PageRequest(limit=10, offset=0)
+
+    # Repository returns empty if student is not a member
+    expected_response = PageResponse.of([], page, 0)
+    homework_repo.get_all_for_student.return_value = expected_response
+
+    response = await use_case(claims, workspace_id, None, page)
+
+    homework_repo.get_all_for_student.assert_called_once_with(student_id, workspace_id, None, page)
+    assert response == expected_response
+
+
+async def test_get_homeworks_student_without_workspace(use_case, homework_repo):
+    student_id = UserId(uuid4())
+    claims = AccessClaims(user_id=student_id, role=Role.STUDENT)
+    page = PageRequest(limit=10, offset=0)
+
+    expected_response = PageResponse.of([], page, 0)
+    homework_repo.get_all_for_student.return_value = expected_response
+
+    response = await use_case(claims, None, None, page)
+
+    homework_repo.get_all_for_student.assert_called_once_with(student_id, None, None, page)
     assert response == expected_response
 
 

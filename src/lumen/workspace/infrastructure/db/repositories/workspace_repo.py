@@ -53,6 +53,18 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         )
         return [workspace_mapper.to_domain(model) for model in models]
 
+    async def get_workspace_ids_by_tutor(self, tutor_id: UserId) -> list[WorkspaceId]:
+        ids = (
+            (
+                await self.session.execute(
+                    select(WorkspaceModel.id).where(WorkspaceModel.tutor_id == tutor_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [WorkspaceId(id) for id in ids]
+
     async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int:
         return (
             await self.session.execute(

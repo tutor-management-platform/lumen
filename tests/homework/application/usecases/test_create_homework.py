@@ -68,10 +68,10 @@ async def test_create_homework_workspace_not_found(use_case, workspace_repo):
         due_date=None,
     )
 
-    with pytest.raises(ResourceNotFoundError) as exc:
+    with pytest.raises(AccessDeniedError) as exc:
         await use_case(tutor_id, command)
 
-    assert "Workspace" in str(exc.value)
+    assert "Workspace not found or doesn't belong to the tutor" in str(exc.value)
 
 
 async def test_create_homework_wrong_owner(use_case, workspace_repo):

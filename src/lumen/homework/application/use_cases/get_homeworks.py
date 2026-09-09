@@ -29,11 +29,10 @@ class GetHomeworksUseCase:
             if workspace_id:
                 workspace = await self.workspace_repo.get_by_id(workspace_id)
                 if not workspace or workspace.tutor_id != claims.user_id:
-                    raise AccessDeniedError("Workspace not found or not owned by tutor")
+                    raise AccessDeniedError("Workspace not found or doesn't belong to the tutor")
                 workspace_ids = [workspace_id]
             else:
-                workspaces = await self.workspace_repo.list_by_tutor(claims.user_id, None, 1000, 0)
-                workspace_ids = [w.id for w in workspaces]
+                workspace_ids = await self.workspace_repo.get_workspace_ids_by_tutor(claims.user_id)
 
             if not workspace_ids:
                 return PageResponse.of([], page, 0)

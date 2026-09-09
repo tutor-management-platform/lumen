@@ -1,7 +1,7 @@
 """Add homework table
 
 Revision ID: 685472e76700
-Revises: b1c4d7e90a12
+Revises: c3a91f52d47b
 Create Date: 2026-08-22 23:15:19.664480
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "685472e76700"
-down_revision: str | None = "1b4d5bd6d5d3"
+down_revision: str | None = "c3a91f52d47b"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
