@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, status
 
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.material.presentation.api.dependencies import (

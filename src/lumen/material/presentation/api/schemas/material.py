@@ -46,6 +46,7 @@ class UpdateMaterialRequest(BaseSchema):
 class MaterialSummaryResponse(BaseSchema):
     id: MaterialId
     title: str
+    description: str | None
     file_name: str
     mime_type: str
     file_size_bytes: int
