@@ -2,7 +2,7 @@ from pydantic import ConfigDict, Field
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import MaterialCategoryId, UserId
-from lumen.shared.domain.mixins import TimestampMixin
+from lumen.shared.domain.mixins import TimestampMixin, utcnow
 
 
 class MaterialCategory(TimestampMixin):
@@ -13,3 +13,7 @@ class MaterialCategory(TimestampMixin):
     id: MaterialCategoryId = Field(default_factory=lambda: MaterialCategoryId(uuid7()))
     tutor_id: UserId
     name: str = Field(min_length=1, max_length=100)
+
+    def rename(self, name: str) -> None:
+        self.name = name
+        self.updated_at = utcnow()
