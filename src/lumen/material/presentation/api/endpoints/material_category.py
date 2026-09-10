@@ -62,6 +62,5 @@ async def delete_material_category(
     category_id: MaterialCategoryId,
     tutor_id: CurrentTutorId,
     use_case: DeleteMaterialCategoryUseCaseDep,
-) -> Response:
+) -> None:
     await use_case(tutor_id, category_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

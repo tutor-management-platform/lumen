@@ -86,7 +86,7 @@ class TestDeleteMaterialCategory:
         response = await client.delete(f"/api/material-categories/{category['id']}")
 
         assert response.status_code == 204
-        assert await client.get("/api/material-categories") is not None
+        assert (await client.get("/api/material-categories")).json() == []
         assert (await client.get(f"/api/material-categories/{category['id']}")).status_code == 404
 
     async def test_reports_an_unknown_category_as_missing(self, client, signed_in):
