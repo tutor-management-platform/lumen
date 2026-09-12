@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from lumen.homework.domain.entities.homework import Homework
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 

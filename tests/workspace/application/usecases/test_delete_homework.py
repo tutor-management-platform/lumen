@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.homework.application.use_cases.delete_homework import DeleteHomeworkUseCase
+from lumen.workspace.application.use_cases.delete_homework import DeleteHomeworkUseCase
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
 
 

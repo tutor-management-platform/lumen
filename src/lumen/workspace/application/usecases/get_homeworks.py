@@ -1,8 +1,8 @@
 from lumen.core.errors import AccessDeniedError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.homework.domain.entities.homework import Homework
-from lumen.homework.domain.enums import HomeworkStatus
-from lumen.homework.domain.repositories import HomeworkRepository
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
+from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceId

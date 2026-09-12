@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import WorkspaceId
 
 

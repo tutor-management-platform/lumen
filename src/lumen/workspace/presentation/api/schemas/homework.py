@@ -3,8 +3,8 @@ from typing import Self
 from pydantic import Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.homework.domain.entities.homework import Homework
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 

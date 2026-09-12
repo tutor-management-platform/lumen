@@ -2,15 +2,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.homework.application.dto.homework import CreateHomeworkCommand, UpdateHomeworkCommand
-from lumen.homework.domain.enums import HomeworkStatus
-from lumen.homework.presentation.api.dependencies import (
+from lumen.workspace.application.dto.homework import CreateHomeworkCommand, UpdateHomeworkCommand
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
+from lumen.workspace.presentation.api.dependencies import (
     CreateHomeworkUseCaseDep,
     DeleteHomeworkUseCaseDep,
     GetHomeworksUseCaseDep,
     UpdateHomeworkUseCaseDep,
 )
-from lumen.homework.presentation.api.schemas.homework import (
+from lumen.workspace.presentation.api.schemas.homework import (
     CreateHomeworkRequest,
     HomeworkResponse,
     UpdateHomeworkRequest,

@@ -12,7 +12,6 @@ from starlette.middleware.sessions import SessionMiddleware
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
 from lumen.core.storage import ObjectStorage, open_client
-from lumen.homework.presentation.api import router as homework_router
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.scheduling.presentation.api import router as scheduling_router
@@ -72,7 +71,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(scheduling_router, prefix=API_PREFIX)
     app.include_router(student_router, prefix=API_PREFIX)
     app.include_router(workspace_router, prefix=API_PREFIX)
-    app.include_router(homework_router, prefix=API_PREFIX)
 
     @app.get(DOCS_URL, include_in_schema=False)
     async def scalar_docs() -> HTMLResponse:

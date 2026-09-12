@@ -5,7 +5,7 @@ import pytest
 
 from lumen.core.errors import AccessDeniedError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.homework.application.use_cases.get_homeworks import GetHomeworksUseCase
+from lumen.workspace.application.use_cases.get_homeworks import GetHomeworksUseCase
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId, WorkspaceId

@@ -5,8 +5,8 @@ from sqlalchemy import insert
 from uuid import uuid4
 
 from lumen.core.schemas.pagination import PageRequest
-from lumen.homework.infrastructure.db.repositories.homework import SQLAlchemyHomeworkRepository
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.infrastructure.db.repositories.homework_repo import SQLAlchemyHomeworkRepository
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import UserId, WorkspaceId
 
 

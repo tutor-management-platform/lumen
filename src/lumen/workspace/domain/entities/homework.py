@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from pydantic import ConfigDict, Field
 
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 

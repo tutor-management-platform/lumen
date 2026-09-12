@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.homework.domain.entities.homework import Homework
-from lumen.homework.domain.enums import HomeworkStatus
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 

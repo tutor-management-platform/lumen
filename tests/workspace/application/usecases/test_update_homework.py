@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.homework.application.dto.homework import UpdateHomeworkCommand
-from lumen.homework.application.use_cases.update_homework import UpdateHomeworkUseCase
+from lumen.workspace.application.dto.homework import UpdateHomeworkCommand
+from lumen.workspace.application.use_cases.update_homework import UpdateHomeworkUseCase
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
 
 
