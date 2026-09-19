@@ -53,8 +53,7 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture(autouse=True)
 def ignore_dotenv(monkeypatch):
-    # Settings reads .env by default, so any key a developer has locally but TEST_ENV does not
-    # pin leaks into the app under test. CI has no .env, so those runs disagree with local ones.
+
     monkeypatch.setitem(Settings.model_config, "env_file", None)
 
 
@@ -137,9 +136,7 @@ def postgres() -> Iterator[PostgresContainer]:
 
 @pytest.fixture(scope="session")
 def database_env(postgres: PostgresContainer) -> dict[str, str]:
-    # Alembic runs in a subprocess that builds the whole Settings object, so it needs every
-    # required secret and not only the database ones. Locally those come from .env, which
-    # CI does not have, so hand them over explicitly.
+
     return (
         os.environ
         | TEST_ENV
@@ -165,7 +162,6 @@ def alembic(database_env: dict[str, str]):
             check=False,
         )
         if result.returncode:
-            # CalledProcessError hides the output, which leaves a CI failure unreadable.
             pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
         return result
 

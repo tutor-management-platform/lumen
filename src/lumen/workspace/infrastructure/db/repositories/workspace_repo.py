@@ -53,6 +53,35 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         )
         return [workspace_mapper.to_domain(model) for model in models]
 
+    async def get_workspace_ids_by_tutor(self, tutor_id: UserId) -> list[WorkspaceId]:
+        ids = (
+            (
+                await self.session.execute(
+                    select(WorkspaceModel.id).where(WorkspaceModel.tutor_id == tutor_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [WorkspaceId(id) for id in ids]
+
+    async def get_workspace_ids_by_student(self, student_id: UserId) -> list[WorkspaceId]:
+        from lumen.workspace.infrastructure.db.models.workspace import WorkspaceMembershipModel
+        from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
+        ids = (
+            (
+                await self.session.execute(
+                    select(WorkspaceModel.id)
+                    .join(WorkspaceMembershipModel, WorkspaceMembershipModel.workspace_id == WorkspaceModel.id)
+                    .join(TutorStudentModel, TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id)
+                    .where(TutorStudentModel.student_id == student_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [WorkspaceId(id) for id in ids]
+
     async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int:
         return (
             await self.session.execute(
