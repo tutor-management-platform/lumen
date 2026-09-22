@@ -49,7 +49,5 @@ def file_storage() -> FakeFileStorage:
 
 @pytest.fixture
 def app(app: FastAPI, file_storage: FakeFileStorage) -> FastAPI:
-    # ASGITransport skips the lifespan that builds app.state.storage, and these
-    # endpoints only need the storage contract — not a live bucket.
     app.dependency_overrides[get_file_storage] = lambda: file_storage
     return app

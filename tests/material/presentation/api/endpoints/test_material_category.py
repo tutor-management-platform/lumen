@@ -93,3 +93,60 @@ class TestDeleteMaterialCategory:
         response = await client.delete(f"/api/material-categories/{uuid4()}")
 
         assert response.status_code == 404
+
+
+class TestCategoryColor:
+    async def test_starts_a_category_neutral(self, client, category):
+        assert category["color"] == "SLATE"
+
+    async def test_keeps_the_chosen_colour(self, client, signed_in):
+        response = await client.post(
+            "/api/material-categories", json={"name": "Vocabulary", "color": "TEAL"}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["color"] == "TEAL"
+
+    async def test_accepts_the_colour_in_any_casing(self, client, signed_in):
+        response = await client.post(
+            "/api/material-categories", json={"name": "Vocabulary", "color": "teal"}
+        )
+
+        assert response.json()["color"] == "TEAL"
+
+    async def test_rejects_a_colour_outside_the_palette(self, client, signed_in):
+        response = await client.post(
+            "/api/material-categories", json={"name": "Vocabulary", "color": "CHARTREUSE"}
+        )
+
+        assert response.status_code == 400
+
+    async def test_recolours_without_renaming(self, client, category):
+        response = await client.patch(
+            f"/api/material-categories/{category['id']}", json={"color": "PINK"}
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["color"] == "PINK"
+        assert body["name"] == category["name"]
+
+    async def test_keeps_the_colour_a_rename_leaves_out(self, client, signed_in):
+        created = (
+            await client.post(
+                "/api/material-categories", json={"name": "Grammar", "color": "AMBER"}
+            )
+        ).json()
+
+        response = await client.patch(
+            f"/api/material-categories/{created['id']}", json={"name": "Vocabulary"}
+        )
+
+        body = response.json()
+        assert body["name"] == "Vocabulary"
+        assert body["color"] == "AMBER"
+
+    async def test_lists_the_colour(self, client, category):
+        listed = (await client.get("/api/material-categories")).json()
+
+        assert [item["color"] for item in listed] == ["SLATE"]

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from lumen.material.domain.entities import MaterialCategory
+from lumen.material.domain.enums import MaterialCategoryColor
 from lumen.shared.domain.ids import UserId
 
 
@@ -52,3 +53,44 @@ class TestAssignment:
 
         with pytest.raises(ValidationError):
             category.name = ""
+
+
+class TestColor:
+    def test_starts_neutral(self, tutor_id):
+        category = MaterialCategory(tutor_id=tutor_id, name="Grammar")
+
+        assert category.color is MaterialCategoryColor.SLATE
+
+    def test_keeps_the_chosen_colour(self, tutor_id):
+        category = MaterialCategory(
+            tutor_id=tutor_id, name="Grammar", color=MaterialCategoryColor.TEAL
+        )
+
+        assert category.color is MaterialCategoryColor.TEAL
+
+    def test_accepts_the_colour_in_any_casing(self, tutor_id):
+        category = MaterialCategory(tutor_id=tutor_id, name="Grammar", color="teal")
+
+        assert category.color is MaterialCategoryColor.TEAL
+
+    def test_rejects_a_colour_outside_the_palette(self, tutor_id):
+        with pytest.raises(ValidationError, match="color"):
+            MaterialCategory(tutor_id=tutor_id, name="Grammar", color="CHARTREUSE")
+
+
+class TestUpdate:
+    def test_replaces_the_name_and_the_colour(self, tutor_id):
+        category = MaterialCategory(tutor_id=tutor_id, name="Grammar")
+
+        category.update(name="Vocabulary", color=MaterialCategoryColor.PINK)
+
+        assert category.name == "Vocabulary"
+        assert category.color is MaterialCategoryColor.PINK
+
+    def test_marks_the_category_as_touched(self, tutor_id):
+        category = MaterialCategory(tutor_id=tutor_id, name="Grammar")
+        before = category.updated_at
+
+        category.update(name="Vocabulary", color=MaterialCategoryColor.PINK)
+
+        assert category.updated_at > before

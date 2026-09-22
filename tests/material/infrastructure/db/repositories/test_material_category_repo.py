@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from lumen.material.domain.enums import MaterialCategoryColor
 from lumen.shared.domain.ids import MaterialCategoryId
 
 
@@ -10,13 +11,25 @@ class TestSave:
     async def test_round_trips_a_category(self, categories, stored_category):
         assert await categories.get_by_id(stored_category.id) == stored_category
 
-    async def test_renames_an_existing_category_instead_of_inserting(
+    async def test_updates_an_existing_category_instead_of_inserting(
         self, categories, tutor_id, stored_category
     ):
-        stored_category.rename("Vocabulary")
+        stored_category.update(name="Vocabulary", color=MaterialCategoryColor.TEAL)
         await categories.update(stored_category)
 
-        assert [item.name for item in await categories.list_by_tutor(tutor_id)] == ["Vocabulary"]
+        listed = await categories.list_by_tutor(tutor_id)
+        assert [(item.name, item.color) for item in listed] == [
+            ("Vocabulary", MaterialCategoryColor.TEAL)
+        ]
+
+    async def test_round_trips_the_colour(self, categories, make_category):
+        category = make_category(name="Vocabulary", color=MaterialCategoryColor.PINK)
+        await categories.create(category)
+
+        assert (await categories.get_by_id(category.id)).color is MaterialCategoryColor.PINK
+
+    async def test_defaults_to_the_neutral_colour(self, categories, stored_category):
+        assert (await categories.get_by_id(stored_category.id)).color is MaterialCategoryColor.SLATE
 
     async def test_returns_nothing_for_an_unknown_category(self, categories):
         assert await categories.get_by_id(MaterialCategoryId(uuid4())) is None

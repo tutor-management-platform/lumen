@@ -45,7 +45,6 @@ class TestGetMaterials:
         assert response.status_code == 200
         body = response.json()
         assert body["totalElements"] == 1
-        # The card list renders the description, so the summary has to carry it.
         assert body["content"][0]["description"] == "Bring the workbook"
 
     async def test_returns_the_single_material(self, client, material):

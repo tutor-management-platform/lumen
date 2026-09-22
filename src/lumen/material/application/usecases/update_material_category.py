@@ -26,13 +26,15 @@ class UpdateMaterialCategoryUseCase:
     ) -> MaterialCategory:
         category = await self.get_category(tutor_id, category_id)
 
-        if (
-            category.name.lower() != command.name.lower()
-            and await self.category_repo.exists_with_name(tutor_id, command.name)
-        ):
-            raise ResourceAlreadyExistsError("Material category", command.name)
+        changes = command.model_dump(exclude_unset=True)
+        name = changes.get("name") or category.name
 
-        category.rename(command.name)
+        if name.lower() != category.name.lower() and await self.category_repo.exists_with_name(
+            tutor_id, name
+        ):
+            raise ResourceAlreadyExistsError("Material category", name)
+
+        category.update(name=name, color=changes.get("color") or category.color)
         await self.category_repo.update(category)
         await self.uow.commit()
 

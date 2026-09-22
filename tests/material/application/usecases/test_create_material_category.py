@@ -3,6 +3,7 @@ import pytest
 from lumen.core.errors import ResourceAlreadyExistsError
 from lumen.material.application.dto import CreateMaterialCategoryCommand
 from lumen.material.application.usecases import CreateMaterialCategoryUseCase
+from lumen.material.domain.enums import MaterialCategoryColor
 
 
 @pytest.fixture
@@ -26,6 +27,19 @@ class TestCreateMaterialCategory:
             await use_case(tutor_id, CreateMaterialCategoryCommand(name="Grammar"))
 
         category_repo.create.assert_not_awaited()
+
+    async def test_starts_a_category_neutral(self, use_case, tutor_id):
+        created = await use_case(tutor_id, CreateMaterialCategoryCommand(name="Grammar"))
+
+        assert created.color is MaterialCategoryColor.SLATE
+
+    async def test_keeps_the_chosen_colour(self, use_case, tutor_id):
+        created = await use_case(
+            tutor_id,
+            CreateMaterialCategoryCommand(name="Grammar", color=MaterialCategoryColor.BLUE),
+        )
+
+        assert created.color is MaterialCategoryColor.BLUE
 
     @pytest.mark.parametrize("name", ["", "   ", "x" * 101])
     def test_rejects_an_unusable_name(self, name):
