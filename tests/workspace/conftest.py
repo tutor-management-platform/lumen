@@ -1,10 +1,13 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
-from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.student.domain.entities import TutorStudent
 from lumen.workspace.domain.entities import Workspace, WorkspaceMembership
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 
 @pytest.fixture
@@ -54,14 +57,6 @@ def workspace(make_workspace) -> Workspace:
 @pytest.fixture
 def membership(workspace, roster_entry) -> WorkspaceMembership:
     return WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
-from datetime import datetime, timezone
-from uuid import uuid4
-
-import pytest
-
-from lumen.workspace.domain.entities.homework import Homework
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
-from lumen.shared.domain.ids import WorkspaceId
 
 
 @pytest.fixture
@@ -76,7 +71,7 @@ def make_homework(workspace_id):
             "workspace_id": workspace_id,
             "title": "Math Homework",
             "description": "Solve equations",
-            "due_date": datetime(2025, 1, 1, tzinfo=timezone.utc),
+            "due_date": datetime(2025, 1, 1, tzinfo=UTC),
             "status": HomeworkStatus.TODO,
         }
         return Homework(**(defaults | overrides))

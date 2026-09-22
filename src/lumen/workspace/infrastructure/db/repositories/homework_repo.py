@@ -2,12 +2,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.infrastructure.db.mappers.homework import homework_mapper
 from lumen.workspace.infrastructure.db.models.homework import HomeworkModel
-from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
 class SQLAlchemyHomeworkRepository(HomeworkRepository):

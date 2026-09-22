@@ -1,12 +1,12 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.dto.homework import UpdateHomeworkCommand
-from lumen.workspace.application.use_cases.update_homework import UpdateHomeworkUseCase
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
+from lumen.workspace.application.dto.homework import UpdateHomeworkCommand
+from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
 
 
 @pytest.fixture
@@ -34,11 +34,11 @@ async def test_update_homework_success(use_case, homework_repo, workspace_repo, 
     homework_id = HomeworkId(uuid4())
     workspace_id = WorkspaceId(uuid4())
 
-    homework_mock = AsyncMock()
+    homework_mock = MagicMock()
     homework_mock.workspace_id = workspace_id
     homework_repo.get_by_id.return_value = homework_mock
 
-    workspace_mock = AsyncMock()
+    workspace_mock = MagicMock()
     workspace_mock.tutor_id = tutor_id
     workspace_repo.get_by_id.return_value = workspace_mock
 
@@ -82,12 +82,12 @@ async def test_update_homework_wrong_owner(use_case, homework_repo, workspace_re
     homework_id = HomeworkId(uuid4())
     workspace_id = WorkspaceId(uuid4())
 
-    homework_mock = AsyncMock()
+    homework_mock = MagicMock()
     homework_mock.workspace_id = workspace_id
     homework_repo.get_by_id.return_value = homework_mock
 
-    workspace_mock = AsyncMock()
-    workspace_mock.tutor_id = UserId(uuid4())  # Different owner
+    workspace_mock = MagicMock()
+    workspace_mock.tutor_id = UserId(uuid4())
     workspace_repo.get_by_id.return_value = workspace_mock
 
     command = UpdateHomeworkCommand()

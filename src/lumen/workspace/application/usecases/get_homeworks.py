@@ -1,11 +1,11 @@
 from lumen.core.errors import AccessDeniedError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.workspace.domain.entities.homework import Homework
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
-from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceId
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
+from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.domain.interfaces.repositories.workspace_repo import WorkspaceRepository
 
 
@@ -43,7 +43,7 @@ class GetHomeworksUseCase:
             workspace_ids = await self.workspace_repo.get_workspace_ids_by_student(claims.user_id)
             if workspace_id:
                 workspace_ids = [wid for wid in workspace_ids if wid == workspace_id]
-            
+
             if not workspace_ids:
                 return PageResponse.of([], page, 0)
 

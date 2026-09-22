@@ -35,6 +35,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 USER lumen
 
-EXPOSE 8080
+EXPOSE 8000
 
-CMD ["uvicorn", "lumen.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "lumen.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

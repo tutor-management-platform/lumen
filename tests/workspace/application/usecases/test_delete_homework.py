@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.use_cases.delete_homework import DeleteHomeworkUseCase
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
+from lumen.workspace.application.usecases.delete_homework import DeleteHomeworkUseCase
 
 
 @pytest.fixture

@@ -1,11 +1,16 @@
+from __future__ import annotations
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 import aioboto3
 from aiobotocore.config import AioConfig
-from types_aiobotocore_s3 import S3Client
 
 from lumen.core.config import Settings
+
+if TYPE_CHECKING:
+    from types_aiobotocore_s3 import S3Client
 
 
 @asynccontextmanager

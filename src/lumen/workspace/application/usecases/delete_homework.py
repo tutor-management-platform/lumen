@@ -1,7 +1,7 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.shared.domain.ids import HomeworkId, UserId
+from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.domain.interfaces.repositories.workspace_repo import WorkspaceRepository
 
 

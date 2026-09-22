@@ -4,4 +4,4 @@ from lumen.workspace.infrastructure.db.models.workspace import (
     WorkspaceModel,
 )
 
-__all__ = ["WorkspaceMembershipModel", "WorkspaceModel", "HomeworkModel"]
+__all__ = ["HomeworkModel", "WorkspaceMembershipModel", "WorkspaceModel"]

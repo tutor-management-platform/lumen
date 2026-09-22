@@ -1,6 +1,5 @@
-
 import pytest
-from uuid import uuid4
+
 
 @pytest.fixture
 async def workspace(client, signed_in):
@@ -22,7 +21,7 @@ async def homework(client, signed_in, workspace):
             "workspaceId": workspace["id"],
             "title": "Math HW 1",
             "description": "Solve everything",
-            "dueDate": "2025-01-01T00:00:00Z"
+            "dueDate": "2025-01-01T00:00:00Z",
         },
     )
     return response.json()
@@ -49,7 +48,7 @@ class TestHomeworkEndpoints:
         assert response.status_code == 200
         body = response.json()
         assert body["totalElements"] >= 1
-        
+
         response = await client.get(f"/api/homeworks?workspaceId={homework['workspaceId']}")
         assert response.status_code == 200
         assert response.json()["totalElements"] >= 1
@@ -63,7 +62,7 @@ class TestHomeworkEndpoints:
             },
         )
         assert response.status_code == 204
-        
+
         # Verify it updated
         res = await client.get("/api/homeworks")
         updated = next(h for h in res.json()["content"] if h["id"] == homework["id"])
@@ -73,7 +72,7 @@ class TestHomeworkEndpoints:
     async def test_delete_homework(self, client, signed_in, homework):
         response = await client.delete(f"/api/homeworks/{homework['id']}")
         assert response.status_code == 204
-        
+
         # Verify deletion
         res = await client.get("/api/homeworks")
         assert not any(h["id"] == homework["id"] for h in res.json()["content"])

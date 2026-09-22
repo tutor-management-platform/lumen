@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
-from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
 def test_homework_update():

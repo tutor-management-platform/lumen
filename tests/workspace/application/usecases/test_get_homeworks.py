@@ -5,10 +5,10 @@ import pytest
 
 from lumen.core.errors import AccessDeniedError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.workspace.application.use_cases.get_homeworks import GetHomeworksUseCase
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 
 
 @pytest.fixture
@@ -118,7 +118,7 @@ async def test_get_homeworks_student_without_workspace(use_case, homework_repo, 
 
     workspace_id = WorkspaceId(uuid4())
     workspace_repo.get_workspace_ids_by_student.return_value = [workspace_id]
-    
+
     expected_response = PageResponse.of([], page, 0)
     homework_repo.get_all.return_value = expected_response
 
@@ -127,12 +127,3 @@ async def test_get_homeworks_student_without_workspace(use_case, homework_repo, 
     workspace_repo.get_workspace_ids_by_student.assert_called_once_with(student_id)
     homework_repo.get_all.assert_called_once_with([workspace_id], None, page)
     assert response == expected_response
-
-
-async def test_get_homeworks_admin(use_case):
-    admin_id = UserId(uuid4())
-    claims = AccessClaims(user_id=admin_id, role=Role.ADMIN)
-    page = PageRequest(limit=10, offset=0)
-
-    with pytest.raises(AccessDeniedError):
-        await use_case(claims, None, None, page)

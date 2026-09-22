@@ -3,10 +3,10 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
-from lumen.workspace.application.dto.homework import CreateHomeworkCommand
-from lumen.workspace.application.use_cases.create_homework import CreateHomeworkUseCase
+from lumen.core.errors import AccessDeniedError
 from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.workspace.application.dto.homework import CreateHomeworkCommand
+from lumen.workspace.application.usecases.create_homework import CreateHomeworkUseCase
 
 
 @pytest.fixture

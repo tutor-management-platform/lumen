@@ -28,24 +28,26 @@ from lumen.workspace.application.usecases import (
     RemoveStudentFromWorkspaceUseCase,
     UpdateWorkspaceUseCase,
 )
-from lumen.workspace.domain.entities import Workspace
-from lumen.workspace.domain.enums import WorkspaceStatus
-from lumen.workspace.domain.interfaces.repositories import (
-    WorkspaceMembershipRepository,
-    WorkspaceRepository,
-)
-from lumen.workspace.infrastructure.db.repositories import (
-    SqlAlchemyWorkspaceMembershipRepository,
-    SqlAlchemyWorkspaceRepository,
-)
 
 # Homework imports
 from lumen.workspace.application.usecases.create_homework import CreateHomeworkUseCase
 from lumen.workspace.application.usecases.delete_homework import DeleteHomeworkUseCase
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
+from lumen.workspace.domain.entities import Workspace
+from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.domain.interfaces.repositories import (
+    WorkspaceMembershipRepository,
+    WorkspaceRepository,
+)
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
-from lumen.workspace.infrastructure.db.repositories.homework_repo import SQLAlchemyHomeworkRepository
+from lumen.workspace.infrastructure.db.repositories import (
+    SqlAlchemyWorkspaceMembershipRepository,
+    SqlAlchemyWorkspaceRepository,
+)
+from lumen.workspace.infrastructure.db.repositories.homework_repo import (
+    SQLAlchemyHomeworkRepository,
+)
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -53,6 +55,7 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 # --------------------------------------------------------------------------------
 # Repositories
 # --------------------------------------------------------------------------------
+
 
 def get_workspace_repository(session: SessionDep) -> WorkspaceRepository:
     return SqlAlchemyWorkspaceRepository(session)
@@ -67,42 +70,79 @@ def get_homework_repository(session: SessionDep) -> HomeworkRepository:
 
 
 WorkspaceRepositoryDep = Annotated[WorkspaceRepository, Depends(get_workspace_repository)]
-MembershipRepositoryDep = Annotated[WorkspaceMembershipRepository, Depends(get_membership_repository)]
+MembershipRepositoryDep = Annotated[
+    WorkspaceMembershipRepository, Depends(get_membership_repository)
+]
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
 
 # --------------------------------------------------------------------------------
 # Workspace Use Cases
 # --------------------------------------------------------------------------------
 
-def get_create_workspace_use_case(uow: UowDep, workspace_repo: WorkspaceRepositoryDep) -> CreateWorkspaceUseCase:
+
+def get_create_workspace_use_case(
+    uow: UowDep, workspace_repo: WorkspaceRepositoryDep
+) -> CreateWorkspaceUseCase:
     return CreateWorkspaceUseCase(uow, workspace_repo)
 
-CreateWorkspaceUseCaseDep = Annotated[UseCase[[UserId, CreateWorkspaceCommand], Workspace], Depends(get_create_workspace_use_case)]
 
-def get_update_workspace_use_case(uow: UowDep, workspace_repo: WorkspaceRepositoryDep) -> UpdateWorkspaceUseCase:
+CreateWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, CreateWorkspaceCommand], Workspace], Depends(get_create_workspace_use_case)
+]
+
+
+def get_update_workspace_use_case(
+    uow: UowDep, workspace_repo: WorkspaceRepositoryDep
+) -> UpdateWorkspaceUseCase:
     return UpdateWorkspaceUseCase(uow, workspace_repo)
 
-UpdateWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId, UpdateWorkspaceCommand], Workspace], Depends(get_update_workspace_use_case)]
+
+UpdateWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, UpdateWorkspaceCommand], Workspace],
+    Depends(get_update_workspace_use_case),
+]
+
 
 def get_workspace_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspaceUseCase:
     return GetWorkspaceUseCase(workspace_repo)
 
-GetWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId], Workspace], Depends(get_workspace_use_case)]
+
+GetWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId], Workspace], Depends(get_workspace_use_case)
+]
+
 
 def get_workspaces_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspacesUseCase:
     return GetWorkspacesUseCase(workspace_repo)
 
-GetWorkspacesUseCaseDep = Annotated[UseCase[[UserId, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]], Depends(get_workspaces_use_case)]
 
-def get_archive_workspace_use_case(uow: UowDep, workspace_repo: WorkspaceRepositoryDep) -> ArchiveWorkspaceUseCase:
+GetWorkspacesUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
+    Depends(get_workspaces_use_case),
+]
+
+
+def get_archive_workspace_use_case(
+    uow: UowDep, workspace_repo: WorkspaceRepositoryDep
+) -> ArchiveWorkspaceUseCase:
     return ArchiveWorkspaceUseCase(uow, workspace_repo)
 
-ArchiveWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId], None], Depends(get_archive_workspace_use_case)]
 
-def get_activate_workspace_use_case(uow: UowDep, workspace_repo: WorkspaceRepositoryDep) -> ActivateWorkspaceUseCase:
+ArchiveWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId], None], Depends(get_archive_workspace_use_case)
+]
+
+
+def get_activate_workspace_use_case(
+    uow: UowDep, workspace_repo: WorkspaceRepositoryDep
+) -> ActivateWorkspaceUseCase:
     return ActivateWorkspaceUseCase(uow, workspace_repo)
 
-ActivateWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId], None], Depends(get_activate_workspace_use_case)]
+
+ActivateWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId], None], Depends(get_activate_workspace_use_case)
+]
+
 
 def get_add_student_use_case(
     uow: UowDep,
@@ -111,9 +151,16 @@ def get_add_student_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
 ) -> AddStudentToWorkspaceUseCase:
-    return AddStudentToWorkspaceUseCase(uow, workspace_repo, membership_repo, tutor_student_repo, user_repo)
+    return AddStudentToWorkspaceUseCase(
+        uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
+    )
 
-AddStudentToWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId, TutorStudentId], WorkspaceMember], Depends(get_add_student_use_case)]
+
+AddStudentToWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, TutorStudentId], WorkspaceMember],
+    Depends(get_add_student_use_case),
+]
+
 
 def get_remove_student_use_case(
     uow: UowDep,
@@ -122,7 +169,11 @@ def get_remove_student_use_case(
 ) -> RemoveStudentFromWorkspaceUseCase:
     return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo)
 
-RemoveStudentFromWorkspaceUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId, TutorStudentId], None], Depends(get_remove_student_use_case)]
+
+RemoveStudentFromWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, TutorStudentId], None], Depends(get_remove_student_use_case)
+]
+
 
 def get_workspace_members_use_case(
     workspace_repo: WorkspaceRepositoryDep,
@@ -130,13 +181,19 @@ def get_workspace_members_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
 ) -> GetWorkspaceMembersUseCase:
-    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, tutor_student_repo, user_repo)
+    return GetWorkspaceMembersUseCase(
+        workspace_repo, membership_repo, tutor_student_repo, user_repo
+    )
 
-WorkspaceMembersUseCaseDep = Annotated[UseCase[[UserId, WorkspaceId], list[WorkspaceMember]], Depends(get_workspace_members_use_case)]
+
+WorkspaceMembersUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId], list[WorkspaceMember]], Depends(get_workspace_members_use_case)
+]
 
 # --------------------------------------------------------------------------------
 # Homework Use Cases
 # --------------------------------------------------------------------------------
+
 
 def get_create_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
@@ -145,7 +202,9 @@ def get_create_homework_use_case(
 ) -> CreateHomeworkUseCase:
     return CreateHomeworkUseCase(homework_repo, workspace_repo, uow)
 
+
 CreateHomeworkUseCaseDep = Annotated[CreateHomeworkUseCase, Depends(get_create_homework_use_case)]
+
 
 def get_update_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
@@ -154,7 +213,9 @@ def get_update_homework_use_case(
 ) -> UpdateHomeworkUseCase:
     return UpdateHomeworkUseCase(homework_repo, workspace_repo, uow)
 
+
 UpdateHomeworkUseCaseDep = Annotated[UpdateHomeworkUseCase, Depends(get_update_homework_use_case)]
+
 
 def get_delete_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
@@ -163,12 +224,15 @@ def get_delete_homework_use_case(
 ) -> DeleteHomeworkUseCase:
     return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow)
 
+
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
+
 
 def get_get_homeworks_use_case(
     homework_repo: HomeworkRepositoryDep,
     workspace_repo: WorkspaceRepositoryDep,
 ) -> GetHomeworksUseCase:
     return GetHomeworksUseCase(homework_repo, workspace_repo)
+
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]

@@ -1,11 +1,10 @@
 from typing import Any
 
 from lumen.core.db.mapper import BaseMapper
-
+from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.workspace.infrastructure.db.models.homework import HomeworkModel
-from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 
 
 class HomeworkMapper(BaseMapper[Homework, HomeworkModel]):

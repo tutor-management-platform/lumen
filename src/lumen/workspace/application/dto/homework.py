@@ -2,8 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.shared.domain.ids import WorkspaceId
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 
 class CreateHomeworkCommand(BaseModel):
