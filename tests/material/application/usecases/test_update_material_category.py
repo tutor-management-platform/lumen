@@ -5,6 +5,7 @@ import pytest
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
 from lumen.material.application.dto import UpdateMaterialCategoryCommand
 from lumen.material.application.usecases import UpdateMaterialCategoryUseCase
+from lumen.material.domain.enums import MaterialCategoryColor
 from lumen.shared.domain.ids import MaterialCategoryId
 
 
@@ -43,6 +44,30 @@ class TestUpdateMaterialCategory:
         )
 
         assert renamed.name == category.name.upper()
+
+    async def test_recolours_the_category(self, use_case, category_repo, tutor_id, category):
+        updated = await use_case(
+            tutor_id,
+            category.id,
+            UpdateMaterialCategoryCommand(color=MaterialCategoryColor.VIOLET),
+        )
+
+        assert updated.color is MaterialCategoryColor.VIOLET
+        assert updated.name == category.name
+        category_repo.exists_with_name.assert_not_awaited()
+
+    async def test_keeps_the_colour_a_rename_leaves_out(
+        self, use_case, category_repo, tutor_id, category
+    ):
+        category_repo.get_by_id.return_value = category.model_copy(
+            update={"color": MaterialCategoryColor.AMBER}
+        )
+
+        updated = await use_case(
+            tutor_id, category.id, UpdateMaterialCategoryCommand(name="Vocabulary")
+        )
+
+        assert updated.color is MaterialCategoryColor.AMBER
 
     async def test_rejects_an_unknown_category(self, use_case, category_repo, tutor_id):
         category_repo.get_by_id.return_value = None

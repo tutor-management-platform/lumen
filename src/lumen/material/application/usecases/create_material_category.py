@@ -17,7 +17,7 @@ class CreateMaterialCategoryUseCase:
         if await self.category_repo.exists_with_name(tutor_id, command.name):
             raise ResourceAlreadyExistsError("Material category", command.name)
 
-        category = MaterialCategory(tutor_id=tutor_id, name=command.name)
+        category = MaterialCategory(tutor_id=tutor_id, name=command.name, color=command.color)
         await self.category_repo.create(category)
         await self.uow.commit()
 
