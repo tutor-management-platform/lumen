@@ -1,6 +1,6 @@
-from enum import StrEnum
+from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 
 
-class WorkspaceStatus(StrEnum):
+class WorkspaceStatus(CaseInsensitiveStrEnum):
     ACTIVE = "ACTIVE"
     ARCHIVED = "ARCHIVED"

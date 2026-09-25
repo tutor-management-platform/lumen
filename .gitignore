@@ -23,5 +23,9 @@ test-results.xml
 
 ### Agent ###
 /.claude
+
+
+ctx.py
 .specify/
 specs/
+.DS_Store

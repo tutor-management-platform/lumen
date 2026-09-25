@@ -28,34 +28,37 @@ def _fernet_key(value: SecretStr) -> SecretStr:
     return value
 
 
+def _blank_to_none(value: object) -> object:
+    # An env file carries "S3_ACCESS_KEY_ID=" as an empty string. Botocore reads a
+    # blank key as one the caller supplied on purpose and then fails on the missing
+    # secret instead of looking for the instance role.
+    return None if value == "" else value
+
+
 CommaSeparated = Annotated[list[str], NoDecode, BeforeValidator(_split_csv)]
 FernetKey = Annotated[SecretStr, AfterValidator(_fernet_key)]
+Unset = BeforeValidator(_blank_to_none)
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # Database
     postgres_db: str
     postgres_user: str
     postgres_password: SecretStr
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
-    # Tokens
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
 
-    # Auth cookies
     cookie_access_token_max_age: int = 900
     cookie_refresh_token_max_age: int = 604800
     cookie_secure: bool = False
 
-    # CORS
     cors_allowed_origins: CommaSeparated = ["http://localhost:5173"]
 
-    # OAuth
     google_client_id: str
     google_client_secret: SecretStr
     oauth_token_encryption_key: FernetKey
@@ -65,9 +68,9 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=32)
 
     # Object storage
-    s3_endpoint_url: str | None = None
-    s3_access_key_id: str
-    s3_secret_access_key: SecretStr
+    s3_endpoint_url: Annotated[str | None, Unset] = None
+    s3_access_key_id: Annotated[str | None, Unset] = None
+    s3_secret_access_key: Annotated[SecretStr | None, Unset] = None
     s3_bucket: str
     s3_region: str = "us-east-1"
     s3_presigned_url_max_age: timedelta = timedelta(minutes=15)

@@ -1,16 +1,22 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from botocore.exceptions import BotoCoreError, ClientError
-from types_aiobotocore_s3 import S3Client
 
 from lumen.core.config import Settings
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
+from lumen.core.storage.interface import FileStorage
 from lumen.core.storage.models import ObjectInfo, PresignedUpload, build_key, content_disposition
+
+if TYPE_CHECKING:
+    from types_aiobotocore_s3 import S3Client
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +44,7 @@ async def _storage_call(operation: str, key: str) -> AsyncIterator[None]:
         raise StorageUnavailableError(f"storage {operation} failed") from error
 
 
-class ObjectStorage:
+class ObjectStorage(FileStorage):
     def __init__(self, client: S3Client, settings: Settings) -> None:
         self._client = client
         self._bucket = settings.s3_bucket
