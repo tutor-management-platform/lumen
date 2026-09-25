@@ -9,7 +9,7 @@ handle payments and send notifications.
 
 - Python 3.13, FastAPI, Pydantic v2
 - SQLAlchemy 2.0 (async) + asyncpg, PostgreSQL 17
-- MinIO locally, S3-compatible object storage in deployment
+- MinIO locally, AWS S3 in deployment — same client, reached through the instance role
 - Alembic for migrations
 - uv for dependency management
 - pytest + Testcontainers for tests

@@ -28,8 +28,16 @@ def _fernet_key(value: SecretStr) -> SecretStr:
     return value
 
 
+def _blank_to_none(value: object) -> object:
+    # An env file carries "S3_ACCESS_KEY_ID=" as an empty string. Botocore reads a
+    # blank key as one the caller supplied on purpose and then fails on the missing
+    # secret instead of looking for the instance role.
+    return None if value == "" else value
+
+
 CommaSeparated = Annotated[list[str], NoDecode, BeforeValidator(_split_csv)]
 FernetKey = Annotated[SecretStr, AfterValidator(_fernet_key)]
+Unset = BeforeValidator(_blank_to_none)
 
 
 class Settings(BaseSettings):
@@ -60,9 +68,9 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=32)
 
     # Object storage
-    s3_endpoint_url: str | None = None
-    s3_access_key_id: str
-    s3_secret_access_key: SecretStr
+    s3_endpoint_url: Annotated[str | None, Unset] = None
+    s3_access_key_id: Annotated[str | None, Unset] = None
+    s3_secret_access_key: Annotated[SecretStr | None, Unset] = None
     s3_bucket: str
     s3_region: str = "us-east-1"
     s3_presigned_url_max_age: timedelta = timedelta(minutes=15)
