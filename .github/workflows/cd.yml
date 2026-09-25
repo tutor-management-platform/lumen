@@ -1,0 +1,119 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # exchanged for AWS credentials through the OIDC provider
+
+# Two merges in quick succession must not run compose against the host at the
+# same time; the later one waits instead of racing.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Push image
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ vars.ECR_REPOSITORY_URL }}:${{ github.sha }}
+            ${{ vars.ECR_REPOSITORY_URL }}:dev
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Release to the host
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # deploy.sh lives on the host, rendered by ansible, and owns the release
+      # steps: pull, alembic upgrade head, compose up. The workflow only names
+      # the tag to release.
+      - name: Release through SSM
+        run: |
+          set -euo pipefail
+          command_id=$(aws ssm send-command \
+            --instance-ids "${{ vars.DEPLOY_INSTANCE_ID }}" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${{ github.sha }}" \
+            --parameters commands="/opt/lumen/deploy.sh ${{ github.sha }}" \
+            --query Command.CommandId --output text)
+          echo "ssm command: $command_id"
+
+          status=Pending
+          for _ in $(seq 1 60); do
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in
+              InProgress | Pending | Delayed) sleep 5 ;;
+              *) break ;;
+            esac
+          done
+
+          aws ssm get-command-invocation \
+            --command-id "$command_id" \
+            --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
+            --query StandardOutputContent --output text
+
+          if [ "$status" != "Success" ]; then
+            echo "::error::deploy finished with status $status"
+            aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
+              --query StandardErrorContent --output text
+            exit 1
+          fi
+
+      # A green /health does not prove the database is reachable — the handler
+      # in src/lumen/main.py returns a constant. It does prove the new container
+      # is serving, which is what the release step can fail on.
+      - name: Wait for the API to answer
+        run: |
+          for _ in $(seq 1 30); do
+            code=$(curl -so /dev/null -w '%{http_code}' "${{ vars.API_HEALTH_URL }}" || true)
+            if [ "$code" = "200" ]; then
+              echo "health ok"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::health check never returned 200 (last: $code)"
+          exit 1
