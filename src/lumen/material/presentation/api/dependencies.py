@@ -23,6 +23,7 @@ from lumen.material.application.usecases import (
     GetMaterialCategoriesUseCase,
     GetMaterialCategoryUseCase,
     GetMaterialDownloadUrlUseCase,
+    GetMaterialsByIdsUseCase,
     GetMaterialsUseCase,
     GetMaterialUseCase,
     UpdateMaterialCategoryUseCase,
@@ -59,10 +60,7 @@ def get_material_use_case(material_repo: MaterialRepositoryDep) -> GetMaterialUs
     return GetMaterialUseCase(material_repo)
 
 
-GetMaterialUseCaseDep = Annotated[
-    UseCase[[UserId, MaterialId], Material],
-    Depends(get_material_use_case),
-]
+GetMaterialUseCaseDep = Annotated[GetMaterialUseCase, Depends(get_material_use_case)]
 
 
 def get_create_material_use_case(
@@ -87,6 +85,17 @@ def get_materials_use_case(material_repo: MaterialRepositoryDep) -> GetMaterials
 GetMaterialsUseCaseDep = Annotated[
     UseCase[[UserId, MaterialCategoryId | None, PageRequest], PageResponse[Material]],
     Depends(get_materials_use_case),
+]
+
+
+def get_materials_by_ids_use_case(
+    material_repo: MaterialRepositoryDep,
+) -> GetMaterialsByIdsUseCase:
+    return GetMaterialsByIdsUseCase(material_repo)
+
+
+GetMaterialsByIdsUseCaseDep = Annotated[
+    GetMaterialsByIdsUseCase, Depends(get_materials_by_ids_use_case)
 ]
 
 

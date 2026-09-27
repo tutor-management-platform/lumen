@@ -268,3 +268,142 @@ class TestRemoveMember:
         response = await client.delete(f"/api/workspaces/{uuid4()}/students/{rostered_student}")
 
         assert response.status_code == 404
+
+
+class TestAttachMaterial:
+    async def test_attaches_the_material(self, client, workspace, material):
+        response = await client.post(
+            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["id"] == material["id"]
+        assert body["title"] == "Present perfect"
+        assert body["description"] == "Bring the workbook"
+        assert body["fileName"] == "present-perfect.pdf"
+        assert body["mimeType"] == "application/pdf"
+        assert body["fileSizeBytes"] == 24_576
+        assert body["categoryId"] is None
+        assert body["attachedAt"].endswith("Z")
+
+    async def test_answers_404_for_an_unknown_material(self, client, workspace):
+        response = await client.post(
+            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": str(uuid4())}
+        )
+
+        assert response.status_code == 404
+
+    async def test_answers_404_for_an_unknown_workspace(self, client, material):
+        response = await client.post(
+            f"/api/workspaces/{uuid4()}/materials", json={"materialId": material["id"]}
+        )
+
+        assert response.status_code == 404
+
+    async def test_rejects_an_archived_workspace(self, client, workspace, material):
+        await client.patch(f"/api/workspaces/{workspace['id']}/archive")
+
+        response = await client.post(
+            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
+        )
+
+        assert response.status_code == 409
+
+    async def test_rejects_a_duplicate(self, client, workspace_with_material, material):
+        response = await client.post(
+            f"/api/workspaces/{workspace_with_material['id']}/materials",
+            json={"materialId": material["id"]},
+        )
+
+        assert response.status_code == 409
+
+    async def test_rejects_a_body_without_a_material(self, client, workspace):
+        response = await client.post(f"/api/workspaces/{workspace['id']}/materials", json={})
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_student_caller(
+        self, client, workspace, material, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.post(
+            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
+        )
+
+        assert response.status_code == 403
+
+
+class TestGetWorkspaceMaterials:
+    async def test_lists_the_attached_materials(self, client, workspace_with_material, material):
+        response = await client.get(f"/api/workspaces/{workspace_with_material['id']}/materials")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["totalElements"] == 1
+        assert body["content"][0]["id"] == material["id"]
+        assert body["content"][0]["attachedAt"].endswith("Z")
+
+    async def test_returns_an_empty_page_for_a_workspace_without_materials(self, client, workspace):
+        body = (await client.get(f"/api/workspaces/{workspace['id']}/materials")).json()
+
+        assert body["content"] == []
+        assert body["totalElements"] == 0
+
+    async def test_answers_404_for_an_unknown_workspace(self, client, signed_in):
+        assert (await client.get(f"/api/workspaces/{uuid4()}/materials")).status_code == 404
+
+    async def test_rejects_a_student_caller(
+        self, client, workspace, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get(f"/api/workspaces/{workspace['id']}/materials")
+
+        assert response.status_code == 403
+
+
+class TestDetachMaterial:
+    async def test_detaches_the_material(self, client, workspace_with_material, material):
+        response = await client.delete(
+            f"/api/workspaces/{workspace_with_material['id']}/materials/{material['id']}"
+        )
+
+        assert response.status_code == 204
+        listed = await client.get(f"/api/workspaces/{workspace_with_material['id']}/materials")
+        assert listed.json()["content"] == []
+
+    async def test_leaves_the_material_in_the_library(
+        self, client, workspace_with_material, material
+    ):
+        await client.delete(
+            f"/api/workspaces/{workspace_with_material['id']}/materials/{material['id']}"
+        )
+
+        assert (await client.get(f"/api/materials/{material['id']}")).status_code == 200
+
+    async def test_stays_quiet_for_a_material_that_was_never_attached(
+        self, client, workspace, material
+    ):
+        response = await client.delete(
+            f"/api/workspaces/{workspace['id']}/materials/{material['id']}"
+        )
+
+        assert response.status_code == 204
+
+    async def test_answers_404_for_an_unknown_workspace(self, client, material):
+        response = await client.delete(f"/api/workspaces/{uuid4()}/materials/{material['id']}")
+
+        assert response.status_code == 404
+
+    async def test_rejects_a_student_caller(
+        self, client, workspace, material, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.delete(
+            f"/api/workspaces/{workspace['id']}/materials/{material['id']}"
+        )
+
+        assert response.status_code == 403

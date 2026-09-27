@@ -37,3 +37,26 @@ async def workspace_with_member(client, workspace, rostered_student) -> dict:
         f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": rostered_student}
     )
     return workspace
+
+
+@pytest.fixture
+async def material(client, signed_in) -> dict:
+    response = await client.post(
+        "/api/materials",
+        json={
+            "title": "Present perfect",
+            "description": "Bring the workbook",
+            "fileName": "present-perfect.pdf",
+            "mimeType": "application/pdf",
+            "fileSizeBytes": 24_576,
+        },
+    )
+    return response.json()["material"]
+
+
+@pytest.fixture
+async def workspace_with_material(client, workspace, material) -> dict:
+    await client.post(
+        f"/api/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
+    )
+    return workspace

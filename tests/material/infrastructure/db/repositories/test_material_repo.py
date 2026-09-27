@@ -96,3 +96,33 @@ class TestListByTutor:
 
         assert [item.title for item in listed] == expected
         assert await materials.count_by_tutor(tutor_id, None) == 2
+
+
+class TestGetByIds:
+    async def test_returns_the_requested_materials(self, materials, make_material, tutor_id):
+        first = make_material(title="First")
+        second = make_material(title="Second")
+        await materials.create(first)
+        await materials.create(second)
+
+        loaded = await materials.get_by_ids(tutor_id, [first.id, second.id])
+
+        assert {item.id for item in loaded} == {first.id, second.id}
+
+    async def test_hides_materials_of_another_tutor(
+        self, materials, material, tutor_id, other_tutor_id
+    ):
+        await materials.create(material)
+
+        assert await materials.get_by_ids(other_tutor_id, [material.id]) == []
+        assert await materials.get_by_ids(tutor_id, [material.id]) == [material]
+
+    async def test_skips_unknown_ids(self, materials, material, tutor_id):
+        await materials.create(material)
+
+        loaded = await materials.get_by_ids(tutor_id, [material.id, MaterialId(uuid4())])
+
+        assert loaded == [material]
+
+    async def test_returns_nothing_without_ids(self, materials, tutor_id):
+        assert await materials.get_by_ids(tutor_id, []) == []

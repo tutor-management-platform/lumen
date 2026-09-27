@@ -8,7 +8,11 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
-from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
+from lumen.material.presentation.api import (
+    GetMaterialsByIdsUseCaseDep,
+    GetMaterialUseCaseDep,
+)
+from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 
 # Workspace imports
@@ -17,11 +21,15 @@ from lumen.workspace.application.dto.workspace import (
     UpdateWorkspaceCommand,
     WorkspaceMember,
 )
+from lumen.workspace.application.dto.workspace_material import WorkspaceMaterialEntry
 from lumen.workspace.application.usecases import (
     ActivateWorkspaceUseCase,
     AddStudentToWorkspaceUseCase,
     ArchiveWorkspaceUseCase,
+    AttachMaterialToWorkspaceUseCase,
     CreateWorkspaceUseCase,
+    DetachMaterialFromWorkspaceUseCase,
+    GetWorkspaceMaterialsUseCase,
     GetWorkspaceMembersUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -37,11 +45,13 @@ from lumen.workspace.application.usecases.update_homework import UpdateHomeworkU
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
+    WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
     WorkspaceRepository,
 )
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.infrastructure.db.repositories import (
+    SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
 )
@@ -65,6 +75,10 @@ def get_membership_repository(session: SessionDep) -> WorkspaceMembershipReposit
     return SqlAlchemyWorkspaceMembershipRepository(session)
 
 
+def get_workspace_material_repository(session: SessionDep) -> WorkspaceMaterialRepository:
+    return SqlAlchemyWorkspaceMaterialRepository(session)
+
+
 def get_homework_repository(session: SessionDep) -> HomeworkRepository:
     return SQLAlchemyHomeworkRepository(session)
 
@@ -72,6 +86,9 @@ def get_homework_repository(session: SessionDep) -> HomeworkRepository:
 WorkspaceRepositoryDep = Annotated[WorkspaceRepository, Depends(get_workspace_repository)]
 MembershipRepositoryDep = Annotated[
     WorkspaceMembershipRepository, Depends(get_membership_repository)
+]
+WorkspaceMaterialRepositoryDep = Annotated[
+    WorkspaceMaterialRepository, Depends(get_workspace_material_repository)
 ]
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
 
@@ -189,6 +206,49 @@ def get_workspace_members_use_case(
 WorkspaceMembersUseCaseDep = Annotated[
     UseCase[[UserId, WorkspaceId], list[WorkspaceMember]], Depends(get_workspace_members_use_case)
 ]
+
+
+def get_attach_material_use_case(
+    uow: UowDep,
+    workspace_repo: WorkspaceRepositoryDep,
+    attachment_repo: WorkspaceMaterialRepositoryDep,
+    get_material: GetMaterialUseCaseDep,
+) -> AttachMaterialToWorkspaceUseCase:
+    return AttachMaterialToWorkspaceUseCase(uow, workspace_repo, attachment_repo, get_material)
+
+
+AttachMaterialToWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, MaterialId], WorkspaceMaterialEntry],
+    Depends(get_attach_material_use_case),
+]
+
+
+def get_detach_material_use_case(
+    uow: UowDep,
+    workspace_repo: WorkspaceRepositoryDep,
+    attachment_repo: WorkspaceMaterialRepositoryDep,
+) -> DetachMaterialFromWorkspaceUseCase:
+    return DetachMaterialFromWorkspaceUseCase(uow, workspace_repo, attachment_repo)
+
+
+DetachMaterialFromWorkspaceUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, MaterialId], None], Depends(get_detach_material_use_case)
+]
+
+
+def get_workspace_materials_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    attachment_repo: WorkspaceMaterialRepositoryDep,
+    get_materials_by_ids: GetMaterialsByIdsUseCaseDep,
+) -> GetWorkspaceMaterialsUseCase:
+    return GetWorkspaceMaterialsUseCase(workspace_repo, attachment_repo, get_materials_by_ids)
+
+
+WorkspaceMaterialsUseCaseDep = Annotated[
+    UseCase[[UserId, WorkspaceId, PageRequest], PageResponse[WorkspaceMaterialEntry]],
+    Depends(get_workspace_materials_use_case),
+]
+
 
 # --------------------------------------------------------------------------------
 # Homework Use Cases
