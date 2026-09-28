@@ -30,6 +30,24 @@ class SqlAlchemyMaterialRepository(MaterialRepository):
         model = await self.session.get(MaterialModel, material_id)
         return material_mapper.to_domain(model) if model else None
 
+    async def get_by_ids(self, tutor_id: UserId, material_ids: list[MaterialId]) -> list[Material]:
+        if not material_ids:
+            return []
+
+        models = (
+            (
+                await self.session.execute(
+                    select(MaterialModel).where(
+                        MaterialModel.tutor_id == tutor_id,
+                        MaterialModel.id.in_(material_ids),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [material_mapper.to_domain(model) for model in models]
+
     async def list_by_tutor(
         self, tutor_id: UserId, category_id: MaterialCategoryId | None, limit: int, offset: int
     ) -> list[Material]:

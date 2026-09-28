@@ -3,10 +3,12 @@ import pytest
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
+from lumen.material.infrastructure.db.repositories import SqlAlchemyMaterialRepository
 from lumen.shared.domain.ids import UserId
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
 from lumen.workspace.infrastructure.db.repositories import (
+    SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
 )
@@ -20,6 +22,16 @@ def workspaces(session) -> SqlAlchemyWorkspaceRepository:
 @pytest.fixture
 def memberships(session) -> SqlAlchemyWorkspaceMembershipRepository:
     return SqlAlchemyWorkspaceMembershipRepository(session)
+
+
+@pytest.fixture
+def materials(session) -> SqlAlchemyMaterialRepository:
+    return SqlAlchemyMaterialRepository(session)
+
+
+@pytest.fixture
+def attachments(session) -> SqlAlchemyWorkspaceMaterialRepository:
+    return SqlAlchemyWorkspaceMaterialRepository(session)
 
 
 @pytest.fixture

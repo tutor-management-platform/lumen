@@ -15,6 +15,7 @@ from lumen.material.application.usecases.get_material_download_url import (
     GetMaterialDownloadUrlUseCase,
 )
 from lumen.material.application.usecases.get_materials import GetMaterialsUseCase
+from lumen.material.application.usecases.get_materials_by_ids import GetMaterialsByIdsUseCase
 from lumen.material.application.usecases.update_material import UpdateMaterialUseCase
 from lumen.material.application.usecases.update_material_category import (
     UpdateMaterialCategoryUseCase,
@@ -29,6 +30,7 @@ __all__ = [
     "GetMaterialCategoryUseCase",
     "GetMaterialDownloadUrlUseCase",
     "GetMaterialUseCase",
+    "GetMaterialsByIdsUseCase",
     "GetMaterialsUseCase",
     "UpdateMaterialCategoryUseCase",
     "UpdateMaterialUseCase",

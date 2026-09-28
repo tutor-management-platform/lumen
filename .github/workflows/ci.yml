@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   # Called by cd.yml on main: the same checks gate the deploy without running
   # twice for one commit.
   workflow_call:

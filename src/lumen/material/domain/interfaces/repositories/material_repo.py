@@ -19,6 +19,11 @@ class MaterialRepository(Protocol):
     async def get_by_id(self, material_id: MaterialId) -> Material | None: ...
 
     @abstractmethod
+    async def get_by_ids(
+        self, tutor_id: UserId, material_ids: list[MaterialId]
+    ) -> list[Material]: ...
+
+    @abstractmethod
     async def list_by_tutor(
         self, tutor_id: UserId, category_id: MaterialCategoryId | None, limit: int, offset: int
     ) -> list[Material]: ...

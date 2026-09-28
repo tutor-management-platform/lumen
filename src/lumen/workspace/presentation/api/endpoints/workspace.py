@@ -5,17 +5,20 @@ from fastapi import APIRouter, Query, Response, status
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.presentation.api import CurrentTutorId
-from lumen.shared.domain.ids import TutorStudentId, WorkspaceId
+from lumen.shared.domain.ids import MaterialId, TutorStudentId, WorkspaceId
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.presentation.api.dependencies import (
     ActivateWorkspaceUseCaseDep,
     AddStudentToWorkspaceUseCaseDep,
     ArchiveWorkspaceUseCaseDep,
+    AttachMaterialToWorkspaceUseCaseDep,
     CreateWorkspaceUseCaseDep,
+    DetachMaterialFromWorkspaceUseCaseDep,
     GetWorkspacesUseCaseDep,
     GetWorkspaceUseCaseDep,
     RemoveStudentFromWorkspaceUseCaseDep,
     UpdateWorkspaceUseCaseDep,
+    WorkspaceMaterialsUseCaseDep,
     WorkspaceMembersUseCaseDep,
 )
 from lumen.workspace.presentation.api.schemas.workspace import (
@@ -25,6 +28,10 @@ from lumen.workspace.presentation.api.schemas.workspace import (
     WorkspaceMemberResponse,
     WorkspaceResponse,
     WorkspaceSummaryResponse,
+)
+from lumen.workspace.presentation.api.schemas.workspace_material import (
+    AttachWorkspaceMaterialRequest,
+    WorkspaceMaterialResponse,
 )
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -125,4 +132,41 @@ async def remove_member(
     use_case: RemoveStudentFromWorkspaceUseCaseDep,
 ) -> Response:
     await use_case(tutor_id, workspace_id, tutor_student_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{workspace_id}/materials", status_code=status.HTTP_201_CREATED)
+async def attach_material(
+    workspace_id: WorkspaceId,
+    request: AttachWorkspaceMaterialRequest,
+    tutor_id: CurrentTutorId,
+    use_case: AttachMaterialToWorkspaceUseCaseDep,
+) -> WorkspaceMaterialResponse:
+    entry = await use_case(tutor_id, workspace_id, request.material_id)
+    return WorkspaceMaterialResponse.of(entry)
+
+
+@router.get("/{workspace_id}/materials")
+async def get_workspace_materials(
+    workspace_id: WorkspaceId,
+    tutor_id: CurrentTutorId,
+    page_request: PageRequestDep,
+    use_case: WorkspaceMaterialsUseCaseDep,
+) -> PageResponse[WorkspaceMaterialResponse]:
+    page = await use_case(tutor_id, workspace_id, page_request)
+    return PageResponse.of(
+        [WorkspaceMaterialResponse.of(entry) for entry in page.content],
+        page_request,
+        page.total_elements,
+    )
+
+
+@router.delete("/{workspace_id}/materials/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def detach_material(
+    workspace_id: WorkspaceId,
+    material_id: MaterialId,
+    tutor_id: CurrentTutorId,
+    use_case: DetachMaterialFromWorkspaceUseCaseDep,
+) -> Response:
+    await use_case(tutor_id, workspace_id, material_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
