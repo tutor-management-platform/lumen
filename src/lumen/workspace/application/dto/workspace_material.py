@@ -1,8 +1,8 @@
 from pydantic import AwareDatetime, BaseModel
 
-from lumen.material.domain.entities import Material
+from lumen.material.application.dto import MaterialSummary
 
 
 class WorkspaceMaterialEntry(BaseModel):
-    material: Material
+    material: MaterialSummary
     attached_at: AwareDatetime

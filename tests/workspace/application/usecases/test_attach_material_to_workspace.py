@@ -22,7 +22,8 @@ class TestAttachMaterialToWorkspace:
     ):
         entry = await use_case(tutor_id, workspace.id, material.id)
 
-        assert entry.material == material
+        assert entry.material.id == material.id
+        assert entry.material.title == material.title
         stored = attachment_repo.create.await_args.args[0]
         assert stored.workspace_id == workspace.id
         assert stored.material_id == material.id

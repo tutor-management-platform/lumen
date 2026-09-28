@@ -28,7 +28,7 @@ class TestGetWorkspaceMaterials:
 
         page = await use_case(tutor_id, workspace.id, PageRequest(page=0, size=20))
 
-        assert [entry.material for entry in page.content] == [material]
+        assert [entry.material.id for entry in page.content] == [material.id]
         assert [entry.attached_at for entry in page.content] == [attachment.attached_at]
         assert page.total_elements == 1
         attachment_repo.list_by_workspace.assert_awaited_once_with(workspace.id, 20, 0)

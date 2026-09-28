@@ -4,6 +4,7 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
+from lumen.material.application.dto import MaterialSummary
 from lumen.material.application.usecases import GetMaterialUseCase
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
 from lumen.workspace.application.dto import WorkspaceMaterialEntry
@@ -46,4 +47,6 @@ class AttachMaterialToWorkspaceUseCase:
         await self.attachment_repo.create(attachment)
         await self.uow.commit()
 
-        return WorkspaceMaterialEntry(material=material, attached_at=attachment.attached_at)
+        return WorkspaceMaterialEntry(
+            material=MaterialSummary.of(material), attached_at=attachment.attached_at
+        )

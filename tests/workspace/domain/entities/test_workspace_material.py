@@ -10,6 +10,8 @@ class TestCreate:
         assert attachment.material_id == material.id
 
     def test_stamps_the_attach_time(self, workspace, material):
+        before = utcnow()
+
         attachment = WorkspaceMaterial(workspace_id=workspace.id, material_id=material.id)
 
-        assert attachment.attached_at <= utcnow()
+        assert before <= attachment.attached_at <= utcnow()

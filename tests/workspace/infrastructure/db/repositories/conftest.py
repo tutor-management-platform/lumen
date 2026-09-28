@@ -3,7 +3,7 @@ import pytest
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-e,tfrom lumen.material.infrastructure.db.repositories import SqlAlchemyMaterialRepository
+from lumen.material.infrastructure.db.repositories import SqlAlchemyMaterialRepository
 from lumen.shared.domain.ids import UserId
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository

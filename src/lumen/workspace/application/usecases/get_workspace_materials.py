@@ -1,5 +1,6 @@
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.material.application.dto import MaterialSummary
 from lumen.material.application.usecases import GetMaterialsByIdsUseCase
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.application.dto import WorkspaceMaterialEntry
@@ -41,7 +42,8 @@ class GetWorkspaceMaterialsUseCase:
         return PageResponse.of(
             [
                 WorkspaceMaterialEntry(
-                    material=material, attached_at=attached_at_by_id[material.id]
+                    material=MaterialSummary.of(material),
+                    attached_at=attached_at_by_id[material.id],
                 )
                 for material in materials
             ],
