@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     cors_allowed_origins: CommaSeparated = ["http://localhost:5173"]
+    forwarded_allow_ips: CommaSeparated = ["127.0.0.1"]
+
+    redis_url: str = "redis://localhost:6379/0"
+    redis_timeout: timedelta = timedelta(milliseconds=250)
+
+    login_rate_limit: int = Field(default=5, gt=0)
+    login_rate_window: timedelta = timedelta(minutes=15)
+    register_rate_limit: int = Field(default=10, gt=0)
+    register_rate_window: timedelta = timedelta(hours=1)
+    refresh_rate_limit: int = Field(default=30, gt=0)
+    refresh_rate_window: timedelta = timedelta(minutes=1)
 
     google_client_id: str
     google_client_secret: SecretStr

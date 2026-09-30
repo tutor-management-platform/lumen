@@ -11,6 +11,7 @@ from lumen.core.errors import (
     AccessDeniedError,
     InvalidInputError,
     InvalidStateError,
+    RateLimitExceededError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
     register_exception_handlers,
@@ -40,6 +41,7 @@ def build_app() -> FastAPI:
             "input": InvalidInputError("Current password is incorrect"),
             "state": InvalidStateError("Cannot archive an archived workspace"),
             "denied": AccessDeniedError("Not your workspace"),
+            "throttled": RateLimitExceededError(42),
             "value": ValueError("Invalid email: nope"),
             "integrity": IntegrityError("INSERT", {}, Exception("duplicate key")),
             "overflow": DBAPIError("INSERT", {}, PostgresError("numeric field overflow", "22003")),
@@ -83,6 +85,7 @@ class TestStatusMapping:
             ("input", 400),
             ("state", 409),
             ("denied", 403),
+            ("throttled", 429),
             ("value", 400),
             ("integrity", 409),
             ("overflow", 400),
@@ -133,6 +136,16 @@ class TestMessages:
         message = response.json()["message"]
         assert message == "A field value is out of the allowed range"
         assert "INSERT" not in message
+
+
+class TestRateLimit:
+    async def test_tells_the_caller_when_to_retry(self, client):
+        async with client:
+            response = await client.get("/raise/throttled")
+
+        assert response.headers["retry-after"] == "42"
+        assert response.json()["message"] == "Too many requests, retry in 42 seconds"
+        assert set(response.json()) == {"status", "message", "timestamp"}
 
 
 class TestCors:

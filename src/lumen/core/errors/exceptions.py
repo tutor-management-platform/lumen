@@ -30,3 +30,9 @@ class AccessDeniedError(DomainError):
 
 class StorageUnavailableError(DomainError):
     pass
+
+
+class RateLimitExceededError(DomainError):
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"Too many requests, retry in {retry_after} seconds")
+        self.retry_after = retry_after
