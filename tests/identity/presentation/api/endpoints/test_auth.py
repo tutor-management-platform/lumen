@@ -1,3 +1,6 @@
+import pytest
+
+
 def cookie_attributes(response, name: str) -> dict[str, str]:
     for header in response.headers.get_list("set-cookie"):
         parts = [part.strip() for part in header.split(";")]
@@ -166,3 +169,128 @@ class TestLogout:
 
     async def test_needs_no_session_of_its_own(self, client):
         assert (await client.post("/api/auth/logout")).status_code == 204
+
+
+LIMITS = {"LOGIN_RATE_LIMIT": "3", "REGISTER_RATE_LIMIT": "2", "REFRESH_RATE_LIMIT": "2"}
+
+
+@pytest.fixture
+def test_env(test_env):
+    return test_env | LIMITS
+
+
+def from_ip(ip: str) -> dict[str, str]:
+    return {"X-Forwarded-For": ip}
+
+
+class TestLoginRateLimit:
+    async def fail(self, client, credentials, times, headers=None):
+        for _ in range(times):
+            response = await client.post(
+                "/api/auth/login",
+                json=credentials | {"password": "not-the-password"},
+                headers=headers,
+            )
+            assert response.status_code == 401
+
+    async def test_throttles_repeated_failures(self, client, registered):
+        await self.fail(client, registered, 3)
+
+        response = await client.post("/api/auth/login", json=registered)
+
+        assert response.status_code == 429
+        assert set(response.json()) == {"status", "message", "timestamp"}
+        assert response.json()["status"] == 429
+        assert 0 < int(response.headers["retry-after"]) <= 900
+
+    async def test_does_not_count_successful_logins(self, client, registered):
+        for _ in range(4):
+            assert (await client.post("/api/auth/login", json=registered)).status_code == 204
+
+    async def test_forgives_failures_after_a_success(self, client, registered):
+        await self.fail(client, registered, 2)
+        await client.post("/api/auth/login", json=registered)
+
+        await self.fail(client, registered, 2)
+
+        assert (await client.post("/api/auth/login", json=registered)).status_code == 204
+
+    async def test_does_not_lock_out_other_accounts(self, client, registered):
+        await self.fail(client, {"email": "victim@lumen.io", "password": "x"}, 3)
+
+        assert (await client.post("/api/auth/login", json=registered)).status_code == 204
+
+    async def test_does_not_lock_out_the_owner_on_another_address(self, client, registered):
+        await self.fail(client, registered, 3, headers=from_ip("203.0.113.7"))
+
+        response = await client.post(
+            "/api/auth/login", json=registered, headers=from_ip("198.51.100.9")
+        )
+
+        assert response.status_code == 204
+
+    async def test_keys_on_the_normalised_email(self, client, registered):
+        await self.fail(client, registered | {"email": " ADA@lumen.io"}, 3)
+
+        assert (await client.post("/api/auth/login", json=registered)).status_code == 429
+
+
+class TestRegisterRateLimit:
+    async def register(self, client, email, headers=None):
+        return await client.post(
+            "/api/auth/register",
+            json={
+                "email": email,
+                "password": "s3cret-password",
+                "fullName": "Ada",
+                "role": "TUTOR",
+            },
+            headers=headers,
+        )
+
+    async def test_throttles_after_the_limit(self, client):
+        await self.register(client, "a@lumen.io")
+        await self.register(client, "b@lumen.io")
+
+        response = await self.register(client, "c@lumen.io")
+
+        assert response.status_code == 429
+        assert "retry-after" in response.headers
+
+    async def test_counts_failed_attempts_too(self, client):
+        await self.register(client, "a@lumen.io")
+        await self.register(client, "a@lumen.io")
+
+        assert (await self.register(client, "b@lumen.io")).status_code == 429
+
+    async def test_keeps_addresses_isolated(self, client):
+        await self.register(client, "a@lumen.io", headers=from_ip("203.0.113.7"))
+        await self.register(client, "b@lumen.io", headers=from_ip("203.0.113.7"))
+
+        response = await self.register(client, "c@lumen.io", headers=from_ip("198.51.100.9"))
+
+        assert response.status_code == 201
+
+    async def test_is_independent_of_the_login_limit(self, client, registered):
+        await TestLoginRateLimit().fail(client, registered, 3)
+
+        assert (await self.register(client, "b@lumen.io")).status_code == 201
+
+
+class TestRefreshRateLimit:
+    async def test_throttles_after_the_limit(self, client, signed_in):
+        await client.post("/api/auth/refresh")
+        await client.post("/api/auth/refresh")
+
+        response = await client.post("/api/auth/refresh")
+
+        assert response.status_code == 429
+        assert "retry-after" in response.headers
+
+    async def test_keeps_addresses_isolated(self, client, signed_in):
+        await client.post("/api/auth/refresh", headers=from_ip("203.0.113.7"))
+        await client.post("/api/auth/refresh", headers=from_ip("203.0.113.7"))
+
+        response = await client.post("/api/auth/refresh", headers=from_ip("198.51.100.9"))
+
+        assert response.status_code == 204

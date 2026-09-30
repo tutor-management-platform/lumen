@@ -1,7 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Depends, Response, status
 
+from lumen.core.errors import AuthenticationError
+from lumen.core.ratelimit.deps import ClientIpDep, RateLimiterDep
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
@@ -12,9 +14,12 @@ from lumen.identity.presentation.api.dependencies import (
     ChangePasswordUseCaseDep,
     CookieManagerDep,
     CurrentUserId,
+    LoginRateLimitDep,
     LoginUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
+    limit_refresh,
+    limit_registration,
 )
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
@@ -27,7 +32,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 router.include_router(oauth.router)
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_registration)],
+)
 async def register(
     request: RegisterRequest,
     use_case: RegisterUserUseCaseDep,
@@ -42,15 +51,29 @@ async def login(
     request: LoginRequest,
     use_case: LoginUseCaseDep,
     cookie_manager: CookieManagerDep,
+    limiter: RateLimiterDep,
+    rule: LoginRateLimitDep,
+    client_ip: ClientIpDep,
 ) -> Response:
-    tokens = await use_case(LoginCommand(**request.model_dump()))
+    key = f"login:{client_ip}:{request.email}"
+    await limiter.check(key, rule)
+    try:
+        tokens = await use_case(LoginCommand(**request.model_dump()))
+    except AuthenticationError:
+        await limiter.hit(key, rule)
+        raise
+    await limiter.reset(key)
 
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     cookie_manager.set_auth_cookies(response, tokens)
     return response
 
 
-@router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/refresh",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(limit_refresh)],
+)
 async def refresh(
     refresh_token: Annotated[str, Cookie()],
     use_case: RefreshTokenUseCaseDep,
