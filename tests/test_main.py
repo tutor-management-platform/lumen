@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from fastapi import Request
 
 from lumen.main import create_app
 
@@ -53,3 +54,40 @@ class TestOpenApi:
         ]
 
         assert len(ids) == len(set(ids))
+
+
+def client_with_ip_probe(settings) -> httpx.AsyncClient:
+    app = create_app(settings)
+
+    @app.get("/ip")
+    async def ip(request: Request) -> str | None:
+        return request.client.host if request.client else None
+
+    transport = httpx.ASGITransport(app=app, client=("10.0.0.2", 5000))
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+class TestProxyHeaders:
+    async def test_takes_the_client_from_a_trusted_proxy(self, settings):
+        settings = settings.model_copy(update={"forwarded_allow_ips": ["10.0.0.0/24"]})
+
+        async with client_with_ip_probe(settings) as client:
+            response = await client.get("/ip", headers={"X-Forwarded-For": "203.0.113.7"})
+
+        assert response.json() == "203.0.113.7"
+
+    async def test_skips_addresses_the_trusted_proxies_appended(self, settings):
+        settings = settings.model_copy(update={"forwarded_allow_ips": ["10.0.0.0/24"]})
+
+        async with client_with_ip_probe(settings) as client:
+            response = await client.get(
+                "/ip", headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7, 10.0.0.1"}
+            )
+
+        assert response.json() == "203.0.113.7"
+
+    async def test_ignores_the_header_from_an_untrusted_peer(self, settings):
+        async with client_with_ip_probe(settings) as client:
+            response = await client.get("/ip", headers={"X-Forwarded-For": "203.0.113.7"})
+
+        assert response.json() == "10.0.0.2"

@@ -19,7 +19,7 @@ handle payments and send notifications.
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # fill in the values
-docker compose up -d postgres minio      # database on 5432, object storage on 9000
+docker compose up -d postgres redis minio   # database on 5432, redis on 6379, storage on 9000
 uv run alembic upgrade head              # apply migrations
 uv run uvicorn lumen.main:create_app --factory --reload   # start the app
 ```
