@@ -7,7 +7,7 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
-from lumen.core.ratelimit import RateLimit, per_window
+from lumen.core.ratelimit import per_window
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -107,8 +107,9 @@ def get_cookie_manager(settings: SettingsDep) -> AuthCookieManager:
     )
 
 
-def get_login_rate_limit(settings: SettingsDep) -> RateLimit:
-    return RateLimit(settings.login_rate_limit, settings.login_rate_window)
+def login_rate() -> str:
+    settings = get_settings()
+    return per_window(settings.login_rate_limit, settings.login_rate_window)
 
 
 def registration_rate() -> str:
@@ -130,7 +131,6 @@ GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_cli
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
-LoginRateLimitDep = Annotated[RateLimit, Depends(get_login_rate_limit)]
 
 
 def get_access_token(

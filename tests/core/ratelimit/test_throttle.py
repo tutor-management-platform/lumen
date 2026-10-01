@@ -43,9 +43,11 @@ async def test_throttles_in_the_shared_error_schema(settings):
 
         response = await client.get("/ping")
 
+    retry_after = response.headers["retry-after"]
     assert response.status_code == 429
     assert set(response.json()) == {"status", "message", "timestamp"}
-    assert 0 < int(response.headers["retry-after"]) <= 60
+    assert response.json()["message"] == f"Too many requests, retry in {retry_after} seconds"
+    assert 0 < int(retry_after) <= 60
 
 
 async def test_counts_in_memory_when_the_store_is_down(settings):

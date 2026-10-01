@@ -16,8 +16,6 @@ from testcontainers.community.redis import RedisContainer
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
-from lumen.core.ratelimit import RateLimiter
-from lumen.core.ratelimit.deps import get_rate_limiter
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.main import create_app
@@ -218,7 +216,6 @@ def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis
     _clear_caches()
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
-    app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(redis_client)
     return app
 
 

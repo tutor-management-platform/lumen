@@ -2,9 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Request, Response, status
 
-from lumen.core.errors import AuthenticationError
 from lumen.core.ratelimit import limiter as throttle
-from lumen.core.ratelimit.deps import ClientIpDep, RateLimiterDep
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
@@ -15,10 +13,10 @@ from lumen.identity.presentation.api.dependencies import (
     ChangePasswordUseCaseDep,
     CookieManagerDep,
     CurrentUserId,
-    LoginRateLimitDep,
     LoginUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
+    login_rate,
     refresh_rate,
     registration_rate,
 )
@@ -46,22 +44,14 @@ async def register(
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
+@throttle.limit(login_rate)
 async def login(
-    request: LoginRequest,
+    request: Request,
+    body: LoginRequest,
     use_case: LoginUseCaseDep,
     cookie_manager: CookieManagerDep,
-    limiter: RateLimiterDep,
-    rule: LoginRateLimitDep,
-    client_ip: ClientIpDep,
 ) -> Response:
-    key = f"login:{client_ip}:{request.email}"
-    await limiter.check(key, rule)
-    try:
-        tokens = await use_case(LoginCommand(**request.model_dump()))
-    except AuthenticationError:
-        await limiter.hit(key, rule)
-        raise
-    await limiter.reset(key)
+    tokens = await use_case(LoginCommand(**body.model_dump()))
 
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     cookie_manager.set_auth_cookies(response, tokens)

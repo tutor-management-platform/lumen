@@ -12,7 +12,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
-from lumen.core.ratelimit import RateLimiter, bind_storage, open_redis
+from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
@@ -36,9 +36,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with open_client(settings) as client, open_redis(settings) as redis:
+        async with open_client(settings) as client:
             app.state.storage = ObjectStorage(client, settings)
-            app.state.rate_limiter = RateLimiter(redis)
             yield
 
     app = FastAPI(

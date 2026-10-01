@@ -15,7 +15,6 @@ from lumen.core.errors.exceptions import (
     AuthenticationError,
     InvalidInputError,
     InvalidStateError,
-    RateLimitExceededError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
     StorageUnavailableError,
@@ -80,24 +79,19 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
 
 
 async def _handle_rate_limit(request: Request, exc: Exception) -> JSONResponse:
-    if not isinstance(exc, RateLimitExceededError):  # pragma: no cover - registration guard
-        raise exc
-
-    log.warning("Rate limit exceeded for %s", request.url.path)
-    response = _error_response(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
-    response.headers["Retry-After"] = str(exc.retry_after)
-    return response
-
-
-async def _handle_throttled(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RateLimitExceeded):  # pragma: no cover - registration guard
         raise exc
 
     limit, args = request.state.view_rate_limit
     reset, _ = request.app.state.limiter.limiter.get_window_stats(limit, *args)
-    return await _handle_rate_limit(
-        request, RateLimitExceededError(max(int(reset - time.time()), 1))
+    retry_after = max(int(reset - time.time()), 1)
+
+    log.warning("Rate limit exceeded for %s", request.url.path)
+    response = _error_response(
+        status.HTTP_429_TOO_MANY_REQUESTS, f"Too many requests, retry in {retry_after} seconds"
     )
+    response.headers["Retry-After"] = str(retry_after)
+    return response
 
 
 async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
@@ -158,8 +152,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         StorageUnavailableError,
         _handler(status.HTTP_503_SERVICE_UNAVAILABLE, "Storage unavailable"),
     )
-    app.add_exception_handler(RateLimitExceededError, _handle_rate_limit)
-    app.add_exception_handler(RateLimitExceeded, _handle_throttled)
+    app.add_exception_handler(RateLimitExceeded, _handle_rate_limit)
     app.add_exception_handler(ValueError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request"))
 
     app.add_exception_handler(Exception, _handle_unexpected)
