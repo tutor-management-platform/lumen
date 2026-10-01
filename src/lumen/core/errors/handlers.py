@@ -1,9 +1,11 @@
 import logging
+import time
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -87,6 +89,17 @@ async def _handle_rate_limit(request: Request, exc: Exception) -> JSONResponse:
     return response
 
 
+async def _handle_throttled(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, RateLimitExceeded):  # pragma: no cover - registration guard
+        raise exc
+
+    limit, args = request.state.view_rate_limit
+    reset, _ = request.app.state.limiter.limiter.get_window_stats(limit, *args)
+    return await _handle_rate_limit(
+        request, RateLimitExceededError(max(int(reset - time.time()), 1))
+    )
+
+
 async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
     log.exception("Unhandled exception", exc_info=exc)
     return _error_response(status.HTTP_500_INTERNAL_SERVER_ERROR, "Internal server error")
@@ -146,6 +159,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         _handler(status.HTTP_503_SERVICE_UNAVAILABLE, "Storage unavailable"),
     )
     app.add_exception_handler(RateLimitExceededError, _handle_rate_limit)
+    app.add_exception_handler(RateLimitExceeded, _handle_throttled)
     app.add_exception_handler(ValueError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request"))
 
     app.add_exception_handler(Exception, _handle_unexpected)

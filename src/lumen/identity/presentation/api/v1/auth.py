@@ -1,8 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
 from lumen.core.errors import AuthenticationError
+from lumen.core.ratelimit import limiter as throttle
 from lumen.core.ratelimit.deps import ClientIpDep, RateLimiterDep
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -18,8 +19,8 @@ from lumen.identity.presentation.api.dependencies import (
     LoginUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
-    limit_refresh,
-    limit_registration,
+    refresh_rate,
+    registration_rate,
 )
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
@@ -32,16 +33,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 router.include_router(oauth.router)
 
 
-@router.post(
-    "/register",
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(limit_registration)],
-)
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+@throttle.limit(registration_rate)
 async def register(
-    request: RegisterRequest,
+    request: Request,
+    body: RegisterRequest,
     use_case: RegisterUserUseCaseDep,
 ) -> Response:
-    await use_case(RegisterUserCommand(**request.model_dump()))
+    await use_case(RegisterUserCommand(**body.model_dump()))
 
     return Response(status_code=status.HTTP_201_CREATED)
 
@@ -69,12 +68,10 @@ async def login(
     return response
 
 
-@router.post(
-    "/refresh",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(limit_refresh)],
-)
+@router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)
+@throttle.limit(refresh_rate)
 async def refresh(
+    request: Request,
     refresh_token: Annotated[str, Cookie()],
     use_case: RefreshTokenUseCaseDep,
     cookie_manager: CookieManagerDep,

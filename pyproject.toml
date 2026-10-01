@@ -24,6 +24,7 @@ dependencies = [
     "uuid6>=2025.0.1",
     "aioboto3>=15.5",
     "redis>=6",
+    "slowapi>=0.1.10",
 ]
 
 [dependency-groups]

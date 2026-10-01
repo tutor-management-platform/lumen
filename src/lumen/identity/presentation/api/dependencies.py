@@ -7,8 +7,7 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
-from lumen.core.ratelimit import RateLimit
-from lumen.core.ratelimit.deps import ClientIpDep, RateLimiterDep
+from lumen.core.ratelimit import RateLimit, per_window
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -112,18 +111,14 @@ def get_login_rate_limit(settings: SettingsDep) -> RateLimit:
     return RateLimit(settings.login_rate_limit, settings.login_rate_window)
 
 
-async def limit_registration(
-    client_ip: ClientIpDep, limiter: RateLimiterDep, settings: SettingsDep
-) -> None:
-    rule = RateLimit(settings.register_rate_limit, settings.register_rate_window)
-    await limiter.hit(f"register:{client_ip}", rule)
+def registration_rate() -> str:
+    settings = get_settings()
+    return per_window(settings.register_rate_limit, settings.register_rate_window)
 
 
-async def limit_refresh(
-    client_ip: ClientIpDep, limiter: RateLimiterDep, settings: SettingsDep
-) -> None:
-    rule = RateLimit(settings.refresh_rate_limit, settings.refresh_rate_window)
-    await limiter.hit(f"refresh:{client_ip}", rule)
+def refresh_rate() -> str:
+    settings = get_settings()
+    return per_window(settings.refresh_rate_limit, settings.refresh_rate_window)
 
 
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]

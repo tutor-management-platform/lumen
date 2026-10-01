@@ -79,6 +79,10 @@ def redis() -> Iterator[RedisContainer]:
         yield container
 
 
+def redis_url(container: RedisContainer) -> str:
+    return f"redis://{container.get_container_host_ip()}:{container.get_exposed_port(6379)}/0"
+
+
 @pytest.fixture
 async def redis_client(redis: RedisContainer) -> AsyncIterator[Redis]:
     client = Redis(host=redis.get_container_host_ip(), port=int(redis.get_exposed_port(6379)))
@@ -202,13 +206,14 @@ def file_storage() -> FakeFileStorage:
 
 
 @pytest.fixture
-def app(alembic, database_env, test_env, monkeypatch, file_storage, redis_client) -> FastAPI:
+def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis_client) -> FastAPI:
     alembic("upgrade", "head")
 
     for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     for key in DATABASE_KEYS:
         monkeypatch.setenv(key, database_env[key])
+    monkeypatch.setenv("REDIS_URL", redis_url(redis))
 
     _clear_caches()
     app = create_app()

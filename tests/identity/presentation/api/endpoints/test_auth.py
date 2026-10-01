@@ -255,7 +255,8 @@ class TestRegisterRateLimit:
         response = await self.register(client, "c@lumen.io")
 
         assert response.status_code == 429
-        assert "retry-after" in response.headers
+        assert set(response.json()) == {"status", "message", "timestamp"}
+        assert 0 < int(response.headers["retry-after"]) <= 3600
 
     async def test_counts_failed_attempts_too(self, client):
         await self.register(client, "a@lumen.io")
@@ -285,7 +286,8 @@ class TestRefreshRateLimit:
         response = await client.post("/api/auth/refresh")
 
         assert response.status_code == 429
-        assert "retry-after" in response.headers
+        assert set(response.json()) == {"status", "message", "timestamp"}
+        assert 0 < int(response.headers["retry-after"]) <= 60
 
     async def test_keeps_addresses_isolated(self, client, signed_in):
         await client.post("/api/auth/refresh", headers=from_ip("203.0.113.7"))
