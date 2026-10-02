@@ -1,4 +1,4 @@
-from lumen.core.errors import AuthenticationError, InvalidInputError
+from lumen.core.errors import AuthenticationError, InvalidInputError, InvalidStateError
 
 
 class InvalidCredentialsError(AuthenticationError):
@@ -22,4 +22,8 @@ class IncorrectPasswordError(InvalidInputError):
 
 
 class PasswordlessAccountError(InvalidInputError):
+    pass
+
+
+class OAuthAccountConflictError(InvalidStateError):
     pass

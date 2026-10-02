@@ -34,6 +34,7 @@ class LessonModel(Base):
     title: Mapped[str | None] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
     meeting_url: Mapped[str | None] = mapped_column(Text)
+    google_meet_space: Mapped[str | None] = mapped_column(String(255))
     scheduled_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     duration_minutes: Mapped[int] = mapped_column(Integer)
     price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
