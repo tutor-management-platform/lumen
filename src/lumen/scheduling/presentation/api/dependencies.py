@@ -6,8 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
+from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep
 from lumen.scheduling.application.dto import CreateLessonCommand, UpdateLessonCommand
+from lumen.scheduling.application.meeting import MeetingProvider
 from lumen.scheduling.application.usecases import (
     CreateLessonUseCase,
     DeleteLessonUseCase,
@@ -18,6 +21,7 @@ from lumen.scheduling.application.usecases import (
 from lumen.scheduling.domain.entities import Lesson, LessonStatus
 from lumen.scheduling.domain.interfaces.repositories import LessonRepository
 from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
+from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep
 
@@ -32,12 +36,23 @@ def get_lesson_repository(session: SessionDep) -> LessonRepository:
 LessonRepositoryDep = Annotated[LessonRepository, Depends(get_lesson_repository)]
 
 
+def get_meeting_provider(google: GoogleClientDep) -> MeetingProvider:
+    return GoogleMeetProvider(google)
+
+
+MeetingProviderDep = Annotated[MeetingProvider, Depends(get_meeting_provider)]
+
+
 def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     get_workspace: GetWorkspaceUseCaseDep,
+    get_google_access_token: GetGoogleAccessTokenUseCaseDep,
+    meeting_provider: MeetingProviderDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace)
+    return CreateLessonUseCase(
+        uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
+    )
 
 
 CreateLessonUseCaseDep = Annotated[

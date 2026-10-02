@@ -7,6 +7,7 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
+from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -16,7 +17,10 @@ from lumen.identity.application.dto.auth import (
 )
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
+from lumen.identity.application.provider_token import ProviderTokenRefresher
 from lumen.identity.application.usecases.auth import (
+    GetGoogleAccessTokenUseCase,
+    LinkGoogleAccountUseCase,
     LoginUserUseCase,
     OAuthLoginUseCase,
     RefreshTokenUseCase,
@@ -52,6 +56,7 @@ from lumen.identity.infrastructure.security import (
     AuthCookieManager,
     FernetTokenEncryptor,
     GoogleOAuthClient,
+    GoogleTokenRefresher,
     PyJWTService,
 )
 from lumen.shared.domain.ids import UserId
@@ -211,6 +216,18 @@ OAuthLoginUseCaseDep = Annotated[
 ]
 
 
+def get_link_google_account_use_case(
+    uow: UowDep, oauth_connection_repo: OAuthConnectionRepositoryDep
+) -> LinkGoogleAccountUseCase:
+    return LinkGoogleAccountUseCase(uow, oauth_connection_repo)
+
+
+LinkGoogleAccountUseCaseDep = Annotated[
+    UseCase[[UserId, OAuthUserInfo], None],
+    Depends(get_link_google_account_use_case),
+]
+
+
 def get_change_password_use_case(
     uow: UowDep, user_repo: UserRepositoryDep, password_hasher: PasswordHasherDep
 ) -> ChangePasswordUseCase:
@@ -264,4 +281,27 @@ def get_reactivate_user_use_case(
 ReactivateUserUseCaseDep = Annotated[
     UseCase[[UserId], None],
     Depends(get_reactivate_user_use_case),
+]
+
+
+def get_provider_token_refresher(google: GoogleClientDep) -> ProviderTokenRefresher:
+    return GoogleTokenRefresher(google)
+
+
+ProviderTokenRefresherDep = Annotated[ProviderTokenRefresher, Depends(get_provider_token_refresher)]
+
+
+def get_google_access_token_use_case(
+    oauth_connection_repo: OAuthConnectionRepositoryDep,
+    token_refresher: ProviderTokenRefresherDep,
+    settings: SettingsDep,
+) -> GetGoogleAccessTokenUseCase:
+    return GetGoogleAccessTokenUseCase(
+        oauth_connection_repo, token_refresher, settings.google_meet_scope
+    )
+
+
+GetGoogleAccessTokenUseCaseDep = Annotated[
+    UseCase[[UserId], str | None],
+    Depends(get_google_access_token_use_case),
 ]

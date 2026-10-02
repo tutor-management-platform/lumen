@@ -5,11 +5,12 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from lumen.core.config import GOOGLE_METADATA_URL, GOOGLE_SCOPE, Settings
+from lumen.core.config import GOOGLE_METADATA_URL, Settings
 from lumen.core.errors import AuthenticationError
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.enums import OAuthProvider
 
+# TODO: move to dedicated enum
 PROVIDER_NAME = "google"
 
 
@@ -20,7 +21,7 @@ def build_oauth_registry(settings: Settings) -> OAuth:
         client_id=settings.google_client_id,
         client_secret=settings.google_client_secret.get_secret_value(),
         server_metadata_url=GOOGLE_METADATA_URL,
-        client_kwargs={"scope": GOOGLE_SCOPE, "code_challenge_method": "S256"},
+        client_kwargs={"scope": settings.google_scope, "code_challenge_method": "S256"},
     )
     return oauth
 
@@ -57,7 +58,20 @@ class GoogleOAuthClient:
 
     async def start(self, request: Request, redirect_uri: str) -> RedirectResponse:
         response: RedirectResponse = await self.client.authorize_redirect(
-            request, redirect_uri, access_type="offline"
+            request, redirect_uri, access_type="offline", include_granted_scopes="true"
+        )
+        return response
+
+    async def start_meet_consent(
+        self, request: Request, redirect_uri: str, scope: str
+    ) -> RedirectResponse:
+        response: RedirectResponse = await self.client.authorize_redirect(
+            request,
+            redirect_uri,
+            scope=scope,
+            access_type="offline",
+            include_granted_scopes="true",
+            prompt="consent",
         )
         return response
 

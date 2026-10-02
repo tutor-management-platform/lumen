@@ -30,3 +30,7 @@ class AccessDeniedError(DomainError):
 
 class StorageUnavailableError(DomainError):
     pass
+
+
+class ExternalServiceError(DomainError):
+    pass

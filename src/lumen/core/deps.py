@@ -1,5 +1,7 @@
+from collections.abc import AsyncIterator
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, Query
 
 from lumen.core.schemas.pagination import DEFAULT_SIZE, PageRequest
@@ -12,4 +14,10 @@ def get_page_request(
     return PageRequest(page=page, size=size)
 
 
+async def get_http_client() -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(timeout=5) as client:
+        yield client
+
+
 PageRequestDep = Annotated[PageRequest, Depends(get_page_request)]
+HttpClientDep = Annotated[httpx.AsyncClient, Depends(get_http_client)]
