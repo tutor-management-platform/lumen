@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import ExternalServiceError, InvalidStateError, ResourceNotFoundError
 from lumen.scheduling.application.dto import CreateLessonCommand
 from lumen.scheduling.application.usecases import CreateLessonUseCase
 from lumen.scheduling.domain.entities import LessonStatus
@@ -15,8 +16,12 @@ WORKSPACE_PRICE = Money(amount=Decimal("90.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(uow, lesson_repo, get_workspace) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace)
+def use_case(
+    uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
+) -> CreateLessonUseCase:
+    return CreateLessonUseCase(
+        uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
+    )
 
 
 @pytest.fixture
@@ -129,3 +134,123 @@ class TestCreateLesson:
     def test_rejects_an_unusable_title(self, title):
         with pytest.raises(ValueError, match="title"):
             CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=60, title=title)
+
+
+MEET = "https://meet.google.com/abc-mnop-xyz"
+
+
+@pytest.fixture
+def connected(get_google_access_token) -> AsyncMock:
+    get_google_access_token.return_value = "ya29.access"
+    return get_google_access_token
+
+
+class TestGoogleMeet:
+    async def test_attaches_a_generated_meet_link(self, use_case, connected, tutor_id, command):
+        created = await use_case(tutor_id, command)
+
+        assert created.meeting_url == MEET
+        assert created.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    async def test_stores_the_lesson_with_its_link(
+        self, use_case, connected, lesson_repo, tutor_id, command
+    ):
+        await use_case(tutor_id, command)
+
+        stored = lesson_repo.create.await_args.args[0]
+        assert stored.meeting_url == MEET
+        assert stored.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    async def test_creates_the_meeting_with_the_tutor_token(
+        self, use_case, connected, meeting_provider, tutor_id, command
+    ):
+        await use_case(tutor_id, command)
+
+        meeting_provider.create_meeting.assert_awaited_once_with("ya29.access")
+
+    async def test_asks_for_the_token_of_the_lesson_tutor(
+        self, use_case, connected, tutor_id, command
+    ):
+        await use_case(tutor_id, command)
+
+        connected.assert_awaited_once_with(tutor_id)
+
+    async def test_keeps_a_link_the_tutor_typed(
+        self, use_case, connected, meeting_provider, tutor_id, command
+    ):
+        created = await use_case(
+            tutor_id, command.model_copy(update={"meeting_url": "https://zoom.us/j/1"})
+        )
+
+        assert created.meeting_url == "https://zoom.us/j/1"
+        assert created.google_meet_space is None
+        connected.assert_not_awaited()
+        meeting_provider.create_meeting.assert_not_awaited()
+
+    async def test_treats_a_blank_link_as_missing(self, use_case, connected, tutor_id, command):
+        created = await use_case(tutor_id, command.model_copy(update={"meeting_url": ""}))
+
+        assert created.meeting_url == MEET
+
+    async def test_skips_google_without_meet_access(
+        self, use_case, meeting_provider, tutor_id, command
+    ):
+        created = await use_case(tutor_id, command)
+
+        assert created.meeting_url is None
+        meeting_provider.create_meeting.assert_not_awaited()
+
+    async def test_creates_the_lesson_when_google_meet_fails(
+        self, use_case, connected, meeting_provider, lesson_repo, uow, tutor_id, command
+    ):
+        meeting_provider.create_meeting.side_effect = ExternalServiceError(
+            "Google Meet answered 503"
+        )
+
+        created = await use_case(tutor_id, command)
+
+        assert created.meeting_url is None
+        assert created.google_meet_space is None
+        lesson_repo.create.assert_awaited_once_with(created)
+        uow.commit.assert_awaited()
+
+    async def test_creates_the_lesson_when_the_token_cannot_be_refreshed(
+        self, use_case, get_google_access_token, meeting_provider, lesson_repo, tutor_id, command
+    ):
+        get_google_access_token.side_effect = ExternalServiceError(
+            "Google token endpoint answered 400"
+        )
+
+        created = await use_case(tutor_id, command)
+
+        assert created.meeting_url is None
+        lesson_repo.create.assert_awaited_once_with(created)
+        meeting_provider.create_meeting.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "error",
+        [InvalidStateError("Stored provider token could not be decrypted"), RuntimeError("boom")],
+        ids=["undecryptable-token", "unexpected"],
+    )
+    async def test_creates_the_lesson_when_reading_the_connection_breaks(
+        self, use_case, get_google_access_token, lesson_repo, tutor_id, command, caplog, error
+    ):
+        get_google_access_token.side_effect = error
+
+        created = await use_case(tutor_id, command)
+
+        assert created.meeting_url is None
+        lesson_repo.create.assert_awaited_once_with(created)
+        assert str(created.id) in caplog.text
+
+    async def test_logs_the_failure_with_the_lesson_and_the_status(
+        self, use_case, connected, meeting_provider, tutor_id, command, caplog
+    ):
+        meeting_provider.create_meeting.side_effect = ExternalServiceError(
+            "Google Meet answered 503"
+        )
+
+        created = await use_case(tutor_id, command)
+
+        assert str(created.id) in caplog.text
+        assert "503" in caplog.text
