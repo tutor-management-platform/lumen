@@ -7,7 +7,6 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
-from lumen.core.ratelimit import per_window
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -105,21 +104,6 @@ def get_cookie_manager(settings: SettingsDep) -> AuthCookieManager:
         refresh_token_max_age=settings.cookie_refresh_token_max_age,
         secure=settings.cookie_secure,
     )
-
-
-def login_rate() -> str:
-    settings = get_settings()
-    return per_window(settings.login_rate_limit, settings.login_rate_window)
-
-
-def registration_rate() -> str:
-    settings = get_settings()
-    return per_window(settings.register_rate_limit, settings.register_rate_window)
-
-
-def refresh_rate() -> str:
-    settings = get_settings()
-    return per_window(settings.refresh_rate_limit, settings.refresh_rate_window)
 
 
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]

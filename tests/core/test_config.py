@@ -1,5 +1,4 @@
 import re
-from datetime import timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -127,37 +126,6 @@ class TestOAuthTokenEncryptionKey:
         env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", "encryption-key")
 
         with pytest.raises(ValidationError, match=re.escape("Fernet.generate_key")):
-            Settings(_env_file=None)
-
-
-class TestRateLimits:
-    def test_defaults_are_production_safe(self, env):
-        settings = Settings(_env_file=None)
-
-        assert (settings.login_rate_limit, settings.login_rate_window) == (5, timedelta(minutes=15))
-        assert (settings.register_rate_limit, settings.register_rate_window) == (
-            10,
-            timedelta(hours=1),
-        )
-        assert (settings.refresh_rate_limit, settings.refresh_rate_window) == (
-            30,
-            timedelta(minutes=1),
-        )
-
-    def test_each_endpoint_is_configured_independently(self, env):
-        env.setenv("LOGIN_RATE_LIMIT", "3")
-        env.setenv("REGISTER_RATE_WINDOW", "PT10M")
-
-        settings = Settings(_env_file=None)
-
-        assert settings.login_rate_limit == 3
-        assert settings.register_rate_limit == 10
-        assert settings.register_rate_window == timedelta(minutes=10)
-
-    def test_rejects_a_non_positive_limit(self, env):
-        env.setenv("REFRESH_RATE_LIMIT", "0")
-
-        with pytest.raises(ValidationError):
             Settings(_env_file=None)
 
 

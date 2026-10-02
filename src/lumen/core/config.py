@@ -63,13 +63,6 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     redis_timeout: timedelta = timedelta(milliseconds=250)
 
-    login_rate_limit: int = Field(default=5, gt=0)
-    login_rate_window: timedelta = timedelta(minutes=15)
-    register_rate_limit: int = Field(default=10, gt=0)
-    register_rate_window: timedelta = timedelta(hours=1)
-    refresh_rate_limit: int = Field(default=30, gt=0)
-    refresh_rate_window: timedelta = timedelta(minutes=1)
-
     google_client_id: str
     google_client_secret: SecretStr
     oauth_token_encryption_key: FernetKey

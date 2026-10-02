@@ -1,8 +1,9 @@
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Request, Response, status
 
-from lumen.core.ratelimit import limiter as throttle
+from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
@@ -16,9 +17,6 @@ from lumen.identity.presentation.api.dependencies import (
     LoginUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
-    login_rate,
-    refresh_rate,
-    registration_rate,
 )
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
@@ -32,7 +30,7 @@ router.include_router(oauth.router)
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-@throttle.limit(registration_rate)
+@limit(requests=10, window=timedelta(hours=1))
 async def register(
     request: Request,
     body: RegisterRequest,
@@ -44,7 +42,7 @@ async def register(
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
-@throttle.limit(login_rate)
+@limit(requests=5, window=timedelta(minutes=15))
 async def login(
     request: Request,
     body: LoginRequest,
@@ -59,7 +57,7 @@ async def login(
 
 
 @router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)
-@throttle.limit(refresh_rate)
+@limit(requests=30, window=timedelta(minutes=1))
 async def refresh(
     request: Request,
     refresh_token: Annotated[str, Cookie()],
