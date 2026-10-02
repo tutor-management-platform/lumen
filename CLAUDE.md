@@ -17,9 +17,9 @@ Modules: `identity`, `student`, `workspace`. Shared: `core` (config, db, errors,
 
 | Layer | Holds | May import |
 |---|---|---|
-| `domain` | entities, enums, exceptions, repository/service interfaces | stdlib, `shared` |
-| `application` | use cases (callable classes), DTO commands | `domain`, `core` |
-| `infrastructure` | SQLAlchemy models, mappers, repository impls, security adapters | `domain`, `application`, `core` |
+| `domain` | entities, enums, exceptions, repository interfaces | stdlib, `shared` |
+| `application` | use cases (callable classes), DTO commands, ports to external services with their DTOs (one package per port, e.g. `meeting/`, `provider_token/`) | `domain`, `core` |
+| `infrastructure` | SQLAlchemy models, mappers, repository impls, security adapters, external service adapters | `domain`, `application`, `core` |
 | `presentation` | FastAPI routers, API schemas, DI dependencies | `application`, `core` |
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
