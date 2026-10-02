@@ -18,6 +18,7 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             title=model.title,
             description=model.description,
             meeting_url=model.meeting_url,
+            google_meet_space=model.google_meet_space,
             scheduled_start=model.scheduled_start,
             duration_minutes=model.duration_minutes,
             status=LessonStatus(model.status),
