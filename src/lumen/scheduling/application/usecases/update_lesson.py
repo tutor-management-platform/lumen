@@ -29,14 +29,15 @@ class UpdateLessonUseCase:
         if command.workspace_id is not None:
             await self.get_workspace(tutor_id, command.workspace_id)
 
+        changes = {field: getattr(command, field) for field in command.model_fields_set}
         lesson.update(
-            workspace_id=command.workspace_id or lesson.workspace_id,
-            title=command.title or lesson.title,
-            description=command.description or lesson.description,
-            meeting_url=command.meeting_url or lesson.meeting_url,
+            workspace_id=changes.get("workspace_id", lesson.workspace_id),
+            title=changes.get("title", lesson.title),
+            description=changes.get("description", lesson.description),
+            meeting_url=changes.get("meeting_url", lesson.meeting_url),
             scheduled_start=command.scheduled_start or lesson.scheduled_start,
             duration_minutes=command.duration_minutes or lesson.duration_minutes,
-            price=command.price or lesson.price,
+            price=changes.get("price", lesson.price),
         )
         await self.lesson_repo.update(lesson)
         await self.uow.commit()
