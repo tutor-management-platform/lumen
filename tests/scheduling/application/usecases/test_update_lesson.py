@@ -7,6 +7,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.scheduling.application.dto import UpdateLessonCommand
 from lumen.scheduling.application.usecases import UpdateLessonUseCase
+from lumen.scheduling.domain.entities import Lesson
 from lumen.shared.domain.ids import LessonId
 from lumen.shared.domain.value_objects import Money
 
@@ -17,6 +18,19 @@ PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 @pytest.fixture
 def use_case(uow, lesson_repo, get_workspace) -> UpdateLessonUseCase:
     return UpdateLessonUseCase(uow, lesson_repo, get_workspace)
+
+
+@pytest.fixture
+def filled_lesson(make_lesson, lesson_repo, workspace) -> Lesson:
+    lesson = make_lesson(
+        workspace_id=workspace.id,
+        title="Past simple",
+        description="Bring the workbook",
+        meeting_url="https://meet.lumen.io/abc",
+        price=PRICE,
+    )
+    lesson_repo.get_by_id.return_value = lesson
+    return lesson
 
 
 class TestUpdateLesson:
@@ -48,6 +62,37 @@ class TestUpdateLesson:
         assert updated.scheduled_start == lesson.scheduled_start
         assert updated.duration_minutes == 60
         assert updated.price is None
+
+    async def test_keeps_the_optional_fields_left_out(
+        self, use_case, tutor_id, filled_lesson, workspace
+    ):
+        command = UpdateLessonCommand(duration_minutes=90)
+
+        updated = await use_case(tutor_id, filled_lesson.id, command)
+
+        assert updated.workspace_id == workspace.id
+        assert updated.title == "Past simple"
+        assert updated.description == "Bring the workbook"
+        assert updated.meeting_url == "https://meet.lumen.io/abc"
+        assert updated.price == PRICE
+
+    @pytest.mark.parametrize(
+        "field", ["workspace_id", "title", "description", "meeting_url", "price"]
+    )
+    async def test_clears_an_optional_field_sent_as_none(
+        self, use_case, tutor_id, filled_lesson, field
+    ):
+        updated = await use_case(tutor_id, filled_lesson.id, UpdateLessonCommand(**{field: None}))
+
+        assert getattr(updated, field) is None
+
+    async def test_keeps_the_schedule_sent_as_none(self, use_case, tutor_id, lesson):
+        command = UpdateLessonCommand(scheduled_start=None, duration_minutes=None)
+
+        updated = await use_case(tutor_id, lesson.id, command)
+
+        assert updated.scheduled_start == datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
+        assert updated.duration_minutes == 60
 
     async def test_bumps_the_update_timestamp(self, use_case, tutor_id, lesson):
         before = lesson.updated_at

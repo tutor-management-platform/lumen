@@ -42,6 +42,8 @@ class Lesson(TimestampMixin):
         self.workspace_id = workspace_id
         self.title = title
         self.description = description
+        if meeting_url != self.meeting_url:
+            self.google_meet_space = None
         self.meeting_url = meeting_url
         self.scheduled_start = scheduled_start
         self.duration_minutes = duration_minutes

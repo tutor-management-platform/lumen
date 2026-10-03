@@ -65,6 +65,26 @@ class TestUpdate:
         assert lesson.status is LessonStatus.SCHEDULED
 
 
+class TestUpdateWithGoogleMeet:
+    @pytest.fixture
+    def lesson(self, make_lesson):
+        return make_lesson(
+            meeting_url="https://meet.google.com/abc-mnop-xyz",
+            google_meet_space="spaces/jQCFfuBOdN5z",
+        )
+
+    @pytest.mark.parametrize("meeting_url", ["https://meet.lumen.io/abc", None])
+    def test_forgets_the_meet_space_once_the_link_changes(self, lesson, unchanged, meeting_url):
+        lesson.update(**(unchanged | {"meeting_url": meeting_url}))
+
+        assert lesson.google_meet_space is None
+
+    def test_keeps_the_meet_space_while_the_link_stays(self, lesson, unchanged):
+        lesson.update(**(unchanged | {"title": "Past simple"}))
+
+        assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+
 class TestAssignment:
     @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
     def test_rejects_an_unusable_title(self, lesson, title):

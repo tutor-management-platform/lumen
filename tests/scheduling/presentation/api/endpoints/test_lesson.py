@@ -325,6 +325,43 @@ class TestUpdateLesson:
         assert body["scheduledStart"] == SCHEDULED_START
         assert body["durationMinutes"] == 60
 
+    async def test_clears_the_optional_fields_sent_as_null(self, client, workspace, payload):
+        lesson = (
+            await client.post(
+                "/api/lessons",
+                json=payload
+                | {
+                    "workspaceId": workspace["id"],
+                    "title": "Past simple",
+                    "description": "Bring the workbook",
+                    "meetingUrl": "https://meet.lumen.io/abc",
+                    "price": "150.00",
+                    "currency": "PLN",
+                },
+            )
+        ).json()
+
+        response = await client.patch(
+            f"/api/lessons/{lesson['id']}",
+            json={
+                "workspaceId": None,
+                "title": None,
+                "description": None,
+                "meetingUrl": None,
+                "price": None,
+                "currency": None,
+            },
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["workspaceId"] is None
+        assert body["title"] is None
+        assert body["description"] is None
+        assert body["meetingUrl"] is None
+        assert body["price"] is None
+        assert body["currency"] is None
+
     async def test_moves_the_lesson_to_the_workspace(self, client, workspace, payload):
         lesson = (await client.post("/api/lessons", json=payload)).json()
 
@@ -348,6 +385,16 @@ class TestUpdateLesson:
 
     async def test_rejects_a_price_without_a_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": "150.00"})
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_currency_without_a_price(self, client, lesson):
+        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"currency": "PLN"})
+
+        assert response.status_code == 400
+
+    async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
+        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
 
         assert response.status_code == 400
 

@@ -54,20 +54,16 @@ class UpdateLessonRequest(BaseSchema):
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        if (self.price is None) != (self.currency is None):
+        half_sent = len({"price", "currency"} & self.model_fields_set) == 1
+        if half_sent or (self.price is None) != (self.currency is None):
             raise ValueError("price and currency must be given together")
         return self
 
     def to_command(self) -> UpdateLessonCommand:
-        return UpdateLessonCommand(
-            workspace_id=self.workspace_id,
-            title=self.title,
-            description=self.description,
-            meeting_url=self.meeting_url,
-            scheduled_start=self.scheduled_start,
-            duration_minutes=self.duration_minutes,
-            price=Money.of(self.price, self.currency),
-        )
+        changes = self.model_dump(exclude_unset=True, exclude={"price", "currency"})
+        if "price" in self.model_fields_set:
+            changes["price"] = Money.of(self.price, self.currency)
+        return UpdateLessonCommand(**changes)
 
 
 class LessonSummaryResponse(BaseSchema):
