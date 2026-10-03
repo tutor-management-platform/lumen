@@ -129,6 +129,16 @@ class TestOAuthTokenEncryptionKey:
             Settings(_env_file=None)
 
 
+class TestForwardedAllowIps:
+    def test_trusts_only_localhost_by_default(self, env):
+        assert Settings(_env_file=None).forwarded_allow_ips == ["127.0.0.1"]
+
+    def test_parses_comma_separated_list(self, env):
+        env.setenv("FORWARDED_ALLOW_IPS", "10.0.0.0/8, 172.16.0.1")
+
+        assert Settings(_env_file=None).forwarded_allow_ips == ["10.0.0.0/8", "172.16.0.1"]
+
+
 class TestGoogleScopes:
     def test_asks_for_the_profile_on_login_by_default(self, env):
         assert Settings(_env_file=None).google_scope == "openid email profile"

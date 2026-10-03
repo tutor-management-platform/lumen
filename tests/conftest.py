@@ -9,8 +9,10 @@ import httpx
 import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.redis import RedisContainer
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
@@ -34,7 +36,9 @@ TEST_ENV = {
     "S3_BUCKET": "lumen-test",
 }
 
-CONTAINER_FIXTURES = frozenset({"postgres", "database_env", "alembic", "session", "client"})
+CONTAINER_FIXTURES = frozenset(
+    {"postgres", "redis", "database_env", "alembic", "session", "client"}
+)
 
 
 def pytest_collection_modifyitems(items):
@@ -65,6 +69,26 @@ def settings(monkeypatch) -> Settings:
 def postgres() -> Iterator[PostgresContainer]:
     with PostgresContainer("postgres:17-alpine") as container:
         yield container
+
+
+@pytest.fixture(scope="session")
+def redis() -> Iterator[RedisContainer]:
+    with RedisContainer("redis:7-alpine") as container:
+        yield container
+
+
+def redis_url(container: RedisContainer) -> str:
+    return f"redis://{container.get_container_host_ip()}:{container.get_exposed_port(6379)}/0"
+
+
+@pytest.fixture
+async def redis_client(redis: RedisContainer) -> AsyncIterator[Redis]:
+    client = Redis(host=redis.get_container_host_ip(), port=int(redis.get_exposed_port(6379)))
+    try:
+        yield client
+        await client.flushdb()
+    finally:
+        await client.aclose()
 
 
 @pytest.fixture(scope="session")
@@ -180,13 +204,14 @@ def file_storage() -> FakeFileStorage:
 
 
 @pytest.fixture
-def app(alembic, database_env, test_env, monkeypatch, file_storage) -> FastAPI:
+def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis_client) -> FastAPI:
     alembic("upgrade", "head")
 
     for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     for key in DATABASE_KEYS:
         monkeypatch.setenv(key, database_env[key])
+    monkeypatch.setenv("REDIS_URL", redis_url(redis))
 
     _clear_caches()
     app = create_app()
