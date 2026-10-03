@@ -1,7 +1,9 @@
+from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
+from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
@@ -28,22 +30,26 @@ router.include_router(oauth.router)
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
+@limit(requests=10, window=timedelta(hours=1))
 async def register(
-    request: RegisterRequest,
+    request: Request,
+    body: RegisterRequest,
     use_case: RegisterUserUseCaseDep,
 ) -> Response:
-    await use_case(RegisterUserCommand(**request.model_dump()))
+    await use_case(RegisterUserCommand(**body.model_dump()))
 
     return Response(status_code=status.HTTP_201_CREATED)
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
+@limit(requests=5, window=timedelta(minutes=15))
 async def login(
-    request: LoginRequest,
+    request: Request,
+    body: LoginRequest,
     use_case: LoginUseCaseDep,
     cookie_manager: CookieManagerDep,
 ) -> Response:
-    tokens = await use_case(LoginCommand(**request.model_dump()))
+    tokens = await use_case(LoginCommand(**body.model_dump()))
 
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     cookie_manager.set_auth_cookies(response, tokens)
@@ -51,7 +57,9 @@ async def login(
 
 
 @router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)
+@limit(requests=30, window=timedelta(minutes=1))
 async def refresh(
+    request: Request,
     refresh_token: Annotated[str, Cookie()],
     use_case: RefreshTokenUseCaseDep,
     cookie_manager: CookieManagerDep,

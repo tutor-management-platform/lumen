@@ -36,6 +36,9 @@ class OAuthConnection(TimestampMixin):
             self.scope = scope
         self.updated_at = utcnow()
 
+    def has_scope(self, scope: str) -> bool:
+        return scope in (self.scope or "").split()
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, OAuthConnection):
             return NotImplemented

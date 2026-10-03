@@ -8,7 +8,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
 GOOGLE_METADATA_URL = "https://accounts.google.com/.well-known/openid-configuration"
-GOOGLE_SCOPE = "openid email profile"
 
 
 def _split_csv(value: str | list[str]) -> list[str]:
@@ -58,11 +57,18 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     cors_allowed_origins: CommaSeparated = ["http://localhost:5173"]
+    forwarded_allow_ips: CommaSeparated = ["127.0.0.1"]
+
+    redis_url: str = "redis://localhost:6379/0"
+    redis_timeout: timedelta = timedelta(milliseconds=250)
 
     google_client_id: str
     google_client_secret: SecretStr
+    google_scope: str = "openid email profile"
+    google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
+    oauth_meet_redirect_url: str = "http://localhost:5173/schedule"
     oauth_redirect_uri: str | None = None
     oauth_state_max_age: int = 600
     session_secret: SecretStr = Field(min_length=32)

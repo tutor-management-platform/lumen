@@ -2,9 +2,13 @@ from typing import Any
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import Workspace, WorkspaceMembership
+from lumen.workspace.domain.entities import Workspace, WorkspaceMaterial, WorkspaceMembership
 from lumen.workspace.domain.enums import WorkspaceStatus
-from lumen.workspace.infrastructure.db.models import WorkspaceMembershipModel, WorkspaceModel
+from lumen.workspace.infrastructure.db.models import (
+    WorkspaceMaterialModel,
+    WorkspaceMembershipModel,
+    WorkspaceModel,
+)
 
 
 class WorkspaceMapper(BaseMapper[Workspace, WorkspaceModel]):
@@ -34,3 +38,4 @@ class WorkspaceMapper(BaseMapper[Workspace, WorkspaceModel]):
 
 workspace_mapper = WorkspaceMapper()
 membership_mapper = BaseMapper(WorkspaceMembership, WorkspaceMembershipModel)
+workspace_material_mapper = BaseMapper(WorkspaceMaterial, WorkspaceMaterialModel)

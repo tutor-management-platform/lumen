@@ -134,3 +134,24 @@ class TestExpiry:
         )
 
         assert connection.token_expires_at == past
+
+
+MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
+
+
+class TestScope:
+    def test_finds_a_granted_scope(self, connection):
+        granted = connection.model_copy(update={"scope": f"openid email {MEET_SCOPE}"})
+
+        assert granted.has_scope(MEET_SCOPE)
+
+    def test_misses_a_scope_that_was_not_granted(self, connection):
+        assert not connection.has_scope(MEET_SCOPE)
+
+    def test_matches_whole_scopes_only(self, connection):
+        longer = connection.model_copy(update={"scope": f"{MEET_SCOPE}.extra"})
+
+        assert not longer.has_scope(MEET_SCOPE)
+
+    def test_has_no_scope_without_a_recorded_grant(self, connection):
+        assert not connection.model_copy(update={"scope": None}).has_scope(MEET_SCOPE)

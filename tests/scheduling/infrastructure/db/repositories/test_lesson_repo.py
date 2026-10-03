@@ -48,6 +48,31 @@ class TestSave:
         assert loaded.meeting_url == "https://meet.lumen.io/abc"
         assert loaded.price == PRICE
 
+    async def test_round_trips_the_google_meet_space(self, lessons, make_lesson):
+        lesson = make_lesson(google_meet_space="spaces/jQCFfuBOdN5z")
+
+        await lessons.create(lesson)
+
+        assert (await lessons.get_by_id(lesson.id)).google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    async def test_an_update_keeps_the_google_meet_space(self, lessons, make_lesson):
+        lesson = make_lesson(google_meet_space="spaces/jQCFfuBOdN5z")
+        await lessons.create(lesson)
+        loaded = await lessons.get_by_id(lesson.id)
+
+        loaded.update(
+            workspace_id=None,
+            title="Moved",
+            description=None,
+            meeting_url=loaded.meeting_url,
+            scheduled_start=loaded.scheduled_start,
+            duration_minutes=45,
+            price=None,
+        )
+        await lessons.update(loaded)
+
+        assert (await lessons.get_by_id(lesson.id)).google_meet_space == "spaces/jQCFfuBOdN5z"
+
     async def test_keeps_a_missing_price_empty(self, lessons, lesson):
         await lessons.create(lesson)
 

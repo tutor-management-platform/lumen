@@ -8,9 +8,11 @@ from fastapi.routing import APIRoute
 from pydantic.alias_generators import to_camel
 from scalar_fastapi import get_scalar_api_reference
 from starlette.middleware.sessions import SessionMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
+from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
@@ -48,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.oauth = build_oauth_registry(settings)
+    app.state.limiter = bind_storage(settings)
 
     register_exception_handlers(app)
 
@@ -67,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
         allow_credentials=True,
     )
+
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.forwarded_allow_ips)
 
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(material_router, prefix=API_PREFIX)

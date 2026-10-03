@@ -9,6 +9,7 @@ from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
 from lumen.workspace.domain.interfaces.repositories import (
+    WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
     WorkspaceRepository,
 )
@@ -27,6 +28,25 @@ def membership_repo() -> AsyncMock:
     repo.exists.return_value = False
     repo.list_by_workspace.return_value = []
     return repo
+
+
+@pytest.fixture
+def attachment_repo() -> AsyncMock:
+    repo = AsyncMock(spec=WorkspaceMaterialRepository)
+    repo.exists.return_value = False
+    repo.list_by_workspace.return_value = []
+    repo.count_by_workspace.return_value = 0
+    return repo
+
+
+@pytest.fixture
+def get_material(material) -> AsyncMock:
+    return AsyncMock(return_value=material)
+
+
+@pytest.fixture
+def get_materials_by_ids() -> AsyncMock:
+    return AsyncMock(return_value=[])
 
 
 @pytest.fixture

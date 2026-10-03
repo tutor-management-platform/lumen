@@ -1,6 +1,21 @@
-from uuid import uuid4
+from datetime import timedelta
+from uuid import UUID, uuid4
 
 import pytest
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lumen.core.db.session import get_engine
+from lumen.core.errors import ExternalServiceError
+from lumen.identity.application.provider_token import ProviderAccessToken
+from lumen.identity.domain.entities import OAuthConnection
+from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.infrastructure.security import FernetTokenEncryptor
+from lumen.identity.presentation.api.dependencies import get_provider_token_refresher
+from lumen.scheduling.application.meeting import Meeting
+from lumen.scheduling.presentation.api.dependencies import get_meeting_provider
+from lumen.shared.domain.mixins import utcnow
 
 SCHEDULED_START = "2026-09-01T17:00:00Z"
 
@@ -310,6 +325,43 @@ class TestUpdateLesson:
         assert body["scheduledStart"] == SCHEDULED_START
         assert body["durationMinutes"] == 60
 
+    async def test_clears_the_optional_fields_sent_as_null(self, client, workspace, payload):
+        lesson = (
+            await client.post(
+                "/api/lessons",
+                json=payload
+                | {
+                    "workspaceId": workspace["id"],
+                    "title": "Past simple",
+                    "description": "Bring the workbook",
+                    "meetingUrl": "https://meet.lumen.io/abc",
+                    "price": "150.00",
+                    "currency": "PLN",
+                },
+            )
+        ).json()
+
+        response = await client.patch(
+            f"/api/lessons/{lesson['id']}",
+            json={
+                "workspaceId": None,
+                "title": None,
+                "description": None,
+                "meetingUrl": None,
+                "price": None,
+                "currency": None,
+            },
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["workspaceId"] is None
+        assert body["title"] is None
+        assert body["description"] is None
+        assert body["meetingUrl"] is None
+        assert body["price"] is None
+        assert body["currency"] is None
+
     async def test_moves_the_lesson_to_the_workspace(self, client, workspace, payload):
         lesson = (await client.post("/api/lessons", json=payload)).json()
 
@@ -333,6 +385,16 @@ class TestUpdateLesson:
 
     async def test_rejects_a_price_without_a_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": "150.00"})
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_currency_without_a_price(self, client, lesson):
+        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"currency": "PLN"})
+
+        assert response.status_code == 400
+
+    async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
+        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
 
         assert response.status_code == 400
 
@@ -364,3 +426,169 @@ class TestDeleteLesson:
         client.cookies.clear()
 
         assert (await client.delete(f"/api/lessons/{lesson['id']}")).status_code == 401
+
+
+MEET = "https://meet.google.com/abc-mnop-xyz"
+MEET_SCOPE = "openid email profile https://www.googleapis.com/auth/meetings.space.created"
+
+
+class FakeMeetProvider:
+    def __init__(self) -> None:
+        self.tokens: list[str] = []
+        self.failure: Exception | None = None
+
+    async def create_meeting(self, access_token) -> Meeting:
+        self.tokens.append(access_token)
+        if self.failure:
+            raise self.failure
+        return Meeting(space_name="spaces/jQCFfuBOdN5z", url=MEET)
+
+
+@pytest.fixture
+def meet(app) -> FakeMeetProvider:
+    provider = FakeMeetProvider()
+    app.dependency_overrides[get_meeting_provider] = lambda: provider
+    return provider
+
+
+@pytest.fixture
+def store_connection(client, signed_in, test_env):
+    encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
+
+    async def store(**overrides) -> None:
+        user_id = (await client.get("/api/users/me")).json()["id"]
+        defaults = {
+            "user_id": user_id,
+            "provider": OAuthProvider.GOOGLE,
+            "provider_user_id": "108371829371",
+            "access_token": "ya29.access",
+            "refresh_token": "1//0e-refresh",
+            "token_expires_at": utcnow() + timedelta(hours=1),
+            "scope": MEET_SCOPE,
+        }
+        async with AsyncSession(get_engine()) as session:
+            await SqlAlchemyOAuthConnectionRepository(session, encryptor).create(
+                OAuthConnection(**(defaults | overrides))
+            )
+            await session.commit()
+
+    return store
+
+
+@pytest.fixture
+async def meet_connected(store_connection) -> None:
+    await store_connection()
+
+
+class FakeTokenRefresher:
+    async def refresh(self, refresh_token) -> ProviderAccessToken:
+        return ProviderAccessToken(
+            access_token="ya29.refreshed",
+            expires_at=utcnow() + timedelta(hours=1),
+            scope=MEET_SCOPE,
+        )
+
+
+async def stored_access_token(test_env) -> str | None:
+    encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
+    async with get_engine().begin() as connection:
+        ciphertext = (
+            await connection.execute(sa.text("SELECT access_token_encrypted FROM oauth_connection"))
+        ).scalar_one()
+    return encryptor.decrypt(ciphertext)
+
+
+async def stored_meet_space(lesson_id: str) -> str | None:
+    async with get_engine().begin() as connection:
+        return (
+            await connection.execute(
+                sa.text("SELECT google_meet_space FROM lesson WHERE id = :id"),
+                {"id": UUID(lesson_id)},
+            )
+        ).scalar_one()
+
+
+class TestCreateLessonWithGoogleMeet:
+    async def test_attaches_a_generated_meet_link(self, client, meet_connected, meet, payload):
+        response = await client.post("/api/lessons", json=payload)
+
+        assert response.status_code == 201
+        assert response.json()["meetingUrl"] == MEET
+
+    async def test_remembers_the_meet_space(self, client, meet_connected, meet, payload):
+        body = (await client.post("/api/lessons", json=payload)).json()
+
+        assert await stored_meet_space(body["id"]) == "spaces/jQCFfuBOdN5z"
+
+    async def test_keeps_the_space_out_of_the_response(self, client, meet_connected, meet, payload):
+        body = (await client.post("/api/lessons", json=payload)).json()
+
+        assert "googleMeetSpace" not in body
+
+    async def test_creates_the_meeting_with_the_tutors_stored_token(
+        self, client, meet_connected, meet, payload
+    ):
+        await client.post("/api/lessons", json=payload)
+
+        assert meet.tokens == ["ya29.access"]
+
+    async def test_keeps_a_link_the_tutor_typed(self, client, meet_connected, meet, payload):
+        body = (
+            await client.post("/api/lessons", json=payload | {"meetingUrl": "https://zoom.us/j/1"})
+        ).json()
+
+        assert body["meetingUrl"] == "https://zoom.us/j/1"
+        assert meet.tokens == []
+
+    async def test_creates_the_lesson_when_google_fails(
+        self, client, meet_connected, meet, payload
+    ):
+        meet.failure = ExternalServiceError("Google Meet answered 503")
+
+        response = await client.post("/api/lessons", json=payload)
+
+        assert response.status_code == 201
+        assert response.json()["meetingUrl"] is None
+
+    async def test_skips_google_for_a_tutor_without_meet_access(
+        self, client, signed_in, meet, payload
+    ):
+        body = (await client.post("/api/lessons", json=payload)).json()
+
+        assert body["meetingUrl"] is None
+        assert meet.tokens == []
+
+    async def test_never_borrows_another_tutors_google_account(
+        self, client, meet_connected, meet, payload
+    ):
+        eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
+        await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
+        await client.post("/api/auth/login", json=eve)
+
+        body = (await client.post("/api/lessons", json=payload)).json()
+
+        assert body["meetingUrl"] is None
+        assert meet.tokens == []
+
+    async def test_saves_a_refreshed_token_together_with_the_lesson(
+        self, app, client, store_connection, meet, payload, test_env
+    ):
+        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
+        app.dependency_overrides[get_provider_token_refresher] = FakeTokenRefresher
+
+        response = await client.post("/api/lessons", json=payload)
+
+        assert response.json()["meetingUrl"] == MEET
+        assert meet.tokens == ["ya29.refreshed"]
+        assert await stored_access_token(test_env) == "ya29.refreshed"
+
+    async def test_creates_the_lesson_when_the_tutor_has_two_google_connections(
+        self, client, store_connection, meet, payload
+    ):
+        await store_connection()
+        await store_connection(provider_user_id="another-google-account")
+
+        response = await client.post("/api/lessons", json=payload)
+
+        assert response.status_code == 201
+        assert response.json()["meetingUrl"] is None

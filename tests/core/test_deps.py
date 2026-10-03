@@ -1,6 +1,7 @@
+import httpx
 import pytest
 
-from lumen.core.deps import get_page_request
+from lumen.core.deps import get_http_client, get_page_request
 from lumen.core.schemas.pagination import DEFAULT_SIZE, MAX_SIZE
 
 
@@ -20,3 +21,20 @@ class TestGetPageRequest:
     @pytest.mark.parametrize(("size", "expected"), [(MAX_SIZE + 1, MAX_SIZE), (MAX_SIZE, MAX_SIZE)])
     def test_clamps_an_oversized_page(self, size, expected):
         assert get_page_request(size=size).size == expected
+
+
+class TestGetHttpClient:
+    async def test_gives_up_on_a_slow_service_after_five_seconds(self):
+        dependency = get_http_client()
+        client = await anext(dependency)
+
+        assert client.timeout == httpx.Timeout(5)
+        await dependency.aclose()
+
+    async def test_closes_the_client_after_the_request(self):
+        dependency = get_http_client()
+        client = await anext(dependency)
+
+        await dependency.aclose()
+
+        assert client.is_closed
