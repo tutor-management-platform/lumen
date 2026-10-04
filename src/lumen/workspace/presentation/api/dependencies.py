@@ -6,14 +6,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
 from lumen.material.presentation.api import (
     GetMaterialsByIdsUseCaseDep,
     GetMaterialUseCaseDep,
 )
-from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import (
+    HomeworkId,
+    MaterialId,
+    SubmissionAttachmentId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
 from lumen.student.presentation.api import TutorStudentRepositoryDep
+from lumen.workspace.application.dto.homework_submission import (
+    SubmissionReceipt,
+    SubmitHomeworkCommand,
+)
 
 # Workspace imports
 from lumen.workspace.application.dto.workspace import (
@@ -40,17 +52,28 @@ from lumen.workspace.application.usecases import (
 # Homework imports
 from lumen.workspace.application.usecases.create_homework import CreateHomeworkUseCase
 from lumen.workspace.application.usecases.delete_homework import DeleteHomeworkUseCase
+from lumen.workspace.application.usecases.get_assigned_homework import GetAssignedHomeworkUseCase
+from lumen.workspace.application.usecases.get_homework_submission import (
+    GetHomeworkSubmissionUseCase,
+)
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
+from lumen.workspace.application.usecases.get_submission_attachment_download_url import (
+    GetSubmissionAttachmentDownloadUrlUseCase,
+)
+from lumen.workspace.application.usecases.submit_homework import SubmitHomeworkUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
-from lumen.workspace.domain.entities import Workspace
+from lumen.workspace.domain.entities import HomeworkSubmission, Workspace
+from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
+    HomeworkSubmissionRepository,
     WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
     WorkspaceRepository,
 )
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.infrastructure.db.repositories import (
+    SqlAlchemyHomeworkSubmissionRepository,
     SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
@@ -91,6 +114,15 @@ WorkspaceMaterialRepositoryDep = Annotated[
     WorkspaceMaterialRepository, Depends(get_workspace_material_repository)
 ]
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
+
+
+def get_homework_submission_repository(session: SessionDep) -> HomeworkSubmissionRepository:
+    return SqlAlchemyHomeworkSubmissionRepository(session)
+
+
+HomeworkSubmissionRepositoryDep = Annotated[
+    HomeworkSubmissionRepository, Depends(get_homework_submission_repository)
+]
 
 # --------------------------------------------------------------------------------
 # Workspace Use Cases
@@ -296,3 +328,59 @@ def get_get_homeworks_use_case(
 
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
+
+
+# --------------------------------------------------------------------------------
+# Homework Submission Use Cases
+# --------------------------------------------------------------------------------
+
+
+def get_assigned_homework_use_case(
+    homework_repo: HomeworkRepositoryDep, workspace_repo: WorkspaceRepositoryDep
+) -> GetAssignedHomeworkUseCase:
+    return GetAssignedHomeworkUseCase(homework_repo, workspace_repo)
+
+
+GetAssignedHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId], Homework], Depends(get_assigned_homework_use_case)
+]
+
+
+def get_submit_homework_use_case(
+    uow: UowDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_assigned_homework: GetAssignedHomeworkUseCaseDep,
+) -> SubmitHomeworkUseCase:
+    return SubmitHomeworkUseCase(uow, submission_repo, storage, get_assigned_homework)
+
+
+SubmitHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, SubmitHomeworkCommand], SubmissionReceipt],
+    Depends(get_submit_homework_use_case),
+]
+
+
+def get_homework_submission_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    get_assigned_homework: GetAssignedHomeworkUseCaseDep,
+) -> GetHomeworkSubmissionUseCase:
+    return GetHomeworkSubmissionUseCase(submission_repo, get_assigned_homework)
+
+
+GetHomeworkSubmissionUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId], HomeworkSubmission],
+    Depends(get_homework_submission_use_case),
+]
+
+
+def get_submission_attachment_download_url_use_case(
+    storage: FileStorageDep, get_submission: GetHomeworkSubmissionUseCaseDep
+) -> GetSubmissionAttachmentDownloadUrlUseCase:
+    return GetSubmissionAttachmentDownloadUrlUseCase(storage, get_submission)
+
+
+GetSubmissionAttachmentDownloadUrlUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, SubmissionAttachmentId], str],
+    Depends(get_submission_attachment_download_url_use_case),
+]
