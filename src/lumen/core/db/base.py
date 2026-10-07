@@ -18,6 +18,7 @@ ID_TYPES = (
     ids.WorkspaceMembershipId,
     ids.TutorStudentId,
     ids.HomeworkId,
+    ids.HomeworkAttachmentId,
     ids.LessonId,
     ids.MaterialId,
     ids.MaterialCategoryId,
