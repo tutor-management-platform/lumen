@@ -165,6 +165,7 @@ def _clear_caches() -> None:
 
 class FakeFileStorage(FileStorage):
     def __init__(self) -> None:
+        self.uploaded: list[str] = []
         self.deleted: list[str] = []
 
     async def generate_presigned_upload_url(
@@ -176,6 +177,7 @@ class FakeFileStorage(FileStorage):
         expires_in: timedelta | None = None,
     ) -> PresignedUpload:
         key = f"{prefix.strip('/')}/{filename}"
+        self.uploaded.append(key)
         return PresignedUpload(
             key=key,
             url=f"https://storage.test/{key}?signature=upload",
@@ -195,7 +197,11 @@ class FakeFileStorage(FileStorage):
         self.deleted.append(key)
 
     async def list_object_keys(self, prefix: str) -> list[str]:
-        return []
+        return [
+            key
+            for key in self.uploaded
+            if key.startswith(f"{prefix.strip('/')}/") and key not in self.deleted
+        ]
 
 
 @pytest.fixture
