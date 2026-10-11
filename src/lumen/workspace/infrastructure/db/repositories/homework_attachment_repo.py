@@ -16,7 +16,7 @@ class SqlAlchemyHomeworkAttachmentRepository(HomeworkAttachmentRepository):
 
     async def create(self, attachment: HomeworkAttachment) -> None:
         await self.session.execute(
-            insert(HomeworkAttachmentModel).values(**attachment.model_dump(mode="python"))
+            insert(HomeworkAttachmentModel).values(**attachment.model_dump())
         )
 
     async def get(
