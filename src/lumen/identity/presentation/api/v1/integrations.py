@@ -26,8 +26,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
 CALLBACK_ROUTE = "integration_callback"
-LINK_SESSION_KEY = "oauth_link_user_id"
-LINK_SCOPE_KEY = "oauth_link_scope"
+CONSENT_SESSION_KEY = "integration_consent_{provider}"
 
 
 @router.get("")
@@ -61,8 +60,10 @@ async def connect_integration(
         log.warning("Could not start the %s consent", provider, exc_info=True)
         return failure_redirect(settings.oauth_meet_redirect_url, error)
 
-    request.session[LINK_SESSION_KEY] = str(tutor_id)
-    request.session[LINK_SCOPE_KEY] = scope
+    request.session[CONSENT_SESSION_KEY.format(provider=provider)] = {
+        "user_id": str(tutor_id),
+        "scope": scope,
+    }
     return response
 
 
@@ -75,13 +76,12 @@ async def integration_callback(
     uow: UowDep,
     settings: SettingsDep,
 ) -> RedirectResponse:
-    tutor_id = request.session.pop(LINK_SESSION_KEY, None)
-    requested_scope = request.session.pop(LINK_SCOPE_KEY, "")
+    consent = request.session.pop(CONSENT_SESSION_KEY.format(provider=provider), None)
     try:
-        if tutor_id is None:
+        if consent is None:
             raise InvalidStateError("No integration consent is in progress")
         info = await clients[provider].complete(request)
-        await use_case(UserId(UUID(tutor_id)), info, requested_scope)
+        await use_case(UserId(UUID(consent["user_id"])), info, consent["scope"])
     except Exception as error:
         await uow.rollback()
         log.warning("The %s consent failed", provider, exc_info=True)

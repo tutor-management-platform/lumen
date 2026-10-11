@@ -1,9 +1,12 @@
+import json
+from base64 import b64decode
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 import sqlalchemy as sa
 from authlib.integrations.base_client import OAuthError
+from itsdangerous import TimestampSigner
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import get_settings
@@ -14,6 +17,7 @@ from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
 from lumen.identity.presentation.api.dependencies import get_token_revokers
+from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
 
 SETTINGS_PAGE = "http://localhost:5173/settings"
@@ -83,6 +87,11 @@ async def stored_tokens() -> sa.Row:
                 )
             )
         ).one()
+
+
+def oauth_session(client) -> dict:
+    signer = TimestampSigner(get_settings().session_secret.get_secret_value())
+    return json.loads(b64decode(signer.unsign(client.cookies[OAUTH_SESSION_COOKIE])))
 
 
 def google(body: list[dict]) -> dict:
@@ -196,6 +205,18 @@ class TestConnect:
 
         query = parse_qs(urlparse(response.headers["location"]).query)
         assert query["redirect_uri"] == ["https://api.lumen.io/api/integrations/GOOGLE/callback"]
+
+    async def test_keeps_the_consent_apart_from_other_providers(
+        self, offline_google, client, signed_in
+    ):
+        user_id = (await client.get("/api/users/me")).json()["id"]
+
+        await client.get(CONNECT, params={"permission": "MEET"})
+
+        assert oauth_session(client)["integration_consent_GOOGLE"] == {
+            "user_id": user_id,
+            "scope": f"openid email profile {MEET_SCOPE}",
+        }
 
     async def test_sends_the_tutor_back_when_google_cannot_be_reached(
         self, google_is_unreachable, client, signed_in
