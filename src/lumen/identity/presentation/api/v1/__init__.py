@@ -1,3 +1,3 @@
-from lumen.identity.presentation.api.v1 import auth, oauth, user
+from lumen.identity.presentation.api.v1 import auth, integrations, oauth, user
 
-__all__ = ["auth", "oauth", "user"]
+__all__ = ["auth", "integrations", "oauth", "user"]

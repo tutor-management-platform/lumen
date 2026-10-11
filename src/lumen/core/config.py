@@ -28,9 +28,6 @@ def _fernet_key(value: SecretStr) -> SecretStr:
 
 
 def _blank_to_none(value: object) -> object:
-    # An env file carries "S3_ACCESS_KEY_ID=" as an empty string. Botocore reads a
-    # blank key as one the caller supplied on purpose and then fails on the missing
-    # secret instead of looking for the instance role.
     return None if value == "" else value
 
 
@@ -68,8 +65,9 @@ class Settings(BaseSettings):
     google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
-    oauth_meet_redirect_url: str = "http://localhost:5173/schedule"
+    oauth_meet_redirect_url: str = "http://localhost:5173/settings"
     oauth_redirect_uri: str | None = None
+    oauth_integration_redirect_uri: str | None = None
     oauth_state_max_age: int = 600
     session_secret: SecretStr = Field(min_length=32)
 

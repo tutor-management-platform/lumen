@@ -4,14 +4,16 @@ from uuid import uuid4
 import pytest
 
 from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.usecases.auth import LinkGoogleAccountUseCase
+from lumen.identity.application.usecases.integrations import LinkProviderAccountUseCase
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.domain.exceptions import OAuthAccountConflictError
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 
-MEET = "openid email profile https://www.googleapis.com/auth/meetings.space.created"
+MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
+CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+MEET = f"openid email profile {MEET_SCOPE}"
 
 
 @pytest.fixture
@@ -28,8 +30,8 @@ def info() -> OAuthUserInfo:
 
 
 @pytest.fixture
-def use_case(uow, oauth_connection_repo) -> LinkGoogleAccountUseCase:
-    return LinkGoogleAccountUseCase(uow, oauth_connection_repo)
+def use_case(uow, oauth_connection_repo) -> LinkProviderAccountUseCase:
+    return LinkProviderAccountUseCase(uow, oauth_connection_repo)
 
 
 @pytest.fixture
@@ -50,22 +52,40 @@ class TestFirstConnection:
     async def test_links_the_google_account_to_the_user(
         self, use_case, oauth_connection_repo, uow, user, info
     ):
-        await use_case(user.id, info)
+        await use_case(user.id, info, MEET)
 
         created = oauth_connection_repo.create.await_args.args[0]
         assert created.user_id == user.id
         assert created.provider_user_id == "google-sub-1"
         assert created.provider_account_email == "ada.work@gmail.com"
         assert created.refresh_token == "meet-refresh"
-        assert created.has_scope("https://www.googleapis.com/auth/meetings.space.created")
+        assert created.has_scope(MEET_SCOPE)
         uow.commit.assert_awaited_once()
+
+    async def test_enables_only_what_was_asked_for(
+        self, use_case, oauth_connection_repo, user, info
+    ):
+        granted_earlier = info.model_copy(update={"scope": f"{MEET} {CALENDAR_SCOPE}"})
+
+        await use_case(user.id, granted_earlier, MEET)
+
+        created = oauth_connection_repo.create.await_args.args[0]
+        assert not created.has_scope(CALENDAR_SCOPE)
+
+    async def test_enables_nothing_the_tutor_unticked_on_the_consent_screen(
+        self, use_case, oauth_connection_repo, user, info
+    ):
+        await use_case(user.id, info.model_copy(update={"scope": "openid email profile"}), MEET)
+
+        created = oauth_connection_repo.create.await_args.args[0]
+        assert not created.has_scope(MEET_SCOPE)
 
 
 class TestReconnection:
     async def test_stores_the_new_grant(
         self, use_case, own_connection, oauth_connection_repo, uow, user, info
     ):
-        await use_case(user.id, info)
+        await use_case(user.id, info, MEET)
 
         oauth_connection_repo.update.assert_awaited_once_with(own_connection)
         oauth_connection_repo.create.assert_not_awaited()
@@ -76,9 +96,23 @@ class TestReconnection:
     async def test_keeps_the_refresh_token_when_google_sends_none(
         self, use_case, own_connection, user, info
     ):
-        await use_case(user.id, info.model_copy(update={"refresh_token": None}))
+        await use_case(user.id, info.model_copy(update={"refresh_token": None}), MEET)
 
         assert own_connection.refresh_token == "first-consent-refresh"
+
+    async def test_keeps_a_permission_enabled_earlier(self, use_case, own_connection, user, info):
+        own_connection.scope = f"openid email profile {CALENDAR_SCOPE}"
+
+        await use_case(user.id, info.model_copy(update={"scope": f"{MEET} {CALENDAR_SCOPE}"}), MEET)
+
+        assert own_connection.has_scopes([MEET_SCOPE, CALENDAR_SCOPE])
+
+    async def test_does_not_bring_back_a_permission_the_tutor_turned_off(
+        self, use_case, own_connection, user, info
+    ):
+        await use_case(user.id, info.model_copy(update={"scope": f"{MEET} {CALENDAR_SCOPE}"}), MEET)
+
+        assert not own_connection.has_scope(CALENDAR_SCOPE)
 
 
 class TestConflicts:
@@ -86,7 +120,7 @@ class TestConflicts:
         self, use_case, own_connection, oauth_connection_repo, uow, info
     ):
         with pytest.raises(OAuthAccountConflictError):
-            await use_case(UserId(uuid4()), info)
+            await use_case(UserId(uuid4()), info, MEET)
 
         oauth_connection_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
@@ -99,7 +133,7 @@ class TestConflicts:
         )
 
         with pytest.raises(OAuthAccountConflictError):
-            await use_case(user.id, info)
+            await use_case(user.id, info, MEET)
 
         oauth_connection_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
