@@ -62,7 +62,6 @@ from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCa
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
 from lumen.workspace.domain.entities import Workspace
-from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
@@ -351,7 +350,7 @@ def get_owned_homework_use_case(
 
 
 GetOwnedHomeworkUseCaseDep = Annotated[
-    UseCase[[UserId, HomeworkId], Homework], Depends(get_owned_homework_use_case)
+    GetOwnedHomeworkUseCase, Depends(get_owned_homework_use_case)
 ]
 
 

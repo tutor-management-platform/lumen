@@ -4,9 +4,8 @@ from uuid import UUID
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import StorageUnavailableError
 from lumen.core.storage import FileStorage
-from lumen.core.usecase import UseCase
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, UserId
-from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -22,7 +21,7 @@ class DetachFromHomeworkUseCase:
         attachment_repo: HomeworkAttachmentRepository,
         homework_material_repo: HomeworkMaterialRepository,
         storage: FileStorage,
-        get_owned_homework: UseCase[[UserId, HomeworkId], Homework],
+        get_owned_homework: GetOwnedHomeworkUseCase,
     ) -> None:
         self.uow = uow
         self.attachment_repo = attachment_repo

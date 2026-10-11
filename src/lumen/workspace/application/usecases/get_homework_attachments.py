@@ -1,8 +1,7 @@
-from lumen.core.usecase import UseCase
-from lumen.material.domain.entities import Material
-from lumen.shared.domain.ids import HomeworkId, MaterialId, UserId
+from lumen.material.application.usecases import GetMaterialsByIdsUseCase
+from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.workspace.application.dto import HomeworkAttachmentEntry
-from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -14,8 +13,8 @@ class GetHomeworkAttachmentsUseCase:
         self,
         attachment_repo: HomeworkAttachmentRepository,
         homework_material_repo: HomeworkMaterialRepository,
-        get_owned_homework: UseCase[[UserId, HomeworkId], Homework],
-        get_materials_by_ids: UseCase[[UserId, list[MaterialId]], list[Material]],
+        get_owned_homework: GetOwnedHomeworkUseCase,
+        get_materials_by_ids: GetMaterialsByIdsUseCase,
     ) -> None:
         self.attachment_repo = attachment_repo
         self.homework_material_repo = homework_material_repo

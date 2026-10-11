@@ -1,11 +1,10 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceAlreadyExistsError
-from lumen.core.usecase import UseCase
-from lumen.material.domain.entities import Material
+from lumen.material.application.usecases import GetMaterialUseCase
 from lumen.shared.domain.ids import HomeworkId, MaterialId, UserId
 from lumen.workspace.application.dto import HomeworkAttachmentEntry
+from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.entities import HomeworkMaterial
-from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.interfaces.repositories import HomeworkMaterialRepository
 
 
@@ -14,8 +13,8 @@ class AttachMaterialToHomeworkUseCase:
         self,
         uow: UnitOfWork,
         homework_material_repo: HomeworkMaterialRepository,
-        get_owned_homework: UseCase[[UserId, HomeworkId], Homework],
-        get_material: UseCase[[UserId, MaterialId], Material],
+        get_owned_homework: GetOwnedHomeworkUseCase,
+        get_material: GetMaterialUseCase,
     ) -> None:
         self.uow = uow
         self.homework_material_repo = homework_material_repo

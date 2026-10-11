@@ -2,10 +2,9 @@ from uuid import UUID
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.storage import FileStorage
-from lumen.core.usecase import UseCase
-from lumen.material.domain.entities import Material
+from lumen.material.application.usecases import GetMaterialsByIdsUseCase
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, UserId
-from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.enums import AttachmentKind
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
@@ -19,8 +18,8 @@ class GetHomeworkAttachmentDownloadUrlUseCase:
         attachment_repo: HomeworkAttachmentRepository,
         homework_material_repo: HomeworkMaterialRepository,
         storage: FileStorage,
-        get_owned_homework: UseCase[[UserId, HomeworkId], Homework],
-        get_materials_by_ids: UseCase[[UserId, list[MaterialId]], list[Material]],
+        get_owned_homework: GetOwnedHomeworkUseCase,
+        get_materials_by_ids: GetMaterialsByIdsUseCase,
     ) -> None:
         self.attachment_repo = attachment_repo
         self.homework_material_repo = homework_material_repo
