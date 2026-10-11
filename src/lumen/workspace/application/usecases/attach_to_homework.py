@@ -2,13 +2,11 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.storage import FileStorage
 from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.workspace.application.dto import (
-    AttachFileCommand,
     AttachToHomeworkCommand,
     HomeworkAttachmentEntry,
     HomeworkAttachmentUpload,
 )
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
-from lumen.workspace.domain.entities import HomeworkAttachment
 from lumen.workspace.domain.interfaces.repositories import HomeworkAttachmentRepository
 
 
@@ -30,26 +28,7 @@ class AttachToHomeworkUseCase:
     ) -> HomeworkAttachmentUpload:
         await self.get_owned_homework(tutor_id, homework_id)
 
-        if isinstance(command, AttachFileCommand):
-            upload = await self.storage.generate_presigned_upload_url(
-                f"homeworks/{homework_id}",
-                command.file_name,
-                command.mime_type,
-                command.file_size_bytes,
-            )
-            attachment = HomeworkAttachment(
-                homework_id=homework_id,
-                kind=command.kind,
-                name=command.file_name,
-                s3_object_key=upload.key,
-                mime_type=command.mime_type,
-                file_size_bytes=command.file_size_bytes,
-            )
-        else:
-            upload = None
-            attachment = HomeworkAttachment(
-                homework_id=homework_id, kind=command.kind, url=command.url, name=command.name
-            )
+        attachment, upload = await command.prepare(homework_id, self.storage)
 
         await self.attachment_repo.create(attachment)
         await self.uow.commit()
