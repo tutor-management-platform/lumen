@@ -16,8 +16,10 @@ from testcontainers.community.redis import RedisContainer
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
+from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
+from lumen.core.storage.models import build_key
 from lumen.main import create_app
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -165,8 +167,12 @@ def _clear_caches() -> None:
 
 class FakeFileStorage(FileStorage):
     def __init__(self) -> None:
-        self.uploaded: list[str] = []
+        self.reserved: dict[str, ObjectInfo] = {}
+        self.stored: dict[str, ObjectInfo] = {}
         self.deleted: list[str] = []
+
+    def finish_upload(self, key: str) -> None:
+        self.stored[key] = self.reserved[key]
 
     async def generate_presigned_upload_url(
         self,
@@ -176,8 +182,8 @@ class FakeFileStorage(FileStorage):
         size_bytes: int,
         expires_in: timedelta | None = None,
     ) -> PresignedUpload:
-        key = f"{prefix.strip('/')}/{filename}"
-        self.uploaded.append(key)
+        key = build_key(prefix, filename)
+        self.reserved[key] = ObjectInfo(key=key, size_bytes=size_bytes, content_type=content_type)
         return PresignedUpload(
             key=key,
             url=f"https://storage.test/{key}?signature=upload",
@@ -191,17 +197,16 @@ class FakeFileStorage(FileStorage):
         return f"https://storage.test/{key}?signature=download"
 
     async def get_object_info(self, key: str) -> ObjectInfo:
-        return ObjectInfo(key=key, size_bytes=24_576, content_type="application/pdf")
+        if key not in self.stored:
+            raise ResourceNotFoundError("Stored file", key)
+        return self.stored[key]
 
     async def delete_object(self, key: str) -> None:
         self.deleted.append(key)
+        self.stored.pop(key, None)
 
     async def list_object_keys(self, prefix: str) -> list[str]:
-        return [
-            key
-            for key in self.uploaded
-            if key.startswith(f"{prefix.strip('/')}/") and key not in self.deleted
-        ]
+        return [key for key in self.stored if key.startswith(f"{prefix.strip('/')}/")]
 
 
 @pytest.fixture

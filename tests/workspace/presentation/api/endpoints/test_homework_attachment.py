@@ -1,11 +1,6 @@
 import pytest
 
-FILE = {
-    "kind": "FILE",
-    "fileName": "worksheet.pdf",
-    "mimeType": "application/pdf",
-    "fileSizeBytes": 2_048,
-}
+UPLOAD = {"fileName": "worksheet.pdf", "mimeType": "application/pdf", "fileSizeBytes": 2_048}
 LINK = {"kind": "LINK", "url": "https://example.com/reading", "name": "Reading"}
 MATERIAL = {
     "title": "Present perfect",
@@ -77,28 +72,94 @@ def url(homework_id: str, tail: str = "attachments") -> str:
     return f"/api/homeworks/{homework_id}/{tail}"
 
 
+async def reserve(client, homework_id: str, headers) -> dict:
+    response = await client.post(
+        url(homework_id, "attachments/uploads"), json=UPLOAD, headers=headers
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+async def attach_file(client, homework_id: str, headers, file_storage) -> dict:
+    upload = await reserve(client, homework_id, headers)
+    file_storage.finish_upload(upload["key"])
+    response = await client.post(
+        url(homework_id),
+        json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+class TestUpload:
+    async def test_reserves_an_upload_without_storing_anything(self, client, homework, tutor):
+        upload = await reserve(client, homework, tutor)
+
+        assert upload["key"].startswith(f"homeworks/{homework}/")
+        assert upload["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+        assert upload["requiredHeaders"]["Content-Type"] == "application/pdf"
+        assert (await client.get(url(homework), headers=tutor)).json() == []
+
+    async def test_attaches_the_file_once_it_is_uploaded(
+        self, client, homework, tutor, file_storage
+    ):
+        attachment = await attach_file(client, homework, tutor, file_storage)
+
+        assert attachment["kind"] == "FILE"
+        assert attachment["source"] == "UPLOAD"
+        assert attachment["name"] == "worksheet.pdf"
+        assert (attachment["mimeType"], attachment["fileSizeBytes"]) == ("application/pdf", 2_048)
+        assert "url" not in attachment
+        assert [item["id"] for item in (await client.get(url(homework), headers=tutor)).json()] == [
+            attachment["id"]
+        ]
+
+    async def test_waits_for_the_upload_to_finish(self, client, homework, tutor):
+        upload = await reserve(client, homework, tutor)
+
+        response = await client.post(
+            url(homework),
+            json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+            headers=tutor,
+        )
+
+        assert response.status_code == 409
+        assert (await client.get(url(homework), headers=tutor)).json() == []
+
+    async def test_refuses_a_key_of_another_homework(self, client, homework, tutor, file_storage):
+        other = await homework_of(client, tutor)
+        upload = await reserve(client, other, tutor)
+        file_storage.finish_upload(upload["key"])
+
+        response = await client.post(
+            url(homework),
+            json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+            headers=tutor,
+        )
+
+        assert response.status_code == 400
+
+    async def test_attaches_one_upload_once(self, client, homework, tutor, file_storage):
+        upload = await reserve(client, homework, tutor)
+        file_storage.finish_upload(upload["key"])
+        body = {"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"}
+
+        first = await client.post(url(homework), json=body, headers=tutor)
+        again = await client.post(url(homework), json=body, headers=tutor)
+
+        assert (first.status_code, again.status_code) == (201, 409)
+
+
 class TestAttach:
-    async def test_attaches_a_file_with_an_upload_target(self, client, homework, tutor):
-        response = await client.post(url(homework), json=FILE, headers=tutor)
-
-        assert response.status_code == 201
-        body = response.json()
-        assert body["attachment"]["kind"] == "FILE"
-        assert body["attachment"]["source"] == "UPLOAD"
-        assert body["attachment"]["name"] == "worksheet.pdf"
-        assert "url" not in body["attachment"]
-        assert body["upload"]["url"].startswith(f"https://storage.test/homeworks/{homework}/")
-        assert body["upload"]["requiredHeaders"]["Content-Type"] == "application/pdf"
-
-    async def test_attaches_a_link_without_an_upload(self, client, homework, tutor):
+    async def test_attaches_a_link_right_away(self, client, homework, tutor):
         response = await client.post(url(homework), json=LINK, headers=tutor)
 
         assert response.status_code == 201
         body = response.json()
-        assert "upload" not in body
-        assert set(body["attachment"]) == {"id", "kind", "source", "name", "attachedAt", "url"}
-        assert body["attachment"]["url"] == "https://example.com/reading"
-        assert body["attachment"]["name"] == "Reading"
+        assert set(body) == {"id", "kind", "source", "name", "attachedAt", "url"}
+        assert body["url"] == "https://example.com/reading"
+        assert body["name"] == "Reading"
 
     @pytest.mark.parametrize(
         "payload",
@@ -106,8 +167,8 @@ class TestAttach:
             {"kind": "LINK", "url": "ftp://example.com/a"},
             {"kind": "LINK", "url": "https://example.com/" + "a" * 2048},
             {"kind": "LINK"},
-            {"kind": "FILE", "fileName": "a.pdf", "mimeType": "application/pdf"},
-            FILE | {"fileSizeBytes": 0},
+            {"kind": "FILE", "fileName": "a.pdf"},
+            {"kind": "FILE", "key": "homeworks/x/y.pdf"},
             {"kind": "NOTE", "url": "https://example.com"},
         ],
     )
@@ -132,11 +193,11 @@ class TestAttach:
 
 class TestList:
     async def test_merges_uploads_and_library_items_in_attach_order(
-        self, client, homework, material, tutor
+        self, client, homework, material, tutor, file_storage
     ):
         await client.post(url(homework), json=LINK, headers=tutor)
         await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
-        await client.post(url(homework), json=FILE, headers=tutor)
+        await attach_file(client, homework, tutor, file_storage)
 
         response = await client.get(url(homework), headers=tutor)
 
@@ -149,11 +210,11 @@ class TestList:
 
 
 class TestDownload:
-    async def test_signs_a_one_off_file(self, client, homework, tutor):
-        attachment = (await client.post(url(homework), json=FILE, headers=tutor)).json()
+    async def test_signs_a_one_off_file(self, client, homework, tutor, file_storage):
+        attachment = await attach_file(client, homework, tutor, file_storage)
 
         response = await client.get(
-            f"{url(homework)}/{attachment['attachment']['id']}/download-url", headers=tutor
+            f"{url(homework)}/{attachment['id']}/download-url", headers=tutor
         )
 
         assert response.status_code == 200
@@ -169,9 +230,7 @@ class TestDownload:
     async def test_has_nothing_to_download_for_a_link(self, client, homework, tutor):
         link = (await client.post(url(homework), json=LINK, headers=tutor)).json()
 
-        response = await client.get(
-            f"{url(homework)}/{link['attachment']['id']}/download-url", headers=tutor
-        )
+        response = await client.get(f"{url(homework)}/{link['id']}/download-url", headers=tutor)
 
         assert response.status_code == 400
 
@@ -180,15 +239,13 @@ class TestDetach:
     async def test_removes_a_one_off_file_and_its_object(
         self, client, homework, tutor, file_storage
     ):
-        attachment_id = (await client.post(url(homework), json=FILE, headers=tutor)).json()[
-            "attachment"
-        ]["id"]
+        attachment = await attach_file(client, homework, tutor, file_storage)
 
-        response = await client.delete(f"{url(homework)}/{attachment_id}", headers=tutor)
+        response = await client.delete(f"{url(homework)}/{attachment['id']}", headers=tutor)
 
         assert response.status_code == 204
         assert (await client.get(url(homework), headers=tutor)).json() == []
-        assert len(file_storage.deleted) == 1
+        assert file_storage.deleted == list(file_storage.reserved)
 
     async def test_unlinks_a_library_material_and_keeps_it(
         self, client, homework, material, tutor, file_storage
@@ -215,13 +272,17 @@ class TestDeleteHomework:
     async def test_removes_the_attachments_and_their_objects(
         self, client, homework, material, tutor, file_storage
     ):
-        await client.post(url(homework), json=FILE, headers=tutor)
+        await attach_file(client, homework, tutor, file_storage)
+        stray = await reserve(client, homework, tutor)
+        file_storage.finish_upload(stray["key"])
         await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
 
         response = await client.delete(f"/api/homeworks/{homework}", headers=tutor)
 
         assert response.status_code == 204
-        assert file_storage.deleted == [f"homeworks/{homework}/worksheet.pdf"]
+        assert sorted(file_storage.deleted) == sorted(
+            key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")
+        )
         assert (await client.get(f"/api/materials/{material}", headers=tutor)).status_code == 200
 
 
@@ -230,6 +291,7 @@ class TestScoping:
         requests = [
             client.get(url(homework), headers=other_tutor),
             client.post(url(homework), json=LINK, headers=other_tutor),
+            client.post(url(homework, "attachments/uploads"), json=UPLOAD, headers=other_tutor),
         ]
         for request in requests:
             assert (await request).status_code == 404
@@ -237,9 +299,7 @@ class TestScoping:
     async def test_another_tutor_cannot_detach_or_download(
         self, client, homework, tutor, other_tutor, file_storage
     ):
-        attachment_id = (await client.post(url(homework), json=FILE, headers=tutor)).json()[
-            "attachment"
-        ]["id"]
+        attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
 
         download = await client.get(
             f"{url(homework)}/{attachment_id}/download-url", headers=other_tutor

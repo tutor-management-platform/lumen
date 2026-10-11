@@ -48,6 +48,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_homework_attachment")),
+        sa.UniqueConstraint("s3_object_key", name=op.f("uq_homework_attachment_s3_object_key")),
     )
     op.create_index(
         op.f("idx_homework_attachment_homework_id"),

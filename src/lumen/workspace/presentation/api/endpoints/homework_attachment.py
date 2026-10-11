@@ -10,16 +10,29 @@ from lumen.workspace.presentation.api.dependencies import (
     DetachFromHomeworkUseCaseDep,
     GetHomeworkAttachmentDownloadUrlUseCaseDep,
     GetHomeworkAttachmentsUseCaseDep,
+    ReserveHomeworkUploadUseCaseDep,
 )
 from lumen.workspace.presentation.api.schemas.homework_attachment import (
     AttachHomeworkMaterialRequest,
     AttachToHomeworkRequest,
     HomeworkAttachmentDownloadResponse,
     HomeworkAttachmentResponse,
-    HomeworkAttachmentUploadResponse,
+    HomeworkUploadResponse,
+    ReserveHomeworkUploadRequest,
 )
 
 router = APIRouter(prefix="/homeworks/{homework_id}", tags=["homework attachments"])
+
+
+@router.post("/attachments/uploads", status_code=status.HTTP_201_CREATED)
+async def reserve_homework_upload(
+    homework_id: HomeworkId,
+    request: ReserveHomeworkUploadRequest,
+    tutor_id: CurrentTutorId,
+    use_case: ReserveHomeworkUploadUseCaseDep,
+) -> HomeworkUploadResponse:
+    upload = await use_case(tutor_id, homework_id, request.to_command())
+    return HomeworkUploadResponse.model_validate(upload, from_attributes=True)
 
 
 @router.post("/attachments", status_code=status.HTTP_201_CREATED, response_model_exclude_none=True)
@@ -28,10 +41,9 @@ async def attach_to_homework(
     request: AttachToHomeworkRequest,
     tutor_id: CurrentTutorId,
     use_case: AttachToHomeworkUseCaseDep,
-) -> HomeworkAttachmentUploadResponse:
-    return HomeworkAttachmentUploadResponse.of(
-        await use_case(tutor_id, homework_id, request.to_command())
-    )
+) -> HomeworkAttachmentResponse:
+    entry = await use_case(tutor_id, homework_id, request.to_command())
+    return HomeworkAttachmentResponse.model_validate(entry, from_attributes=True)
 
 
 @router.post("/materials", status_code=status.HTTP_201_CREATED, response_model_exclude_none=True)

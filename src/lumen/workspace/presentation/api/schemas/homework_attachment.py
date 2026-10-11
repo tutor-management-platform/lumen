@@ -1,34 +1,46 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.material.presentation.api.schemas.material import UploadTargetResponse
 from lumen.shared.domain.ids import MaterialId
 from lumen.workspace.application.dto import (
     AttachFileCommand,
     AttachLinkCommand,
-    HomeworkAttachmentUpload,
+    ReserveUploadCommand,
 )
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
 from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
+
+
+class ReserveHomeworkUploadRequest(BaseSchema):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=1, max_length=100)
+    file_size_bytes: int = Field(gt=0)
+
+    def to_command(self) -> ReserveUploadCommand:
+        return ReserveUploadCommand(**self.model_dump())
+
+
+class HomeworkUploadResponse(BaseSchema):
+    key: str
+    url: str
+    required_headers: dict[str, str]
+    expires_at: UtcTimestamp
 
 
 class AttachFileRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     kind: Literal["FILE"]
+    key: str = Field(min_length=1, max_length=512)
     file_name: str = Field(min_length=1, max_length=255)
-    mime_type: str = Field(min_length=1, max_length=100)
-    file_size_bytes: int = Field(gt=0)
 
     def to_command(self) -> AttachFileCommand:
-        return AttachFileCommand(
-            file_name=self.file_name,
-            mime_type=self.mime_type,
-            file_size_bytes=self.file_size_bytes,
-        )
+        return AttachFileCommand(key=self.key, file_name=self.file_name)
 
 
 class AttachLinkRequest(BaseSchema):
@@ -60,22 +72,6 @@ class HomeworkAttachmentResponse(BaseSchema):
     mime_type: str | None = None
     file_size_bytes: int | None = None
     url: str | None = None
-
-
-class HomeworkAttachmentUploadResponse(BaseSchema):
-    attachment: HomeworkAttachmentResponse
-    upload: UploadTargetResponse | None = None
-
-    @classmethod
-    def of(cls, created: HomeworkAttachmentUpload) -> Self:
-        return cls(
-            attachment=HomeworkAttachmentResponse.model_validate(
-                created.attachment, from_attributes=True
-            ),
-            upload=UploadTargetResponse.model_validate(created.upload, from_attributes=True)
-            if created.upload
-            else None,
-        )
 
 
 class HomeworkAttachmentDownloadResponse(BaseSchema):

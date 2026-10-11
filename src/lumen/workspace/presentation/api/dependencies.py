@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.storage import PresignedUpload
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
@@ -19,7 +20,7 @@ from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto import (
     AttachToHomeworkCommand,
     HomeworkAttachmentEntry,
-    HomeworkAttachmentUpload,
+    ReserveUploadCommand,
 )
 
 # Workspace imports
@@ -60,6 +61,9 @@ from lumen.workspace.application.usecases.get_homework_attachments import (
 )
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
+from lumen.workspace.application.usecases.reserve_homework_upload import (
+    ReserveHomeworkUploadUseCase,
+)
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
@@ -364,8 +368,20 @@ def get_attach_to_homework_use_case(
 
 
 AttachToHomeworkUseCaseDep = Annotated[
-    UseCase[[UserId, HomeworkId, AttachToHomeworkCommand], HomeworkAttachmentUpload],
+    UseCase[[UserId, HomeworkId, AttachToHomeworkCommand], HomeworkAttachmentEntry],
     Depends(get_attach_to_homework_use_case),
+]
+
+
+def get_reserve_homework_upload_use_case(
+    storage: FileStorageDep, get_owned_homework: GetOwnedHomeworkUseCaseDep
+) -> ReserveHomeworkUploadUseCase:
+    return ReserveHomeworkUploadUseCase(storage, get_owned_homework)
+
+
+ReserveHomeworkUploadUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, ReserveUploadCommand], PresignedUpload],
+    Depends(get_reserve_homework_upload_use_case),
 ]
 
 

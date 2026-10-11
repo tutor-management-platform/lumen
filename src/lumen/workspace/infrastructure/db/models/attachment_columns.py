@@ -8,7 +8,7 @@ class AttachmentColumns:
     kind: Mapped[str] = mapped_column(String(10))
     name: Mapped[str | None] = mapped_column(String(255))
     url: Mapped[str | None] = mapped_column(String(MAX_URL_LENGTH))
-    s3_object_key: Mapped[str | None] = mapped_column(String(512))
+    s3_object_key: Mapped[str | None] = mapped_column(String(512), unique=True)
     mime_type: Mapped[str | None] = mapped_column(String(100))
     file_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 

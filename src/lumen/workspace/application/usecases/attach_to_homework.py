@@ -4,7 +4,6 @@ from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.workspace.application.dto import (
     AttachToHomeworkCommand,
     HomeworkAttachmentEntry,
-    HomeworkAttachmentUpload,
 )
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.interfaces.repositories import HomeworkAttachmentRepository
@@ -25,14 +24,12 @@ class AttachToHomeworkUseCase:
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: AttachToHomeworkCommand
-    ) -> HomeworkAttachmentUpload:
+    ) -> HomeworkAttachmentEntry:
         await self.get_owned_homework(tutor_id, homework_id)
 
-        attachment, upload = await command.prepare(homework_id, self.storage)
+        attachment = await command.prepare(homework_id, self.storage)
 
         await self.attachment_repo.create(attachment)
         await self.uow.commit()
 
-        return HomeworkAttachmentUpload(
-            attachment=HomeworkAttachmentEntry.of_upload(attachment), upload=upload
-        )
+        return HomeworkAttachmentEntry.of_upload(attachment)

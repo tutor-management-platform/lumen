@@ -1,38 +1,57 @@
+import re
 from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from lumen.core.storage import FileStorage, PresignedUpload
+from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
+from lumen.core.storage import FileStorage
 from lumen.material.domain.entities import Material
 from lumen.shared.domain.ids import HomeworkId
 from lumen.workspace.domain.entities import HomeworkAttachment
 from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
+
+_OWN_UPLOAD = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\.[a-z0-9]{1,10})?")
+
+
+class ReserveUploadCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=1, max_length=100)
+    file_size_bytes: int = Field(gt=0)
+
+
+def upload_prefix(homework_id: HomeworkId) -> str:
+    return f"homeworks/{homework_id}"
 
 
 class AttachFileCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     kind: Literal[AttachmentKind.FILE] = AttachmentKind.FILE
+    key: str = Field(min_length=1, max_length=512)
     file_name: str = Field(min_length=1, max_length=255)
-    mime_type: str = Field(min_length=1, max_length=100)
-    file_size_bytes: int = Field(gt=0)
 
-    async def prepare(
-        self, homework_id: HomeworkId, storage: FileStorage
-    ) -> tuple[HomeworkAttachment, PresignedUpload | None]:
-        upload = await storage.generate_presigned_upload_url(
-            f"homeworks/{homework_id}", self.file_name, self.mime_type, self.file_size_bytes
-        )
-        attachment = HomeworkAttachment(
+    async def prepare(self, homework_id: HomeworkId, storage: FileStorage) -> HomeworkAttachment:
+        prefix, _, name = self.key.rpartition("/")
+        if prefix != upload_prefix(homework_id) or not _OWN_UPLOAD.fullmatch(name):
+            raise InvalidInputError("The key is not an upload reserved for this homework")
+        try:
+            stored = await storage.get_object_info(self.key)
+        except ResourceNotFoundError as error:
+            raise InvalidStateError("The file has not been uploaded yet") from error
+        if stored.size_bytes == 0:
+            raise InvalidInputError("The uploaded file is empty")
+
+        return HomeworkAttachment(
             homework_id=homework_id,
             kind=self.kind,
             name=self.file_name,
-            s3_object_key=upload.key,
-            mime_type=self.mime_type,
-            file_size_bytes=self.file_size_bytes,
+            s3_object_key=self.key,
+            mime_type=stored.content_type,
+            file_size_bytes=stored.size_bytes,
         )
-        return attachment, upload
 
 
 class AttachLinkCommand(BaseModel):
@@ -42,13 +61,10 @@ class AttachLinkCommand(BaseModel):
     url: str
     name: str | None = None
 
-    async def prepare(
-        self, homework_id: HomeworkId, storage: FileStorage
-    ) -> tuple[HomeworkAttachment, PresignedUpload | None]:
-        attachment = HomeworkAttachment(
+    async def prepare(self, homework_id: HomeworkId, storage: FileStorage) -> HomeworkAttachment:
+        return HomeworkAttachment(
             homework_id=homework_id, kind=self.kind, url=self.url, name=self.name
         )
-        return attachment, None
 
 
 type AttachToHomeworkCommand = AttachFileCommand | AttachLinkCommand
@@ -88,8 +104,3 @@ class HomeworkAttachmentEntry(BaseModel):
             mime_type=material.mime_type,
             file_size_bytes=material.file_size_bytes,
         )
-
-
-class HomeworkAttachmentUpload(BaseModel):
-    attachment: HomeworkAttachmentEntry
-    upload: PresignedUpload | None
