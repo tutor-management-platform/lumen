@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
@@ -21,23 +23,65 @@ class OAuthConnection(TimestampMixin):
     scope: str | None = Field(default=None, max_length=512)
     synced_calendar_id: str | None = Field(default=None, max_length=255)
 
-    def update_tokens(
+    @property
+    def scopes(self) -> list[str]:
+        return (self.scope or "").split()
+
+    def renew_tokens(
         self,
         access_token: str | None,
         refresh_token: str | None,
         token_expires_at: AwareDatetime | None,
         scope: str | None = None,
     ) -> None:
+        self._store_tokens(access_token, refresh_token, token_expires_at)
+        if scope is not None and self.scope is not None:
+            granted = scope.split()
+            self.scope = _join(item for item in self.scopes if item in granted)
+
+    def grant_tokens(
+        self,
+        access_token: str | None,
+        refresh_token: str | None,
+        token_expires_at: AwareDatetime | None,
+        scope: str | None,
+        requested: str,
+    ) -> None:
+        self._store_tokens(access_token, refresh_token, token_expires_at)
+        granted = (scope or requested).split()
+        kept = [item for item in self.scopes if item in granted]
+        added = [item for item in requested.split() if item in granted]
+        self.scope = _join([*kept, *added])
+
+    def drop_scopes(self, scopes: Iterable[str]) -> None:
+        dropped = set(scopes)
+        self.scope = _join(item for item in self.scopes if item not in dropped)
+        self.updated_at = utcnow()
+
+    def clear_tokens(self) -> None:
+        self.access_token = None
+        self.refresh_token = None
+        self.token_expires_at = None
+        self.scope = None
+        self.updated_at = utcnow()
+
+    def has_scope(self, scope: str) -> bool:
+        return scope in self.scopes
+
+    def has_scopes(self, scopes: Iterable[str]) -> bool:
+        return all(self.has_scope(scope) for scope in scopes)
+
+    def _store_tokens(
+        self,
+        access_token: str | None,
+        refresh_token: str | None,
+        token_expires_at: AwareDatetime | None,
+    ) -> None:
         self.access_token = access_token
         if refresh_token is not None:
             self.refresh_token = refresh_token
         self.token_expires_at = token_expires_at
-        if scope is not None:
-            self.scope = scope
         self.updated_at = utcnow()
-
-    def has_scope(self, scope: str) -> bool:
-        return scope in (self.scope or "").split()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, OAuthConnection):
@@ -46,3 +90,7 @@ class OAuthConnection(TimestampMixin):
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+
+def _join(scopes: Iterable[str]) -> str | None:
+    return " ".join(dict.fromkeys(scopes)) or None

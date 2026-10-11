@@ -10,6 +10,8 @@ from lumen.identity.domain.enums import OAuthProvider, Role
 from lumen.identity.domain.exceptions import UserDeactivatedError
 from lumen.shared.domain.mixins import utcnow
 
+MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
+
 
 @pytest.fixture
 def use_case(
@@ -186,6 +188,28 @@ class TestReturningUser:
         await use_case(info.model_copy(update={"refresh_token": None}))
 
         assert existing_connection.refresh_token == "first-consent-refresh"
+
+    async def test_does_not_turn_on_a_permission_the_tutor_turned_off(
+        self, use_case, info, oauth_connection_repo, user_repo, existing_connection, user
+    ):
+        existing_connection.scope = "openid email profile"
+        oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
+        user_repo.get_by_id.return_value = user
+
+        await use_case(info.model_copy(update={"scope": f"openid email profile {MEET_SCOPE}"}))
+
+        assert not existing_connection.has_scope(MEET_SCOPE)
+
+    async def test_forgets_a_permission_google_no_longer_grants(
+        self, use_case, info, oauth_connection_repo, user_repo, existing_connection, user
+    ):
+        existing_connection.scope = f"openid email profile {MEET_SCOPE}"
+        oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
+        user_repo.get_by_id.return_value = user
+
+        await use_case(info)
+
+        assert existing_connection.scope == "openid email profile"
 
     async def test_follows_the_email_when_it_changed_at_google(
         self, use_case, info, oauth_connection_repo, user_repo, existing_connection, user

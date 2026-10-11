@@ -151,5 +151,5 @@ class TestGoogleScopes:
 
 
 class TestMeetRedirect:
-    def test_lands_on_the_local_schedule_by_default(self, env):
-        assert Settings(_env_file=None).oauth_meet_redirect_url == "http://localhost:5173/schedule"
+    def test_lands_on_the_local_settings_page_by_default(self, env):
+        assert Settings(_env_file=None).oauth_meet_redirect_url == "http://localhost:5173/settings"

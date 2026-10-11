@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Request
@@ -15,16 +16,25 @@ from lumen.identity.application.dto.auth import (
     RegisterUserCommand,
     TokenPair,
 )
+from lumen.identity.application.dto.integration import IntegrationStatus
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
-from lumen.identity.application.provider_token import ProviderTokenRefresher
+from lumen.identity.application.integrations import IntegrationCatalog
+from lumen.identity.application.provider_token import (
+    ProviderTokenRefresher,
+    ProviderTokenRevoker,
+)
 from lumen.identity.application.usecases.auth import (
     GetGoogleAccessTokenUseCase,
-    LinkGoogleAccountUseCase,
     LoginUserUseCase,
     OAuthLoginUseCase,
     RefreshTokenUseCase,
     RegisterUserUseCase,
+)
+from lumen.identity.application.usecases.integrations import (
+    DisableIntegrationPermissionUseCase,
+    LinkProviderAccountUseCase,
+    ListIntegrationsUseCase,
 )
 from lumen.identity.application.usecases.users import (
     ChangePasswordUseCase,
@@ -34,7 +44,7 @@ from lumen.identity.application.usecases.users import (
     UpdateUserUseCase,
 )
 from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
+from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider, Role
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
     TutorProfileRepository,
@@ -57,6 +67,8 @@ from lumen.identity.infrastructure.security import (
     FernetTokenEncryptor,
     GoogleOAuthClient,
     GoogleTokenRefresher,
+    GoogleTokenRevoker,
+    OAuthConsentClient,
     PyJWTService,
 )
 from lumen.shared.domain.ids import UserId
@@ -216,15 +228,15 @@ OAuthLoginUseCaseDep = Annotated[
 ]
 
 
-def get_link_google_account_use_case(
+def get_link_provider_account_use_case(
     uow: UowDep, oauth_connection_repo: OAuthConnectionRepositoryDep
-) -> LinkGoogleAccountUseCase:
-    return LinkGoogleAccountUseCase(uow, oauth_connection_repo)
+) -> LinkProviderAccountUseCase:
+    return LinkProviderAccountUseCase(uow, oauth_connection_repo)
 
 
-LinkGoogleAccountUseCaseDep = Annotated[
-    UseCase[[UserId, OAuthUserInfo], None],
-    Depends(get_link_google_account_use_case),
+LinkProviderAccountUseCaseDep = Annotated[
+    UseCase[[UserId, OAuthUserInfo, str], None],
+    Depends(get_link_provider_account_use_case),
 ]
 
 
@@ -304,4 +316,58 @@ def get_google_access_token_use_case(
 GetGoogleAccessTokenUseCaseDep = Annotated[
     UseCase[[UserId], str | None],
     Depends(get_google_access_token_use_case),
+]
+
+
+def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
+    return IntegrationCatalog.build_integration_catalog(settings)
+
+
+IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]
+
+
+def get_consent_clients(
+    google: GoogleOAuthClientDep,
+) -> Mapping[OAuthProvider, OAuthConsentClient]:
+    return {OAuthProvider.GOOGLE: google}
+
+
+ConsentClientsDep = Annotated[
+    Mapping[OAuthProvider, OAuthConsentClient], Depends(get_consent_clients)
+]
+
+
+def get_token_revokers(google: GoogleClientDep) -> Mapping[OAuthProvider, ProviderTokenRevoker]:
+    return {OAuthProvider.GOOGLE: GoogleTokenRevoker(google)}
+
+
+TokenRevokersDep = Annotated[
+    Mapping[OAuthProvider, ProviderTokenRevoker], Depends(get_token_revokers)
+]
+
+
+def get_list_integrations_use_case(
+    oauth_connection_repo: OAuthConnectionRepositoryDep, catalog: IntegrationCatalogDep
+) -> ListIntegrationsUseCase:
+    return ListIntegrationsUseCase(oauth_connection_repo, catalog)
+
+
+ListIntegrationsUseCaseDep = Annotated[
+    UseCase[[UserId], list[IntegrationStatus]],
+    Depends(get_list_integrations_use_case),
+]
+
+
+def get_disable_integration_permission_use_case(
+    uow: UowDep,
+    oauth_connection_repo: OAuthConnectionRepositoryDep,
+    catalog: IntegrationCatalogDep,
+    token_revokers: TokenRevokersDep,
+) -> DisableIntegrationPermissionUseCase:
+    return DisableIntegrationPermissionUseCase(uow, oauth_connection_repo, catalog, token_revokers)
+
+
+DisableIntegrationPermissionUseCaseDep = Annotated[
+    UseCase[[UserId, OAuthProvider, IntegrationPermission], None],
+    Depends(get_disable_integration_permission_use_case),
 ]

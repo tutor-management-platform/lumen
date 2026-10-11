@@ -4,6 +4,7 @@ import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.domain.interfaces.repositories import (
+    OAuthConnectionRepository,
     TutorProfileRepository,
     UserRepository,
 )
@@ -39,3 +40,11 @@ def token_service() -> Mock:
 @pytest.fixture
 def uow() -> AsyncMock:
     return AsyncMock(spec=UnitOfWork)
+
+
+@pytest.fixture
+def oauth_connection_repo() -> AsyncMock:
+    repo = AsyncMock(spec=OAuthConnectionRepository)
+    repo.get_by_provider_user_id.return_value = None
+    repo.get_by_user_id.return_value = None
+    return repo

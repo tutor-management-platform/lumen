@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ExternalServiceError
+from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.identity.application.provider_token import ProviderAccessToken, ProviderTokenRefresher
 from lumen.identity.application.usecases.auth import GetGoogleAccessTokenUseCase
 from lumen.identity.domain.entities import OAuthConnection
@@ -157,3 +157,46 @@ class TestRefresh:
             await use_case(user.id)
 
         oauth_connection_repo.update.assert_not_awaited()
+
+    async def test_keeps_a_permission_the_tutor_turned_off_turned_off(
+        self, use_case, connected, token_refresher, user, refreshed
+    ):
+        connection = connected(
+            token_expires_at=utcnow() - timedelta(minutes=5),
+            scope=f"openid email profile {MEET_SCOPE}",
+        )
+        token_refresher.refresh.return_value = refreshed.model_copy(
+            update={"scope": f"{MEET} https://www.googleapis.com/auth/calendar.events"}
+        )
+
+        await use_case(user.id)
+
+        assert connection.scope == f"openid email profile {MEET_SCOPE}"
+
+
+class TestRevokedGrant:
+    @pytest.fixture
+    def revoked(self, connected, token_refresher):
+        token_refresher.refresh.side_effect = InvalidGrantError("Token has been revoked.")
+        return connected(token_expires_at=utcnow() - timedelta(minutes=5))
+
+    async def test_answers_none(self, use_case, revoked, user):
+        assert await use_case(user.id) is None
+
+    async def test_forgets_the_tokens_and_the_scope(self, use_case, revoked, user):
+        await use_case(user.id)
+
+        assert revoked.access_token is None
+        assert revoked.refresh_token is None
+        assert revoked.token_expires_at is None
+        assert revoked.scope is None
+
+    async def test_saves_the_forgotten_grant(self, use_case, revoked, oauth_connection_repo, user):
+        await use_case(user.id)
+
+        oauth_connection_repo.update.assert_awaited_once_with(revoked)
+
+    async def test_keeps_the_account_link(self, use_case, revoked, user):
+        await use_case(user.id)
+
+        assert revoked.provider_user_id == "google-sub-1"

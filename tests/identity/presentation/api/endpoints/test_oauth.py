@@ -1,86 +1,16 @@
-from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
-import httpx
 import pytest
 import sqlalchemy as sa
 from authlib.integrations.base_client import OAuthError
-from authlib.integrations.starlette_client import OAuth
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
 from lumen.core.errors import AuthenticationError
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
-from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.api.dependencies import get_google_oauth_client
-from lumen.shared.domain.mixins import utcnow
 
 AUTHORIZE_URL = "https://accounts.google.test/o/oauth2/v2/auth"
 FRONTEND = "http://localhost:5173/auth/callback"
-MEET_PAGE = "http://localhost:5173/schedule"
-MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
-
-
-@pytest.fixture
-def offline_google(app):
-    registry = OAuth()
-    registry.register(
-        name="google",
-        client_id="client-id",
-        client_secret="client-secret",
-        authorize_url=AUTHORIZE_URL,
-        access_token_url="https://oauth2.google.test/token",
-        client_kwargs={"scope": "openid email profile", "code_challenge_method": "S256"},
-    )
-    app.state.oauth = registry
-    return app
-
-
-@pytest.fixture
-def info() -> OAuthUserInfo:
-    return OAuthUserInfo(
-        provider=OAuthProvider.GOOGLE,
-        provider_user_id="108371829371",
-        email="ada@gmail.com",
-        full_name="Ada Lovelace",
-        photo_url="https://lh3.googleusercontent.com/ada",
-        access_token="ya29.a0-access",
-        refresh_token="1//0e-refresh",
-        token_expires_at=utcnow() + timedelta(hours=1),
-        scope="openid email profile",
-    )
-
-
-@pytest.fixture
-def google_returns(app, info):
-    def stub(result=info):
-        class FakeClient:
-            async def complete(self, request):
-                if isinstance(result, Exception):
-                    raise result
-                return result
-
-        app.dependency_overrides[get_google_oauth_client] = FakeClient
-        return app
-
-    return stub
-
-
-@pytest.fixture
-def google_is_unreachable(app):
-    class FakeClient:
-        async def start(self, request, redirect_uri):
-            raise httpx.ConnectError("google is unreachable")
-
-        async def start_meet_consent(self, request, redirect_uri, scope):
-            raise httpx.ConnectError("google is unreachable")
-
-    app.dependency_overrides[get_google_oauth_client] = FakeClient
-    return app
 
 
 def cookie_attributes(response, name: str) -> dict[str, str]:
@@ -232,6 +162,16 @@ class TestCallbackSuccess:
 
         assert first == second
 
+    async def test_signs_in_while_an_integration_consent_is_pending(
+        self, integration_consent_started, google_returns, client, info
+    ):
+        google_returns(info)
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == FRONTEND
+        assert cookie_attributes(response, "access_token")["value"]
+
 
 class TestCallbackLinking:
     async def test_links_to_an_account_registered_with_a_password(
@@ -331,199 +271,3 @@ class TestCallbackFailure:
         async with get_engine().begin() as connection:
             rows = (await connection.execute(sa.text('SELECT id FROM "user"'))).scalars().all()
         assert list(rows) == []
-
-
-@pytest.fixture
-async def meet_consent_started(offline_google, client, signed_in) -> dict[str, str]:
-    await client.get("/api/auth/google/meet")
-    return signed_in
-
-
-@pytest.fixture
-def meet_info(info) -> OAuthUserInfo:
-    return info.model_copy(
-        update={"email": "ada.work@gmail.com", "scope": f"openid email profile {MEET_SCOPE}"}
-    )
-
-
-@pytest.fixture
-def connect_google(test_env):
-    async def connect(email: str, provider_user_id: str) -> None:
-        encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
-        async with AsyncSession(get_engine()) as session:
-            user_id = (
-                await session.execute(
-                    sa.text('SELECT id FROM "user" WHERE email = :email'), {"email": email}
-                )
-            ).scalar_one()
-            await SqlAlchemyOAuthConnectionRepository(session, encryptor).create(
-                OAuthConnection(
-                    user_id=user_id,
-                    provider=OAuthProvider.GOOGLE,
-                    provider_user_id=provider_user_id,
-                )
-            )
-            await session.commit()
-
-    return connect
-
-
-async def stored_connection(email: str):
-    async with get_engine().begin() as connection:
-        return (
-            await connection.execute(
-                sa.text(
-                    "SELECT c.provider_user_id, c.scope FROM oauth_connection c "
-                    'JOIN "user" u ON u.id = c.user_id WHERE u.email = :email'
-                ),
-                {"email": email},
-            )
-        ).one_or_none()
-
-
-class TestStartingTheMeetConnection:
-    async def test_needs_a_signed_in_tutor(self, offline_google, client):
-        response = await client.get("/api/auth/google/meet")
-
-        assert response.status_code == 401
-
-    async def test_asks_for_meet_spaces_on_top_of_the_profile(
-        self, offline_google, client, signed_in
-    ):
-        response = await client.get("/api/auth/google/meet")
-
-        assert response.status_code == 302
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["scope"] == [f"openid email profile {MEET_SCOPE}"]
-        assert query["include_granted_scopes"] == ["true"]
-
-    async def test_asks_for_no_calendar_access(self, offline_google, client, signed_in):
-        response = await client.get("/api/auth/google/meet")
-
-        assert "calendar" not in response.headers["location"]
-
-    async def test_forces_consent_so_google_issues_a_refresh_token(
-        self, offline_google, client, signed_in
-    ):
-        response = await client.get("/api/auth/google/meet")
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["prompt"] == ["consent"]
-        assert query["access_type"] == ["offline"]
-
-    async def test_comes_back_through_the_login_callback(self, offline_google, client, signed_in):
-        response = await client.get("/api/auth/google/meet")
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["redirect_uri"] == ["http://test/api/auth/callback/google"]
-
-    async def test_sends_the_tutor_back_when_google_cannot_be_reached(
-        self, google_is_unreachable, client, signed_in
-    ):
-        response = await client.get("/api/auth/google/meet")
-
-        assert response.headers["location"] == f"{MEET_PAGE}?error=oauth_failed"
-
-
-class TestMeetCallback:
-    async def test_sends_the_tutor_back_to_the_schedule(
-        self, meet_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.status_code == 302
-        assert response.headers["location"] == f"{MEET_PAGE}?meet=connected"
-
-    async def test_links_google_to_the_password_account(
-        self, meet_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        await client.get("/api/auth/callback/google")
-
-        row = await stored_connection(meet_consent_started["email"])
-        assert row.provider_user_id == "108371829371"
-        assert MEET_SCOPE in row.scope.split()
-
-    async def test_signs_nobody_in(self, meet_consent_started, google_returns, client, meet_info):
-        google_returns(meet_info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert "access_token=" not in response.headers.get("set-cookie", "")
-        me = (await client.get("/api/users/me")).json()
-        assert me["email"] == meet_consent_started["email"]
-
-    async def test_creates_no_new_user(
-        self, meet_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        await client.get("/api/auth/callback/google")
-
-        async with get_engine().begin() as connection:
-            users = (await connection.execute(sa.text('SELECT count(*) FROM "user"'))).scalar_one()
-        assert users == 1
-
-    async def test_refuses_a_google_account_linked_to_someone_else(
-        self, meet_consent_started, google_returns, client, meet_info, connect_google
-    ):
-        await client.post(
-            "/api/auth/register",
-            json={
-                "email": "eve@lumen.io",
-                "password": "s3cret-password",
-                "fullName": "Eve",
-                "role": "TUTOR",
-            },
-        )
-        await connect_google("eve@lumen.io", "108371829371")
-        google_returns(meet_info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.headers["location"] == f"{MEET_PAGE}?error=account_conflict"
-        assert await stored_connection(meet_consent_started["email"]) is None
-
-    async def test_refuses_a_second_google_account(
-        self, meet_consent_started, google_returns, client, meet_info, connect_google
-    ):
-        await connect_google(meet_consent_started["email"], "another-google-account")
-        google_returns(meet_info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.headers["location"] == f"{MEET_PAGE}?error=account_conflict"
-
-    async def test_tells_the_schedule_the_tutor_declined(
-        self, meet_consent_started, google_returns, client
-    ):
-        google_returns(OAuthError(error="access_denied"))
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.headers["location"] == f"{MEET_PAGE}?error=cancelled"
-
-    async def test_a_later_login_is_not_mistaken_for_a_meet_connection(
-        self, meet_consent_started, google_returns, client, info
-    ):
-        await client.get("/api/auth/google")
-        google_returns(info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.headers["location"] == FRONTEND
-        assert cookie_attributes(response, "access_token")["value"]
-
-    async def test_the_connection_marker_works_once(
-        self, meet_consent_started, google_returns, client, meet_info, info
-    ):
-        google_returns(meet_info)
-        await client.get("/api/auth/callback/google")
-        google_returns(info)
-
-        response = await client.get("/api/auth/callback/google")
-
-        assert response.headers["location"] == FRONTEND

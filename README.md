@@ -45,17 +45,37 @@ from `.env` is ignored in this mode — compose passes `http://minio:9000` to th
 ### Google Meet links
 
 A lesson created without a `meetingUrl` gets its own Google Meet link once the tutor has
-connected Google Meet through `GET /api/auth/google/meet`. For that to work, the Google Cloud
-project behind `GOOGLE_CLIENT_ID` needs two changes:
+turned Google Meet on in Settings → Integrations. For that to work, the Google Cloud project
+behind `GOOGLE_CLIENT_ID` needs three changes:
 
 1. Enable the Google Meet REST API.
 2. Add the `https://www.googleapis.com/auth/meetings.space.created` scope to the OAuth consent
    screen.
+3. Add `<api origin>/api/integrations/GOOGLE/callback` to the authorized redirect URIs of the
+   OAuth client, next to the login callback `<api origin>/api/auth/callback/google`.
 
-The consent flow reuses the login callback, so no new redirect URI is needed. When the flow
-ends, the browser lands on `OAUTH_MEET_REDIRECT_URL` with one of these query strings:
+The Integrations section reads `GET /api/integrations`: one entry per provider with
+`connected`, `accountEmail` and one `enabled` flag per permission. Tokens never leave the
+backend. A permission is turned on through `GET /api/integrations/GOOGLE/connect?permission=MEET`
+(no `permission` asks for all of them at once) and turned off through
+`DELETE /api/integrations/GOOGLE/permissions/MEET`. Turning off the last permission revokes the
+grant at Google and forgets the stored tokens; the account link stays, so signing in with
+Google keeps working. A refresh that Google answers with `invalid_grant` forgets the tokens the
+same way.
 
-- `?meet=connected` when the connection succeeded;
+A permission is one entry in `IntegrationCatalog.build_integration_catalog`
+(`identity/application/integrations/catalog.py`) plus one `IntegrationPermission` value: the
+catalog maps it to its OAuth scopes, and the endpoints, the consent and the status follow.
+A new provider additionally needs an `OAuthConsentClient` in `get_consent_clients` (how its
+consent screen is opened and how its callback yields the account and the tokens), a token
+revoker in `get_token_revokers`, and its callback URI registered with the provider.
+
+The consent comes back through `GET /api/integrations/{provider}/callback`, separate from the
+login callback. Behind a proxy, pin it with `OAUTH_INTEGRATION_REDIRECT_URI`, a template with a
+`{provider}` placeholder. When the flow ends, the browser lands on `OAUTH_MEET_REDIRECT_URL`
+(the frontend settings page) with one of these query strings:
+
+- `?connected=GOOGLE` when the consent succeeded;
 - `?error=cancelled`, `?error=account_conflict` or `?error=oauth_failed` when it did not.
 
 Meeting spaces keep the account's default access type: Google does not let personal accounts
