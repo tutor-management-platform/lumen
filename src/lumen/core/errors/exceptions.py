@@ -34,3 +34,7 @@ class StorageUnavailableError(DomainError):
 
 class ExternalServiceError(DomainError):
     pass
+
+
+class InvalidGrantError(ExternalServiceError):
+    pass

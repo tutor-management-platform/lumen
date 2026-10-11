@@ -4,7 +4,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from lumen.core.errors import ExternalServiceError
+from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.core.google import GoogleClient
 
 ACCESS_TOKEN = "ya29.access"
@@ -82,6 +82,42 @@ class TestRefreshAccessToken:
         }
 
 
+class TestRevokeToken:
+    async def test_posts_the_token_to_the_revocation_endpoint(self):
+        stub = GoogleStub(httpx.Response(200))
+
+        await google(stub).revoke_token(REFRESH_TOKEN)
+
+        request = stub.requests[0]
+        assert request.method == "POST"
+        assert str(request.url) == "https://oauth2.googleapis.com/revoke"
+        assert parse_qs(request.content.decode()) == {"token": [REFRESH_TOKEN]}
+
+    async def test_keeps_the_token_out_of_the_url(self):
+        stub = GoogleStub(httpx.Response(200))
+
+        await google(stub).revoke_token(REFRESH_TOKEN)
+
+        assert REFRESH_TOKEN not in str(stub.requests[0].url)
+
+    async def test_accepts_an_empty_answer(self):
+        await google(GoogleStub(httpx.Response(200, text=""))).revoke_token(REFRESH_TOKEN)
+
+    async def test_reports_a_refused_revocation(self):
+        stub = GoogleStub(httpx.Response(400, json={"error": "invalid_token"}))
+
+        with pytest.raises(ExternalServiceError, match=r"answered 400 on POST .*/revoke"):
+            await google(stub).revoke_token(REFRESH_TOKEN)
+
+    async def test_keeps_the_token_out_of_the_error(self):
+        stub = GoogleStub(httpx.Response(400, json={"error": "invalid_token"}))
+
+        with pytest.raises(ExternalServiceError) as caught:
+            await google(stub).revoke_token(REFRESH_TOKEN)
+
+        assert REFRESH_TOKEN not in str(caught.value)
+
+
 class TestFailures:
     async def test_reports_the_message_of_a_google_api_error(self):
         stub = GoogleStub(
@@ -145,3 +181,21 @@ class TestFailures:
             await google(stub).refresh_access_token(REFRESH_TOKEN)
 
         assert REFRESH_TOKEN not in str(caught.value)
+
+    async def test_tells_a_rejected_grant_apart(self):
+        stub = GoogleStub(
+            httpx.Response(
+                400, json={"error": "invalid_grant", "error_description": "Token has been revoked."}
+            )
+        )
+
+        with pytest.raises(InvalidGrantError):
+            await google(stub).refresh_access_token(REFRESH_TOKEN)
+
+    async def test_does_not_mistake_other_oauth_errors_for_a_rejected_grant(self):
+        stub = GoogleStub(httpx.Response(401, json={"error": "invalid_client"}))
+
+        with pytest.raises(ExternalServiceError) as caught:
+            await google(stub).refresh_access_token(REFRESH_TOKEN)
+
+        assert not isinstance(caught.value, InvalidGrantError)
