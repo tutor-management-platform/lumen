@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,14 +7,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.storage import PresignedUpload
+from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
 from lumen.material.presentation.api import (
     GetMaterialsByIdsUseCaseDep,
     GetMaterialUseCaseDep,
 )
-from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import HomeworkId, MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.student.presentation.api import TutorStudentRepositoryDep
+from lumen.workspace.application.dto import (
+    AttachToHomeworkCommand,
+    HomeworkAttachmentEntry,
+    ReserveUploadCommand,
+)
 
 # Workspace imports
 from lumen.workspace.application.dto.workspace import (
@@ -36,21 +44,40 @@ from lumen.workspace.application.usecases import (
     RemoveStudentFromWorkspaceUseCase,
     UpdateWorkspaceUseCase,
 )
+from lumen.workspace.application.usecases.attach_material_to_homework import (
+    AttachMaterialToHomeworkUseCase,
+)
+from lumen.workspace.application.usecases.attach_to_homework import AttachToHomeworkUseCase
 
 # Homework imports
 from lumen.workspace.application.usecases.create_homework import CreateHomeworkUseCase
 from lumen.workspace.application.usecases.delete_homework import DeleteHomeworkUseCase
+from lumen.workspace.application.usecases.detach_from_homework import DetachFromHomeworkUseCase
+from lumen.workspace.application.usecases.get_homework_attachment_download_url import (
+    GetHomeworkAttachmentDownloadUrlUseCase,
+)
+from lumen.workspace.application.usecases.get_homework_attachments import (
+    GetHomeworkAttachmentsUseCase,
+)
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
+from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
+from lumen.workspace.application.usecases.reserve_homework_upload import (
+    ReserveHomeworkUploadUseCase,
+)
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
+    HomeworkAttachmentRepository,
+    HomeworkMaterialRepository,
     WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
     WorkspaceRepository,
 )
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.infrastructure.db.repositories import (
+    SqlAlchemyHomeworkAttachmentRepository,
+    SqlAlchemyHomeworkMaterialRepository,
     SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
@@ -91,6 +118,22 @@ WorkspaceMaterialRepositoryDep = Annotated[
     WorkspaceMaterialRepository, Depends(get_workspace_material_repository)
 ]
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
+
+
+def get_homework_attachment_repository(session: SessionDep) -> HomeworkAttachmentRepository:
+    return SqlAlchemyHomeworkAttachmentRepository(session)
+
+
+def get_homework_material_repository(session: SessionDep) -> HomeworkMaterialRepository:
+    return SqlAlchemyHomeworkMaterialRepository(session)
+
+
+HomeworkAttachmentRepositoryDep = Annotated[
+    HomeworkAttachmentRepository, Depends(get_homework_attachment_repository)
+]
+HomeworkMaterialRepositoryDep = Annotated[
+    HomeworkMaterialRepository, Depends(get_homework_material_repository)
+]
 
 # --------------------------------------------------------------------------------
 # Workspace Use Cases
@@ -281,8 +324,9 @@ def get_delete_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
     workspace_repo: WorkspaceRepositoryDep,
     uow: UowDep,
+    storage: FileStorageDep,
 ) -> DeleteHomeworkUseCase:
-    return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow)
+    return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow, storage)
 
 
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
@@ -296,3 +340,119 @@ def get_get_homeworks_use_case(
 
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
+
+
+# --------------------------------------------------------------------------------
+# Homework Attachment Use Cases
+# --------------------------------------------------------------------------------
+
+
+def get_owned_homework_use_case(
+    homework_repo: HomeworkRepositoryDep, workspace_repo: WorkspaceRepositoryDep
+) -> GetOwnedHomeworkUseCase:
+    return GetOwnedHomeworkUseCase(homework_repo, workspace_repo)
+
+
+GetOwnedHomeworkUseCaseDep = Annotated[
+    GetOwnedHomeworkUseCase, Depends(get_owned_homework_use_case)
+]
+
+
+def get_attach_to_homework_use_case(
+    uow: UowDep,
+    attachment_repo: HomeworkAttachmentRepositoryDep,
+    storage: FileStorageDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+) -> AttachToHomeworkUseCase:
+    return AttachToHomeworkUseCase(uow, attachment_repo, storage, get_owned_homework)
+
+
+AttachToHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, AttachToHomeworkCommand], HomeworkAttachmentEntry],
+    Depends(get_attach_to_homework_use_case),
+]
+
+
+def get_reserve_homework_upload_use_case(
+    storage: FileStorageDep, get_owned_homework: GetOwnedHomeworkUseCaseDep
+) -> ReserveHomeworkUploadUseCase:
+    return ReserveHomeworkUploadUseCase(storage, get_owned_homework)
+
+
+ReserveHomeworkUploadUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, ReserveUploadCommand], PresignedUpload],
+    Depends(get_reserve_homework_upload_use_case),
+]
+
+
+def get_attach_material_to_homework_use_case(
+    uow: UowDep,
+    homework_material_repo: HomeworkMaterialRepositoryDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    get_material: GetMaterialUseCaseDep,
+) -> AttachMaterialToHomeworkUseCase:
+    return AttachMaterialToHomeworkUseCase(
+        uow, homework_material_repo, get_owned_homework, get_material
+    )
+
+
+AttachMaterialToHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, MaterialId], HomeworkAttachmentEntry],
+    Depends(get_attach_material_to_homework_use_case),
+]
+
+
+def get_homework_attachments_use_case(
+    attachment_repo: HomeworkAttachmentRepositoryDep,
+    homework_material_repo: HomeworkMaterialRepositoryDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    get_materials_by_ids: GetMaterialsByIdsUseCaseDep,
+) -> GetHomeworkAttachmentsUseCase:
+    return GetHomeworkAttachmentsUseCase(
+        attachment_repo, homework_material_repo, get_owned_homework, get_materials_by_ids
+    )
+
+
+GetHomeworkAttachmentsUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId], list[HomeworkAttachmentEntry]],
+    Depends(get_homework_attachments_use_case),
+]
+
+
+def get_homework_attachment_download_url_use_case(
+    attachment_repo: HomeworkAttachmentRepositoryDep,
+    homework_material_repo: HomeworkMaterialRepositoryDep,
+    storage: FileStorageDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    get_materials_by_ids: GetMaterialsByIdsUseCaseDep,
+) -> GetHomeworkAttachmentDownloadUrlUseCase:
+    return GetHomeworkAttachmentDownloadUrlUseCase(
+        attachment_repo,
+        homework_material_repo,
+        storage,
+        get_owned_homework,
+        get_materials_by_ids,
+    )
+
+
+GetHomeworkAttachmentDownloadUrlUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, UUID], str],
+    Depends(get_homework_attachment_download_url_use_case),
+]
+
+
+def get_detach_from_homework_use_case(
+    uow: UowDep,
+    attachment_repo: HomeworkAttachmentRepositoryDep,
+    homework_material_repo: HomeworkMaterialRepositoryDep,
+    storage: FileStorageDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+) -> DetachFromHomeworkUseCase:
+    return DetachFromHomeworkUseCase(
+        uow, attachment_repo, homework_material_repo, storage, get_owned_homework
+    )
+
+
+DetachFromHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, UUID], None], Depends(get_detach_from_homework_use_case)
+]

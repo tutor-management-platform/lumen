@@ -106,7 +106,7 @@ class TestDeleteMaterial:
 
         assert response.status_code == 204
         assert len(file_storage.deleted) == 1
-        assert file_storage.deleted[0].endswith("present-perfect.pdf")
+        assert file_storage.deleted == list(file_storage.reserved)
         assert (await client.get("/api/materials")).json()["totalElements"] == 0
 
     async def test_reports_an_unknown_material_as_missing(self, client, signed_in):

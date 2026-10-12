@@ -1,8 +1,13 @@
+import logging
+
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
+from lumen.core.storage import FileStorage
 from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 from lumen.workspace.domain.interfaces.repositories.workspace_repo import WorkspaceRepository
+
+log = logging.getLogger(__name__)
 
 
 class DeleteHomeworkUseCase:
@@ -11,10 +16,12 @@ class DeleteHomeworkUseCase:
         homework_repo: HomeworkRepository,
         workspace_repo: WorkspaceRepository,
         uow: UnitOfWork,
+        storage: FileStorage,
     ) -> None:
         self.homework_repo = homework_repo
         self.workspace_repo = workspace_repo
         self.uow = uow
+        self.storage = storage
 
     async def __call__(self, tutor_id: UserId, homework_id: HomeworkId) -> None:
         homework = await self.homework_repo.get_by_id(homework_id)
@@ -27,3 +34,10 @@ class DeleteHomeworkUseCase:
 
         await self.homework_repo.delete(homework.id)
         await self.uow.commit()
+
+        prefix = f"homeworks/{homework.id}"
+        try:
+            for key in await self.storage.list_object_keys(prefix):
+                await self.storage.delete_object(key)
+        except StorageUnavailableError:
+            log.warning("Left files of a deleted homework in storage under %s", prefix)
