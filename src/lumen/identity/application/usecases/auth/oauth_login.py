@@ -55,7 +55,7 @@ class OAuthLoginUseCase:
 
     async def _returning_user(self, connection: OAuthConnection, info: OAuthUserInfo) -> User:
         connection.provider_account_email = info.email
-        connection.update_tokens(
+        connection.renew_tokens(
             info.access_token, info.refresh_token, info.token_expires_at, info.scope
         )
         await self.oauth_connection_repo.update(connection)

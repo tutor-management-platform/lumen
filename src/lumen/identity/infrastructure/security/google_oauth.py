@@ -9,6 +9,7 @@ from lumen.core.config import GOOGLE_METADATA_URL, Settings
 from lumen.core.errors import AuthenticationError
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.infrastructure.security.oauth_consent import OAuthConsentClient
 
 # TODO: move to dedicated enum
 PROVIDER_NAME = "google"
@@ -52,7 +53,7 @@ def _expiry(expires_at: int | None) -> datetime | None:
     return datetime.fromtimestamp(expires_at, UTC) if expires_at else None
 
 
-class GoogleOAuthClient:
+class GoogleOAuthClient(OAuthConsentClient):
     def __init__(self, oauth: OAuth) -> None:
         self.client = oauth.create_client(PROVIDER_NAME)
 
@@ -62,7 +63,7 @@ class GoogleOAuthClient:
         )
         return response
 
-    async def start_meet_consent(
+    async def start_consent(
         self, request: Request, redirect_uri: str, scope: str
     ) -> RedirectResponse:
         response: RedirectResponse = await self.client.authorize_redirect(

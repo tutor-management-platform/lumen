@@ -1,10 +1,14 @@
+import logging
 from datetime import timedelta
 
+from lumen.core.errors import InvalidGrantError
 from lumen.identity.application.provider_token import ProviderTokenRefresher
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.domain.interfaces.repositories import OAuthConnectionRepository
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
+
+log = logging.getLogger(__name__)
 
 
 class GetGoogleAccessTokenUseCase:
@@ -30,8 +34,15 @@ class GetGoogleAccessTokenUseCase:
         if connection.refresh_token is None:
             return None
 
-        token = await self.token_refresher.refresh(connection.refresh_token)
-        connection.update_tokens(
+        try:
+            token = await self.token_refresher.refresh(connection.refresh_token)
+        except InvalidGrantError:
+            log.warning("Google no longer accepts the grant of user %s, forgetting it", user_id)
+            connection.clear_tokens()
+            await self.oauth_connection_repo.update(connection)
+            return None
+
+        connection.renew_tokens(
             token.access_token, token.refresh_token, token.expires_at, token.scope
         )
         await self.oauth_connection_repo.update(connection)

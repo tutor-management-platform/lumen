@@ -6,13 +6,16 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_engine
-from lumen.core.errors import ExternalServiceError
+from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.identity.application.provider_token import ProviderAccessToken
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.api.dependencies import get_provider_token_refresher
+from lumen.identity.presentation.api.dependencies import (
+    get_provider_token_refresher,
+    get_token_revokers,
+)
 from lumen.scheduling.application.meeting import Meeting
 from lumen.scheduling.presentation.api.dependencies import get_meeting_provider
 from lumen.shared.domain.mixins import utcnow
@@ -489,6 +492,16 @@ class FakeTokenRefresher:
         )
 
 
+class RevokedTokenRefresher:
+    async def refresh(self, refresh_token) -> ProviderAccessToken:
+        raise InvalidGrantError("Google answered 400: Token has been expired or revoked.")
+
+
+class FakeTokenRevoker:
+    async def revoke(self, token) -> None:
+        return None
+
+
 async def stored_access_token(test_env) -> str | None:
     encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
     async with get_engine().begin() as connection:
@@ -581,6 +594,43 @@ class TestCreateLessonWithGoogleMeet:
         assert response.json()["meetingUrl"] == MEET
         assert meet.tokens == ["ya29.refreshed"]
         assert await stored_access_token(test_env) == "ya29.refreshed"
+
+    async def test_skips_google_after_the_tutor_turned_meet_off(
+        self, app, client, meet_connected, meet, payload
+    ):
+        app.dependency_overrides[get_token_revokers] = lambda: {
+            OAuthProvider.GOOGLE: FakeTokenRevoker()
+        }
+        await client.delete("/api/integrations/GOOGLE/permissions/MEET")
+
+        body = (await client.post("/api/lessons", json=payload)).json()
+
+        assert body["meetingUrl"] is None
+        assert meet.tokens == []
+
+    async def test_keeps_the_links_lessons_already_have_after_meet_is_off(
+        self, app, client, meet_connected, meet, payload
+    ):
+        lesson = (await client.post("/api/lessons", json=payload)).json()
+        app.dependency_overrides[get_token_revokers] = lambda: {
+            OAuthProvider.GOOGLE: FakeTokenRevoker()
+        }
+        await client.delete("/api/integrations/GOOGLE/permissions/MEET")
+
+        assert (await client.get(f"/api/lessons/{lesson['id']}")).json()["meetingUrl"] == MEET
+
+    async def test_forgets_a_grant_google_revoked_and_still_creates_the_lesson(
+        self, app, client, store_connection, meet, payload
+    ):
+        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
+        app.dependency_overrides[get_provider_token_refresher] = RevokedTokenRefresher
+
+        response = await client.post("/api/lessons", json=payload)
+
+        assert response.status_code == 201
+        assert response.json()["meetingUrl"] is None
+        integrations = (await client.get("/api/integrations")).json()
+        assert integrations[0]["permissions"] == [{"permission": "MEET", "enabled": False}]
 
     async def test_creates_the_lesson_when_the_tutor_has_two_google_connections(
         self, client, store_connection, meet, payload

@@ -89,7 +89,7 @@ class TestSave:
         connection = make_connection()
         await connections.create(connection)
 
-        connection.update_tokens("second-access", "second-refresh", None)
+        connection.renew_tokens("second-access", "second-refresh", None)
         await connections.update(connection)
 
         loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")

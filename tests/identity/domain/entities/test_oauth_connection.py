@@ -63,45 +63,132 @@ class TestCreation:
             )
 
 
-class TestUpdateTokens:
+MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
+CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+
+
+class TestRenewTokens:
     def test_replaces_the_access_token(self, connection):
         expires = utcnow() + timedelta(hours=2)
 
-        connection.update_tokens("new-access", "new-refresh", expires)
+        connection.renew_tokens("new-access", "new-refresh", expires)
 
         assert connection.access_token == "new-access"
         assert connection.refresh_token == "new-refresh"
         assert connection.token_expires_at == expires
 
     def test_keeps_the_refresh_token_google_withheld(self, connection):
-        connection.update_tokens("new-access", None, utcnow() + timedelta(hours=2))
+        connection.renew_tokens("new-access", None, utcnow() + timedelta(hours=2))
 
         assert connection.refresh_token == "refresh"
 
     def test_keeps_the_scope_when_none_is_given(self, connection):
-        connection.update_tokens("new-access", None, None)
+        connection.renew_tokens("new-access", None, None)
 
         assert connection.scope == "openid email profile"
 
-    def test_replaces_the_scope_when_one_is_given(self, connection):
-        connection.update_tokens("new-access", None, None, scope="openid email")
+    def test_narrows_the_scope_to_what_google_still_grants(self, connection):
+        connection.renew_tokens("new-access", None, None, scope="openid email")
 
         assert connection.scope == "openid email"
+
+    def test_does_not_widen_the_scope(self, connection):
+        connection.renew_tokens(
+            "new-access", None, None, scope=f"openid email profile {MEET_SCOPE}"
+        )
+
+        assert not connection.has_scope(MEET_SCOPE)
+
+    def test_leaves_a_forgotten_scope_forgotten(self, connection):
+        connection.clear_tokens()
+
+        connection.renew_tokens("new-access", None, None, scope="openid email profile")
+
+        assert connection.scope is None
 
     def test_bumps_the_update_timestamp(self, connection):
         before = connection.updated_at
 
-        connection.update_tokens("new-access", None, None)
+        connection.renew_tokens("new-access", None, None)
 
         assert connection.updated_at > before
 
     def test_leaves_the_identity_alone(self, connection):
         identifier = connection.id
 
-        connection.update_tokens("new-access", "new-refresh", None)
+        connection.renew_tokens("new-access", "new-refresh", None)
 
         assert connection.id == identifier
         assert connection.provider_user_id == "google-sub-1"
+
+
+class TestGrantTokens:
+    def test_adds_the_requested_scopes_google_granted(self, connection):
+        connection.grant_tokens(
+            "new-access", "new-refresh", None, f"openid email profile {MEET_SCOPE}", MEET_SCOPE
+        )
+
+        assert connection.has_scopes(["openid", "email", "profile", MEET_SCOPE])
+        assert connection.access_token == "new-access"
+        assert connection.refresh_token == "new-refresh"
+
+    def test_skips_a_requested_scope_google_did_not_grant(self, connection):
+        connection.grant_tokens("new-access", None, None, "openid email profile", MEET_SCOPE)
+
+        assert not connection.has_scope(MEET_SCOPE)
+
+    def test_skips_a_granted_scope_nobody_requested(self, connection):
+        connection.grant_tokens(
+            "new-access", None, None, f"openid email profile {CALENDAR_SCOPE}", "openid"
+        )
+
+        assert not connection.has_scope(CALENDAR_SCOPE)
+
+    def test_drops_a_stored_scope_google_no_longer_grants(self, connection):
+        connection.grant_tokens("new-access", None, None, f"openid {MEET_SCOPE}", MEET_SCOPE)
+
+        assert connection.scope == f"openid {MEET_SCOPE}"
+
+    def test_trusts_the_request_when_google_omits_the_scope(self, connection):
+        connection.grant_tokens("new-access", None, None, None, MEET_SCOPE)
+
+        assert connection.has_scope(MEET_SCOPE)
+
+
+class TestDropScopes:
+    def test_forgets_the_given_scopes(self, connection):
+        connection.scope = f"openid email {MEET_SCOPE} {CALENDAR_SCOPE}"
+
+        connection.drop_scopes([MEET_SCOPE])
+
+        assert connection.scope == f"openid email {CALENDAR_SCOPE}"
+
+    def test_keeps_the_tokens(self, connection):
+        connection.drop_scopes(["openid"])
+
+        assert connection.access_token == "access"
+        assert connection.refresh_token == "refresh"
+
+    def test_leaves_no_scope_when_everything_is_dropped(self, connection):
+        connection.drop_scopes(["openid", "email", "profile"])
+
+        assert connection.scope is None
+
+
+class TestClearTokens:
+    def test_forgets_tokens_expiry_and_scope(self, connection):
+        connection.clear_tokens()
+
+        assert connection.access_token is None
+        assert connection.refresh_token is None
+        assert connection.token_expires_at is None
+        assert connection.scope is None
+
+    def test_keeps_the_account_link(self, connection):
+        connection.clear_tokens()
+
+        assert connection.provider_user_id == "google-sub-1"
+        assert connection.provider_account_email == "tutor@gmail.com"
 
 
 class TestIdentity:
@@ -136,9 +223,6 @@ class TestExpiry:
         assert connection.token_expires_at == past
 
 
-MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
-
-
 class TestScope:
     def test_finds_a_granted_scope(self, connection):
         granted = connection.model_copy(update={"scope": f"openid email {MEET_SCOPE}"})
@@ -155,3 +239,9 @@ class TestScope:
 
     def test_has_no_scope_without_a_recorded_grant(self, connection):
         assert not connection.model_copy(update={"scope": None}).has_scope(MEET_SCOPE)
+
+    def test_has_all_of_several_scopes(self, connection):
+        assert connection.has_scopes(["openid", "email"])
+
+    def test_misses_one_of_several_scopes(self, connection):
+        assert not connection.has_scopes(["openid", MEET_SCOPE])
