@@ -38,6 +38,7 @@ class UpdateLessonUseCase:
             scheduled_start=command.scheduled_start or lesson.scheduled_start,
             duration_minutes=command.duration_minutes or lesson.duration_minutes,
             price=changes.get("price", lesson.price),
+            google_meet_space=command.google_meet_space,
         )
         await self.lesson_repo.update(lesson)
         await self.uow.commit()

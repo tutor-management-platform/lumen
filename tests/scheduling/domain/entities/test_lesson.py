@@ -84,6 +84,24 @@ class TestUpdateWithGoogleMeet:
 
         assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
 
+    def test_remembers_the_space_of_a_new_generated_link(self, lesson, unchanged):
+        lesson.update(
+            **(unchanged | {"meeting_url": "https://meet.google.com/xyz-abcd-efg"}),
+            google_meet_space="spaces/Kq2mWd9xT1",
+        )
+
+        assert lesson.google_meet_space == "spaces/Kq2mWd9xT1"
+
+    def test_ignores_a_space_while_the_link_stays(self, lesson, unchanged):
+        lesson.update(**unchanged, google_meet_space="spaces/Kq2mWd9xT1")
+
+        assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    def test_ignores_a_space_without_a_link(self, lesson, unchanged):
+        lesson.update(**(unchanged | {"meeting_url": None}), google_meet_space="spaces/Kq2mWd9xT1")
+
+        assert lesson.google_meet_space is None
+
 
 class TestAssignment:
     @pytest.mark.parametrize("title", ["", "   ", "x" * 256])

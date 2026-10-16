@@ -576,6 +576,36 @@ class TestCreateLessonWithGoogleMeet:
         assert response.status_code == 400
 
 
+class TestUpdateLessonWithGoogleMeet:
+    async def test_remembers_the_space_of_a_link_generated_in_the_form(
+        self, client, meet_connected, meet, lesson
+    ):
+        meeting = (await client.post("/api/lessons/meetings")).json()
+
+        body = (await client.patch(f"/api/lessons/{lesson['id']}", json=meeting)).json()
+
+        assert body["meetingUrl"] == MEET
+        assert await stored_meet_space(body["id"]) == "spaces/jQCFfuBOdN5z"
+
+    async def test_keeps_the_space_out_of_the_response(self, client, lesson):
+        body = (
+            await client.patch(
+                f"/api/lessons/{lesson['id']}",
+                json={"meetingUrl": MEET, "googleMeetSpace": "spaces/jQCFfuBOdN5z"},
+            )
+        ).json()
+
+        assert "googleMeetSpace" not in body
+
+    async def test_rejects_a_malformed_space(self, client, lesson):
+        response = await client.patch(
+            f"/api/lessons/{lesson['id']}",
+            json={"meetingUrl": MEET, "googleMeetSpace": "jQCFfuBOdN5z"},
+        )
+
+        assert response.status_code == 400
+
+
 class TestCreateMeeting:
     async def test_returns_a_fresh_meet_link(self, client, meet_connected, meet):
         response = await client.post("/api/lessons/meetings")

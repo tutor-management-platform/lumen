@@ -38,12 +38,13 @@ class Lesson(TimestampMixin):
         scheduled_start: AwareDatetime,
         duration_minutes: int,
         price: Money | None,
+        google_meet_space: str | None = None,
     ) -> None:
         self.workspace_id = workspace_id
         self.title = title
         self.description = description
         if meeting_url != self.meeting_url:
-            self.google_meet_space = None
+            self.google_meet_space = google_meet_space if meeting_url else None
         self.meeting_url = meeting_url
         self.scheduled_start = scheduled_start
         self.duration_minutes = duration_minutes

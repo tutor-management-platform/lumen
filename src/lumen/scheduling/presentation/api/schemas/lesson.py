@@ -49,6 +49,7 @@ class UpdateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
     scheduled_start: AwareDatetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
     price: MoneyAmount | None = None
