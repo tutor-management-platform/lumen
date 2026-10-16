@@ -521,124 +521,151 @@ async def stored_meet_space(lesson_id: str) -> str | None:
         ).scalar_one()
 
 
+async def lesson_count() -> int:
+    async with get_engine().begin() as connection:
+        return (await connection.execute(sa.text("SELECT count(*) FROM lesson"))).scalar_one()
+
+
 class TestCreateLessonWithGoogleMeet:
-    async def test_attaches_a_generated_meet_link(self, client, meet_connected, meet, payload):
+    async def test_never_asks_google_for_a_link(self, client, meet_connected, meet, payload):
         response = await client.post("/api/lessons", json=payload)
 
         assert response.status_code == 201
-        assert response.json()["meetingUrl"] == MEET
+        assert response.json()["meetingUrl"] is None
+        assert meet.tokens == []
 
-    async def test_remembers_the_meet_space(self, client, meet_connected, meet, payload):
-        body = (await client.post("/api/lessons", json=payload)).json()
+    @pytest.mark.parametrize("blank", ["", "   "])
+    async def test_saves_a_blank_link_as_none(self, client, signed_in, payload, blank):
+        body = (await client.post("/api/lessons", json=payload | {"meetingUrl": blank})).json()
 
+        assert body["meetingUrl"] is None
+
+    async def test_remembers_the_space_of_a_link_generated_in_the_form(
+        self, client, meet_connected, meet, payload
+    ):
+        meeting = (await client.post("/api/lessons/meetings")).json()
+
+        body = (await client.post("/api/lessons", json=payload | meeting)).json()
+
+        assert body["meetingUrl"] == MEET
         assert await stored_meet_space(body["id"]) == "spaces/jQCFfuBOdN5z"
 
-    async def test_keeps_the_space_out_of_the_response(self, client, meet_connected, meet, payload):
-        body = (await client.post("/api/lessons", json=payload)).json()
+    async def test_keeps_the_space_out_of_the_response(self, client, signed_in, payload):
+        body = (
+            await client.post(
+                "/api/lessons",
+                json=payload | {"meetingUrl": MEET, "googleMeetSpace": "spaces/jQCFfuBOdN5z"},
+            )
+        ).json()
 
         assert "googleMeetSpace" not in body
 
-    async def test_creates_the_meeting_with_the_tutors_stored_token(
-        self, client, meet_connected, meet, payload
-    ):
-        await client.post("/api/lessons", json=payload)
-
-        assert meet.tokens == ["ya29.access"]
-
-    async def test_keeps_a_link_the_tutor_typed(self, client, meet_connected, meet, payload):
+    async def test_keeps_a_typed_link_without_a_space(self, client, signed_in, payload):
         body = (
             await client.post("/api/lessons", json=payload | {"meetingUrl": "https://zoom.us/j/1"})
         ).json()
 
         assert body["meetingUrl"] == "https://zoom.us/j/1"
+        assert await stored_meet_space(body["id"]) is None
+
+    async def test_rejects_a_malformed_space(self, client, signed_in, payload):
+        response = await client.post(
+            "/api/lessons", json=payload | {"meetingUrl": MEET, "googleMeetSpace": "jQCFfuBOdN5z"}
+        )
+
+        assert response.status_code == 400
+
+
+class TestCreateMeeting:
+    async def test_returns_a_fresh_meet_link(self, client, meet_connected, meet):
+        response = await client.post("/api/lessons/meetings")
+
+        assert response.status_code == 200
+        assert response.json() == {"meetingUrl": MEET, "googleMeetSpace": "spaces/jQCFfuBOdN5z"}
+
+    async def test_creates_the_meeting_with_the_tutors_stored_token(
+        self, client, meet_connected, meet
+    ):
+        await client.post("/api/lessons/meetings")
+
+        assert meet.tokens == ["ya29.access"]
+
+    async def test_touches_no_lesson(self, client, meet_connected, meet):
+        await client.post("/api/lessons/meetings")
+
+        assert await lesson_count() == 0
+
+    async def test_saves_a_refreshed_token(self, app, client, store_connection, meet, test_env):
+        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
+        app.dependency_overrides[get_provider_token_refresher] = FakeTokenRefresher
+
+        response = await client.post("/api/lessons/meetings")
+
+        assert response.status_code == 200
+        assert meet.tokens == ["ya29.refreshed"]
+        assert await stored_access_token(test_env) == "ya29.refreshed"
+
+    async def test_refuses_a_tutor_without_meet_access(self, client, signed_in, meet):
+        response = await client.post("/api/lessons/meetings")
+
+        assert response.status_code == 409
+        assert response.json()["message"] == "Google Meet is not connected"
         assert meet.tokens == []
 
-    async def test_creates_the_lesson_when_google_fails(
-        self, client, meet_connected, meet, payload
-    ):
-        meet.failure = ExternalServiceError("Google Meet answered 503")
+    async def test_refuses_after_the_tutor_turned_meet_off(self, app, client, meet_connected, meet):
+        app.dependency_overrides[get_token_revokers] = lambda: {
+            OAuthProvider.GOOGLE: FakeTokenRevoker()
+        }
+        await client.delete("/api/integrations/GOOGLE/permissions/MEET")
 
-        response = await client.post("/api/lessons", json=payload)
+        response = await client.post("/api/lessons/meetings")
 
-        assert response.status_code == 201
-        assert response.json()["meetingUrl"] is None
-
-    async def test_skips_google_for_a_tutor_without_meet_access(
-        self, client, signed_in, meet, payload
-    ):
-        body = (await client.post("/api/lessons", json=payload)).json()
-
-        assert body["meetingUrl"] is None
+        assert response.status_code == 409
         assert meet.tokens == []
 
-    async def test_never_borrows_another_tutors_google_account(
-        self, client, meet_connected, meet, payload
-    ):
+    async def test_forgets_a_grant_google_revoked(self, app, client, store_connection, meet):
+        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
+        app.dependency_overrides[get_provider_token_refresher] = RevokedTokenRefresher
+
+        response = await client.post("/api/lessons/meetings")
+
+        assert response.status_code == 409
+        integrations = (await client.get("/api/integrations")).json()
+        assert integrations[0]["permissions"] == [{"permission": "MEET", "enabled": False}]
+
+    async def test_never_borrows_another_tutors_google_account(self, client, meet_connected, meet):
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
         await client.post("/api/auth/login", json=eve)
 
-        body = (await client.post("/api/lessons", json=payload)).json()
+        response = await client.post("/api/lessons/meetings")
 
-        assert body["meetingUrl"] is None
+        assert response.status_code == 409
         assert meet.tokens == []
 
-    async def test_saves_a_refreshed_token_together_with_the_lesson(
-        self, app, client, store_connection, meet, payload, test_env
-    ):
-        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
-        app.dependency_overrides[get_provider_token_refresher] = FakeTokenRefresher
+    async def test_answers_502_when_google_fails(self, client, meet_connected, meet):
+        meet.failure = ExternalServiceError(
+            "Google answered 503 on POST https://meet.googleapis.com/v2/spaces: Backend Error"
+        )
 
-        response = await client.post("/api/lessons", json=payload)
+        response = await client.post("/api/lessons/meetings")
 
-        assert response.json()["meetingUrl"] == MEET
-        assert meet.tokens == ["ya29.refreshed"]
-        assert await stored_access_token(test_env) == "ya29.refreshed"
+        assert response.status_code == 502
+        assert response.json()["message"] == "Google Meet could not create a link"
+        assert "googleapis" not in response.text
 
-    async def test_skips_google_after_the_tutor_turned_meet_off(
-        self, app, client, meet_connected, meet, payload
-    ):
-        app.dependency_overrides[get_token_revokers] = lambda: {
-            OAuthProvider.GOOGLE: FakeTokenRevoker()
-        }
-        await client.delete("/api/integrations/GOOGLE/permissions/MEET")
+    async def test_rejects_an_anonymous_caller(self, client, meet):
+        assert (await client.post("/api/lessons/meetings")).status_code == 401
 
-        body = (await client.post("/api/lessons", json=payload)).json()
+    async def test_rejects_a_student(self, client, meet):
+        sam = {"email": "sam@lumen.io", "password": "s3cret-password"}
+        await client.post("/api/auth/register", json=sam | {"fullName": "Sam", "role": "STUDENT"})
+        await client.post("/api/auth/login", json=sam)
 
-        assert body["meetingUrl"] is None
-        assert meet.tokens == []
+        assert (await client.post("/api/lessons/meetings")).status_code == 403
 
-    async def test_keeps_the_links_lessons_already_have_after_meet_is_off(
-        self, app, client, meet_connected, meet, payload
-    ):
-        lesson = (await client.post("/api/lessons", json=payload)).json()
-        app.dependency_overrides[get_token_revokers] = lambda: {
-            OAuthProvider.GOOGLE: FakeTokenRevoker()
-        }
-        await client.delete("/api/integrations/GOOGLE/permissions/MEET")
+    async def test_limits_how_often_a_tutor_asks(self, client, meet_connected, meet):
+        for _ in range(20):
+            assert (await client.post("/api/lessons/meetings")).status_code == 200
 
-        assert (await client.get(f"/api/lessons/{lesson['id']}")).json()["meetingUrl"] == MEET
-
-    async def test_forgets_a_grant_google_revoked_and_still_creates_the_lesson(
-        self, app, client, store_connection, meet, payload
-    ):
-        await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
-        app.dependency_overrides[get_provider_token_refresher] = RevokedTokenRefresher
-
-        response = await client.post("/api/lessons", json=payload)
-
-        assert response.status_code == 201
-        assert response.json()["meetingUrl"] is None
-        integrations = (await client.get("/api/integrations")).json()
-        assert integrations[0]["permissions"] == [{"permission": "MEET", "enabled": False}]
-
-    async def test_creates_the_lesson_when_the_tutor_has_two_google_connections(
-        self, client, store_connection, meet, payload
-    ):
-        await store_connection()
-        await store_connection(provider_user_id="another-google-account")
-
-        response = await client.post("/api/lessons", json=payload)
-
-        assert response.status_code == 201
-        assert response.json()["meetingUrl"] is None
+        assert (await client.post("/api/lessons/meetings")).status_code == 429

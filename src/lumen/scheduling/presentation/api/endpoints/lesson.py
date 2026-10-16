@@ -1,12 +1,15 @@
+from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import AwareDatetime
 
+from lumen.core.ratelimit.decorators import limit
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.scheduling.domain.entities import LessonStatus
 from lumen.scheduling.presentation.api.dependencies import (
     CreateLessonUseCaseDep,
+    CreateMeetingUseCaseDep,
     DeleteLessonUseCaseDep,
     GetLessonsUseCaseDep,
     GetLessonUseCaseDep,
@@ -18,6 +21,7 @@ from lumen.scheduling.presentation.api.schemas.lesson import (
     LessonSummaryResponse,
     UpdateLessonRequest,
 )
+from lumen.scheduling.presentation.api.schemas.meeting import MeetingResponse
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
@@ -30,6 +34,17 @@ async def create_lesson(
     use_case: CreateLessonUseCaseDep,
 ) -> LessonResponse:
     return LessonResponse.of(await use_case(tutor_id, request.to_command()))
+
+
+@router.post("/meetings")
+@limit(requests=20, window=timedelta(hours=1))
+async def create_meeting(
+    request: Request,
+    tutor_id: CurrentTutorId,
+    use_case: CreateMeetingUseCaseDep,
+) -> MeetingResponse:
+    meeting = await use_case(tutor_id)
+    return MeetingResponse(meeting_url=meeting.url, google_meet_space=meeting.space_name)
 
 
 @router.get("")

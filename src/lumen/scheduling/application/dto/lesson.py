@@ -11,6 +11,7 @@ class CreateLessonCommand(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    google_meet_space: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     price: Money | None = None

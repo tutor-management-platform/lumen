@@ -17,6 +17,7 @@ class CreateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     price: MoneyAmount | None = None
@@ -34,6 +35,7 @@ class CreateLessonRequest(BaseSchema):
             title=self.title,
             description=self.description,
             meeting_url=self.meeting_url,
+            google_meet_space=self.google_meet_space,
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=Money.of(self.price, self.currency),
