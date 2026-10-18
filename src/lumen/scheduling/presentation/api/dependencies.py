@@ -10,9 +10,10 @@ from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep
 from lumen.scheduling.application.dto import CreateLessonCommand, UpdateLessonCommand
-from lumen.scheduling.application.meeting import MeetingProvider
+from lumen.scheduling.application.meeting import Meeting, MeetingProvider
 from lumen.scheduling.application.usecases import (
     CreateLessonUseCase,
+    CreateMeetingUseCase,
     DeleteLessonUseCase,
     GetLessonsUseCase,
     GetLessonUseCase,
@@ -47,17 +48,27 @@ def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     get_workspace: GetWorkspaceUseCaseDep,
-    get_google_access_token: GetGoogleAccessTokenUseCaseDep,
-    meeting_provider: MeetingProviderDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(
-        uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
-    )
+    return CreateLessonUseCase(uow, lesson_repo, get_workspace)
 
 
 CreateLessonUseCaseDep = Annotated[
     UseCase[[UserId, CreateLessonCommand], Lesson],
     Depends(get_create_lesson_use_case),
+]
+
+
+def get_create_meeting_use_case(
+    uow: UowDep,
+    get_google_access_token: GetGoogleAccessTokenUseCaseDep,
+    meeting_provider: MeetingProviderDep,
+) -> CreateMeetingUseCase:
+    return CreateMeetingUseCase(uow, get_google_access_token, meeting_provider)
+
+
+CreateMeetingUseCaseDep = Annotated[
+    UseCase[[UserId], Meeting],
+    Depends(get_create_meeting_use_case),
 ]
 
 

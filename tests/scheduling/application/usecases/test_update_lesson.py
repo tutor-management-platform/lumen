@@ -161,3 +161,24 @@ class TestUpdateLesson:
     def test_rejects_a_naive_scheduled_start(self):
         with pytest.raises(ValueError, match="scheduled_start"):
             UpdateLessonCommand(scheduled_start=MOVED_START.replace(tzinfo=None))
+
+
+class TestMeetingLink:
+    async def test_remembers_the_space_of_a_generated_link(self, use_case, tutor_id, lesson):
+        updated = await use_case(
+            tutor_id,
+            lesson.id,
+            UpdateLessonCommand(
+                meeting_url="https://meet.google.com/abc-mnop-xyz",
+                google_meet_space="spaces/jQCFfuBOdN5z",
+            ),
+        )
+
+        assert updated.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    async def test_keeps_a_typed_link_without_a_space(self, use_case, tutor_id, lesson):
+        updated = await use_case(
+            tutor_id, lesson.id, UpdateLessonCommand(meeting_url="https://zoom.us/j/1")
+        )
+
+        assert updated.google_meet_space is None
