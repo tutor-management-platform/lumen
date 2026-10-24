@@ -58,6 +58,24 @@ async def material_of(client, headers) -> str:
     ]
 
 
+async def enrol(client, homework_id: str, tutor, student) -> None:
+    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+    workspace_id = next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
+    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
+    roster = await client.post("/api/students", json={"studentId": student_id}, headers=tutor)
+    tutor_student_id = (
+        roster.json()["id"]
+        if roster.status_code == 201
+        else (await client.get("/api/students", headers=tutor)).json()["content"][0]["id"]
+    )
+    response = await client.post(
+        f"/api/workspaces/{workspace_id}/students",
+        json={"tutorStudentId": tutor_student_id},
+        headers=tutor,
+    )
+    assert response.status_code in {200, 201, 204}
+
+
 @pytest.fixture
 async def homework(client, tutor) -> str:
     return await homework_of(client, tutor)
@@ -330,6 +348,64 @@ class TestScoping:
 
         assert response.status_code == 404
 
-    async def test_students_are_refused(self, client, homework, student):
-        assert (await client.get(url(homework), headers=student)).status_code == 403
+    async def test_a_student_outside_the_workspace_cannot_see_the_attachments(
+        self, client, homework, tutor, student, file_storage
+    ):
+        attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+
+        listing = await client.get(url(homework), headers=student)
+        download = await client.get(
+            f"{url(homework)}/{attachment_id}/download-url", headers=student
+        )
+
+        assert (listing.status_code, download.status_code) == (404, 404)
+
+    async def test_students_cannot_change_the_attachments(self, client, homework, tutor, student):
+        await enrol(client, homework, tutor, student)
+
         assert (await client.post(url(homework), json=LINK, headers=student)).status_code == 403
+        assert (
+            await client.post(url(homework, "attachments/uploads"), json=UPLOAD, headers=student)
+        ).status_code == 403
+
+
+class TestStudentReading:
+    async def test_a_member_lists_the_same_attachments_as_the_tutor(
+        self, client, homework, material, tutor, student, file_storage
+    ):
+        await attach_file(client, homework, tutor, file_storage)
+        await client.post(url(homework), json=LINK, headers=tutor)
+        await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
+        await enrol(client, homework, tutor, student)
+
+        listing = await client.get(url(homework), headers=student)
+
+        assert listing.status_code == 200
+        assert listing.json() == (await client.get(url(homework), headers=tutor)).json()
+        assert [item["source"] for item in listing.json()] == ["UPLOAD", "UPLOAD", "LIBRARY"]
+
+    async def test_a_member_downloads_a_file_and_a_library_material(
+        self, client, homework, material, tutor, student, file_storage
+    ):
+        attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+        await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
+        await enrol(client, homework, tutor, student)
+
+        upload = await client.get(f"{url(homework)}/{attachment_id}/download-url", headers=student)
+        library = await client.get(f"{url(homework)}/{material}/download-url", headers=student)
+
+        assert (upload.status_code, library.status_code) == (200, 200)
+        assert upload.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+
+    async def test_a_member_of_another_workspace_of_the_tutor_cannot_see_them(
+        self, client, homework, tutor, student, file_storage
+    ):
+        attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+        await enrol(client, await homework_of(client, tutor), tutor, student)
+
+        listing = await client.get(url(homework), headers=student)
+        download = await client.get(
+            f"{url(homework)}/{attachment_id}/download-url", headers=student
+        )
+
+        assert (listing.status_code, download.status_code) == (404, 404)

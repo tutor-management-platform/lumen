@@ -5,6 +5,9 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
+from lumen.identity.domain.enums import Role
+from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.workspace.application.dto import HomeworkAccess
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -51,5 +54,16 @@ def get_owned_homework(homework) -> AsyncMock:
 
 
 @pytest.fixture
-def foreign_homework(get_owned_homework, homework) -> None:
+def tutor_claims(tutor_id) -> AccessClaims:
+    return AccessClaims(user_id=tutor_id, role=Role.TUTOR)
+
+
+@pytest.fixture
+def get_readable_homework(homework, tutor_id) -> AsyncMock:
+    return AsyncMock(return_value=HomeworkAccess(homework=homework, tutor_id=tutor_id))
+
+
+@pytest.fixture
+def foreign_homework(get_owned_homework, get_readable_homework, homework) -> None:
     get_owned_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
+    get_readable_homework.side_effect = ResourceNotFoundError("Homework", homework.id)

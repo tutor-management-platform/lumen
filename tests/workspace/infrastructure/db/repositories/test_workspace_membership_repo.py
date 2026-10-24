@@ -56,6 +56,32 @@ class TestExists:
         assert await memberships.exists(stored_workspace.id, other_roster_entry.id) is False
 
 
+class TestFindForStudent:
+    async def test_finds_the_membership_through_the_roster(
+        self, memberships, make_membership, stored_workspace, student_id
+    ):
+        membership = make_membership()
+        await memberships.create(membership)
+
+        assert await memberships.find_for_student(stored_workspace.id, student_id) == membership
+
+    async def test_does_not_leak_across_students(
+        self, memberships, make_membership, stored_workspace, other_student_id
+    ):
+        await memberships.create(make_membership())
+
+        assert await memberships.find_for_student(stored_workspace.id, other_student_id) is None
+
+    async def test_does_not_leak_across_workspaces(
+        self, memberships, make_membership, workspaces, make_workspace, student_id
+    ):
+        await memberships.create(make_membership())
+        other = make_workspace(name="Physics")
+        await workspaces.create(other)
+
+        assert await memberships.find_for_student(other.id, student_id) is None
+
+
 class TestListByWorkspace:
     async def test_orders_by_the_join_time(
         self, memberships, make_membership, stored_workspace, other_roster_entry

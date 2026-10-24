@@ -1,3 +1,4 @@
+from lumen.workspace.application.dto.homework_access import HomeworkAccess, StudentHomework
 from lumen.workspace.application.dto.homework_attachment import (
     AttachFileCommand,
     AttachLinkCommand,
@@ -18,8 +19,10 @@ __all__ = [
     "AttachLinkCommand",
     "AttachToHomeworkCommand",
     "CreateWorkspaceCommand",
+    "HomeworkAccess",
     "HomeworkAttachmentEntry",
     "ReserveUploadCommand",
+    "StudentHomework",
     "UpdateWorkspaceCommand",
     "WorkspaceMaterialEntry",
     "WorkspaceMember",
