@@ -62,3 +62,8 @@ def test_homework_equality():
 def test_rejects_a_due_date_without_a_timezone(make_homework):
     with pytest.raises(ValidationError):
         make_homework(due_date=datetime(2026, 12, 31, 18, 0))
+
+
+def test_an_update_rejects_a_due_date_without_a_timezone(homework):
+    with pytest.raises(ValidationError):
+        homework.update(None, None, datetime(2026, 12, 31, 18, 0), None)

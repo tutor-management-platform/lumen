@@ -1,4 +1,3 @@
-from datetime import datetime
 from uuid import uuid4
 
 from pydantic import AwareDatetime, ConfigDict, Field
@@ -9,7 +8,7 @@ from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 
 class Homework(TimestampMixin):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, validate_assignment=True)
 
     id: HomeworkId = Field(default_factory=lambda: HomeworkId(uuid4()))
     workspace_id: WorkspaceId
@@ -22,7 +21,7 @@ class Homework(TimestampMixin):
         self,
         title: str | None,
         description: str | None,
-        due_date: datetime | None,
+        due_date: AwareDatetime | None,
         status: HomeworkStatus | None,
     ) -> None:
         if title is not None:
