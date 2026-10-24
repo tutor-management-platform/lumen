@@ -1,0 +1,200 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
+
+from lumen.workspace.domain.entities import (
+    HomeworkSubmission,
+    SubmissionAttachment,
+    WorkspaceMembership,
+)
+from lumen.workspace.domain.entities.homework import Homework
+from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
+from lumen.workspace.infrastructure.db.models import (
+    HomeworkModel,
+    HomeworkSubmissionAttachmentModel,
+    HomeworkSubmissionModel,
+    WorkspaceMembershipModel,
+)
+from lumen.workspace.infrastructure.db.repositories import SqlAlchemyHomeworkSubmissionRepository
+from lumen.workspace.infrastructure.db.repositories.homework_repo import (
+    SQLAlchemyHomeworkRepository,
+)
+
+START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def submissions(session) -> SqlAlchemyHomeworkSubmissionRepository:
+    return SqlAlchemyHomeworkSubmissionRepository(session)
+
+
+@pytest.fixture
+async def stored_homework(session, workspaces, make_workspace, make_homework) -> Homework:
+    workspace = make_workspace()
+    await workspaces.create(workspace)
+    homework = make_homework(workspace_id=workspace.id)
+    await SQLAlchemyHomeworkRepository(session).save(homework)
+    return homework
+
+
+@pytest.fixture
+async def make_member(memberships, stored_homework):
+    async def build(roster_entry) -> WorkspaceMembership:
+        membership = WorkspaceMembership(
+            workspace_id=stored_homework.workspace_id, tutor_student_id=roster_entry.id
+        )
+        await memberships.create(membership)
+        return membership
+
+    return build
+
+
+@pytest.fixture
+async def member(make_member, roster_entry) -> WorkspaceMembership:
+    return await make_member(roster_entry)
+
+
+@pytest.fixture
+async def stored_submission(submissions, stored_homework, member) -> HomeworkSubmission:
+    submission = HomeworkSubmission(homework_id=stored_homework.id, workspace_student_id=member.id)
+    await submissions.create(submission)
+    return submission
+
+
+def file_on(submission: HomeworkSubmission, **overrides) -> SubmissionAttachment:
+    defaults = {
+        "submission_id": submission.id,
+        "kind": AttachmentKind.FILE,
+        "name": "answer.pdf",
+        "s3_object_key": f"homeworks/h/submissions/{submission.id}/1.pdf",
+        "mime_type": "application/pdf",
+        "file_size_bytes": 2_048,
+    }
+    return SubmissionAttachment(**(defaults | overrides))
+
+
+class TestSubmission:
+    async def test_round_trips_a_draft(self, submissions, stored_submission, stored_homework):
+        found = await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
+
+        assert found == stored_submission
+
+    async def test_saves_a_submit(self, submissions, stored_submission, stored_homework):
+        stored_submission.submit("x = 4", None, START)
+
+        await submissions.update(stored_submission)
+
+        found = await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
+        assert found is not None
+        assert (found.answer, found.status) == ("x = 4", SubmissionStatus.SUBMITTED_ON_TIME)
+        assert found.submitted_at == START
+
+    async def test_keeps_one_submission_per_student_and_homework(
+        self, submissions, stored_submission, stored_homework
+    ):
+        with pytest.raises(IntegrityError, match="uq_homework_submission"):
+            await submissions.create(
+                HomeworkSubmission(
+                    homework_id=stored_homework.id,
+                    workspace_student_id=stored_submission.workspace_student_id,
+                )
+            )
+
+    async def test_does_not_leak_across_students(
+        self, submissions, stored_submission, stored_homework, make_member, other_roster_entry
+    ):
+        other = await make_member(other_roster_entry)
+
+        assert await submissions.get(stored_homework.id, other.id) is None
+
+    async def test_the_status_is_guarded_by_the_database(
+        self, session, stored_submission, stored_homework
+    ):
+        with pytest.raises(IntegrityError, match="chk_homework_submission_status"):
+            await session.execute(
+                sa.update(HomeworkSubmissionModel)
+                .where(HomeworkSubmissionModel.id == stored_submission.id)
+                .values(status="GRADED")
+            )
+
+
+class TestAttachments:
+    async def test_lists_files_and_links_in_attach_order(self, submissions, stored_submission):
+        link = SubmissionAttachment(
+            submission_id=stored_submission.id,
+            kind=AttachmentKind.LINK,
+            url="https://a.io",
+            created_at=START + timedelta(hours=1),
+        )
+        file = file_on(stored_submission, created_at=START)
+        await submissions.add_attachment(link)
+        await submissions.add_attachment(file)
+
+        assert await submissions.list_attachments(stored_submission.id) == [file, link]
+        assert await submissions.get_attachment(stored_submission.id, link.id) == link
+
+    async def test_finds_nothing_under_another_submission(
+        self, submissions, stored_submission, stored_homework, make_member, other_roster_entry
+    ):
+        other = HomeworkSubmission(
+            homework_id=stored_homework.id,
+            workspace_student_id=(await make_member(other_roster_entry)).id,
+        )
+        await submissions.create(other)
+        file = file_on(stored_submission)
+        await submissions.add_attachment(file)
+
+        assert await submissions.get_attachment(other.id, file.id) is None
+        assert await submissions.list_attachments(other.id) == []
+
+    async def test_deletes_one_attachment(self, submissions, stored_submission):
+        kept = file_on(stored_submission, s3_object_key="k/1.pdf")
+        gone = file_on(stored_submission, s3_object_key="k/2.pdf")
+        await submissions.add_attachment(kept)
+        await submissions.add_attachment(gone)
+
+        await submissions.delete_attachment(gone.id)
+
+        assert await submissions.list_attachments(stored_submission.id) == [kept]
+
+    async def test_the_check_constraint_guards_the_columns_per_kind(
+        self, session, stored_submission
+    ):
+        with pytest.raises(IntegrityError, match="chk_homework_submission_attachment_kind_columns"):
+            await session.execute(
+                sa.insert(HomeworkSubmissionAttachmentModel).values(
+                    id=file_on(stored_submission).id,
+                    submission_id=stored_submission.id,
+                    kind="LINK",
+                    url="https://a.io",
+                    s3_object_key="k",
+                )
+            )
+
+
+class TestCascades:
+    async def test_deleting_the_homework_removes_the_submission_and_its_attachments(
+        self, session, submissions, stored_submission, stored_homework
+    ):
+        await submissions.add_attachment(file_on(stored_submission))
+
+        await session.execute(
+            sa.delete(HomeworkModel).where(HomeworkModel.id == stored_homework.id)
+        )
+
+        assert (
+            await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
+            is None
+        )
+        assert await submissions.list_attachments(stored_submission.id) == []
+
+    async def test_leaving_the_workspace_removes_the_submission(
+        self, session, submissions, stored_submission, stored_homework, member
+    ):
+        await session.execute(
+            sa.delete(WorkspaceMembershipModel).where(WorkspaceMembershipModel.id == member.id)
+        )
+
+        assert await submissions.get(stored_homework.id, member.id) is None
