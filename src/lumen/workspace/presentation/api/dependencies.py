@@ -32,6 +32,7 @@ from lumen.workspace.application.dto import (
     HomeworkAttachmentEntry,
     ReserveUploadCommand,
     SubmissionView,
+    SubmitHomeworkCommand,
 )
 
 # Workspace imports
@@ -90,6 +91,7 @@ from lumen.workspace.application.usecases.remove_submission_attachment import (
 from lumen.workspace.application.usecases.reserve_homework_upload import (
     ReserveHomeworkUploadUseCase,
 )
+from lumen.workspace.application.usecases.submit_homework import SubmitHomeworkUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
@@ -591,4 +593,22 @@ def get_submission_attachment_download_url_use_case(
 GetSubmissionAttachmentDownloadUrlUseCaseDep = Annotated[
     UseCase[[UserId, HomeworkId, SubmissionAttachmentId], str],
     Depends(get_submission_attachment_download_url_use_case),
+]
+
+
+def get_submit_homework_use_case(
+    uow: UowDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+    open_submission: OpenSubmissionUseCaseDep,
+) -> SubmitHomeworkUseCase:
+    return SubmitHomeworkUseCase(
+        uow, submission_repo, storage, get_student_homework, open_submission
+    )
+
+
+SubmitHomeworkUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, SubmitHomeworkCommand], SubmissionView],
+    Depends(get_submit_homework_use_case),
 ]

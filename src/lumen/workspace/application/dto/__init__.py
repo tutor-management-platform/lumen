@@ -13,6 +13,7 @@ from lumen.workspace.application.dto.homework_submission import (
     AddSubmissionFileCommand,
     AddSubmissionLinkCommand,
     SubmissionView,
+    SubmitHomeworkCommand,
     submission_prefix,
 )
 from lumen.workspace.application.dto.workspace import (
@@ -36,6 +37,7 @@ __all__ = [
     "ReserveUploadCommand",
     "StudentHomework",
     "SubmissionView",
+    "SubmitHomeworkCommand",
     "UpdateWorkspaceCommand",
     "WorkspaceMaterialEntry",
     "WorkspaceMember",

@@ -13,6 +13,7 @@ from lumen.workspace.application.dto import (
     AddSubmissionFileCommand,
     AddSubmissionLinkCommand,
     SubmissionView,
+    SubmitHomeworkCommand,
 )
 from lumen.workspace.domain.entities import SubmissionAttachment
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
@@ -46,6 +47,15 @@ class AddSubmissionLinkRequest(BaseSchema):
 AddSubmissionAttachmentRequest = Annotated[
     AddSubmissionFileRequest | AddSubmissionLinkRequest, Field(discriminator="kind")
 ]
+
+
+class SubmitHomeworkRequest(BaseSchema):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    answer: str | None = None
+
+    def to_command(self) -> SubmitHomeworkCommand:
+        return SubmitHomeworkCommand(answer=self.answer)
 
 
 class SubmissionAttachmentResponse(BaseSchema):

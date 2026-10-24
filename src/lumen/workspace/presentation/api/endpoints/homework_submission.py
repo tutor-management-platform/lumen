@@ -7,6 +7,7 @@ from lumen.workspace.presentation.api.dependencies import (
     GetHomeworkSubmissionUseCaseDep,
     GetSubmissionAttachmentDownloadUrlUseCaseDep,
     RemoveSubmissionAttachmentUseCaseDep,
+    SubmitHomeworkUseCaseDep,
 )
 from lumen.workspace.presentation.api.schemas.homework_attachment import (
     HomeworkAttachmentDownloadResponse,
@@ -15,6 +16,7 @@ from lumen.workspace.presentation.api.schemas.homework_submission import (
     AddedSubmissionAttachmentResponse,
     AddSubmissionAttachmentRequest,
     HomeworkSubmissionResponse,
+    SubmitHomeworkRequest,
 )
 
 router = APIRouter(prefix="/homeworks/{homework_id}/submission", tags=["homework submissions"])
@@ -61,3 +63,15 @@ async def remove_submission_attachment(
     use_case: RemoveSubmissionAttachmentUseCaseDep,
 ) -> None:
     await use_case(student_id, homework_id, attachment_id)
+
+
+@router.post("/submit")
+async def submit_homework(
+    homework_id: HomeworkId,
+    request: SubmitHomeworkRequest,
+    student_id: CurrentStudentId,
+    use_case: SubmitHomeworkUseCaseDep,
+) -> HomeworkSubmissionResponse:
+    return HomeworkSubmissionResponse.of(
+        await use_case(student_id, homework_id, request.to_command())
+    )

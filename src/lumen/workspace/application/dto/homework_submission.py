@@ -33,6 +33,12 @@ class AddSubmissionLinkCommand(BaseModel):
 type AddSubmissionAttachmentCommand = AddSubmissionFileCommand | AddSubmissionLinkCommand
 
 
+class SubmitHomeworkCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    answer: str | None = None
+
+
 class AddedSubmissionAttachment(BaseModel):
     attachment: SubmissionAttachment
     upload: PresignedUpload | None = None
