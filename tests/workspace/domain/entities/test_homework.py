@@ -1,6 +1,9 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
+from pydantic import ValidationError
+
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
@@ -54,3 +57,8 @@ def test_homework_equality():
     assert hw1 != "not a homework"
     assert hash(hw1) == hash(hw2)
     assert hash(hw1) != hash(hw3)
+
+
+def test_rejects_a_due_date_without_a_timezone(make_homework):
+    with pytest.raises(ValidationError):
+        make_homework(due_date=datetime(2026, 12, 31, 18, 0))

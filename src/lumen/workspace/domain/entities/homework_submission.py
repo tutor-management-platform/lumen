@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
@@ -30,7 +28,7 @@ class HomeworkSubmission(TimestampMixin):
     def is_reviewed(self) -> bool:
         return self.status is SubmissionStatus.REVIEWED
 
-    def submit(self, answer: str | None, due_date: datetime | None, at: AwareDatetime) -> None:
+    def submit(self, answer: str | None, due_date: AwareDatetime | None, at: AwareDatetime) -> None:
         late = due_date is not None and at > due_date
         self.answer = answer
         self.status = (
