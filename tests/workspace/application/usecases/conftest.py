@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -7,10 +8,13 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.workspace.application.dto import HomeworkAccess
+from lumen.shared.domain.ids import WorkspaceMembershipId
+from lumen.workspace.application.dto import HomeworkAccess, StudentHomework
+from lumen.workspace.domain.entities import HomeworkSubmission
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
+    HomeworkSubmissionRepository,
 )
 
 
@@ -67,3 +71,37 @@ def get_readable_homework(homework, tutor_id) -> AsyncMock:
 def foreign_homework(get_owned_homework, get_readable_homework, homework) -> None:
     get_owned_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
     get_readable_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
+
+
+@pytest.fixture
+def student_homework(homework, tutor_id) -> StudentHomework:
+    return StudentHomework(
+        homework=homework, tutor_id=tutor_id, membership_id=WorkspaceMembershipId(uuid4())
+    )
+
+
+@pytest.fixture
+def get_student_homework(student_homework) -> AsyncMock:
+    return AsyncMock(return_value=student_homework)
+
+
+@pytest.fixture
+def outsider(get_student_homework, homework) -> None:
+    get_student_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
+
+
+@pytest.fixture
+def submission(student_homework) -> HomeworkSubmission:
+    return HomeworkSubmission(
+        homework_id=student_homework.homework.id,
+        workspace_student_id=student_homework.membership_id,
+    )
+
+
+@pytest.fixture
+def submission_repo(submission) -> AsyncMock:
+    repo = AsyncMock(spec=HomeworkSubmissionRepository)
+    repo.get.return_value = submission
+    repo.get_attachment.return_value = None
+    repo.list_attachments.return_value = []
+    return repo

@@ -16,12 +16,22 @@ from lumen.material.presentation.api import (
     GetMaterialsByIdsUseCaseDep,
     GetMaterialUseCaseDep,
 )
-from lumen.shared.domain.ids import HomeworkId, MaterialId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import (
+    HomeworkId,
+    MaterialId,
+    SubmissionAttachmentId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto import (
+    AddedSubmissionAttachment,
+    AddSubmissionAttachmentCommand,
     AttachToHomeworkCommand,
     HomeworkAttachmentEntry,
     ReserveUploadCommand,
+    SubmissionView,
 )
 
 # Workspace imports
@@ -45,6 +55,9 @@ from lumen.workspace.application.usecases import (
     RemoveStudentFromWorkspaceUseCase,
     UpdateWorkspaceUseCase,
 )
+from lumen.workspace.application.usecases.add_submission_attachment import (
+    AddSubmissionAttachmentUseCase,
+)
 from lumen.workspace.application.usecases.attach_material_to_homework import (
     AttachMaterialToHomeworkUseCase,
 )
@@ -60,10 +73,20 @@ from lumen.workspace.application.usecases.get_homework_attachment_download_url i
 from lumen.workspace.application.usecases.get_homework_attachments import (
     GetHomeworkAttachmentsUseCase,
 )
+from lumen.workspace.application.usecases.get_homework_submission import (
+    GetHomeworkSubmissionUseCase,
+)
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
 from lumen.workspace.application.usecases.get_student_homework import GetStudentHomeworkUseCase
+from lumen.workspace.application.usecases.get_submission_attachment_download_url import (
+    GetSubmissionAttachmentDownloadUrlUseCase,
+)
+from lumen.workspace.application.usecases.open_submission import OpenSubmissionUseCase
+from lumen.workspace.application.usecases.remove_submission_attachment import (
+    RemoveSubmissionAttachmentUseCase,
+)
 from lumen.workspace.application.usecases.reserve_homework_upload import (
     ReserveHomeworkUploadUseCase,
 )
@@ -73,6 +96,7 @@ from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
+    HomeworkSubmissionRepository,
     WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
     WorkspaceRepository,
@@ -81,6 +105,7 @@ from lumen.workspace.domain.interfaces.repositories.homework_repo import Homewor
 from lumen.workspace.infrastructure.db.repositories import (
     SqlAlchemyHomeworkAttachmentRepository,
     SqlAlchemyHomeworkMaterialRepository,
+    SqlAlchemyHomeworkSubmissionRepository,
     SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
@@ -483,4 +508,87 @@ def get_detach_from_homework_use_case(
 
 DetachFromHomeworkUseCaseDep = Annotated[
     UseCase[[UserId, HomeworkId, UUID], None], Depends(get_detach_from_homework_use_case)
+]
+
+
+# --------------------------------------------------------------------------------
+# Homework Submission Use Cases
+# --------------------------------------------------------------------------------
+
+
+def get_homework_submission_repository(session: SessionDep) -> HomeworkSubmissionRepository:
+    return SqlAlchemyHomeworkSubmissionRepository(session)
+
+
+HomeworkSubmissionRepositoryDep = Annotated[
+    HomeworkSubmissionRepository, Depends(get_homework_submission_repository)
+]
+
+
+def get_open_submission_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+) -> OpenSubmissionUseCase:
+    return OpenSubmissionUseCase(submission_repo)
+
+
+OpenSubmissionUseCaseDep = Annotated[OpenSubmissionUseCase, Depends(get_open_submission_use_case)]
+
+
+def get_add_submission_attachment_use_case(
+    uow: UowDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+    open_submission: OpenSubmissionUseCaseDep,
+) -> AddSubmissionAttachmentUseCase:
+    return AddSubmissionAttachmentUseCase(
+        uow, submission_repo, storage, get_student_homework, open_submission
+    )
+
+
+AddSubmissionAttachmentUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, AddSubmissionAttachmentCommand], AddedSubmissionAttachment],
+    Depends(get_add_submission_attachment_use_case),
+]
+
+
+def get_remove_submission_attachment_use_case(
+    uow: UowDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+) -> RemoveSubmissionAttachmentUseCase:
+    return RemoveSubmissionAttachmentUseCase(uow, submission_repo, storage, get_student_homework)
+
+
+RemoveSubmissionAttachmentUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, SubmissionAttachmentId], None],
+    Depends(get_remove_submission_attachment_use_case),
+]
+
+
+def get_homework_submission_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+) -> GetHomeworkSubmissionUseCase:
+    return GetHomeworkSubmissionUseCase(submission_repo, get_student_homework)
+
+
+GetHomeworkSubmissionUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId], SubmissionView],
+    Depends(get_homework_submission_use_case),
+]
+
+
+def get_submission_attachment_download_url_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+) -> GetSubmissionAttachmentDownloadUrlUseCase:
+    return GetSubmissionAttachmentDownloadUrlUseCase(submission_repo, storage, get_student_homework)
+
+
+GetSubmissionAttachmentDownloadUrlUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, SubmissionAttachmentId], str],
+    Depends(get_submission_attachment_download_url_use_case),
 ]

@@ -1,5 +1,7 @@
 import pytest
 
+from .conftest import enrol, homework_of
+
 UPLOAD = {"fileName": "worksheet.pdf", "mimeType": "application/pdf", "fileSizeBytes": 2_048}
 LINK = {"kind": "LINK", "url": "https://example.com/reading", "name": "Reading"}
 MATERIAL = {
@@ -10,70 +12,10 @@ MATERIAL = {
 }
 
 
-async def bearer(client, email: str, ip: str, role: str | None = None) -> dict[str, str]:
-    credentials = {"email": email, "password": "s3cret-password"}
-    if role:
-        await client.post(
-            "/api/auth/register",
-            json=credentials | {"fullName": "Someone", "role": role},
-            headers={"X-Forwarded-For": ip},
-        )
-    response = await client.post(
-        "/api/auth/login", json=credentials, headers={"X-Forwarded-For": ip}
-    )
-    assert response.status_code == 204
-    return {"Authorization": f"Bearer {response.cookies['access_token']}"}
-
-
-@pytest.fixture
-async def tutor(client) -> dict[str, str]:
-    return await bearer(client, "ada@lumen.io", "203.0.113.20", role="TUTOR")
-
-
-@pytest.fixture
-async def other_tutor(client) -> dict[str, str]:
-    return await bearer(client, "eve@lumen.io", "203.0.113.21", role="TUTOR")
-
-
-@pytest.fixture
-async def student(client) -> dict[str, str]:
-    return await bearer(client, "john@lumen.io", "203.0.113.22", role="STUDENT")
-
-
-async def homework_of(client, headers) -> str:
-    workspace = (
-        await client.post("/api/workspaces", json={"name": "Math"}, headers=headers)
-    ).json()
-    response = await client.post(
-        "/api/homeworks",
-        json={"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"},
-        headers=headers,
-    )
-    return response.json()["id"]
-
-
 async def material_of(client, headers) -> str:
     return (await client.post("/api/materials", json=MATERIAL, headers=headers)).json()["material"][
         "id"
     ]
-
-
-async def enrol(client, homework_id: str, tutor, student) -> None:
-    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
-    workspace_id = next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
-    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
-    roster = await client.post("/api/students", json={"studentId": student_id}, headers=tutor)
-    tutor_student_id = (
-        roster.json()["id"]
-        if roster.status_code == 201
-        else (await client.get("/api/students", headers=tutor)).json()["content"][0]["id"]
-    )
-    response = await client.post(
-        f"/api/workspaces/{workspace_id}/students",
-        json={"tutorStudentId": tutor_student_id},
-        headers=tutor,
-    )
-    assert response.status_code in {200, 201, 204}
 
 
 @pytest.fixture

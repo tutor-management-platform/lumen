@@ -7,6 +7,14 @@ from lumen.workspace.application.dto.homework_attachment import (
     ReserveUploadCommand,
     upload_prefix,
 )
+from lumen.workspace.application.dto.homework_submission import (
+    AddedSubmissionAttachment,
+    AddSubmissionAttachmentCommand,
+    AddSubmissionFileCommand,
+    AddSubmissionLinkCommand,
+    SubmissionView,
+    submission_prefix,
+)
 from lumen.workspace.application.dto.workspace import (
     CreateWorkspaceCommand,
     UpdateWorkspaceCommand,
@@ -15,6 +23,10 @@ from lumen.workspace.application.dto.workspace import (
 from lumen.workspace.application.dto.workspace_material import WorkspaceMaterialEntry
 
 __all__ = [
+    "AddSubmissionAttachmentCommand",
+    "AddSubmissionFileCommand",
+    "AddSubmissionLinkCommand",
+    "AddedSubmissionAttachment",
     "AttachFileCommand",
     "AttachLinkCommand",
     "AttachToHomeworkCommand",
@@ -23,8 +35,10 @@ __all__ = [
     "HomeworkAttachmentEntry",
     "ReserveUploadCommand",
     "StudentHomework",
+    "SubmissionView",
     "UpdateWorkspaceCommand",
     "WorkspaceMaterialEntry",
     "WorkspaceMember",
+    "submission_prefix",
     "upload_prefix",
 ]
