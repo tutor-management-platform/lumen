@@ -70,7 +70,7 @@ def upgrade() -> None:
         unique=False,
     )
     op.create_table(
-        "homework_submission_attachment",
+        "submission_attachment",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("submission_id", sa.Uuid(), nullable=False),
         sa.Column(
@@ -90,22 +90,20 @@ def upgrade() -> None:
             " AND mime_type IS NOT NULL AND file_size_bytes > 0 AND url IS NULL)"
             " OR (kind = 'LINK' AND url IS NOT NULL AND s3_object_key IS NULL"
             " AND mime_type IS NULL AND file_size_bytes IS NULL)",
-            name=op.f("chk_homework_submission_attachment_kind_columns"),
+            name=op.f("chk_submission_attachment_kind_columns"),
         ),
         sa.ForeignKeyConstraint(
             ["submission_id"],
             ["homework_submission.id"],
-            name=op.f("fk_homework_submission_attachment_submission_id"),
+            name=op.f("fk_submission_attachment_submission_id"),
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_homework_submission_attachment")),
-        sa.UniqueConstraint(
-            "s3_object_key", name=op.f("uq_homework_submission_attachment_s3_object_key")
-        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_submission_attachment")),
+        sa.UniqueConstraint("s3_object_key", name=op.f("uq_submission_attachment_s3_object_key")),
     )
     op.create_index(
-        op.f("idx_homework_submission_attachment_submission_id"),
-        "homework_submission_attachment",
+        op.f("idx_submission_attachment_submission_id"),
+        "submission_attachment",
         ["submission_id"],
         unique=False,
     )
@@ -113,10 +111,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index(
-        op.f("idx_homework_submission_attachment_submission_id"),
-        table_name="homework_submission_attachment",
+        op.f("idx_submission_attachment_submission_id"),
+        table_name="submission_attachment",
     )
-    op.drop_table("homework_submission_attachment")
+    op.drop_table("submission_attachment")
     op.drop_index(
         op.f("idx_homework_submission_workspace_student_id"), table_name="homework_submission"
     )

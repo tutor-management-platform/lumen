@@ -10,8 +10,8 @@ from lumen.shared.domain.ids import (
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.interfaces.repositories import HomeworkSubmissionRepository
 from lumen.workspace.infrastructure.db.models import (
-    HomeworkSubmissionAttachmentModel,
     HomeworkSubmissionModel,
+    SubmissionAttachmentModel,
 )
 
 
@@ -47,7 +47,7 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
 
     async def add_attachment(self, attachment: SubmissionAttachment) -> None:
         await self.session.execute(
-            insert(HomeworkSubmissionAttachmentModel).values(**attachment.model_dump())
+            insert(SubmissionAttachmentModel).values(**attachment.model_dump())
         )
 
     async def get_attachment(
@@ -55,9 +55,9 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
     ) -> SubmissionAttachment | None:
         model = (
             await self.session.execute(
-                select(HomeworkSubmissionAttachmentModel).where(
-                    HomeworkSubmissionAttachmentModel.submission_id == submission_id,
-                    HomeworkSubmissionAttachmentModel.id == attachment_id,
+                select(SubmissionAttachmentModel).where(
+                    SubmissionAttachmentModel.submission_id == submission_id,
+                    SubmissionAttachmentModel.id == attachment_id,
                 )
             )
         ).scalar_one_or_none()
@@ -68,11 +68,11 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
     ) -> list[SubmissionAttachment]:
         models = (
             await self.session.execute(
-                select(HomeworkSubmissionAttachmentModel)
-                .where(HomeworkSubmissionAttachmentModel.submission_id == submission_id)
+                select(SubmissionAttachmentModel)
+                .where(SubmissionAttachmentModel.submission_id == submission_id)
                 .order_by(
-                    HomeworkSubmissionAttachmentModel.created_at,
-                    HomeworkSubmissionAttachmentModel.id,
+                    SubmissionAttachmentModel.created_at,
+                    SubmissionAttachmentModel.id,
                 )
             )
         ).scalars()
@@ -80,7 +80,5 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
 
     async def delete_attachment(self, attachment_id: SubmissionAttachmentId) -> None:
         await self.session.execute(
-            delete(HomeworkSubmissionAttachmentModel).where(
-                HomeworkSubmissionAttachmentModel.id == attachment_id
-            )
+            delete(SubmissionAttachmentModel).where(SubmissionAttachmentModel.id == attachment_id)
         )

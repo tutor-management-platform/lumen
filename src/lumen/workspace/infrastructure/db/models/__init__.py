@@ -4,8 +4,8 @@ from lumen.workspace.infrastructure.db.models.homework_attachment import (
     HomeworkMaterialModel,
 )
 from lumen.workspace.infrastructure.db.models.homework_submission import (
-    HomeworkSubmissionAttachmentModel,
     HomeworkSubmissionModel,
+    SubmissionAttachmentModel,
 )
 from lumen.workspace.infrastructure.db.models.workspace import (
     WorkspaceMembershipModel,
@@ -17,8 +17,8 @@ __all__ = [
     "HomeworkAttachmentModel",
     "HomeworkMaterialModel",
     "HomeworkModel",
-    "HomeworkSubmissionAttachmentModel",
     "HomeworkSubmissionModel",
+    "SubmissionAttachmentModel",
     "WorkspaceMaterialModel",
     "WorkspaceMembershipModel",
     "WorkspaceModel",

@@ -13,8 +13,8 @@ from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
 from lumen.workspace.infrastructure.db.models import (
     HomeworkModel,
-    HomeworkSubmissionAttachmentModel,
     HomeworkSubmissionModel,
+    SubmissionAttachmentModel,
     WorkspaceMembershipModel,
 )
 from lumen.workspace.infrastructure.db.repositories import SqlAlchemyHomeworkSubmissionRepository
@@ -162,9 +162,9 @@ class TestAttachments:
     async def test_the_check_constraint_guards_the_columns_per_kind(
         self, session, stored_submission
     ):
-        with pytest.raises(IntegrityError, match="chk_homework_submission_attachment_kind_columns"):
+        with pytest.raises(IntegrityError, match="chk_submission_attachment_kind_columns"):
             await session.execute(
-                sa.insert(HomeworkSubmissionAttachmentModel).values(
+                sa.insert(SubmissionAttachmentModel).values(
                     id=file_on(stored_submission).id,
                     submission_id=stored_submission.id,
                     kind="LINK",

@@ -44,8 +44,8 @@ class HomeworkSubmissionModel(Base):
     )
 
 
-class HomeworkSubmissionAttachmentModel(AttachmentColumns, Base):
-    __tablename__ = "homework_submission_attachment"
+class SubmissionAttachmentModel(AttachmentColumns, Base):
+    __tablename__ = "submission_attachment"
     __table_args__ = (attachment_kind_check(),)
 
     id: Mapped[SubmissionAttachmentId] = mapped_column(primary_key=True)
