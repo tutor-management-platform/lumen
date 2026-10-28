@@ -25,23 +25,6 @@ async def homework(client, tutor, student) -> str:
     return homework_id
 
 
-async def homework_due(client, tutor, student, due: datetime) -> str:
-    workspace = (await client.post("/api/workspaces", json={"name": "Math"}, headers=tutor)).json()
-    response = await client.post(
-        "/api/homeworks",
-        json={
-            "workspaceId": workspace["id"],
-            "title": "Essay",
-            "description": "Write it",
-            "dueDate": due.isoformat(),
-        },
-        headers=tutor,
-    )
-    homework_id = response.json()["id"]
-    await enrol(client, homework_id, tutor, student)
-    return homework_id
-
-
 async def submit(client, homework_id: str, headers, answer: str | None = None):
     return await client.post(url(homework_id, "/submit"), json={"answer": answer}, headers=headers)
 
@@ -91,7 +74,7 @@ class TestAttachments:
             headers=student,
         )
 
-        assert response.status_code in {400, 422}
+        assert response.status_code == 400
 
     async def test_removes_a_file_and_its_object(self, client, homework, student, file_storage):
         added = await add(client, homework, student, FILE)
@@ -121,8 +104,8 @@ class TestAttachments:
 
 class TestSubmit:
     async def test_an_answer_alone_is_accepted_on_time(self, client, tutor, student):
-        future = datetime.now(UTC) + timedelta(days=1)
-        homework = await homework_due(client, tutor, student, future)
+        homework = await homework_of(client, tutor, due=datetime.now(UTC) + timedelta(days=1))
+        await enrol(client, homework, tutor, student)
 
         response = await submit(client, homework, student, "x = 4")
 
@@ -134,9 +117,8 @@ class TestSubmit:
     async def test_after_the_due_date_it_is_recorded_as_late(
         self, client, tutor, student, file_storage
     ):
-        homework = await homework_due(
-            client, tutor, student, datetime.now(UTC) - timedelta(hours=1)
-        )
+        homework = await homework_of(client, tutor, due=datetime.now(UTC) - timedelta(hours=1))
+        await enrol(client, homework, tutor, student)
         added = await add(client, homework, student, FILE)
         file_storage.finish_upload(added["upload"]["key"])
 

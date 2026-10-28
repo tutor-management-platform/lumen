@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 
@@ -92,15 +94,14 @@ async def student(client) -> dict[str, str]:
     return await bearer(client, "john@lumen.io", "203.0.113.22", role="STUDENT")
 
 
-async def homework_of(client, headers) -> str:
+async def homework_of(client, headers, due: datetime | None = None) -> str:
     workspace = (
         await client.post("/api/workspaces", json={"name": "Math"}, headers=headers)
     ).json()
-    response = await client.post(
-        "/api/homeworks",
-        json={"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"},
-        headers=headers,
-    )
+    body = {"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"}
+    if due is not None:
+        body["dueDate"] = due.isoformat()
+    response = await client.post("/api/homeworks", json=body, headers=headers)
     return response.json()["id"]
 
 
@@ -112,11 +113,15 @@ async def enrol(client, homework_id: str, tutor, student) -> None:
     tutor_student_id = (
         roster.json()["id"]
         if roster.status_code == 201
-        else (await client.get("/api/students", headers=tutor)).json()["content"][0]["id"]
+        else next(
+            item["id"]
+            for item in (await client.get("/api/students", headers=tutor)).json()["content"]
+            if item["studentId"] == student_id
+        )
     )
     response = await client.post(
         f"/api/workspaces/{workspace_id}/students",
         json={"tutorStudentId": tutor_student_id},
         headers=tutor,
     )
-    assert response.status_code in {200, 201, 204}
+    assert response.status_code == 201
