@@ -1,5 +1,3 @@
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.storage import PresignedUpload
@@ -16,7 +14,7 @@ def submission_prefix(homework_id: HomeworkId, submission_id: HomeworkSubmission
 class AddSubmissionFileCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    kind: Literal[AttachmentKind.FILE] = AttachmentKind.FILE
+    kind: AttachmentKind = AttachmentKind.FILE
     file_name: str = Field(min_length=1, max_length=255)
     mime_type: str = Field(min_length=1, max_length=100)
     file_size_bytes: int = Field(gt=0)
@@ -25,7 +23,7 @@ class AddSubmissionFileCommand(BaseModel):
 class AddSubmissionLinkCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    kind: Literal[AttachmentKind.LINK] = AttachmentKind.LINK
+    kind: AttachmentKind = AttachmentKind.LINK
     url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
     name: str | None = Field(default=None, min_length=1, max_length=255)
 
