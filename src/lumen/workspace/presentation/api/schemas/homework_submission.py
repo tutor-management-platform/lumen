@@ -9,7 +9,7 @@ from lumen.shared.domain.ids import (
     SubmissionAttachmentId,
 )
 from lumen.workspace.application.dto import (
-    AddedSubmissionAttachment,
+    MAX_ANSWER_LENGTH,
     AddSubmissionFileCommand,
     AddSubmissionLinkCommand,
     SubmissionView,
@@ -18,19 +18,17 @@ from lumen.workspace.application.dto import (
 from lumen.workspace.domain.entities import SubmissionAttachment
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
 from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
-from lumen.workspace.presentation.api.schemas.homework_attachment import HomeworkUploadResponse
 
 
 class AddSubmissionFileRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     kind: Literal["FILE"]
+    key: str = Field(min_length=1, max_length=512)
     file_name: str = Field(min_length=1, max_length=255)
-    mime_type: str = Field(min_length=1, max_length=100)
-    file_size_bytes: int = Field(gt=0)
 
     def to_command(self) -> AddSubmissionFileCommand:
-        return AddSubmissionFileCommand(**self.model_dump(exclude={"kind"}))
+        return AddSubmissionFileCommand(key=self.key, file_name=self.file_name)
 
 
 class AddSubmissionLinkRequest(BaseSchema):
@@ -52,7 +50,7 @@ AddSubmissionAttachmentRequest = Annotated[
 class SubmitHomeworkRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    answer: str | None = None
+    answer: str | None = Field(default=None, max_length=MAX_ANSWER_LENGTH)
 
     def to_command(self) -> SubmitHomeworkCommand:
         return SubmitHomeworkCommand(answer=self.answer)
@@ -77,18 +75,6 @@ class SubmissionAttachmentResponse(BaseSchema):
             mime_type=attachment.mime_type,
             file_size_bytes=attachment.file_size_bytes,
             url=attachment.url,
-        )
-
-
-class AddedSubmissionAttachmentResponse(BaseSchema):
-    attachment: SubmissionAttachmentResponse
-    upload: HomeworkUploadResponse | None = None
-
-    @classmethod
-    def of(cls, added: AddedSubmissionAttachment) -> Self:
-        return cls(
-            attachment=SubmissionAttachmentResponse.of(added.attachment),
-            upload=HomeworkUploadResponse.model_validate(added.upload) if added.upload else None,
         )
 
 

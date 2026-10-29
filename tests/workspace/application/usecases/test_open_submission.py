@@ -14,17 +14,20 @@ async def test_reuses_the_students_submission(
     use_case, submission_repo, submission, student_homework
 ):
     assert await use_case(student_homework) == submission
-    submission_repo.create.assert_not_awaited()
+    submission_repo.create_or_get.assert_not_awaited()
 
 
-async def test_creates_a_draft_on_the_first_action(use_case, submission_repo, student_homework):
+async def test_creates_a_draft_on_the_first_action(
+    use_case, submission_repo, submission, student_homework
+):
     submission_repo.get.return_value = None
+    submission_repo.create_or_get.return_value = submission
 
-    opened = await use_case(student_homework)
+    assert await use_case(student_homework) == submission
 
-    assert opened.status is SubmissionStatus.DRAFT
-    assert opened.workspace_student_id == student_homework.membership_id
-    submission_repo.create.assert_awaited_once_with(opened)
+    (draft,) = submission_repo.create_or_get.await_args.args
+    assert draft.status is SubmissionStatus.DRAFT
+    assert draft.workspace_student_id == student_homework.membership_id
 
 
 async def test_refuses_to_change_a_reviewed_submission(use_case, submission, student_homework):
@@ -32,3 +35,14 @@ async def test_refuses_to_change_a_reviewed_submission(use_case, submission, stu
 
     with pytest.raises(InvalidStateError):
         await use_case(student_homework)
+
+
+async def test_refuses_an_archived_workspace_before_creating_anything(
+    use_case, submission_repo, student_homework
+):
+    archived = student_homework.model_copy(update={"workspace_active": False})
+
+    with pytest.raises(InvalidStateError, match="archived"):
+        await use_case(archived)
+    submission_repo.get.assert_not_awaited()
+    submission_repo.create_or_get.assert_not_awaited()

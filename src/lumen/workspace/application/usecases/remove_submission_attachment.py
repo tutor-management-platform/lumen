@@ -1,7 +1,7 @@
 import logging
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
+from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.shared.domain.ids import HomeworkId, SubmissionAttachmentId, UserId
 from lumen.workspace.application.usecases.get_student_homework import GetStudentHomeworkUseCase
@@ -35,10 +35,11 @@ class RemoveSubmissionAttachmentUseCase:
         )
         if submission is None or attachment is None:
             raise ResourceNotFoundError("Submission attachment", attachment_id)
-        if submission.is_reviewed:
-            raise InvalidStateError("A reviewed submission can no longer change")
+        student_homework.ensure_writable()
+        submission.revise()
 
         await self.submission_repo.delete_attachment(attachment.id)
+        await self.submission_repo.update(submission)
         await self.uow.commit()
         if attachment.s3_object_key is not None:
             try:

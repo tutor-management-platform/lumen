@@ -1,10 +1,13 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from lumen.core.storage import PresignedUpload
+from lumen.core.storage import FileStorage
 from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId
+from lumen.workspace.application.dto.homework_attachment import uploaded_object
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
 from lumen.workspace.domain.enums import AttachmentKind
+
+MAX_ANSWER_LENGTH = 10000
 
 
 def submission_prefix(homework_id: HomeworkId, submission_id: HomeworkSubmissionId) -> str:
@@ -15,9 +18,23 @@ class AddSubmissionFileCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     kind: AttachmentKind = AttachmentKind.FILE
+    key: str = Field(min_length=1, max_length=512)
     file_name: str = Field(min_length=1, max_length=255)
-    mime_type: str = Field(min_length=1, max_length=100)
-    file_size_bytes: int = Field(gt=0)
+
+    async def prepare(
+        self, submission: HomeworkSubmission, storage: FileStorage
+    ) -> SubmissionAttachment:
+        stored = await uploaded_object(
+            self.key, submission_prefix(submission.homework_id, submission.id), storage
+        )
+        return SubmissionAttachment(
+            submission_id=submission.id,
+            kind=self.kind,
+            name=self.file_name,
+            s3_object_key=self.key,
+            mime_type=stored.content_type,
+            file_size_bytes=stored.size_bytes,
+        )
 
 
 class AddSubmissionLinkCommand(BaseModel):
@@ -27,6 +44,13 @@ class AddSubmissionLinkCommand(BaseModel):
     url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
     name: str | None = Field(default=None, min_length=1, max_length=255)
 
+    async def prepare(
+        self, submission: HomeworkSubmission, storage: FileStorage
+    ) -> SubmissionAttachment:
+        return SubmissionAttachment(
+            submission_id=submission.id, kind=self.kind, url=self.url, name=self.name
+        )
+
 
 type AddSubmissionAttachmentCommand = AddSubmissionFileCommand | AddSubmissionLinkCommand
 
@@ -34,12 +58,7 @@ type AddSubmissionAttachmentCommand = AddSubmissionFileCommand | AddSubmissionLi
 class SubmitHomeworkCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    answer: str | None = None
-
-
-class AddedSubmissionAttachment(BaseModel):
-    attachment: SubmissionAttachment
-    upload: PresignedUpload | None = None
+    answer: str | None = Field(default=None, max_length=MAX_ANSWER_LENGTH)
 
 
 class SubmissionView(BaseModel):

@@ -28,5 +28,8 @@ class GetStudentHomeworkUseCase:
         if membership is None or workspace is None:
             raise ResourceNotFoundError("Homework", homework_id)
         return StudentHomework(
-            homework=homework, tutor_id=workspace.tutor_id, membership_id=membership.id
+            homework=homework,
+            tutor_id=workspace.tutor_id,
+            membership_id=membership.id,
+            workspace_active=workspace.is_active,
         )

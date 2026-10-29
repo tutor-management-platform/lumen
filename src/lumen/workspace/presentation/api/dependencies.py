@@ -26,7 +26,6 @@ from lumen.shared.domain.ids import (
 )
 from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto import (
-    AddedSubmissionAttachment,
     AddSubmissionAttachmentCommand,
     AttachToHomeworkCommand,
     HomeworkAttachmentEntry,
@@ -91,9 +90,12 @@ from lumen.workspace.application.usecases.remove_submission_attachment import (
 from lumen.workspace.application.usecases.reserve_homework_upload import (
     ReserveHomeworkUploadUseCase,
 )
+from lumen.workspace.application.usecases.reserve_submission_upload import (
+    ReserveSubmissionUploadUseCase,
+)
 from lumen.workspace.application.usecases.submit_homework import SubmitHomeworkUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
-from lumen.workspace.domain.entities import Workspace
+from lumen.workspace.domain.entities import SubmissionAttachment, Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
@@ -148,6 +150,15 @@ WorkspaceMaterialRepositoryDep = Annotated[
     WorkspaceMaterialRepository, Depends(get_workspace_material_repository)
 ]
 HomeworkRepositoryDep = Annotated[HomeworkRepository, Depends(get_homework_repository)]
+
+
+def get_homework_submission_repository(session: SessionDep) -> HomeworkSubmissionRepository:
+    return SqlAlchemyHomeworkSubmissionRepository(session)
+
+
+HomeworkSubmissionRepositoryDep = Annotated[
+    HomeworkSubmissionRepository, Depends(get_homework_submission_repository)
+]
 
 
 def get_homework_attachment_repository(session: SessionDep) -> HomeworkAttachmentRepository:
@@ -256,8 +267,9 @@ def get_remove_student_use_case(
     uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
 ) -> RemoveStudentFromWorkspaceUseCase:
-    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo)
+    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo, submission_repo)
 
 
 RemoveStudentFromWorkspaceUseCaseDep = Annotated[
@@ -518,15 +530,6 @@ DetachFromHomeworkUseCaseDep = Annotated[
 # --------------------------------------------------------------------------------
 
 
-def get_homework_submission_repository(session: SessionDep) -> HomeworkSubmissionRepository:
-    return SqlAlchemyHomeworkSubmissionRepository(session)
-
-
-HomeworkSubmissionRepositoryDep = Annotated[
-    HomeworkSubmissionRepository, Depends(get_homework_submission_repository)
-]
-
-
 def get_open_submission_use_case(
     submission_repo: HomeworkSubmissionRepositoryDep,
 ) -> OpenSubmissionUseCase:
@@ -549,7 +552,7 @@ def get_add_submission_attachment_use_case(
 
 
 AddSubmissionAttachmentUseCaseDep = Annotated[
-    UseCase[[UserId, HomeworkId, AddSubmissionAttachmentCommand], AddedSubmissionAttachment],
+    UseCase[[UserId, HomeworkId, AddSubmissionAttachmentCommand], SubmissionAttachment],
     Depends(get_add_submission_attachment_use_case),
 ]
 
@@ -577,7 +580,7 @@ def get_homework_submission_use_case(
 
 
 GetHomeworkSubmissionUseCaseDep = Annotated[
-    UseCase[[UserId, HomeworkId], SubmissionView],
+    UseCase[[UserId, HomeworkId], SubmissionView | None],
     Depends(get_homework_submission_use_case),
 ]
 
@@ -599,16 +602,28 @@ GetSubmissionAttachmentDownloadUrlUseCaseDep = Annotated[
 def get_submit_homework_use_case(
     uow: UowDep,
     submission_repo: HomeworkSubmissionRepositoryDep,
-    storage: FileStorageDep,
     get_student_homework: GetStudentHomeworkUseCaseDep,
     open_submission: OpenSubmissionUseCaseDep,
 ) -> SubmitHomeworkUseCase:
-    return SubmitHomeworkUseCase(
-        uow, submission_repo, storage, get_student_homework, open_submission
-    )
+    return SubmitHomeworkUseCase(uow, submission_repo, get_student_homework, open_submission)
 
 
 SubmitHomeworkUseCaseDep = Annotated[
     UseCase[[UserId, HomeworkId, SubmitHomeworkCommand], SubmissionView],
     Depends(get_submit_homework_use_case),
+]
+
+
+def get_reserve_submission_upload_use_case(
+    uow: UowDep,
+    storage: FileStorageDep,
+    get_student_homework: GetStudentHomeworkUseCaseDep,
+    open_submission: OpenSubmissionUseCaseDep,
+) -> ReserveSubmissionUploadUseCase:
+    return ReserveSubmissionUploadUseCase(uow, storage, get_student_homework, open_submission)
+
+
+ReserveSubmissionUploadUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, ReserveUploadCommand], PresignedUpload],
+    Depends(get_reserve_submission_upload_use_case),
 ]

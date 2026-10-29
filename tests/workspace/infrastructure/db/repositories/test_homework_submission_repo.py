@@ -59,8 +59,7 @@ async def member(make_member, roster_entry) -> WorkspaceMembership:
 @pytest.fixture
 async def stored_submission(submissions, stored_homework, member) -> HomeworkSubmission:
     submission = HomeworkSubmission(homework_id=stored_homework.id, workspace_student_id=member.id)
-    await submissions.create(submission)
-    return submission
+    return await submissions.create_or_get(submission)
 
 
 def file_on(submission: HomeworkSubmission, **overrides) -> SubmissionAttachment:
@@ -94,12 +93,26 @@ class TestSubmission:
     async def test_keeps_one_submission_per_student_and_homework(
         self, submissions, stored_submission, stored_homework
     ):
+        again = await submissions.create_or_get(
+            HomeworkSubmission(
+                homework_id=stored_homework.id,
+                workspace_student_id=stored_submission.workspace_student_id,
+            )
+        )
+
+        assert again.id == stored_submission.id
+
+    async def test_the_database_allows_one_submission_per_student_and_homework(
+        self, session, stored_submission, stored_homework
+    ):
+        duplicate = HomeworkSubmission(
+            homework_id=stored_homework.id,
+            workspace_student_id=stored_submission.workspace_student_id,
+        )
+
         with pytest.raises(IntegrityError, match="uq_homework_submission"):
-            await submissions.create(
-                HomeworkSubmission(
-                    homework_id=stored_homework.id,
-                    workspace_student_id=stored_submission.workspace_student_id,
-                )
+            await session.execute(
+                sa.insert(HomeworkSubmissionModel).values(**duplicate.model_dump())
             )
 
     async def test_does_not_leak_across_students(
@@ -142,7 +155,7 @@ class TestAttachments:
             homework_id=stored_homework.id,
             workspace_student_id=(await make_member(other_roster_entry)).id,
         )
-        await submissions.create(other)
+        await submissions.create_or_get(other)
         file = file_on(stored_submission)
         await submissions.add_attachment(file)
 
@@ -198,3 +211,31 @@ class TestCascades:
         )
 
         assert await submissions.get(stored_homework.id, member.id) is None
+
+
+class TestHasWork:
+    async def test_an_untouched_draft_is_no_work(
+        self, submissions, stored_submission, stored_homework, member
+    ):
+        assert not await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
+
+    async def test_an_attachment_on_a_draft_is_work(
+        self, submissions, stored_submission, stored_homework, member
+    ):
+        await submissions.add_attachment(file_on(stored_submission))
+
+        assert await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
+
+    async def test_a_submit_is_work(self, submissions, stored_submission, stored_homework, member):
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+
+        assert await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
+
+    async def test_only_counts_the_given_student(
+        self, submissions, stored_submission, stored_homework, other_roster_entry
+    ):
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+
+        assert not await submissions.has_work(stored_homework.workspace_id, other_roster_entry.id)

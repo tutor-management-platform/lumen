@@ -7,15 +7,18 @@ from lumen.workspace.presentation.api.dependencies import (
     GetHomeworkSubmissionUseCaseDep,
     GetSubmissionAttachmentDownloadUrlUseCaseDep,
     RemoveSubmissionAttachmentUseCaseDep,
+    ReserveSubmissionUploadUseCaseDep,
     SubmitHomeworkUseCaseDep,
 )
 from lumen.workspace.presentation.api.schemas.homework_attachment import (
     HomeworkAttachmentDownloadResponse,
+    HomeworkUploadResponse,
+    ReserveHomeworkUploadRequest,
 )
 from lumen.workspace.presentation.api.schemas.homework_submission import (
-    AddedSubmissionAttachmentResponse,
     AddSubmissionAttachmentRequest,
     HomeworkSubmissionResponse,
+    SubmissionAttachmentResponse,
     SubmitHomeworkRequest,
 )
 
@@ -27,8 +30,20 @@ async def get_homework_submission(
     homework_id: HomeworkId,
     student_id: CurrentStudentId,
     use_case: GetHomeworkSubmissionUseCaseDep,
-) -> HomeworkSubmissionResponse:
-    return HomeworkSubmissionResponse.of(await use_case(student_id, homework_id))
+) -> HomeworkSubmissionResponse | None:
+    view = await use_case(student_id, homework_id)
+    return HomeworkSubmissionResponse.of(view) if view else None
+
+
+@router.post("/attachments/uploads", status_code=status.HTTP_201_CREATED)
+async def reserve_submission_upload(
+    homework_id: HomeworkId,
+    request: ReserveHomeworkUploadRequest,
+    student_id: CurrentStudentId,
+    use_case: ReserveSubmissionUploadUseCaseDep,
+) -> HomeworkUploadResponse:
+    upload = await use_case(student_id, homework_id, request.to_command())
+    return HomeworkUploadResponse.model_validate(upload, from_attributes=True)
 
 
 @router.post("/attachments", status_code=status.HTTP_201_CREATED)
@@ -37,8 +52,8 @@ async def add_submission_attachment(
     request: AddSubmissionAttachmentRequest,
     student_id: CurrentStudentId,
     use_case: AddSubmissionAttachmentUseCaseDep,
-) -> AddedSubmissionAttachmentResponse:
-    return AddedSubmissionAttachmentResponse.of(
+) -> SubmissionAttachmentResponse:
+    return SubmissionAttachmentResponse.of(
         await use_case(student_id, homework_id, request.to_command())
     )
 

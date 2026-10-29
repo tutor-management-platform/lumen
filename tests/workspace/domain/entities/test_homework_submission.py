@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import HomeworkId, WorkspaceMembershipId
 from lumen.workspace.domain.entities import HomeworkSubmission
 from lumen.workspace.domain.enums import SubmissionStatus
@@ -50,3 +51,19 @@ def test_a_new_submit_replaces_the_answer_and_the_time(submission):
     assert (submission.answer, submission.status) == ("second", SubmissionStatus.SUBMITTED_LATE)
     assert submission.submitted_at == DUE + timedelta(hours=1)
     assert submission.updated_at == DUE + timedelta(hours=1)
+
+
+def test_a_revision_takes_a_submit_back_to_draft(submission):
+    submission.submit("x = 4", DUE, DUE)
+
+    submission.revise()
+
+    assert (submission.status, submission.submitted_at) == (SubmissionStatus.DRAFT, None)
+    assert submission.answer == "x = 4"
+
+
+def test_a_reviewed_submission_cannot_be_revised(submission):
+    submission.status = SubmissionStatus.REVIEWED
+
+    with pytest.raises(InvalidStateError):
+        submission.revise()

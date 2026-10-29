@@ -1,6 +1,7 @@
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
+from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
@@ -27,6 +28,16 @@ class HomeworkSubmission(TimestampMixin):
     @property
     def is_reviewed(self) -> bool:
         return self.status is SubmissionStatus.REVIEWED
+
+    def ensure_editable(self) -> None:
+        if self.is_reviewed:
+            raise InvalidStateError("A reviewed submission can no longer change")
+
+    def revise(self) -> None:
+        self.ensure_editable()
+        self.status = SubmissionStatus.DRAFT
+        self.submitted_at = None
+        self.updated_at = utcnow()
 
     def submit(self, answer: str | None, due_date: AwareDatetime | None, at: AwareDatetime) -> None:
         late = due_date is not None and at > due_date

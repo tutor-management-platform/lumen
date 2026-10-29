@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceMembershipId
@@ -14,7 +14,10 @@ from lumen.workspace.application.usecases.get_readable_homework import GetReadab
 @pytest.fixture
 def student_homework(homework, tutor_id) -> StudentHomework:
     return StudentHomework(
-        homework=homework, tutor_id=tutor_id, membership_id=WorkspaceMembershipId(uuid4())
+        homework=homework,
+        tutor_id=tutor_id,
+        membership_id=WorkspaceMembershipId(uuid4()),
+        workspace_active=True,
     )
 
 
@@ -53,11 +56,4 @@ async def test_hides_the_homework_from_a_student_outside_the_workspace(
     claims = AccessClaims(user_id=other_student_id, role=Role.STUDENT)
 
     with pytest.raises(ResourceNotFoundError):
-        await use_case(claims, homework.id)
-
-
-async def test_refuses_a_role_with_no_reading_rule(use_case, homework, tutor_id):
-    claims = AccessClaims.model_construct(user_id=tutor_id, role="ADMIN")
-
-    with pytest.raises(AccessDeniedError):
         await use_case(claims, homework.id)

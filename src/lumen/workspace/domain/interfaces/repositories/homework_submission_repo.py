@@ -5,6 +5,8 @@ from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
     SubmissionAttachmentId,
+    TutorStudentId,
+    WorkspaceId,
     WorkspaceMembershipId,
 )
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
@@ -12,7 +14,7 @@ from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttach
 
 class HomeworkSubmissionRepository(Protocol):
     @abstractmethod
-    async def create(self, submission: HomeworkSubmission) -> None: ...
+    async def create_or_get(self, submission: HomeworkSubmission) -> HomeworkSubmission: ...
 
     @abstractmethod
     async def update(self, submission: HomeworkSubmission) -> None: ...
@@ -37,3 +39,8 @@ class HomeworkSubmissionRepository(Protocol):
 
     @abstractmethod
     async def delete_attachment(self, attachment_id: SubmissionAttachmentId) -> None: ...
+
+    @abstractmethod
+    async def has_work(
+        self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
+    ) -> bool: ...

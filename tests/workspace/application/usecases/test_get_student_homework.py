@@ -34,6 +34,7 @@ async def test_returns_the_homework_of_a_workspace_the_student_is_in(
     assert found.homework == homework
     assert found.membership_id == membership.id
     assert found.tutor_id == workspace.tutor_id
+    assert found.workspace_active
     membership_repo.find_for_student.assert_awaited_once_with(workspace.id, student_id)
 
 
@@ -54,3 +55,12 @@ async def test_reports_a_missing_homework_the_same_way(
     with pytest.raises(ResourceNotFoundError):
         await use_case(student_id, homework.id)
     membership_repo.find_for_student.assert_not_awaited()
+
+
+async def test_tells_when_the_workspace_is_archived(
+    use_case, membership_repo, membership, workspace, homework, student_id
+):
+    membership_repo.find_for_student.return_value = membership
+    workspace.archive()
+
+    assert not (await use_case(student_id, homework.id)).workspace_active

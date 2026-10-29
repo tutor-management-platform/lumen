@@ -1,17 +1,22 @@
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, exists, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
     SubmissionAttachmentId,
+    TutorStudentId,
+    WorkspaceId,
     WorkspaceMembershipId,
 )
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
+from lumen.workspace.domain.enums import SubmissionStatus
 from lumen.workspace.domain.interfaces.repositories import HomeworkSubmissionRepository
 from lumen.workspace.infrastructure.db.models import (
     HomeworkSubmissionModel,
     SubmissionAttachmentModel,
+    WorkspaceMembershipModel,
 )
 
 
@@ -19,13 +24,26 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def create(self, submission: HomeworkSubmission) -> None:
+    async def create_or_get(self, submission: HomeworkSubmission) -> HomeworkSubmission:
         await self.session.execute(
-            insert(HomeworkSubmissionModel).values(**submission.model_dump())
+            pg_insert(HomeworkSubmissionModel)
+            .values(**submission.model_dump())
+            .on_conflict_do_nothing(index_elements=["homework_id", "workspace_student_id"])
         )
+        model = (
+            await self.session.execute(
+                select(HomeworkSubmissionModel).where(
+                    HomeworkSubmissionModel.homework_id == submission.homework_id,
+                    HomeworkSubmissionModel.workspace_student_id == submission.workspace_student_id,
+                )
+            )
+        ).scalar_one()
+        return HomeworkSubmission.model_validate(model)
 
     async def update(self, submission: HomeworkSubmission) -> None:
-        values = submission.model_dump(exclude={"id", "homework_id", "workspace_student_id"})
+        values = submission.model_dump(
+            exclude={"id", "homework_id", "workspace_student_id", "created_at"}
+        )
         await self.session.execute(
             update(HomeworkSubmissionModel)
             .where(HomeworkSubmissionModel.id == submission.id)
@@ -82,3 +100,26 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         await self.session.execute(
             delete(SubmissionAttachmentModel).where(SubmissionAttachmentModel.id == attachment_id)
         )
+
+    async def has_work(self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId) -> bool:
+        has_attachment = exists().where(
+            SubmissionAttachmentModel.submission_id == HomeworkSubmissionModel.id
+        )
+        found = await self.session.execute(
+            select(
+                exists()
+                .where(
+                    WorkspaceMembershipModel.id == HomeworkSubmissionModel.workspace_student_id,
+                    WorkspaceMembershipModel.workspace_id == workspace_id,
+                    WorkspaceMembershipModel.tutor_student_id == tutor_student_id,
+                )
+                .where(
+                    or_(
+                        HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
+                        HomeworkSubmissionModel.answer.is_not(None),
+                        has_attachment,
+                    )
+                )
+            )
+        )
+        return bool(found.scalar())

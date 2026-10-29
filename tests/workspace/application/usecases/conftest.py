@@ -76,7 +76,10 @@ def foreign_homework(get_owned_homework, get_readable_homework, homework) -> Non
 @pytest.fixture
 def student_homework(homework, tutor_id) -> StudentHomework:
     return StudentHomework(
-        homework=homework, tutor_id=tutor_id, membership_id=WorkspaceMembershipId(uuid4())
+        homework=homework,
+        tutor_id=tutor_id,
+        membership_id=WorkspaceMembershipId(uuid4()),
+        workspace_active=True,
     )
 
 
@@ -104,4 +107,5 @@ def submission_repo(submission) -> AsyncMock:
     repo.get.return_value = submission
     repo.get_attachment.return_value = None
     repo.list_attachments.return_value = []
+    repo.has_work.return_value = False
     return repo
