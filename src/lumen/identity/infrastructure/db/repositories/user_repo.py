@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.entities import User
@@ -30,13 +30,17 @@ class SqlAlchemyUserRepository(UserRepository):
 
     async def get_by_email(self, email: str) -> User | None:
         model = (
-            await self.session.execute(select(UserModel).where(UserModel.email == email))
+            await self.session.execute(
+                select(UserModel).where(func.lower(UserModel.email) == func.lower(email))
+            )
         ).scalar_one_or_none()
         return user_mapper.to_domain(model) if model else None
 
     async def exists_by_email(self, email: str) -> bool:
         found = (
-            await self.session.execute(select(UserModel.id).where(UserModel.email == email))
+            await self.session.execute(
+                select(UserModel.id).where(func.lower(UserModel.email) == func.lower(email))
+            )
         ).scalar_one_or_none()
         return found is not None
 

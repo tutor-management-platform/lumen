@@ -2,6 +2,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import pytest
+from sqlalchemy.exc import IntegrityError
+
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 
@@ -70,6 +73,15 @@ class TestSave:
 
         assert not (await users.get_by_id(user.id)).has_password
 
+    async def test_refuses_an_email_that_differs_only_by_case(self, users, make_stored_user):
+        user = make_stored_user()
+        await users.create(user)
+
+        with pytest.raises(IntegrityError):
+            await users.create(
+                user.model_copy(update={"id": UserId(uuid4()), "email": "Tutor@Lumen.io"})
+            )
+
 
 class TestQueries:
     async def test_find_by_id_returns_nothing_for_an_unknown_user(self, users):
@@ -81,6 +93,12 @@ class TestQueries:
 
         assert await users.get_by_email("tutor@lumen.io") == user
 
+    async def test_finds_by_email_in_any_case(self, users, make_stored_user):
+        user = make_stored_user()
+        await users.create(user)
+
+        assert await users.get_by_email("Tutor@LUMEN.io") == user
+
     async def test_find_by_email_returns_nothing_for_an_unknown_address(self, users):
         assert await users.get_by_email("nobody@lumen.io") is None
 
@@ -89,6 +107,11 @@ class TestQueries:
 
         assert await users.exists_by_email("tutor@lumen.io")
         assert not await users.exists_by_email("other@lumen.io")
+
+    async def test_reports_an_existing_email_in_any_case(self, users, make_stored_user):
+        await users.create(make_stored_user())
+
+        assert await users.exists_by_email("TUTOR@lumen.io")
 
     async def test_finds_several_users_by_id(self, users, make_stored_user):
         first = make_stored_user("first@lumen.io")
