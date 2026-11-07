@@ -27,7 +27,7 @@ async def test_creates_a_draft_on_the_first_action(
 
     (draft,) = submission_repo.create_or_get.await_args.args
     assert draft.status is SubmissionStatus.DRAFT
-    assert draft.workspace_student_id == student_homework.membership_id
+    assert draft.tutor_student_id == student_homework.tutor_student_id
 
 
 async def test_refuses_to_change_a_reviewed_submission(use_case, submission, student_homework):

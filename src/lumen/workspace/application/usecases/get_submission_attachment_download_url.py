@@ -20,7 +20,7 @@ class GetSubmissionAttachmentDownloadUrlUseCase:
         self, student_id: UserId, homework_id: HomeworkId, attachment_id: SubmissionAttachmentId
     ) -> str:
         student_homework = await self.get_student_homework(student_id, homework_id)
-        submission = await self.submission_repo.get(homework_id, student_homework.membership_id)
+        submission = await self.submission_repo.get(homework_id, student_homework.tutor_student_id)
         attachment = (
             await self.submission_repo.get_attachment(submission.id, attachment_id)
             if submission is not None

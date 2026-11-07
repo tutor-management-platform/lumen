@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 
 from lumen.core.errors import InvalidStateError
-from lumen.shared.domain.ids import UserId, WorkspaceMembershipId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.workspace.domain.entities.homework import Homework
 
 
@@ -13,7 +13,7 @@ class HomeworkAccess(BaseModel):
 
 
 class StudentHomework(HomeworkAccess):
-    membership_id: WorkspaceMembershipId
+    tutor_student_id: TutorStudentId
     workspace_active: bool
 
     def ensure_writable(self) -> None:

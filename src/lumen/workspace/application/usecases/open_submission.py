@@ -10,13 +10,13 @@ class OpenSubmissionUseCase:
     async def __call__(self, student_homework: StudentHomework) -> HomeworkSubmission:
         student_homework.ensure_writable()
         submission = await self.submission_repo.get(
-            student_homework.homework.id, student_homework.membership_id
+            student_homework.homework.id, student_homework.tutor_student_id
         )
         if submission is None:
             submission = await self.submission_repo.create_or_get(
                 HomeworkSubmission(
                     homework_id=student_homework.homework.id,
-                    workspace_student_id=student_homework.membership_id,
+                    tutor_student_id=student_homework.tutor_student_id,
                 )
             )
         submission.ensure_editable()

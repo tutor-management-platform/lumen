@@ -6,7 +6,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.shared.domain.ids import WorkspaceMembershipId
+from lumen.shared.domain.ids import TutorStudentId
 from lumen.workspace.application.dto import StudentHomework
 from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
 
@@ -16,7 +16,7 @@ def student_homework(homework, tutor_id) -> StudentHomework:
     return StudentHomework(
         homework=homework,
         tutor_id=tutor_id,
-        membership_id=WorkspaceMembershipId(uuid4()),
+        tutor_student_id=TutorStudentId(uuid4()),
         workspace_active=True,
     )
 

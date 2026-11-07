@@ -8,15 +8,14 @@ from lumen.shared.domain.ids import (
     SubmissionAttachmentId,
     TutorStudentId,
     WorkspaceId,
-    WorkspaceMembershipId,
 )
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.enums import SubmissionStatus
 from lumen.workspace.domain.interfaces.repositories import HomeworkSubmissionRepository
 from lumen.workspace.infrastructure.db.models import (
+    HomeworkModel,
     HomeworkSubmissionModel,
     SubmissionAttachmentModel,
-    WorkspaceMembershipModel,
 )
 
 
@@ -28,13 +27,13 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         await self.session.execute(
             pg_insert(HomeworkSubmissionModel)
             .values(**submission.model_dump())
-            .on_conflict_do_nothing(index_elements=["homework_id", "workspace_student_id"])
+            .on_conflict_do_nothing(index_elements=["homework_id", "tutor_student_id"])
         )
         model = (
             await self.session.execute(
                 select(HomeworkSubmissionModel).where(
                     HomeworkSubmissionModel.homework_id == submission.homework_id,
-                    HomeworkSubmissionModel.workspace_student_id == submission.workspace_student_id,
+                    HomeworkSubmissionModel.tutor_student_id == submission.tutor_student_id,
                 )
             )
         ).scalar_one()
@@ -42,7 +41,7 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
 
     async def update(self, submission: HomeworkSubmission) -> None:
         values = submission.model_dump(
-            exclude={"id", "homework_id", "workspace_student_id", "created_at"}
+            exclude={"id", "homework_id", "tutor_student_id", "created_at"}
         )
         await self.session.execute(
             update(HomeworkSubmissionModel)
@@ -51,13 +50,13 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         )
 
     async def get(
-        self, homework_id: HomeworkId, workspace_student_id: WorkspaceMembershipId
+        self, homework_id: HomeworkId, tutor_student_id: TutorStudentId
     ) -> HomeworkSubmission | None:
         model = (
             await self.session.execute(
                 select(HomeworkSubmissionModel).where(
                     HomeworkSubmissionModel.homework_id == homework_id,
-                    HomeworkSubmissionModel.workspace_student_id == workspace_student_id,
+                    HomeworkSubmissionModel.tutor_student_id == tutor_student_id,
                 )
             )
         ).scalar_one_or_none()
@@ -109,9 +108,9 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
             select(
                 exists()
                 .where(
-                    WorkspaceMembershipModel.id == HomeworkSubmissionModel.workspace_student_id,
-                    WorkspaceMembershipModel.workspace_id == workspace_id,
-                    WorkspaceMembershipModel.tutor_student_id == tutor_student_id,
+                    HomeworkModel.id == HomeworkSubmissionModel.homework_id,
+                    HomeworkModel.workspace_id == workspace_id,
+                    HomeworkSubmissionModel.tutor_student_id == tutor_student_id,
                 )
                 .where(
                     or_(

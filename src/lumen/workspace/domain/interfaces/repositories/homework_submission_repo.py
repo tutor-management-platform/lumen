@@ -7,7 +7,6 @@ from lumen.shared.domain.ids import (
     SubmissionAttachmentId,
     TutorStudentId,
     WorkspaceId,
-    WorkspaceMembershipId,
 )
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 
@@ -21,7 +20,7 @@ class HomeworkSubmissionRepository(Protocol):
 
     @abstractmethod
     async def get(
-        self, homework_id: HomeworkId, workspace_student_id: WorkspaceMembershipId
+        self, homework_id: HomeworkId, tutor_student_id: TutorStudentId
     ) -> HomeworkSubmission | None: ...
 
     @abstractmethod

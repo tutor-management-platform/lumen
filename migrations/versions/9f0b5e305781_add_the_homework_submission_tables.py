@@ -22,7 +22,7 @@ def upgrade() -> None:
         "homework_submission",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("homework_id", sa.Uuid(), nullable=False),
-        sa.Column("workspace_student_id", sa.Uuid(), nullable=False),
+        sa.Column("tutor_student_id", sa.Uuid(), nullable=False),
         sa.Column("answer", sa.Text(), nullable=True),
         sa.Column("status", sa.String(length=20), nullable=False),
         sa.Column("submitted_at", sa.DateTime(timezone=True), nullable=True),
@@ -51,22 +51,22 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["workspace_student_id"],
-            ["workspace_student.id"],
-            name=op.f("fk_homework_submission_workspace_student_id"),
+            ["tutor_student_id"],
+            ["tutor_student.id"],
+            name=op.f("fk_homework_submission_tutor_student_id"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_homework_submission")),
         sa.UniqueConstraint(
             "homework_id",
-            "workspace_student_id",
-            name=op.f("uq_homework_submission_homework_id_workspace_student_id"),
+            "tutor_student_id",
+            name=op.f("uq_homework_submission_homework_id_tutor_student_id"),
         ),
     )
     op.create_index(
-        op.f("idx_homework_submission_workspace_student_id"),
+        op.f("idx_homework_submission_tutor_student_id"),
         "homework_submission",
-        ["workspace_student_id"],
+        ["tutor_student_id"],
         unique=False,
     )
     op.create_table(
@@ -116,6 +116,6 @@ def downgrade() -> None:
     )
     op.drop_table("submission_attachment")
     op.drop_index(
-        op.f("idx_homework_submission_workspace_student_id"), table_name="homework_submission"
+        op.f("idx_homework_submission_tutor_student_id"), table_name="homework_submission"
     )
     op.drop_table("homework_submission")

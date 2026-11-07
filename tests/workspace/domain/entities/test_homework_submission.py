@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidStateError
-from lumen.shared.domain.ids import HomeworkId, WorkspaceMembershipId
+from lumen.shared.domain.ids import HomeworkId, TutorStudentId
 from lumen.workspace.domain.entities import HomeworkSubmission
 from lumen.workspace.domain.enums import SubmissionStatus
 
@@ -14,7 +14,7 @@ DUE = datetime(2026, 10, 20, 18, 0, tzinfo=UTC)
 @pytest.fixture
 def submission() -> HomeworkSubmission:
     return HomeworkSubmission(
-        homework_id=HomeworkId(uuid4()), workspace_student_id=WorkspaceMembershipId(uuid4())
+        homework_id=HomeworkId(uuid4()), tutor_student_id=TutorStudentId(uuid4())
     )
 
 

@@ -24,7 +24,7 @@ async def test_returns_the_submission_with_its_attachments(
     view = await use_case(student_id, homework.id)
 
     assert (view.submission, view.attachments) == (submission, [link])
-    submission_repo.get.assert_awaited_once_with(homework.id, student_homework.membership_id)
+    submission_repo.get.assert_awaited_once_with(homework.id, student_homework.tutor_student_id)
 
 
 async def test_returns_nothing_for_a_homework_not_started_yet(

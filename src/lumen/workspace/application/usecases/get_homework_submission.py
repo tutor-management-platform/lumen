@@ -15,7 +15,7 @@ class GetHomeworkSubmissionUseCase:
 
     async def __call__(self, student_id: UserId, homework_id: HomeworkId) -> SubmissionView | None:
         student_homework = await self.get_student_homework(student_id, homework_id)
-        submission = await self.submission_repo.get(homework_id, student_homework.membership_id)
+        submission = await self.submission_repo.get(homework_id, student_homework.tutor_student_id)
         if submission is None:
             return None
         return SubmissionView(

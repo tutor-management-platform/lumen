@@ -4,6 +4,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
 from lumen.workspace.domain.entities import (
     HomeworkSubmission,
     SubmissionAttachment,
@@ -58,7 +59,9 @@ async def member(make_member, roster_entry) -> WorkspaceMembership:
 
 @pytest.fixture
 async def stored_submission(submissions, stored_homework, member) -> HomeworkSubmission:
-    submission = HomeworkSubmission(homework_id=stored_homework.id, workspace_student_id=member.id)
+    submission = HomeworkSubmission(
+        homework_id=stored_homework.id, tutor_student_id=member.tutor_student_id
+    )
     return await submissions.create_or_get(submission)
 
 
@@ -76,7 +79,7 @@ def file_on(submission: HomeworkSubmission, **overrides) -> SubmissionAttachment
 
 class TestSubmission:
     async def test_round_trips_a_draft(self, submissions, stored_submission, stored_homework):
-        found = await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
+        found = await submissions.get(stored_homework.id, stored_submission.tutor_student_id)
 
         assert found == stored_submission
 
@@ -85,7 +88,7 @@ class TestSubmission:
 
         await submissions.update(stored_submission)
 
-        found = await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
+        found = await submissions.get(stored_homework.id, stored_submission.tutor_student_id)
         assert found is not None
         assert (found.answer, found.status) == ("x = 4", SubmissionStatus.SUBMITTED_ON_TIME)
         assert found.submitted_at == START
@@ -96,7 +99,7 @@ class TestSubmission:
         again = await submissions.create_or_get(
             HomeworkSubmission(
                 homework_id=stored_homework.id,
-                workspace_student_id=stored_submission.workspace_student_id,
+                tutor_student_id=stored_submission.tutor_student_id,
             )
         )
 
@@ -107,7 +110,7 @@ class TestSubmission:
     ):
         duplicate = HomeworkSubmission(
             homework_id=stored_homework.id,
-            workspace_student_id=stored_submission.workspace_student_id,
+            tutor_student_id=stored_submission.tutor_student_id,
         )
 
         with pytest.raises(IntegrityError, match="uq_homework_submission"):
@@ -120,7 +123,7 @@ class TestSubmission:
     ):
         other = await make_member(other_roster_entry)
 
-        assert await submissions.get(stored_homework.id, other.id) is None
+        assert await submissions.get(stored_homework.id, other.tutor_student_id) is None
 
     async def test_the_status_is_guarded_by_the_database(
         self, session, stored_submission, stored_homework
@@ -149,11 +152,10 @@ class TestAttachments:
         assert await submissions.get_attachment(stored_submission.id, link.id) == link
 
     async def test_finds_nothing_under_another_submission(
-        self, submissions, stored_submission, stored_homework, make_member, other_roster_entry
+        self, submissions, stored_submission, stored_homework, other_roster_entry
     ):
         other = HomeworkSubmission(
-            homework_id=stored_homework.id,
-            workspace_student_id=(await make_member(other_roster_entry)).id,
+            homework_id=stored_homework.id, tutor_student_id=other_roster_entry.id
         )
         await submissions.create_or_get(other)
         file = file_on(stored_submission)
@@ -197,20 +199,31 @@ class TestCascades:
             sa.delete(HomeworkModel).where(HomeworkModel.id == stored_homework.id)
         )
 
-        assert (
-            await submissions.get(stored_homework.id, stored_submission.workspace_student_id)
-            is None
-        )
+        assert await submissions.get(stored_homework.id, stored_submission.tutor_student_id) is None
         assert await submissions.list_attachments(stored_submission.id) == []
 
-    async def test_leaving_the_workspace_removes_the_submission(
+    async def test_leaving_and_rejoining_the_workspace_keeps_the_submission(
+        self, session, submissions, stored_submission, stored_homework, make_member, roster_entry
+    ):
+        await session.execute(
+            sa.delete(WorkspaceMembershipModel).where(
+                WorkspaceMembershipModel.tutor_student_id == roster_entry.id
+            )
+        )
+        rejoined = await make_member(roster_entry)
+
+        assert await submissions.get(stored_homework.id, rejoined.tutor_student_id) == (
+            stored_submission
+        )
+
+    async def test_deleting_the_student_removes_the_submission(
         self, session, submissions, stored_submission, stored_homework, member
     ):
         await session.execute(
-            sa.delete(WorkspaceMembershipModel).where(WorkspaceMembershipModel.id == member.id)
+            sa.delete(TutorStudentModel).where(TutorStudentModel.id == member.tutor_student_id)
         )
 
-        assert await submissions.get(stored_homework.id, member.id) is None
+        assert await submissions.get(stored_homework.id, member.tutor_student_id) is None
 
 
 class TestHasWork:
@@ -239,3 +252,13 @@ class TestHasWork:
         await submissions.update(stored_submission)
 
         assert not await submissions.has_work(stored_homework.workspace_id, other_roster_entry.id)
+
+    async def test_only_counts_the_given_workspace(
+        self, submissions, stored_submission, workspaces, make_workspace, member
+    ):
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+        other_workspace = make_workspace()
+        await workspaces.create(other_workspace)
+
+        assert not await submissions.has_work(other_workspace.id, member.tutor_student_id)

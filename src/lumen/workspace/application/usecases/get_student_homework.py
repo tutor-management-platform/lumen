@@ -30,6 +30,6 @@ class GetStudentHomeworkUseCase:
         return StudentHomework(
             homework=homework,
             tutor_id=workspace.tutor_id,
-            membership_id=membership.id,
+            tutor_student_id=membership.tutor_student_id,
             workspace_active=workspace.is_active,
         )

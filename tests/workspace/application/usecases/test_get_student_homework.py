@@ -32,7 +32,7 @@ async def test_returns_the_homework_of_a_workspace_the_student_is_in(
     found = await use_case(student_id, homework.id)
 
     assert found.homework == homework
-    assert found.membership_id == membership.id
+    assert found.tutor_student_id == membership.tutor_student_id
     assert found.tutor_id == workspace.tutor_id
     assert found.workspace_active
     membership_repo.find_for_student.assert_awaited_once_with(workspace.id, student_id)

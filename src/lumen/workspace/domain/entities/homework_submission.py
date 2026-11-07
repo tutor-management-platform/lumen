@@ -6,7 +6,7 @@ from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
     SubmissionAttachmentId,
-    WorkspaceMembershipId,
+    TutorStudentId,
 )
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.workspace.domain.entities.attachment import Attachment
@@ -18,7 +18,7 @@ class HomeworkSubmission(TimestampMixin):
 
     id: HomeworkSubmissionId = Field(default_factory=lambda: HomeworkSubmissionId(uuid7()))
     homework_id: HomeworkId
-    workspace_student_id: WorkspaceMembershipId
+    tutor_student_id: TutorStudentId
     answer: str | None = None
     status: SubmissionStatus = SubmissionStatus.DRAFT
     submitted_at: AwareDatetime | None = None

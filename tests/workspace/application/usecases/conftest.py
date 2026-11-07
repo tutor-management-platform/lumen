@@ -8,7 +8,7 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.shared.domain.ids import WorkspaceMembershipId
+from lumen.shared.domain.ids import TutorStudentId
 from lumen.workspace.application.dto import HomeworkAccess, StudentHomework
 from lumen.workspace.domain.entities import HomeworkSubmission
 from lumen.workspace.domain.interfaces.repositories import (
@@ -78,7 +78,7 @@ def student_homework(homework, tutor_id) -> StudentHomework:
     return StudentHomework(
         homework=homework,
         tutor_id=tutor_id,
-        membership_id=WorkspaceMembershipId(uuid4()),
+        tutor_student_id=TutorStudentId(uuid4()),
         workspace_active=True,
     )
 
@@ -97,7 +97,7 @@ def outsider(get_student_homework, homework) -> None:
 def submission(student_homework) -> HomeworkSubmission:
     return HomeworkSubmission(
         homework_id=student_homework.homework.id,
-        workspace_student_id=student_homework.membership_id,
+        tutor_student_id=student_homework.tutor_student_id,
     )
 
 

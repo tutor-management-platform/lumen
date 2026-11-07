@@ -8,7 +8,7 @@ from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
     SubmissionAttachmentId,
-    WorkspaceMembershipId,
+    TutorStudentId,
 )
 from lumen.workspace.infrastructure.db.models.attachment_columns import (
     AttachmentColumns,
@@ -19,7 +19,7 @@ from lumen.workspace.infrastructure.db.models.attachment_columns import (
 class HomeworkSubmissionModel(Base):
     __tablename__ = "homework_submission"
     __table_args__ = (
-        UniqueConstraint("homework_id", "workspace_student_id"),
+        UniqueConstraint("homework_id", "tutor_student_id"),
         CheckConstraint(
             "status IN ('DRAFT', 'SUBMITTED_ON_TIME', 'SUBMITTED_LATE', 'REVIEWED')",
             name="status",
@@ -28,8 +28,8 @@ class HomeworkSubmissionModel(Base):
 
     id: Mapped[HomeworkSubmissionId] = mapped_column(primary_key=True)
     homework_id: Mapped[HomeworkId] = mapped_column(ForeignKey("homework.id", ondelete="CASCADE"))
-    workspace_student_id: Mapped[WorkspaceMembershipId] = mapped_column(
-        ForeignKey("workspace_student.id", ondelete="CASCADE"), index=True
+    tutor_student_id: Mapped[TutorStudentId] = mapped_column(
+        ForeignKey("tutor_student.id", ondelete="CASCADE"), index=True
     )
     answer: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20))
