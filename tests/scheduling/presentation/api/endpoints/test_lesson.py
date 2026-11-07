@@ -212,7 +212,7 @@ class TestGetLessons:
                 params={
                     "from": "2026-09-01T00:00:00Z",
                     "to": "2026-09-02T00:00:00Z",
-                    "status": "SCHEDULED",
+                    "status": "COMPLETED",
                 },
             )
         ).json()
@@ -225,7 +225,7 @@ class TestGetLessons:
             params={
                 "from": "2026-09-01T00:00:00Z",
                 "to": "2026-09-02T00:00:00Z",
-                "status": "CANCELLED",
+                "status": "NO_SHOW",
             },
         )
 
