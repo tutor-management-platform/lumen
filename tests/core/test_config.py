@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -66,6 +67,16 @@ class TestDatabaseUrl:
         rendered = settings_dsn()
 
         assert "p%40ss%3Aw%2Ford" in rendered
+
+
+class TestDeactivatedUserRetention:
+    def test_defaults_to_thirty_days(self, env):
+        assert Settings(_env_file=None).deactivated_user_retention == timedelta(days=30)
+
+    def test_reads_an_iso_duration(self, env):
+        env.setenv("DEACTIVATED_USER_RETENTION", "P7D")
+
+        assert Settings(_env_file=None).deactivated_user_retention == timedelta(days=7)
 
 
 class TestCorsOrigins:

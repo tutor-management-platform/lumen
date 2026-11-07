@@ -11,9 +11,11 @@ from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
+from lumen.core.db.session import get_session_factory
 from lumen.core.errors import register_exception_handlers
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
+from lumen.identity.infrastructure.jobs import build_scheduler
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.material.presentation.api import router as material_router
@@ -36,9 +38,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with open_client(settings) as client:
-            app.state.storage = ObjectStorage(client, settings)
-            yield
+        scheduler = build_scheduler(get_session_factory(), settings)
+        scheduler.start()
+        try:
+            async with open_client(settings) as client:
+                app.state.storage = ObjectStorage(client, settings)
+                yield
+        finally:
+            scheduler.shutdown(wait=False)
 
     app = FastAPI(
         title="Lumen API",

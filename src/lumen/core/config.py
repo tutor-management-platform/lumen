@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
+    deactivated_user_retention: timedelta = timedelta(days=30)
 
     cookie_access_token_max_age: int = 900
     cookie_refresh_token_max_age: int = 604800
