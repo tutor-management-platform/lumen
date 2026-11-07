@@ -1,7 +1,7 @@
 """add the homework submission tables
 
 Revision ID: 9f0b5e305781
-Revises: 2229fedb9b3c
+Revises: 272ccac7f441
 Create Date: 2026-10-24 22:01:02.601254
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "9f0b5e305781"
-down_revision: str | None = "2229fedb9b3c"
+down_revision: str | None = "272ccac7f441"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
