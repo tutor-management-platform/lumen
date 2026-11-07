@@ -184,6 +184,17 @@ class TestCallbackLinking:
         me = (await client.get("/api/users/me")).json()
         assert me["email"] == registered["email"]
 
+    async def test_links_to_an_account_registered_in_another_case(
+        self, google_returns, client, registered, info
+    ):
+        google_returns(info.model_copy(update={"email": registered["email"].upper()}))
+
+        await client.get("/api/auth/callback/google")
+
+        me = await client.get("/api/users/me")
+        assert me.status_code == 200
+        assert me.json()["email"] == registered["email"]
+
     async def test_leaves_the_linked_profile_as_it_was(
         self, google_returns, client, registered, info
     ):
