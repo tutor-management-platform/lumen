@@ -22,6 +22,7 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             scheduled_start=model.scheduled_start,
             duration_minutes=model.duration_minutes,
             status=LessonStatus(model.status),
+            chargeable=model.chargeable,
             price=Money.of(model.price, model.currency),
             created_at=model.created_at,
             updated_at=model.updated_at,

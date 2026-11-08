@@ -247,7 +247,7 @@ def get_workspace_members_use_case(
 
 
 WorkspaceMembersUseCaseDep = Annotated[
-    UseCase[[UserId, WorkspaceId], list[WorkspaceMember]], Depends(get_workspace_members_use_case)
+    GetWorkspaceMembersUseCase, Depends(get_workspace_members_use_case)
 ]
 
 

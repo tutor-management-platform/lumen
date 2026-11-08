@@ -7,6 +7,7 @@ import sqlalchemy as sa
 
 from lumen.scheduling.domain.entities import LessonStatus
 from lumen.shared.domain.ids import LessonId, WorkspaceId
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 
 from .conftest import SCHEDULED_START
@@ -47,6 +48,16 @@ class TestSave:
         assert loaded.description == "Bring the workbook"
         assert loaded.meeting_url == "https://meet.lumen.io/abc"
         assert loaded.price == PRICE
+
+    async def test_round_trips_the_outcome(self, lessons, lesson):
+        await lessons.create(lesson)
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        await lessons.update(lesson)
+        loaded = await lessons.get_by_id(lesson.id)
+
+        assert loaded.status is LessonStatus.CANCELLED
+        assert loaded.chargeable is True
 
     async def test_round_trips_the_google_meet_space(self, lessons, make_lesson):
         lesson = make_lesson(google_meet_space="spaces/jQCFfuBOdN5z")
@@ -184,19 +195,78 @@ class TestFilters:
     async def test_keeps_only_the_lessons_with_the_given_status(
         self, lessons, make_lesson, list_day
     ):
-        scheduled = make_lesson()
-        await lessons.create(scheduled)
+        cancelled = make_lesson(status=LessonStatus.CANCELLED)
+        await lessons.create(cancelled)
+        await lessons.create(make_lesson())
 
-        assert await list_day(status=LessonStatus.SCHEDULED) == [scheduled]
+        assert await list_day(status=LessonStatus.CANCELLED) == [cancelled]
 
     async def test_combines_both_filters(self, lessons, make_lesson, workspace, list_day):
         attached = make_lesson(workspace_id=workspace.id)
         await lessons.create(attached)
         await lessons.create(make_lesson())
 
-        found = await list_day(status=LessonStatus.SCHEDULED, workspace_id=workspace.id)
+        found = await list_day(status=LessonStatus.COMPLETED, workspace_id=workspace.id)
 
         assert found == [attached]
+
+
+class TestReportedStatusFilter:
+    @pytest.fixture
+    def list_around_now(self, lessons, tutor_id):
+        async def query(status):
+            now = utcnow()
+            return await lessons.list_in_range(
+                tutor_id, now - timedelta(days=1), now + timedelta(days=1), status, None
+            )
+
+        return query
+
+    @pytest.fixture
+    async def finished(self, lessons, make_lesson):
+        lesson = make_lesson(scheduled_start=utcnow() - timedelta(hours=3))
+        await lessons.create(lesson)
+        return lesson
+
+    @pytest.fixture
+    async def upcoming(self, lessons, make_lesson):
+        lesson = make_lesson(scheduled_start=utcnow() + timedelta(hours=3))
+        await lessons.create(lesson)
+        return lesson
+
+    @pytest.fixture
+    async def running(self, lessons, make_lesson):
+        lesson = make_lesson(scheduled_start=utcnow() - timedelta(minutes=30))
+        await lessons.create(lesson)
+        return lesson
+
+    async def test_treats_a_finished_lesson_as_completed(
+        self, list_around_now, finished, upcoming, running
+    ):
+        assert await list_around_now(LessonStatus.COMPLETED) == [finished]
+
+    async def test_keeps_the_unfinished_lessons_scheduled(
+        self, list_around_now, finished, running, upcoming
+    ):
+        assert await list_around_now(LessonStatus.SCHEDULED) == [running, upcoming]
+
+    async def test_includes_a_lesson_completed_ahead_of_time(
+        self, lessons, list_around_now, upcoming
+    ):
+        upcoming.change_status(LessonStatus.COMPLETED)
+        await lessons.update(upcoming)
+
+        assert await list_around_now(LessonStatus.COMPLETED) == [upcoming]
+        assert await list_around_now(LessonStatus.SCHEDULED) == []
+
+    async def test_keeps_a_finished_cancelled_lesson_out_of_the_completed(
+        self, lessons, list_around_now, finished
+    ):
+        finished.change_status(LessonStatus.CANCELLED)
+        await lessons.update(finished)
+
+        assert await list_around_now(LessonStatus.COMPLETED) == []
+        assert await list_around_now(LessonStatus.CANCELLED) == [finished]
 
 
 class TestWorkspaceLink:

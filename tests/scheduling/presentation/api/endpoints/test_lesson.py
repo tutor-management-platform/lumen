@@ -21,6 +21,7 @@ from lumen.scheduling.presentation.api.dependencies import get_meeting_provider
 from lumen.shared.domain.mixins import utcnow
 
 SCHEDULED_START = "2026-09-01T17:00:00Z"
+ABSENT_MARK = {"status": "ABSENT", "chargeable": False, "notified": True}
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ class TestCreateLesson:
         body = response.json()
         assert body["workspaceId"] is None
         assert body["durationMinutes"] == 60
-        assert body["status"] == "SCHEDULED"
+        assert body["status"] == "COMPLETED"
         assert body["scheduledStart"] == SCHEDULED_START
 
     async def test_creates_a_lesson_inside_a_workspace(self, client, workspace, payload):
@@ -212,7 +213,7 @@ class TestGetLessons:
                 params={
                     "from": "2026-09-01T00:00:00Z",
                     "to": "2026-09-02T00:00:00Z",
-                    "status": "SCHEDULED",
+                    "status": "COMPLETED",
                 },
             )
         ).json()
@@ -225,7 +226,7 @@ class TestGetLessons:
             params={
                 "from": "2026-09-01T00:00:00Z",
                 "to": "2026-09-02T00:00:00Z",
-                "status": "CANCELLED",
+                "status": "NO_SHOW",
             },
         )
 
@@ -281,6 +282,7 @@ class TestGetLessons:
             "scheduledStart",
             "durationMinutes",
             "status",
+            "chargeable",
         }
 
 
@@ -699,3 +701,234 @@ class TestCreateMeeting:
             assert (await client.post("/api/lessons/meetings")).status_code == 200
 
         assert (await client.post("/api/lessons/meetings")).status_code == 429
+
+
+def starting_in(offset: timedelta) -> str:
+    return (utcnow() + offset).isoformat()
+
+
+@pytest.fixture
+async def another_tutor(client) -> None:
+    eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
+    await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
+    await client.post("/api/auth/login", json=eve)
+
+
+@pytest.fixture
+async def upcoming_lesson(client, signed_in, payload) -> dict:
+    response = await client.post(
+        "/api/lessons", json=payload | {"scheduledStart": starting_in(timedelta(days=1))}
+    )
+    return response.json()
+
+
+@pytest.fixture
+async def rostered_student(client, signed_in) -> str:
+    student = {"email": "john@lumen.io", "password": "s3cret-password"}
+    await client.post(
+        "/api/auth/register", json=student | {"fullName": "John Doe", "role": "STUDENT"}
+    )
+    await client.post("/api/auth/login", json=student)
+    student_id = (await client.get("/api/users/me")).json()["id"]
+    await client.post("/api/auth/login", json=signed_in)
+    return (await client.post("/api/students", json={"studentId": student_id})).json()["id"]
+
+
+@pytest.fixture
+async def group_lesson(client, workspace, rostered_student, payload) -> dict:
+    await client.post(
+        f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": rostered_student}
+    )
+    response = await client.post("/api/lessons", json=payload | {"workspaceId": workspace["id"]})
+    return response.json()
+
+
+class TestReportedStatus:
+    async def test_reports_an_upcoming_lesson_as_scheduled(self, upcoming_lesson):
+        assert upcoming_lesson["status"] == "SCHEDULED"
+        assert upcoming_lesson["chargeable"] is False
+
+    async def test_reports_a_finished_lesson_as_completed_and_chargeable(self, lesson):
+        assert lesson["status"] == "COMPLETED"
+        assert lesson["chargeable"] is True
+
+
+class TestChangeLessonStatus:
+    async def change(self, client, lesson, **body):
+        return await client.patch(f"/api/lessons/{lesson['id']}/status", json=body)
+
+    async def test_cancels_with_a_charge(self, client, upcoming_lesson):
+        response = await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=True)
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "CANCELLED"
+        assert response.json()["chargeable"] is True
+
+    async def test_cancels_free_of_charge(self, client, upcoming_lesson):
+        body = (
+            await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=False)
+        ).json()
+
+        assert body["status"] == "CANCELLED"
+        assert body["chargeable"] is False
+
+    async def test_completes_a_lesson_ahead_of_time(self, client, upcoming_lesson):
+        body = (await self.change(client, upcoming_lesson, status="COMPLETED")).json()
+
+        assert body["status"] == "COMPLETED"
+        assert body["chargeable"] is True
+
+    async def test_reverts_a_cancellation(self, client, upcoming_lesson):
+        await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=True)
+
+        body = (await self.change(client, upcoming_lesson, status="SCHEDULED")).json()
+
+        assert body["status"] == "SCHEDULED"
+        assert body["chargeable"] is False
+
+    async def test_keeps_the_outcome(self, client, upcoming_lesson):
+        await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=False)
+
+        body = (await client.get(f"/api/lessons/{upcoming_lesson['id']}")).json()
+
+        assert body["status"] == "CANCELLED"
+
+    async def test_requires_the_charge_to_cancel(self, client, upcoming_lesson):
+        response = await self.change(client, upcoming_lesson, status="CANCELLED")
+
+        assert response.status_code == 400
+
+    async def test_rejects_an_unknown_status(self, client, upcoming_lesson):
+        response = await self.change(client, upcoming_lesson, status="NO_SHOW", chargeable=True)
+
+        assert response.status_code == 400
+
+    async def test_hides_another_tutors_lesson(self, client, upcoming_lesson, another_tutor):
+        response = await self.change(client, upcoming_lesson, status="COMPLETED")
+
+        assert response.status_code == 404
+
+    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
+        response = await client.patch(
+            f"/api/lessons/{uuid4()}/status", json={"status": "COMPLETED"}
+        )
+
+        assert response.status_code == 404
+
+    async def test_requires_authentication(self, client, upcoming_lesson):
+        client.cookies.clear()
+
+        response = await self.change(client, upcoming_lesson, status="COMPLETED")
+
+        assert response.status_code == 401
+
+
+class TestStatusFilter:
+    @pytest.fixture
+    async def lessons(self, client, signed_in, payload) -> dict[str, str]:
+        async def create(offset: timedelta) -> str:
+            response = await client.post(
+                "/api/lessons", json=payload | {"scheduledStart": starting_in(offset)}
+            )
+            return response.json()["id"]
+
+        finished = await create(-timedelta(days=1))
+        upcoming = await create(timedelta(days=1))
+        cancelled = await create(timedelta(days=2))
+        await client.patch(
+            f"/api/lessons/{cancelled}/status", json={"status": "CANCELLED", "chargeable": False}
+        )
+        return {"COMPLETED": finished, "SCHEDULED": upcoming, "CANCELLED": cancelled}
+
+    @pytest.mark.parametrize("status", ["COMPLETED", "SCHEDULED", "CANCELLED"])
+    async def test_filters_by_the_reported_status(self, client, lessons, status):
+        body = (
+            await client.get(
+                "/api/lessons",
+                params={
+                    "from": starting_in(-timedelta(days=3)),
+                    "to": starting_in(timedelta(days=3)),
+                    "status": status,
+                },
+            )
+        ).json()
+
+        assert [lesson["id"] for lesson in body] == [lessons[status]]
+
+
+class TestLessonAttendance:
+    def url(self, lesson, tutor_student_id: str = "") -> str:
+        base = f"/api/lessons/{lesson['id']}/attendance"
+        return f"{base}/{tutor_student_id}" if tutor_student_id else base
+
+    async def test_lists_the_members_as_attended(self, client, group_lesson, rostered_student):
+        response = await client.get(self.url(group_lesson))
+
+        assert response.status_code == 200
+        [participant] = response.json()
+        assert participant["tutorStudentId"] == rostered_student
+        assert participant["fullName"] == "John Doe"
+        assert participant["status"] == "ATTENDED"
+        assert participant["chargeable"] is True
+        assert participant["notified"] is False
+
+    async def test_marks_a_member_absent(self, client, group_lesson, rostered_student):
+        response = await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "ABSENT"
+        [participant] = (await client.get(self.url(group_lesson))).json()
+        assert participant["status"] == "ABSENT"
+        assert participant["chargeable"] is False
+        assert participant["notified"] is True
+
+    async def test_changes_an_existing_mark(self, client, group_lesson, rostered_student):
+        await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
+
+        await client.put(
+            self.url(group_lesson, rostered_student),
+            json=ABSENT_MARK | {"chargeable": True, "notified": False},
+        )
+
+        [participant] = (await client.get(self.url(group_lesson))).json()
+        assert participant["chargeable"] is True
+        assert participant["notified"] is False
+
+    async def test_resets_a_member_to_attended(self, client, group_lesson, rostered_student):
+        await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
+
+        response = await client.delete(self.url(group_lesson, rostered_student))
+
+        assert response.status_code == 204
+        [participant] = (await client.get(self.url(group_lesson))).json()
+        assert participant["status"] == "ATTENDED"
+
+    async def test_answers_404_for_a_student_outside_the_workspace(self, client, group_lesson):
+        response = await client.put(self.url(group_lesson, str(uuid4())), json=ABSENT_MARK)
+
+        assert response.status_code == 404
+
+    async def test_rejects_an_attended_mark(self, client, group_lesson, rostered_student):
+        response = await client.put(
+            self.url(group_lesson, rostered_student), json=ABSENT_MARK | {"status": "ATTENDED"}
+        )
+
+        assert response.status_code == 400
+
+    async def test_requires_both_flags(self, client, group_lesson, rostered_student):
+        response = await client.put(
+            self.url(group_lesson, rostered_student), json={"status": "ABSENT"}
+        )
+
+        assert response.status_code == 400
+
+    async def test_answers_no_one_for_a_standalone_lesson(self, client, lesson):
+        assert (await client.get(self.url(lesson))).json() == []
+
+    async def test_hides_another_tutors_lesson(self, client, group_lesson, another_tutor):
+        assert (await client.get(self.url(group_lesson))).status_code == 404
+
+    async def test_requires_authentication(self, client, group_lesson):
+        client.cookies.clear()
+
+        assert (await client.get(self.url(group_lesson))).status_code == 401
