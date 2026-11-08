@@ -5,10 +5,10 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -40,7 +40,15 @@ class WorkspaceModel(Base):
 
 class WorkspaceMembershipModel(Base):
     __tablename__ = "workspace_student"
-    __table_args__ = (UniqueConstraint("workspace_id", "tutor_student_id"),)
+    __table_args__ = (
+        Index(
+            "uq_workspace_student_workspace_id_tutor_student_id",
+            "workspace_id",
+            "tutor_student_id",
+            unique=True,
+            postgresql_where=text("removed_at IS NULL"),
+        ),
+    )
 
     id: Mapped[WorkspaceMembershipId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
@@ -54,3 +62,4 @@ class WorkspaceMembershipModel(Base):
     added_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -25,5 +25,10 @@ class RemoveStudentFromWorkspaceUseCase:
         if workspace is None or workspace.tutor_id != tutor_id:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
-        await self.membership_repo.delete(workspace_id, tutor_student_id)
+        membership = await self.membership_repo.get_active(workspace_id, tutor_student_id)
+        if membership is None:
+            raise ResourceNotFoundError("WorkspaceMembership", tutor_student_id)
+
+        membership.remove()
+        await self.membership_repo.update(membership)
         await self.uow.commit()

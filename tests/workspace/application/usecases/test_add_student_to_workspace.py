@@ -75,9 +75,9 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_not_awaited()
 
     async def test_rejects_a_student_already_in_the_workspace(
-        self, use_case, membership_repo, workspace, tutor_id, roster_entry
+        self, use_case, membership_repo, membership, workspace, tutor_id, roster_entry
     ):
-        membership_repo.exists.return_value = True
+        membership_repo.get_active.return_value = membership
 
         with pytest.raises(ResourceAlreadyExistsError):
             await use_case(tutor_id, workspace.id, roster_entry.id)
