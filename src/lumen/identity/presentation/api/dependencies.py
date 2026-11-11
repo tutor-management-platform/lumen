@@ -164,8 +164,15 @@ def get_current_tutor_id(claims: CurrentClaims) -> UserId:
     return claims.user_id
 
 
+def get_current_student_id(claims: CurrentClaims) -> UserId:
+    if claims.role is not Role.STUDENT:
+        raise AccessDeniedError("Student role required")
+    return claims.user_id
+
+
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
 CurrentTutorId = Annotated[UserId, Depends(get_current_tutor_id)]
+CurrentStudentId = Annotated[UserId, Depends(get_current_student_id)]
 
 
 def get_register_user_use_case(

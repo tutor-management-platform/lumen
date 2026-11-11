@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
-from lumen.core.storage import FileStorage
+from lumen.core.storage import FileStorage, ObjectInfo
 from lumen.material.domain.entities import Material
 from lumen.shared.domain.ids import HomeworkId
 from lumen.workspace.domain.entities import HomeworkAttachment
@@ -26,6 +26,19 @@ def upload_prefix(homework_id: HomeworkId) -> str:
     return f"homeworks/{homework_id}"
 
 
+async def uploaded_object(key: str, expected_prefix: str, storage: FileStorage) -> ObjectInfo:
+    prefix, _, name = key.rpartition("/")
+    if prefix != expected_prefix or not _OWN_UPLOAD.fullmatch(name):
+        raise InvalidInputError("The key is not an upload reserved for this homework")
+    try:
+        stored = await storage.get_object_info(key)
+    except ResourceNotFoundError as error:
+        raise InvalidStateError("The file has not been uploaded yet") from error
+    if stored.size_bytes == 0:
+        raise InvalidInputError("The uploaded file is empty")
+    return stored
+
+
 class AttachFileCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -34,16 +47,7 @@ class AttachFileCommand(BaseModel):
     file_name: str = Field(min_length=1, max_length=255)
 
     async def prepare(self, homework_id: HomeworkId, storage: FileStorage) -> HomeworkAttachment:
-        prefix, _, name = self.key.rpartition("/")
-        if prefix != upload_prefix(homework_id) or not _OWN_UPLOAD.fullmatch(name):
-            raise InvalidInputError("The key is not an upload reserved for this homework")
-        try:
-            stored = await storage.get_object_info(self.key)
-        except ResourceNotFoundError as error:
-            raise InvalidStateError("The file has not been uploaded yet") from error
-        if stored.size_bytes == 0:
-            raise InvalidInputError("The uploaded file is empty")
-
+        stored = await uploaded_object(self.key, upload_prefix(homework_id), storage)
         return HomeworkAttachment(
             homework_id=homework_id,
             kind=self.kind,

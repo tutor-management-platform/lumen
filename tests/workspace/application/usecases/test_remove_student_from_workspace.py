@@ -1,12 +1,14 @@
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.workspace.application.usecases import RemoveStudentFromWorkspaceUseCase
 
 
 @pytest.fixture
-def use_case(uow, workspace_repo, membership_repo) -> RemoveStudentFromWorkspaceUseCase:
-    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo)
+def use_case(
+    uow, workspace_repo, membership_repo, submission_repo
+) -> RemoveStudentFromWorkspaceUseCase:
+    return RemoveStudentFromWorkspaceUseCase(uow, workspace_repo, membership_repo, submission_repo)
 
 
 class TestRemoveStudentFromWorkspace:
@@ -39,3 +41,15 @@ class TestRemoveStudentFromWorkspace:
             await use_case(other_tutor_id, workspace.id, roster_entry.id)
 
         membership_repo.delete.assert_not_awaited()
+
+    async def test_keeps_a_student_who_has_submitted_work(
+        self, use_case, uow, submission_repo, membership_repo, workspace, tutor_id, roster_entry
+    ):
+        submission_repo.has_work.return_value = True
+
+        with pytest.raises(InvalidStateError):
+            await use_case(tutor_id, workspace.id, roster_entry.id)
+
+        submission_repo.has_work.assert_awaited_once_with(workspace.id, roster_entry.id)
+        membership_repo.delete.assert_not_awaited()
+        uow.commit.assert_not_awaited()

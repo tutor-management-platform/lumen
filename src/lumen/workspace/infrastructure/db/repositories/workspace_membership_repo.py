@@ -1,7 +1,8 @@
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import TutorStudentId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
+from lumen.student.infrastructure.db.models import TutorStudentModel
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import WorkspaceMembershipRepository
 from lumen.workspace.infrastructure.db.mappers import membership_mapper
@@ -27,6 +28,24 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
             )
         ).scalar_one_or_none()
         return found is not None
+
+    async def find_for_student(
+        self, workspace_id: WorkspaceId, student_id: UserId
+    ) -> WorkspaceMembership | None:
+        model = (
+            await self.session.execute(
+                select(WorkspaceMembershipModel)
+                .join(
+                    TutorStudentModel,
+                    TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id,
+                )
+                .where(
+                    WorkspaceMembershipModel.workspace_id == workspace_id,
+                    TutorStudentModel.student_id == student_id,
+                )
+            )
+        ).scalar_one_or_none()
+        return membership_mapper.to_domain(model) if model else None
 
     async def list_by_workspace(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]:
         models = (

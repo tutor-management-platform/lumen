@@ -2,9 +2,10 @@ from uuid import UUID
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.storage import FileStorage
+from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.material.application.usecases import GetMaterialsByIdsUseCase
-from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, UserId
-from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
+from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId
+from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
 from lumen.workspace.domain.enums import AttachmentKind
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
@@ -18,17 +19,19 @@ class GetHomeworkAttachmentDownloadUrlUseCase:
         attachment_repo: HomeworkAttachmentRepository,
         homework_material_repo: HomeworkMaterialRepository,
         storage: FileStorage,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        get_readable_homework: GetReadableHomeworkUseCase,
         get_materials_by_ids: GetMaterialsByIdsUseCase,
     ) -> None:
         self.attachment_repo = attachment_repo
         self.homework_material_repo = homework_material_repo
         self.storage = storage
-        self.get_owned_homework = get_owned_homework
+        self.get_readable_homework = get_readable_homework
         self.get_materials_by_ids = get_materials_by_ids
 
-    async def __call__(self, tutor_id: UserId, homework_id: HomeworkId, attachment_id: UUID) -> str:
-        await self.get_owned_homework(tutor_id, homework_id)
+    async def __call__(
+        self, claims: AccessClaims, homework_id: HomeworkId, attachment_id: UUID
+    ) -> str:
+        access = await self.get_readable_homework(claims, homework_id)
 
         upload = await self.attachment_repo.get(homework_id, HomeworkAttachmentId(attachment_id))
         if upload is not None:
@@ -40,7 +43,7 @@ class GetHomeworkAttachmentDownloadUrlUseCase:
 
         material_id = MaterialId(attachment_id)
         materials = (
-            await self.get_materials_by_ids(tutor_id, [material_id])
+            await self.get_materials_by_ids(access.tutor_id, [material_id])
             if await self.homework_material_repo.exists(homework_id, material_id)
             else []
         )
