@@ -12,6 +12,10 @@ class WorkspaceMembership(BaseModel):
     workspace_id: WorkspaceId
     tutor_student_id: TutorStudentId
     added_at: AwareDatetime = Field(default_factory=utcnow)
+    removed_at: AwareDatetime | None = None
+
+    def remove(self) -> None:
+        self.removed_at = utcnow()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, WorkspaceMembership):

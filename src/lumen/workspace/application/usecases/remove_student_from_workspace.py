@@ -30,5 +30,10 @@ class RemoveStudentFromWorkspaceUseCase:
         if await self.submission_repo.has_work(workspace_id, tutor_student_id):
             raise InvalidStateError("The student has homework submissions in this workspace")
 
-        await self.membership_repo.delete(workspace_id, tutor_student_id)
+        membership = await self.membership_repo.get_active(workspace_id, tutor_student_id)
+        if membership is None:
+            raise ResourceNotFoundError("WorkspaceMembership", tutor_student_id)
+
+        membership.remove()
+        await self.membership_repo.update(membership)
         await self.uow.commit()

@@ -10,11 +10,24 @@ class TestCreate:
     def test_stamps_the_join_time(self, membership):
         assert membership.added_at <= utcnow()
 
+    def test_starts_active(self, membership):
+        assert membership.removed_at is None
+
     def test_generates_an_id(self, workspace, roster_entry):
         first = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
         second = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
 
         assert first.id != second.id
+
+
+class TestRemove:
+    def test_stamps_the_removal_time(self, membership):
+        before = utcnow()
+
+        membership.remove()
+
+        assert membership.removed_at is not None
+        assert before <= membership.removed_at <= utcnow()
 
 
 class TestEquality:
