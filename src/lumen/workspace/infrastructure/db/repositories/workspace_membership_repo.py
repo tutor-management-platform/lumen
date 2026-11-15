@@ -53,6 +53,7 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
                 .where(
                     WorkspaceMembershipModel.workspace_id == workspace_id,
                     TutorStudentModel.student_id == student_id,
+                    WorkspaceMembershipModel.removed_at.is_(None),
                 )
             )
         ).scalar_one_or_none()

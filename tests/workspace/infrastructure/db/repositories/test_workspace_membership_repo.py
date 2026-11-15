@@ -120,6 +120,20 @@ class TestFindForStudent:
 
         assert await memberships.find_for_student(other.id, student_id) is None
 
+    async def test_ignores_a_removed_membership(
+        self, memberships, removed_membership, stored_workspace, student_id
+    ):
+        assert await memberships.find_for_student(stored_workspace.id, student_id) is None
+
+    async def test_finds_the_membership_of_a_student_added_again(
+        self, memberships, make_membership, removed_membership, stored_workspace, student_id
+    ):
+        again = make_membership()
+        await memberships.create(again)
+
+        assert await memberships.find_for_student(stored_workspace.id, student_id) == again
+
+
 class TestListActive:
     async def test_orders_by_the_join_time(
         self, memberships, make_membership, stored_workspace, other_roster_entry
