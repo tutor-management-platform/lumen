@@ -1,7 +1,7 @@
 """keep removed workspace members as history
 
 Revision ID: 36af7d769581
-Revises: 8ed6f962bb96
+Revises: 8ed6f962bb96, 9f0b5e305781
 Create Date: 2026-11-08 15:12:48.518559
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "36af7d769581"
-down_revision: str | None = "8ed6f962bb96"
+down_revision: str | Sequence[str] | None = ("8ed6f962bb96", "9f0b5e305781")
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
