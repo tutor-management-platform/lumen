@@ -2,6 +2,9 @@ from lumen.workspace.infrastructure.db.repositories.homework_attachment_repo imp
     SqlAlchemyHomeworkAttachmentRepository,
     SqlAlchemyHomeworkMaterialRepository,
 )
+from lumen.workspace.infrastructure.db.repositories.homework_submission_repo import (
+    SqlAlchemyHomeworkSubmissionRepository,
+)
 from lumen.workspace.infrastructure.db.repositories.workspace_material_repo import (
     SqlAlchemyWorkspaceMaterialRepository,
 )
@@ -15,6 +18,7 @@ from lumen.workspace.infrastructure.db.repositories.workspace_repo import (
 __all__ = [
     "SqlAlchemyHomeworkAttachmentRepository",
     "SqlAlchemyHomeworkMaterialRepository",
+    "SqlAlchemyHomeworkSubmissionRepository",
     "SqlAlchemyWorkspaceMaterialRepository",
     "SqlAlchemyWorkspaceMembershipRepository",
     "SqlAlchemyWorkspaceRepository",

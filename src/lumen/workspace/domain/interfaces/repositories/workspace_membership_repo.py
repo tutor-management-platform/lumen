@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from lumen.shared.domain.ids import TutorStudentId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.domain.entities import WorkspaceMembership
 
 
@@ -15,6 +15,11 @@ class WorkspaceMembershipRepository(Protocol):
     @abstractmethod
     async def get_active(
         self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
+    ) -> WorkspaceMembership | None: ...
+
+    @abstractmethod
+    async def find_for_student(
+        self, workspace_id: WorkspaceId, student_id: UserId
     ) -> WorkspaceMembership | None: ...
 
     @abstractmethod

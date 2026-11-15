@@ -1,7 +1,6 @@
-from datetime import datetime
 from uuid import uuid4
 
-from pydantic import ConfigDict, Field
+from pydantic import AwareDatetime, ConfigDict, Field
 
 from lumen.shared.domain.ids import HomeworkId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
@@ -9,20 +8,20 @@ from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 
 class Homework(TimestampMixin):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, validate_assignment=True)
 
     id: HomeworkId = Field(default_factory=lambda: HomeworkId(uuid4()))
     workspace_id: WorkspaceId
     title: str
     description: str
-    due_date: datetime | None = None
+    due_date: AwareDatetime | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 
     def update(
         self,
         title: str | None,
         description: str | None,
-        due_date: datetime | None,
+        due_date: AwareDatetime | None,
         status: HomeworkStatus | None,
     ) -> None:
         if title is not None:
