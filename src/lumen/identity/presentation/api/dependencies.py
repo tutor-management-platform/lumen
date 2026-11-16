@@ -40,10 +40,11 @@ from lumen.identity.application.usecases.users import (
     ChangePasswordUseCase,
     DeactivateUserUseCase,
     GetCurrentUserUseCase,
+    GetTutorProfileUseCase,
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
-from lumen.identity.domain.entities import User
+from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider, Role
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
@@ -266,6 +267,18 @@ def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUse
 CurrentUserUseCaseDep = Annotated[
     UseCase[[UserId], User],
     Depends(get_current_user_use_case),
+]
+
+
+def get_tutor_profile_use_case(
+    profile_repo: TutorProfileRepositoryDep,
+) -> GetTutorProfileUseCase:
+    return GetTutorProfileUseCase(profile_repo)
+
+
+TutorProfileUseCaseDep = Annotated[
+    UseCase[[UserId], TutorProfile | None],
+    Depends(get_tutor_profile_use_case),
 ]
 
 

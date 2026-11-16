@@ -8,7 +8,7 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep
+from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep, TutorProfileUseCaseDep
 from lumen.scheduling.application.dto import (
     ChangeLessonStatusCommand,
     CreateLessonCommand,
@@ -73,8 +73,9 @@ def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     get_workspace: GetWorkspaceUseCaseDep,
+    get_profile: TutorProfileUseCaseDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace)
+    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
 
 
 CreateLessonUseCaseDep = Annotated[

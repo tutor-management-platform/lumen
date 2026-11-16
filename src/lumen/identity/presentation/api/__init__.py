@@ -3,6 +3,7 @@ from lumen.identity.presentation.api.dependencies import (
     CurrentTutorId,
     CurrentUserId,
     GetGoogleAccessTokenUseCaseDep,
+    TutorProfileUseCaseDep,
     UserRepositoryDep,
 )
 from lumen.identity.presentation.api.router import router
@@ -12,6 +13,7 @@ __all__ = [
     "CurrentTutorId",
     "CurrentUserId",
     "GetGoogleAccessTokenUseCaseDep",
+    "TutorProfileUseCaseDep",
     "UserRepositoryDep",
     "router",
 ]
