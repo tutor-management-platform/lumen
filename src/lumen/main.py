@@ -14,6 +14,7 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.errors import register_exception_handlers
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
+from lumen.finance.presentation.api import router as finance_router
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.material.presentation.api import router as material_router
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.forwarded_allow_ips)
 
+    app.include_router(finance_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(material_router, prefix=API_PREFIX)
     app.include_router(scheduling_router, prefix=API_PREFIX)
