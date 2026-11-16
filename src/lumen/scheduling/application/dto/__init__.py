@@ -1,3 +1,4 @@
+from lumen.scheduling.application.dto.billable_lesson import BillableLesson
 from lumen.scheduling.application.dto.lesson import (
     ChangeLessonStatusCommand,
     CreateLessonCommand,
@@ -7,6 +8,7 @@ from lumen.scheduling.application.dto.lesson import (
 )
 
 __all__ = [
+    "BillableLesson",
     "ChangeLessonStatusCommand",
     "CreateLessonCommand",
     "LessonParticipant",
