@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.scheduling.domain.entities import LessonAttendance
 from lumen.scheduling.domain.interfaces.repositories import LessonAttendanceRepository
 from lumen.scheduling.infrastructure.db.mappers import lesson_attendance_mapper
-from lumen.scheduling.infrastructure.db.models import LessonAttendanceModel
-from lumen.shared.domain.ids import LessonId, TutorStudentId
+from lumen.scheduling.infrastructure.db.models import LessonAttendanceModel, LessonModel
+from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId
 
 
 class SqlAlchemyLessonAttendanceRepository(LessonAttendanceRepository):
@@ -46,6 +46,20 @@ class SqlAlchemyLessonAttendanceRepository(LessonAttendanceRepository):
                     select(LessonAttendanceModel)
                     .where(LessonAttendanceModel.lesson_id == lesson_id)
                     .order_by(LessonAttendanceModel.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [lesson_attendance_mapper.to_domain(model) for model in models]
+
+    async def list_uncharged_by_tutor(self, tutor_id: UserId) -> list[LessonAttendance]:
+        models = (
+            (
+                await self.session.execute(
+                    select(LessonAttendanceModel)
+                    .join(LessonModel, LessonModel.id == LessonAttendanceModel.lesson_id)
+                    .where(LessonModel.tutor_id == tutor_id, ~LessonAttendanceModel.chargeable)
                 )
             )
             .scalars()

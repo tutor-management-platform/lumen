@@ -48,6 +48,7 @@ from lumen.workspace.application.usecases import (
     AttachMaterialToWorkspaceUseCase,
     CreateWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,
+    GetMembershipHistoryUseCase,
     GetWorkspaceMaterialsUseCase,
     GetWorkspaceMembersUseCase,
     GetWorkspacesUseCase,
@@ -95,7 +96,7 @@ from lumen.workspace.application.usecases.reserve_submission_upload import (
 )
 from lumen.workspace.application.usecases.submit_homework import SubmitHomeworkUseCase
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
-from lumen.workspace.domain.entities import SubmissionAttachment, Workspace
+from lumen.workspace.domain.entities import SubmissionAttachment, Workspace, WorkspaceMembership
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import (
     HomeworkAttachmentRepository,
@@ -290,6 +291,18 @@ def get_workspace_members_use_case(
 
 WorkspaceMembersUseCaseDep = Annotated[
     GetWorkspaceMembersUseCase, Depends(get_workspace_members_use_case)
+]
+
+
+def get_membership_history_use_case(
+    membership_repo: MembershipRepositoryDep,
+) -> GetMembershipHistoryUseCase:
+    return GetMembershipHistoryUseCase(membership_repo)
+
+
+MembershipHistoryUseCaseDep = Annotated[
+    UseCase[[UserId], list[WorkspaceMembership]],
+    Depends(get_membership_history_use_case),
 ]
 
 

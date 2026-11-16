@@ -6,7 +6,7 @@ from lumen.student.infrastructure.db.models import TutorStudentModel
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import WorkspaceMembershipRepository
 from lumen.workspace.infrastructure.db.mappers import membership_mapper
-from lumen.workspace.infrastructure.db.models import WorkspaceMembershipModel
+from lumen.workspace.infrastructure.db.models import WorkspaceMembershipModel, WorkspaceModel
 
 
 class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
@@ -68,6 +68,23 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
                         WorkspaceMembershipModel.workspace_id == workspace_id,
                         WorkspaceMembershipModel.removed_at.is_(None),
                     )
+                    .order_by(WorkspaceMembershipModel.added_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [membership_mapper.to_domain(model) for model in models]
+
+    async def list_by_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]:
+        models = (
+            (
+                await self.session.execute(
+                    select(WorkspaceMembershipModel)
+                    .join(
+                        WorkspaceModel, WorkspaceModel.id == WorkspaceMembershipModel.workspace_id
+                    )
+                    .where(WorkspaceModel.tutor_id == tutor_id)
                     .order_by(WorkspaceMembershipModel.added_at.asc())
                 )
             )

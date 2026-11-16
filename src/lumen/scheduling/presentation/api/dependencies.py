@@ -10,6 +10,7 @@ from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep, TutorProfileUseCaseDep
 from lumen.scheduling.application.dto import (
+    BillableLesson,
     ChangeLessonStatusCommand,
     CreateLessonCommand,
     LessonParticipant,
@@ -22,6 +23,7 @@ from lumen.scheduling.application.usecases import (
     CreateLessonUseCase,
     CreateMeetingUseCase,
     DeleteLessonUseCase,
+    GetBillableLessonsUseCase,
     GetLessonAttendanceUseCase,
     GetLessonsUseCase,
     GetLessonUseCase,
@@ -196,4 +198,16 @@ def get_reset_lesson_attendance_use_case(
 ResetLessonAttendanceUseCaseDep = Annotated[
     UseCase[[UserId, LessonId, TutorStudentId], None],
     Depends(get_reset_lesson_attendance_use_case),
+]
+
+
+def get_billable_lessons_use_case(
+    lesson_repo: LessonRepositoryDep, attendance_repo: LessonAttendanceRepositoryDep
+) -> GetBillableLessonsUseCase:
+    return GetBillableLessonsUseCase(lesson_repo, attendance_repo)
+
+
+BillableLessonsUseCaseDep = Annotated[
+    UseCase[[UserId], list[BillableLesson]],
+    Depends(get_billable_lessons_use_case),
 ]

@@ -82,3 +82,26 @@ class SqlAlchemyLessonRepository(LessonRepository):
             .all()
         )
         return [lesson_mapper.to_domain(model) for model in models]
+
+    async def list_billable(self, tutor_id: UserId, until: datetime) -> list[Lesson]:
+        models = (
+            (
+                await self.session.execute(
+                    select(LessonModel)
+                    .where(
+                        LessonModel.tutor_id == tutor_id,
+                        LessonModel.workspace_id.is_not(None),
+                        LessonModel.price.is_not(None),
+                        LessonModel.scheduled_start < until,
+                        or_(
+                            LessonModel.status != LessonStatus.CANCELLED.value,
+                            LessonModel.chargeable,
+                        ),
+                    )
+                    .order_by(LessonModel.scheduled_start)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [lesson_mapper.to_domain(model) for model in models]

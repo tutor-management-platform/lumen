@@ -2,6 +2,7 @@ from lumen.scheduling.application.usecases.change_lesson_status import ChangeLes
 from lumen.scheduling.application.usecases.create_lesson import CreateLessonUseCase
 from lumen.scheduling.application.usecases.create_meeting import CreateMeetingUseCase
 from lumen.scheduling.application.usecases.delete_lesson import DeleteLessonUseCase
+from lumen.scheduling.application.usecases.get_billable_lessons import GetBillableLessonsUseCase
 from lumen.scheduling.application.usecases.get_lesson import GetLessonUseCase
 from lumen.scheduling.application.usecases.get_lesson_attendance import (
     GetLessonAttendanceUseCase,
@@ -20,6 +21,7 @@ __all__ = [
     "CreateLessonUseCase",
     "CreateMeetingUseCase",
     "DeleteLessonUseCase",
+    "GetBillableLessonsUseCase",
     "GetLessonAttendanceUseCase",
     "GetLessonUseCase",
     "GetLessonsUseCase",

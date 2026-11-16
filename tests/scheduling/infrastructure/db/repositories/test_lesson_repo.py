@@ -15,6 +15,7 @@ from .conftest import SCHEDULED_START
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 DAY_START = SCHEDULED_START - timedelta(hours=17)
 DAY_END = DAY_START + timedelta(days=1)
+DAY = timedelta(days=1)
 
 
 @pytest.fixture
@@ -285,3 +286,39 @@ class TestWorkspaceLink:
 def test_rejects_a_non_positive_duration(make_lesson, duration):
     with pytest.raises(ValueError, match="duration_minutes"):
         make_lesson(duration_minutes=duration)
+
+
+class TestListBillable:
+    async def test_lists_the_priced_lessons_of_a_workspace_before_the_cutoff(
+        self, lessons, make_lesson, workspace, tutor_id
+    ):
+        billable = make_lesson(workspace_id=workspace.id, price=PRICE)
+        chargeable_cancellation = make_lesson(
+            workspace_id=workspace.id,
+            price=PRICE,
+            scheduled_start=SCHEDULED_START + timedelta(hours=2),
+            status=LessonStatus.CANCELLED,
+            chargeable=True,
+        )
+        for lesson in (
+            billable,
+            chargeable_cancellation,
+            make_lesson(price=PRICE),
+            make_lesson(workspace_id=workspace.id),
+            make_lesson(workspace_id=workspace.id, price=PRICE, status=LessonStatus.CANCELLED),
+            make_lesson(
+                workspace_id=workspace.id, price=PRICE, scheduled_start=SCHEDULED_START + DAY
+            ),
+        ):
+            await lessons.create(lesson)
+
+        listed = await lessons.list_billable(tutor_id, SCHEDULED_START + timedelta(hours=12))
+
+        assert [lesson.id for lesson in listed] == [billable.id, chargeable_cancellation.id]
+
+    async def test_skips_the_lessons_of_another_tutor(
+        self, lessons, make_lesson, workspace, other_tutor_id
+    ):
+        await lessons.create(make_lesson(workspace_id=workspace.id, price=PRICE))
+
+        assert await lessons.list_billable(other_tutor_id, SCHEDULED_START + DAY) == []

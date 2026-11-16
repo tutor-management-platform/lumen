@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from lumen.finance.domain.enums import PaymentMethod
-from lumen.finance.domain.value_objects import PaymentFilter
+from lumen.finance.domain.value_objects import PaymentFilter, PaymentTotal
 from lumen.shared.domain.value_objects import Money
 
 EVERYTHING = PaymentFilter()
@@ -100,6 +100,49 @@ class TestListByTutor:
 
         assert [payment.paid_on for payment in page] == [date(2026, 11, 1)]
         assert await payments.count_by_tutor(tutor_id, EVERYTHING) == 3
+
+
+class TestTotalsByStudent:
+    async def test_sums_per_student_and_currency(
+        self, payments, make_payment, tutor_id, tutor_student_id, stored_roster_entries
+    ):
+        other_entry = await stored_roster_entries("mia@lumen.io")
+        for payment in (
+            make_payment(paid_on=date(2026, 11, 1)),
+            make_payment(paid_on=date(2026, 11, 7)),
+            make_payment(amount=Money(amount=Decimal("20.00"), currency="EUR")),
+            make_payment(tutor_student_id=other_entry),
+        ):
+            await payments.create(payment)
+
+        totals = await payments.totals_by_student(tutor_id)
+
+        assert sorted(totals, key=lambda row: (str(row.tutor_student_id), row.currency)) == sorted(
+            [
+                PaymentTotal(
+                    tutor_student_id=tutor_student_id,
+                    currency="PLN",
+                    paid=Decimal("180.00"),
+                    last_paid_on=date(2026, 11, 7),
+                ),
+                PaymentTotal(
+                    tutor_student_id=tutor_student_id,
+                    currency="EUR",
+                    paid=Decimal("20.00"),
+                    last_paid_on=date(2026, 11, 5),
+                ),
+                PaymentTotal(
+                    tutor_student_id=other_entry,
+                    currency="PLN",
+                    paid=Decimal("90.00"),
+                    last_paid_on=date(2026, 11, 5),
+                ),
+            ],
+            key=lambda row: (str(row.tutor_student_id), row.currency),
+        )
+
+    async def test_answers_nothing_for_a_tutor_without_payments(self, payments, tutor_id):
+        assert await payments.totals_by_student(tutor_id) == []
 
 
 class TestCascade:
