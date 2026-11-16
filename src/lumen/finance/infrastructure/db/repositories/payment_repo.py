@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.finance.domain.entities import Payment
 from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.value_objects import PaymentFilter
+from lumen.finance.domain.value_objects import PaymentFilter, PaymentTotal
 from lumen.finance.infrastructure.db.mappers import payment_mapper
 from lumen.finance.infrastructure.db.models import PaymentModel
 from lumen.shared.domain.ids import PaymentId, UserId
@@ -62,3 +62,24 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
                 .where(*_filters(tutor_id, payment_filter))
             )
         ).scalar_one()
+
+    async def totals_by_student(self, tutor_id: UserId) -> list[PaymentTotal]:
+        rows = await self.session.execute(
+            select(
+                PaymentModel.tutor_student_id,
+                PaymentModel.currency,
+                func.sum(PaymentModel.amount),
+                func.max(PaymentModel.paid_on),
+            )
+            .where(PaymentModel.tutor_id == tutor_id)
+            .group_by(PaymentModel.tutor_student_id, PaymentModel.currency)
+        )
+        return [
+            PaymentTotal(
+                tutor_student_id=tutor_student_id,
+                currency=currency,
+                paid=paid,
+                last_paid_on=last_paid_on,
+            )
+            for tutor_student_id, currency, paid, last_paid_on in rows.all()
+        ]

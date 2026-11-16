@@ -1,4 +1,9 @@
+from datetime import datetime
+
 import pytest
+import sqlalchemy as sa
+
+from lumen.core.db.session import get_engine
 
 
 @pytest.fixture
@@ -34,6 +39,18 @@ def payload(roster_entry) -> dict:
         "method": "CASH",
         "paidOn": "2026-11-05",
     }
+
+
+@pytest.fixture
+def backdate_memberships():
+    async def run(added_at: datetime) -> None:
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                sa.text("UPDATE workspace_student SET added_at = :added_at"),
+                {"added_at": added_at},
+            )
+
+    return run
 
 
 @pytest.fixture

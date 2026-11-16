@@ -10,16 +10,19 @@ from lumen.core.usecase import UseCase
 from lumen.finance.application.dto import RecordPaymentCommand
 from lumen.finance.application.usecases import (
     DeletePaymentUseCase,
+    GetBalancesUseCase,
     GetPaymentsUseCase,
     RecordPaymentUseCase,
 )
 from lumen.finance.domain.entities import Payment
 from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.value_objects import PaymentFilter
+from lumen.finance.domain.value_objects import Balance, PaymentFilter
 from lumen.finance.infrastructure.db.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.presentation.api import CurrentUserUseCaseDep
-from lumen.shared.domain.ids import PaymentId, UserId
+from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
+from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.student.presentation.api import StudentDetailUseCaseDep
+from lumen.workspace.presentation.api import MembershipHistoryUseCaseDep
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -66,4 +69,19 @@ def get_delete_payment_use_case(
 DeletePaymentUseCaseDep = Annotated[
     UseCase[[UserId, PaymentId], None],
     Depends(get_delete_payment_use_case),
+]
+
+
+def get_balances_use_case(
+    payment_repo: PaymentRepositoryDep,
+    get_billable_lessons: BillableLessonsUseCaseDep,
+    get_membership_history: MembershipHistoryUseCaseDep,
+    get_user: CurrentUserUseCaseDep,
+) -> GetBalancesUseCase:
+    return GetBalancesUseCase(payment_repo, get_billable_lessons, get_membership_history, get_user)
+
+
+GetBalancesUseCaseDep = Annotated[
+    UseCase[[UserId, TutorStudentId | None], list[Balance]],
+    Depends(get_balances_use_case),
 ]

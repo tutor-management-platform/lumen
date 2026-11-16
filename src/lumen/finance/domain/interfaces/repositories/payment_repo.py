@@ -2,7 +2,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from lumen.finance.domain.entities import Payment
-from lumen.finance.domain.value_objects import PaymentFilter
+from lumen.finance.domain.value_objects import PaymentFilter, PaymentTotal
 from lumen.shared.domain.ids import PaymentId, UserId
 
 
@@ -23,3 +23,6 @@ class PaymentRepository(Protocol):
 
     @abstractmethod
     async def count_by_tutor(self, tutor_id: UserId, payment_filter: PaymentFilter) -> int: ...
+
+    @abstractmethod
+    async def totals_by_student(self, tutor_id: UserId) -> list[PaymentTotal]: ...
