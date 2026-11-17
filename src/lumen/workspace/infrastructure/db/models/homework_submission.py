@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
@@ -10,6 +19,7 @@ from lumen.shared.domain.ids import (
     SubmissionAttachmentId,
     TutorStudentId,
 )
+from lumen.workspace.domain.entities.homework_submission import MAX_GRADE, MIN_GRADE
 from lumen.workspace.infrastructure.db.models.attachment_columns import (
     AttachmentColumns,
     attachment_kind_check,
@@ -24,6 +34,7 @@ class HomeworkSubmissionModel(Base):
             "status IN ('DRAFT', 'SUBMITTED_ON_TIME', 'SUBMITTED_LATE', 'REVIEWED')",
             name="status",
         ),
+        CheckConstraint(f"grade BETWEEN {MIN_GRADE} AND {MAX_GRADE}", name="grade"),
     )
 
     id: Mapped[HomeworkSubmissionId] = mapped_column(primary_key=True)
@@ -34,6 +45,7 @@ class HomeworkSubmissionModel(Base):
     answer: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    grade: Mapped[int | None] = mapped_column(SmallInteger)
     feedback: Mapped[str | None] = mapped_column(Text)
     feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(

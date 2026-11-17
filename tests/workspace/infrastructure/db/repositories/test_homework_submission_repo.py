@@ -136,6 +136,69 @@ class TestSubmission:
             )
 
 
+class TestSubmitted:
+    async def test_a_draft_is_not_submitted(self, submissions, stored_submission, stored_homework):
+        assert await submissions.get_submitted(stored_homework.id, stored_submission.id) is None
+        assert await submissions.list_submitted(stored_homework.id) == []
+
+    async def test_finds_a_handed_in_submission(
+        self, submissions, stored_submission, stored_homework
+    ):
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+
+        assert await submissions.get_submitted(stored_homework.id, stored_submission.id) == (
+            stored_submission
+        )
+        assert await submissions.list_submitted(stored_homework.id) == [stored_submission]
+
+    async def test_lists_submissions_in_hand_in_order(
+        self,
+        submissions,
+        stored_submission,
+        stored_homework,
+        make_member,
+        other_roster_entry,
+    ):
+        other = await submissions.create_or_get(
+            HomeworkSubmission(
+                homework_id=stored_homework.id,
+                tutor_student_id=(await make_member(other_roster_entry)).tutor_student_id,
+            )
+        )
+        other.submit("first", None, START)
+        stored_submission.submit("second", None, START + timedelta(hours=1))
+        await submissions.update(other)
+        await submissions.update(stored_submission)
+
+        assert await submissions.list_submitted(stored_homework.id) == [other, stored_submission]
+
+    async def test_saves_a_review(self, submissions, stored_submission, stored_homework):
+        stored_submission.submit("x = 4", None, START)
+        stored_submission.review(10, "Perfect", START + timedelta(days=1))
+
+        await submissions.update(stored_submission)
+
+        found = await submissions.get_submitted(stored_homework.id, stored_submission.id)
+        assert found is not None
+        assert (found.grade, found.feedback, found.status) == (
+            10,
+            "Perfect",
+            SubmissionStatus.REVIEWED,
+        )
+
+    @pytest.mark.parametrize("grade", [0, 11])
+    async def test_the_grade_scale_is_guarded_by_the_database(
+        self, session, stored_submission, grade
+    ):
+        with pytest.raises(IntegrityError, match="chk_homework_submission_grade"):
+            await session.execute(
+                sa.update(HomeworkSubmissionModel)
+                .where(HomeworkSubmissionModel.id == stored_submission.id)
+                .values(grade=grade)
+            )
+
+
 class TestAttachments:
     async def test_lists_files_and_links_in_attach_order(self, submissions, stored_submission):
         link = SubmissionAttachment(

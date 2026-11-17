@@ -62,6 +62,33 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         ).scalar_one_or_none()
         return HomeworkSubmission.model_validate(model) if model else None
 
+    async def get_submitted(
+        self, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+    ) -> HomeworkSubmission | None:
+        model = (
+            await self.session.execute(
+                select(HomeworkSubmissionModel).where(
+                    HomeworkSubmissionModel.homework_id == homework_id,
+                    HomeworkSubmissionModel.id == submission_id,
+                    HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
+                )
+            )
+        ).scalar_one_or_none()
+        return HomeworkSubmission.model_validate(model) if model else None
+
+    async def list_submitted(self, homework_id: HomeworkId) -> list[HomeworkSubmission]:
+        models = (
+            await self.session.execute(
+                select(HomeworkSubmissionModel)
+                .where(
+                    HomeworkSubmissionModel.homework_id == homework_id,
+                    HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
+                )
+                .order_by(HomeworkSubmissionModel.submitted_at, HomeworkSubmissionModel.id)
+            )
+        ).scalars()
+        return [HomeworkSubmission.model_validate(model) for model in models]
+
     async def add_attachment(self, attachment: SubmissionAttachment) -> None:
         await self.session.execute(
             insert(SubmissionAttachmentModel).values(**attachment.model_dump())
