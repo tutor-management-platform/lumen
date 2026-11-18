@@ -28,3 +28,6 @@ class LessonRepository(Protocol):
         status: LessonStatus | None,
         workspace_id: WorkspaceId | None,
     ) -> list[Lesson]: ...
+
+    @abstractmethod
+    async def list_billable(self, tutor_id: UserId, until: datetime) -> list[Lesson]: ...

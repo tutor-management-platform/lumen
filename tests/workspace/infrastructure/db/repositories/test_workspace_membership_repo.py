@@ -179,6 +179,27 @@ class TestHistory:
             await memberships.create(make_membership())
 
 
+class TestListByTutor:
+    async def test_includes_removed_memberships(
+        self, memberships, make_membership, removed_membership, tutor_id
+    ):
+        again = make_membership()
+        await memberships.create(again)
+
+        assert await memberships.list_by_tutor(tutor_id) == [removed_membership, again]
+
+    async def test_skips_the_workspaces_of_another_tutor(
+        self, memberships, workspaces, make_workspace, roster_entry, other_tutor_id, tutor_id
+    ):
+        foreign = make_workspace(tutor_id=other_tutor_id, name="Physics")
+        await workspaces.create(foreign)
+        await memberships.create(
+            WorkspaceMembership(workspace_id=foreign.id, tutor_student_id=roster_entry.id)
+        )
+
+        assert await memberships.list_by_tutor(tutor_id) == []
+
+
 class TestCascade:
     async def test_drops_the_row_with_the_workspace(
         self, memberships, make_membership, session, stored_workspace

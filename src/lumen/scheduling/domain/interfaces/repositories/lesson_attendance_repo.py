@@ -2,7 +2,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from lumen.scheduling.domain.entities import LessonAttendance
-from lumen.shared.domain.ids import LessonId, TutorStudentId
+from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId
 
 
 class LessonAttendanceRepository(Protocol):
@@ -14,3 +14,6 @@ class LessonAttendanceRepository(Protocol):
 
     @abstractmethod
     async def list_by_lesson(self, lesson_id: LessonId) -> list[LessonAttendance]: ...
+
+    @abstractmethod
+    async def list_uncharged_by_tutor(self, tutor_id: UserId) -> list[LessonAttendance]: ...
