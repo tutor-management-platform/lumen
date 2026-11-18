@@ -149,8 +149,8 @@ class HomeworkSubmissionEntryResponse(BaseSchema):
     def of(cls, entry: HomeworkSubmissionEntry) -> Self:
         return cls(
             tutor_student_id=entry.tutor_student_id,
-            student_id=entry.student.id,
-            full_name=entry.student.full_name,
-            email=entry.student.email,
+            student_id=entry.student_id,
+            full_name=entry.full_name,
+            email=entry.email,
             submission=SubmissionSummaryResponse.of(entry.submission) if entry.submission else None,
         )

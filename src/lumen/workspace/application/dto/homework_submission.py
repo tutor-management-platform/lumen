@@ -1,8 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.storage import FileStorage
-from lumen.identity.application.dto.user import UserSummary
-from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, TutorStudentId
+from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, TutorStudentId, UserId
+from lumen.shared.domain.value_objects import Email
 from lumen.workspace.application.dto.homework_attachment import uploaded_object
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
@@ -78,5 +78,7 @@ class GradeSubmissionCommand(BaseModel):
 
 class HomeworkSubmissionEntry(BaseModel):
     tutor_student_id: TutorStudentId
-    student: UserSummary
+    student_id: UserId
+    full_name: str
+    email: Email
     submission: HomeworkSubmission | None

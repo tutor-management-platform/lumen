@@ -1,4 +1,3 @@
-from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.student.domain.interfaces.repositories import TutorStudentRepository
@@ -44,17 +43,22 @@ class GetHomeworkSubmissionsUseCase:
             return []
 
         entries = await self.tutor_student_repo.get_by_ids(entry_ids)
-        student_id_by_entry = {entry.id: entry.student_id for entry in entries}
-
-        students = await self.user_repo.get_by_ids(list(student_id_by_entry.values()))
-        summary_by_id = {student.id: UserSummary.of(student) for student in students}
+        students = await self.user_repo.get_by_ids([entry.student_id for entry in entries])
+        student_by_id = {student.id: student for student in students}
+        student_by_entry = {
+            entry.id: student_by_id[entry.student_id]
+            for entry in entries
+            if entry.student_id in student_by_id
+        }
 
         return [
             HomeworkSubmissionEntry(
                 tutor_student_id=entry_id,
-                student=summary_by_id[student_id_by_entry[entry_id]],
+                student_id=student.id,
+                full_name=student.full_name,
+                email=student.email,
                 submission=submission_by_entry.get(entry_id),
             )
             for entry_id in entry_ids
-            if student_id_by_entry.get(entry_id) in summary_by_id
+            if (student := student_by_entry.get(entry_id))
         ]

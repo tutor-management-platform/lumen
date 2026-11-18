@@ -40,7 +40,7 @@ async def test_lists_a_member_who_has_not_submitted(
     [entry] = await use_case(tutor_id, homework.id)
 
     assert entry.tutor_student_id == roster_entry.id
-    assert entry.student.full_name == "John Doe"
+    assert entry.full_name == "John Doe"
     assert entry.submission is None
 
 
