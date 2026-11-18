@@ -1,7 +1,7 @@
 """add the homework submission grade
 
 Revision ID: 330b5f6e8ddf
-Revises: 36af7d769581
+Revises: 53184a7c4e71
 Create Date: 2026-11-16 00:37:41.749217
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "330b5f6e8ddf"
-down_revision: str | None = "36af7d769581"
+down_revision: str | None = "53184a7c4e71"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
