@@ -54,10 +54,12 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
     ) -> HomeworkSubmission | None:
         model = (
             await self.session.execute(
-                select(HomeworkSubmissionModel).where(
+                select(HomeworkSubmissionModel)
+                .where(
                     HomeworkSubmissionModel.homework_id == homework_id,
                     HomeworkSubmissionModel.tutor_student_id == tutor_student_id,
                 )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         return HomeworkSubmission.model_validate(model) if model else None
@@ -67,11 +69,13 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
     ) -> HomeworkSubmission | None:
         model = (
             await self.session.execute(
-                select(HomeworkSubmissionModel).where(
+                select(HomeworkSubmissionModel)
+                .where(
                     HomeworkSubmissionModel.homework_id == homework_id,
                     HomeworkSubmissionModel.id == submission_id,
                     HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
                 )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         return HomeworkSubmission.model_validate(model) if model else None

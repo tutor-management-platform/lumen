@@ -2,7 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
 from lumen.workspace.domain.entities import (
@@ -325,3 +326,33 @@ class TestHasWork:
         await workspaces.create(other_workspace)
 
         assert not await submissions.has_work(other_workspace.id, member.tutor_student_id)
+
+
+async def assert_locked(session, submission: HomeworkSubmission) -> None:
+    async with AsyncSession(session.bind) as other:
+        with pytest.raises(DBAPIError):
+            await other.execute(
+                sa.select(HomeworkSubmissionModel)
+                .where(HomeworkSubmissionModel.id == submission.id)
+                .with_for_update(nowait=True)
+            )
+
+
+async def test_get_locks_the_submission_until_commit(session, submissions, stored_submission):
+    await session.commit()
+
+    await submissions.get(stored_submission.homework_id, stored_submission.tutor_student_id)
+
+    await assert_locked(session, stored_submission)
+
+
+async def test_get_submitted_locks_the_submission_until_commit(
+    session, submissions, stored_submission
+):
+    stored_submission.submit("Answer", None, START)
+    await submissions.update(stored_submission)
+    await session.commit()
+
+    await submissions.get_submitted(stored_submission.homework_id, stored_submission.id)
+
+    await assert_locked(session, stored_submission)
