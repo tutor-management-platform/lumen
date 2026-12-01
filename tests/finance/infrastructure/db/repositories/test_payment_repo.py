@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from lumen.finance.domain.enums import PaymentMethod
-from lumen.finance.domain.value_objects import PaymentFilter, PaymentTotal
+from lumen.finance.domain.value_objects import MonthTotal, PaymentFilter, PaymentTotal
 from lumen.shared.domain.value_objects import Money
 
 EVERYTHING = PaymentFilter()
@@ -143,6 +143,33 @@ class TestTotalsByStudent:
 
     async def test_answers_nothing_for_a_tutor_without_payments(self, payments, tutor_id):
         assert await payments.totals_by_student(tutor_id) == []
+
+
+class TestTotalsByMonth:
+    async def test_sums_per_month_and_currency_since_the_date(
+        self, payments, make_payment, tutor_id
+    ):
+        for payment in (
+            make_payment(paid_on=date(2026, 9, 30)),
+            make_payment(paid_on=date(2026, 10, 31)),
+            make_payment(paid_on=date(2026, 11, 1)),
+            make_payment(paid_on=date(2026, 11, 7)),
+            make_payment(amount=Money(amount=Decimal("20.00"), currency="EUR")),
+        ):
+            await payments.create(payment)
+
+        totals = await payments.totals_by_month(tutor_id, date(2026, 10, 1))
+
+        assert sorted(totals, key=lambda row: (row.month, row.currency)) == [
+            MonthTotal(month=date(2026, 10, 1), currency="PLN", amount=Decimal("90.00")),
+            MonthTotal(month=date(2026, 11, 1), currency="EUR", amount=Decimal("20.00")),
+            MonthTotal(month=date(2026, 11, 1), currency="PLN", amount=Decimal("180.00")),
+        ]
+
+    async def test_skips_the_payments_of_another_tutor(self, payments, payment, other_tutor_id):
+        await payments.create(payment)
+
+        assert await payments.totals_by_month(other_tutor_id, date(2026, 1, 1)) == []
 
 
 class TestCascade:
