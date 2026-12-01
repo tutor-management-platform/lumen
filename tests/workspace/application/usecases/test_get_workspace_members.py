@@ -18,7 +18,7 @@ class TestGetWorkspaceMembers:
     async def test_pairs_each_membership_with_its_student(
         self, use_case, membership_repo, membership, workspace, tutor_id
     ):
-        membership_repo.list_by_workspace.return_value = [membership]
+        membership_repo.list_active.return_value = [membership]
 
         members = await use_case(tutor_id, workspace.id)
 
@@ -38,7 +38,7 @@ class TestGetWorkspaceMembers:
     async def test_drops_a_membership_whose_roster_entry_is_gone(
         self, use_case, membership_repo, tutor_student_repo, membership, workspace, tutor_id
     ):
-        membership_repo.list_by_workspace.return_value = [membership]
+        membership_repo.list_active.return_value = [membership]
         tutor_student_repo.get_by_ids.return_value = []
 
         assert await use_case(tutor_id, workspace.id) == []
@@ -46,7 +46,7 @@ class TestGetWorkspaceMembers:
     async def test_drops_a_membership_whose_user_is_gone(
         self, use_case, membership_repo, user_repo, membership, workspace, tutor_id
     ):
-        membership_repo.list_by_workspace.return_value = [membership]
+        membership_repo.list_active.return_value = [membership]
         user_repo.get_by_ids.return_value = []
 
         assert await use_case(tutor_id, workspace.id) == []
@@ -66,7 +66,7 @@ class TestGetWorkspaceMembers:
         other = WorkspaceMembership(
             workspace_id=workspace.id, tutor_student_id=other_roster_entry.id
         )
-        membership_repo.list_by_workspace.return_value = [membership, other]
+        membership_repo.list_active.return_value = [membership, other]
         tutor_student_repo.get_by_ids.return_value = [roster_entry, other_roster_entry]
 
         await use_case(tutor_id, workspace.id)

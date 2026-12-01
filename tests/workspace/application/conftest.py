@@ -25,8 +25,8 @@ def workspace_repo(workspace) -> AsyncMock:
 @pytest.fixture
 def membership_repo() -> AsyncMock:
     repo = AsyncMock(spec=WorkspaceMembershipRepository)
-    repo.exists.return_value = False
-    repo.list_by_workspace.return_value = []
+    repo.get_active.return_value = None
+    repo.list_active.return_value = []
     return repo
 
 

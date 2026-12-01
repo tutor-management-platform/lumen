@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, delete, func, insert, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.scheduling.domain.entities import Lesson, LessonStatus
@@ -25,7 +25,17 @@ def _filters(
         LessonModel.scheduled_start < end,
         scheduled_end > start,
     ]
-    if status is not None:
+    ended = scheduled_end <= func.now()
+    if status is LessonStatus.SCHEDULED:
+        filters.append(and_(LessonModel.status == status.value, ~ended))
+    elif status is LessonStatus.COMPLETED:
+        filters.append(
+            or_(
+                LessonModel.status == status.value,
+                and_(LessonModel.status == LessonStatus.SCHEDULED.value, ended),
+            )
+        )
+    elif status is not None:
         filters.append(LessonModel.status == status.value)
     if workspace_id is not None:
         filters.append(LessonModel.workspace_id == workspace_id)
@@ -65,6 +75,29 @@ class SqlAlchemyLessonRepository(LessonRepository):
                 await self.session.execute(
                     select(LessonModel)
                     .where(*_filters(tutor_id, start, end, status, workspace_id))
+                    .order_by(LessonModel.scheduled_start)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [lesson_mapper.to_domain(model) for model in models]
+
+    async def list_billable(self, tutor_id: UserId, until: datetime) -> list[Lesson]:
+        models = (
+            (
+                await self.session.execute(
+                    select(LessonModel)
+                    .where(
+                        LessonModel.tutor_id == tutor_id,
+                        LessonModel.workspace_id.is_not(None),
+                        LessonModel.price.is_not(None),
+                        LessonModel.scheduled_start < until,
+                        or_(
+                            LessonModel.status != LessonStatus.CANCELLED.value,
+                            LessonModel.chargeable,
+                        ),
+                    )
                     .order_by(LessonModel.scheduled_start)
                 )
             )

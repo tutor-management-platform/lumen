@@ -40,10 +40,11 @@ from lumen.identity.application.usecases.users import (
     ChangePasswordUseCase,
     DeactivateUserUseCase,
     GetCurrentUserUseCase,
+    GetTutorProfileUseCase,
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
-from lumen.identity.domain.entities import User
+from lumen.identity.domain.entities import TutorProfile, User
 from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider, Role
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
@@ -164,8 +165,15 @@ def get_current_tutor_id(claims: CurrentClaims) -> UserId:
     return claims.user_id
 
 
+def get_current_student_id(claims: CurrentClaims) -> UserId:
+    if claims.role is not Role.STUDENT:
+        raise AccessDeniedError("Student role required")
+    return claims.user_id
+
+
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
 CurrentTutorId = Annotated[UserId, Depends(get_current_tutor_id)]
+CurrentStudentId = Annotated[UserId, Depends(get_current_student_id)]
 
 
 def get_register_user_use_case(
@@ -259,6 +267,18 @@ def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUse
 CurrentUserUseCaseDep = Annotated[
     UseCase[[UserId], User],
     Depends(get_current_user_use_case),
+]
+
+
+def get_tutor_profile_use_case(
+    profile_repo: TutorProfileRepositoryDep,
+) -> GetTutorProfileUseCase:
+    return GetTutorProfileUseCase(profile_repo)
+
+
+TutorProfileUseCaseDep = Annotated[
+    UseCase[[UserId], TutorProfile | None],
+    Depends(get_tutor_profile_use_case),
 ]
 
 

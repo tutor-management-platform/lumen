@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from lumen.identity.presentation.api import CurrentTutorId
+from lumen.identity.presentation.api.dependencies import CurrentClaims
 from lumen.shared.domain.ids import HomeworkId
 from lumen.workspace.presentation.api.dependencies import (
     AttachMaterialToHomeworkUseCaseDep,
@@ -60,12 +61,12 @@ async def attach_material_to_homework(
 @router.get("/attachments", response_model_exclude_none=True)
 async def get_homework_attachments(
     homework_id: HomeworkId,
-    tutor_id: CurrentTutorId,
+    claims: CurrentClaims,
     use_case: GetHomeworkAttachmentsUseCaseDep,
 ) -> list[HomeworkAttachmentResponse]:
     return [
         HomeworkAttachmentResponse.model_validate(entry, from_attributes=True)
-        for entry in await use_case(tutor_id, homework_id)
+        for entry in await use_case(claims, homework_id)
     ]
 
 
@@ -73,11 +74,11 @@ async def get_homework_attachments(
 async def get_homework_attachment_download_url(
     homework_id: HomeworkId,
     attachment_id: UUID,
-    tutor_id: CurrentTutorId,
+    claims: CurrentClaims,
     use_case: GetHomeworkAttachmentDownloadUrlUseCaseDep,
 ) -> HomeworkAttachmentDownloadResponse:
     return HomeworkAttachmentDownloadResponse(
-        url=await use_case(tutor_id, homework_id, attachment_id)
+        url=await use_case(claims, homework_id, attachment_id)
     )
 
 

@@ -6,6 +6,7 @@ import sqlalchemy as sa
 
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.enums import WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
@@ -112,3 +113,32 @@ class TestCascade:
         )
 
         assert await workspaces.get_by_id(workspace.id) is None
+
+
+class TestGetWorkspaceIdsByStudent:
+    @pytest.fixture
+    async def stored_workspace(self, workspaces, workspace):
+        await workspaces.create(workspace)
+        return workspace
+
+    @pytest.fixture
+    async def membership(self, memberships, stored_workspace, roster_entry):
+        membership = WorkspaceMembership(
+            workspace_id=stored_workspace.id, tutor_student_id=roster_entry.id
+        )
+        await memberships.create(membership)
+        return membership
+
+    async def test_finds_the_workspace_of_a_member(
+        self, workspaces, membership, stored_workspace, student_id
+    ):
+        assert await workspaces.get_workspace_ids_by_student(student_id) == [stored_workspace.id]
+
+    async def test_forgets_a_removed_member(self, workspaces, memberships, membership, student_id):
+        membership.remove()
+        await memberships.update(membership)
+
+        assert await workspaces.get_workspace_ids_by_student(student_id) == []
+
+    async def test_ignores_another_student(self, workspaces, membership, other_student_id):
+        assert await workspaces.get_workspace_ids_by_student(other_student_id) == []

@@ -45,7 +45,7 @@ class AddStudentToWorkspaceUseCase:
         if not entry.is_active:
             raise InvalidInputError("Student is archived")
 
-        if await self.membership_repo.exists(workspace_id, tutor_student_id):
+        if await self.membership_repo.get_active(workspace_id, tutor_student_id) is not None:
             raise ResourceAlreadyExistsError("WorkspaceMembership", tutor_student_id)
 
         student = await self.user_repo.get_by_id(entry.student_id)

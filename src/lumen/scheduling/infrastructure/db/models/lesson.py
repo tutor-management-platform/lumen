@@ -21,7 +21,7 @@ from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 class LessonModel(Base):
     __tablename__ = "lesson"
     __table_args__ = (
-        CheckConstraint("status IN ('SCHEDULED')", name="status"),
+        CheckConstraint("status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED')", name="status"),
         CheckConstraint("duration_minutes > 0", name="duration_minutes"),
         Index(None, "tutor_id", "scheduled_start"),
     )
@@ -40,6 +40,7 @@ class LessonModel(Base):
     price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'SCHEDULED'"))
+    chargeable: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

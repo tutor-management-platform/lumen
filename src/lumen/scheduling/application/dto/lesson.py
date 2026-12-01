@@ -1,7 +1,13 @@
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from lumen.scheduling.domain.entities import (
+    AttendanceStatus,
+    LessonAttendance,
+    LessonStatus,
+)
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.workspace.application.dto import WorkspaceMember
 
 
 class CreateLessonCommand(BaseModel):
@@ -28,3 +34,23 @@ class UpdateLessonCommand(BaseModel):
     scheduled_start: AwareDatetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
     price: Money | None = None
+
+
+class ChangeLessonStatusCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: LessonStatus
+    chargeable: bool = False
+
+
+class SetLessonAttendanceCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: AttendanceStatus
+    chargeable: bool
+    notified: bool
+
+
+class LessonParticipant(BaseModel):
+    member: WorkspaceMember
+    attendance: LessonAttendance | None

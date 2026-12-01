@@ -8,23 +8,41 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep
-from lumen.scheduling.application.dto import CreateLessonCommand, UpdateLessonCommand
+from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep, TutorProfileUseCaseDep
+from lumen.scheduling.application.dto import (
+    BillableLesson,
+    ChangeLessonStatusCommand,
+    CreateLessonCommand,
+    LessonParticipant,
+    SetLessonAttendanceCommand,
+    UpdateLessonCommand,
+)
 from lumen.scheduling.application.meeting import Meeting, MeetingProvider
 from lumen.scheduling.application.usecases import (
+    ChangeLessonStatusUseCase,
     CreateLessonUseCase,
     CreateMeetingUseCase,
     DeleteLessonUseCase,
+    GetBillableLessonsUseCase,
+    GetLessonAttendanceUseCase,
     GetLessonsUseCase,
     GetLessonUseCase,
+    ResetLessonAttendanceUseCase,
+    SetLessonAttendanceUseCase,
     UpdateLessonUseCase,
 )
 from lumen.scheduling.domain.entities import Lesson, LessonStatus
-from lumen.scheduling.domain.interfaces.repositories import LessonRepository
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
+from lumen.scheduling.domain.interfaces.repositories import (
+    LessonAttendanceRepository,
+    LessonRepository,
+)
+from lumen.scheduling.infrastructure.db.repositories import (
+    SqlAlchemyLessonAttendanceRepository,
+    SqlAlchemyLessonRepository,
+)
 from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider
-from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
-from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep
+from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
+from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -35,6 +53,15 @@ def get_lesson_repository(session: SessionDep) -> LessonRepository:
 
 
 LessonRepositoryDep = Annotated[LessonRepository, Depends(get_lesson_repository)]
+
+
+def get_lesson_attendance_repository(session: SessionDep) -> LessonAttendanceRepository:
+    return SqlAlchemyLessonAttendanceRepository(session)
+
+
+LessonAttendanceRepositoryDep = Annotated[
+    LessonAttendanceRepository, Depends(get_lesson_attendance_repository)
+]
 
 
 def get_meeting_provider(google: GoogleClientDep) -> MeetingProvider:
@@ -48,8 +75,9 @@ def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     get_workspace: GetWorkspaceUseCaseDep,
+    get_profile: TutorProfileUseCaseDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace)
+    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
 
 
 CreateLessonUseCaseDep = Annotated[
@@ -115,4 +143,71 @@ def get_delete_lesson_use_case(
 DeleteLessonUseCaseDep = Annotated[
     UseCase[[UserId, LessonId], None],
     Depends(get_delete_lesson_use_case),
+]
+
+
+def get_change_lesson_status_use_case(
+    uow: UowDep, lesson_repo: LessonRepositoryDep
+) -> ChangeLessonStatusUseCase:
+    return ChangeLessonStatusUseCase(uow, lesson_repo)
+
+
+ChangeLessonStatusUseCaseDep = Annotated[
+    UseCase[[UserId, LessonId, ChangeLessonStatusCommand], Lesson],
+    Depends(get_change_lesson_status_use_case),
+]
+
+
+def get_lesson_attendance_use_case(
+    lesson_repo: LessonRepositoryDep,
+    attendance_repo: LessonAttendanceRepositoryDep,
+    get_members: WorkspaceMembersUseCaseDep,
+) -> GetLessonAttendanceUseCase:
+    return GetLessonAttendanceUseCase(lesson_repo, attendance_repo, get_members)
+
+
+GetLessonAttendanceUseCaseDep = Annotated[
+    UseCase[[UserId, LessonId], list[LessonParticipant]],
+    Depends(get_lesson_attendance_use_case),
+]
+
+
+def get_set_lesson_attendance_use_case(
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    attendance_repo: LessonAttendanceRepositoryDep,
+    get_members: WorkspaceMembersUseCaseDep,
+) -> SetLessonAttendanceUseCase:
+    return SetLessonAttendanceUseCase(uow, lesson_repo, attendance_repo, get_members)
+
+
+SetLessonAttendanceUseCaseDep = Annotated[
+    UseCase[[UserId, LessonId, TutorStudentId, SetLessonAttendanceCommand], LessonParticipant],
+    Depends(get_set_lesson_attendance_use_case),
+]
+
+
+def get_reset_lesson_attendance_use_case(
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    attendance_repo: LessonAttendanceRepositoryDep,
+) -> ResetLessonAttendanceUseCase:
+    return ResetLessonAttendanceUseCase(uow, lesson_repo, attendance_repo)
+
+
+ResetLessonAttendanceUseCaseDep = Annotated[
+    UseCase[[UserId, LessonId, TutorStudentId], None],
+    Depends(get_reset_lesson_attendance_use_case),
+]
+
+
+def get_billable_lessons_use_case(
+    lesson_repo: LessonRepositoryDep, attendance_repo: LessonAttendanceRepositoryDep
+) -> GetBillableLessonsUseCase:
+    return GetBillableLessonsUseCase(lesson_repo, attendance_repo)
+
+
+BillableLessonsUseCaseDep = Annotated[
+    UseCase[[UserId], list[BillableLesson]],
+    Depends(get_billable_lessons_use_case),
 ]
