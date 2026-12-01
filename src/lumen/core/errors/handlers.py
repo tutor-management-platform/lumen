@@ -1,6 +1,7 @@
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -17,6 +18,7 @@ from lumen.core.errors.exceptions import (
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
+    ResourceConflictError,
     ResourceNotFoundError,
     StorageUnavailableError,
 )
@@ -29,9 +31,14 @@ DATA_EXCEPTION_SQLSTATE_CLASS = "22"
 Handler = Callable[[Request, Exception], Awaitable[JSONResponse]]
 
 
-def _error_response(status_code: int, message: str) -> JSONResponse:
-    body = ErrorResponse.of(status_code, message)
-    return JSONResponse(status_code=status_code, content=body.model_dump(by_alias=True))
+def _error_response(
+    status_code: int, message: str, conflicting_id: UUID | None = None
+) -> JSONResponse:
+    body = ErrorResponse.of(status_code, message, conflicting_id)
+    return JSONResponse(
+        status_code=status_code,
+        content=body.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
 
 
 def _handler(status_code: int, log_label: str) -> Handler:
@@ -53,6 +60,14 @@ async def _handle_validation(request: Request, exc: Exception) -> JSONResponse:
     )
     log.warning("Validation error: %s", message)
     return _error_response(status.HTTP_400_BAD_REQUEST, message)
+
+
+async def _handle_conflict(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, ResourceConflictError):  # pragma: no cover - registration guard
+        raise exc
+
+    log.warning("Conflict: %s", exc)
+    return _error_response(status.HTTP_409_CONFLICT, str(exc), exc.conflicting_id)
 
 
 async def _handle_integrity(request: Request, exc: Exception) -> JSONResponse:
@@ -139,6 +154,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         ResourceAlreadyExistsError, _handler(status.HTTP_409_CONFLICT, "Already exists")
     )
+    app.add_exception_handler(ResourceConflictError, _handle_conflict)
     app.add_exception_handler(
         InvalidInputError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request")
     )
