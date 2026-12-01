@@ -15,8 +15,8 @@ from lumen.core.db.session import get_session_factory
 from lumen.core.errors import register_exception_handlers
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
-from lumen.identity.infrastructure.jobs import build_scheduler
 from lumen.finance.presentation.api import router as finance_router
+from lumen.identity.infrastructure.jobs import build_scheduler
 from lumen.identity.infrastructure.security import build_oauth_registry
 from lumen.identity.presentation.api import router as identity_router
 from lumen.material.presentation.api import router as material_router
