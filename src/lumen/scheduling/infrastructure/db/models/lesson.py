@@ -17,6 +17,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from lumen.core.db.base import Base
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 
+LESSON_PERIOD = (
+    "tsrange(timezone('UTC', scheduled_start), "
+    "timezone('UTC', scheduled_start) + duration_minutes * interval '1 minute')"
+)
+
 
 class LessonModel(Base):
     __tablename__ = "lesson"
