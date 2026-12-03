@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
+    oauth_signup_redirect_url: str = "http://localhost:5173/auth/choose-role"
     oauth_meet_redirect_url: str = "http://localhost:5173/settings"
     oauth_redirect_uri: str | None = None
     oauth_integration_redirect_uri: str | None = None

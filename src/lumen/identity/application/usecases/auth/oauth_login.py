@@ -4,15 +4,13 @@ from lumen.identity.application.dto.auth import TokenPair
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile, User
 from lumen.identity.domain.enums import Role
-from lumen.identity.domain.exceptions import UserDeactivatedError
+from lumen.identity.domain.exceptions import RoleRequiredError, UserDeactivatedError
 from lumen.identity.domain.interfaces.repositories import (
     OAuthConnectionRepository,
     TutorProfileRepository,
     UserRepository,
 )
 from lumen.identity.domain.interfaces.security import TokenService
-
-DEFAULT_ROLE = Role.TUTOR
 
 
 class OAuthLoginUseCase:
@@ -30,7 +28,7 @@ class OAuthLoginUseCase:
         self.tutor_profile_repo = tutor_profile_repo
         self.token_service = token_service
 
-    async def __call__(self, info: OAuthUserInfo) -> TokenPair:
+    async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
             info.provider, info.provider_user_id
         )
@@ -38,7 +36,7 @@ class OAuthLoginUseCase:
         user = (
             await self._returning_user(connection, info)
             if connection
-            else await self._link_or_create_user(info)
+            else await self._link_or_create_user(info, role)
         )
 
         if not user.is_active:
@@ -65,10 +63,12 @@ class OAuthLoginUseCase:
             raise ResourceNotFoundError("User", connection.user_id)
         return user
 
-    async def _link_or_create_user(self, info: OAuthUserInfo) -> User:
+    async def _link_or_create_user(self, info: OAuthUserInfo, role: Role | None) -> User:
         user = await self.user_repo.get_by_email(info.email)
         if user is None:
-            user = await self._create_user(info)
+            if role is None:
+                raise RoleRequiredError("Choose a role to create the account")
+            user = await self._create_user(info, role)
 
         await self.oauth_connection_repo.create(
             OAuthConnection(
@@ -84,14 +84,15 @@ class OAuthLoginUseCase:
         )
         return user
 
-    async def _create_user(self, info: OAuthUserInfo) -> User:
+    async def _create_user(self, info: OAuthUserInfo, role: Role) -> User:
         user = User(
             email=info.email,
             password_hash=None,
             full_name=info.full_name or info.email,
-            role=DEFAULT_ROLE,
+            role=role,
             photo_url=info.photo_url,
         )
         await self.user_repo.create(user)
-        await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))
+        if role is Role.TUTOR:
+            await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))
         return user

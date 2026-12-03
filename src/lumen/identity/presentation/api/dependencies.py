@@ -133,6 +133,7 @@ GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_cli
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
+TokenEncryptorDep = Annotated[TokenEncryptor, Depends(get_token_encryptor)]
 
 
 def get_access_token(
@@ -231,7 +232,7 @@ def get_oauth_login_use_case(
 
 
 OAuthLoginUseCaseDep = Annotated[
-    UseCase[[OAuthUserInfo], TokenPair],
+    UseCase[[OAuthUserInfo, Role | None], TokenPair],
     Depends(get_oauth_login_use_case),
 ]
 
