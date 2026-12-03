@@ -117,7 +117,7 @@ class TestDelete:
 
     async def test_keeps_the_other_lessons(self, lessons, make_lesson, list_day):
         removed = make_lesson()
-        kept = make_lesson()
+        kept = make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=2))
         for lesson in (removed, kept):
             await lessons.create(lesson)
 
@@ -186,7 +186,7 @@ class TestFilters:
     ):
         attached = make_lesson(workspace_id=workspace.id)
         await lessons.create(attached)
-        await lessons.create(make_lesson())
+        await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=2)))
 
         assert await list_day(workspace_id=workspace.id) == [attached]
 
@@ -209,7 +209,7 @@ class TestFilters:
     async def test_combines_both_filters(self, lessons, make_lesson, workspace, list_day):
         attached = make_lesson(workspace_id=workspace.id)
         await lessons.create(attached)
-        await lessons.create(make_lesson())
+        await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=2)))
 
         found = await list_day(status=LessonStatus.COMPLETED, workspace_id=workspace.id)
 
@@ -307,8 +307,10 @@ class TestListBillable:
         for lesson in (
             billable,
             chargeable_cancellation,
-            make_lesson(price=PRICE),
-            make_lesson(workspace_id=workspace.id),
+            make_lesson(price=PRICE, scheduled_start=SCHEDULED_START + timedelta(hours=4)),
+            make_lesson(
+                workspace_id=workspace.id, scheduled_start=SCHEDULED_START + timedelta(hours=6)
+            ),
             make_lesson(workspace_id=workspace.id, price=PRICE, status=LessonStatus.CANCELLED),
             make_lesson(
                 workspace_id=workspace.id, price=PRICE, scheduled_start=SCHEDULED_START + DAY
