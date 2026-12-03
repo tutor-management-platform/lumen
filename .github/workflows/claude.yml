@@ -31,12 +31,12 @@ jobs:
           fetch-depth: 0
 
       - name: Claude
-        uses: anthropics/claude-code-action@v1.0.12
+        uses: anthropics/claude-code-action@v1.0.291
         with:
           claude_code_oauth_token: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+          claude_args: --model claude-opus-5-5
           settings: |
             {
-              "model": "claude-opus-5",
               "permissions": {
                 "allow": [
                   "Bash(gh issue view:*)",
