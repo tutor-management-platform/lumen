@@ -11,12 +11,14 @@ from lumen.finance.application.dto import RecordPaymentCommand
 from lumen.finance.application.usecases import (
     DeletePaymentUseCase,
     GetBalancesUseCase,
+    GetMonthlyFiguresUseCase,
     GetPaymentsUseCase,
     RecordPaymentUseCase,
 )
 from lumen.finance.domain.entities import Payment
 from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.value_objects import Balance, PaymentFilter
+from lumen.finance.domain.services import BalanceCalculator
+from lumen.finance.domain.value_objects import Balance, MonthlyFigure, PaymentFilter
 from lumen.finance.infrastructure.db.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.presentation.api import CurrentUserUseCaseDep
 from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
@@ -78,10 +80,29 @@ def get_balances_use_case(
     get_membership_history: MembershipHistoryUseCaseDep,
     get_user: CurrentUserUseCaseDep,
 ) -> GetBalancesUseCase:
-    return GetBalancesUseCase(payment_repo, get_billable_lessons, get_membership_history, get_user)
+    return GetBalancesUseCase(
+        payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()
+    )
 
 
 GetBalancesUseCaseDep = Annotated[
     UseCase[[UserId, TutorStudentId | None], list[Balance]],
     Depends(get_balances_use_case),
+]
+
+
+def get_monthly_figures_use_case(
+    payment_repo: PaymentRepositoryDep,
+    get_billable_lessons: BillableLessonsUseCaseDep,
+    get_membership_history: MembershipHistoryUseCaseDep,
+    get_user: CurrentUserUseCaseDep,
+) -> GetMonthlyFiguresUseCase:
+    return GetMonthlyFiguresUseCase(
+        payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()
+    )
+
+
+GetMonthlyFiguresUseCaseDep = Annotated[
+    UseCase[[UserId, int], list[MonthlyFigure]],
+    Depends(get_monthly_figures_use_case),
 ]
