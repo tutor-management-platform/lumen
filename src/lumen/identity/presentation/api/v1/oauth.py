@@ -1,17 +1,27 @@
 import logging
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from authlib.integrations.base_client import OAuthError
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Request, Response, status
 from starlette.responses import RedirectResponse
 
-from lumen.identity.domain.exceptions import OAuthAccountConflictError
+from lumen.core.errors import AuthenticationError
+from lumen.core.ratelimit.decorators import limit
+from lumen.identity.application.dto.oauth import OAuthUserInfo
+from lumen.identity.domain.exceptions import OAuthAccountConflictError, RoleRequiredError
+from lumen.identity.domain.interfaces.security import TokenEncryptor
 from lumen.identity.presentation.api.dependencies import (
     CookieManagerDep,
     GoogleOAuthClientDep,
     OAuthLoginUseCaseDep,
     SettingsDep,
+    TokenEncryptorDep,
     UowDep,
+)
+from lumen.identity.presentation.api.schemas.auth import (
+    GoogleSignupRequest,
+    GoogleSignupResponse,
 )
 
 log = logging.getLogger(__name__)
@@ -19,6 +29,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 CALLBACK_ROUTE = "google_callback"
+SIGNUP_SESSION_KEY = "google_signup"
 
 
 @router.get("/google")
@@ -39,12 +50,18 @@ async def google_callback(
     client: GoogleOAuthClientDep,
     use_case: OAuthLoginUseCaseDep,
     cookie_manager: CookieManagerDep,
+    encryptor: TokenEncryptorDep,
     uow: UowDep,
     settings: SettingsDep,
 ) -> RedirectResponse:
     try:
         info = await client.complete(request)
-        tokens = await use_case(info)
+        tokens = await use_case(info, None)
+    except RoleRequiredError:
+        request.session[SIGNUP_SESSION_KEY] = encryptor.encrypt(info.model_dump_json())
+        return RedirectResponse(
+            settings.oauth_signup_redirect_url, status_code=status.HTTP_302_FOUND
+        )
     except Exception as error:
         await uow.rollback()
         log.warning("Google login failed", exc_info=True)
@@ -55,6 +72,35 @@ async def google_callback(
     )
     cookie_manager.set_auth_cookies(response, tokens)
     return response
+
+
+@router.get("/google/signup")
+async def google_signup(request: Request, encryptor: TokenEncryptorDep) -> GoogleSignupResponse:
+    return GoogleSignupResponse.model_validate(_pending_signup(request, encryptor))
+
+
+@router.post("/google/signup", status_code=status.HTTP_204_NO_CONTENT)
+@limit(requests=10, window=timedelta(hours=1))
+async def complete_google_signup(
+    request: Request,
+    body: GoogleSignupRequest,
+    use_case: OAuthLoginUseCaseDep,
+    cookie_manager: CookieManagerDep,
+    encryptor: TokenEncryptorDep,
+) -> Response:
+    tokens = await use_case(_pending_signup(request, encryptor), body.role)
+    del request.session[SIGNUP_SESSION_KEY]
+
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    cookie_manager.set_auth_cookies(response, tokens)
+    return response
+
+
+def _pending_signup(request: Request, encryptor: TokenEncryptor) -> OAuthUserInfo:
+    payload = encryptor.decrypt(request.session.get(SIGNUP_SESSION_KEY))
+    if payload is None:
+        raise AuthenticationError("No Google sign-up is in progress")
+    return OAuthUserInfo.model_validate_json(payload)
 
 
 def failure_redirect(url: str, error: Exception) -> RedirectResponse:
