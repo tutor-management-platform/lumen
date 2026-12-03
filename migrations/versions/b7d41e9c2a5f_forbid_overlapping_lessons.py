@@ -44,13 +44,10 @@ def upgrade() -> None:
             f"Move or cancel one lesson of each pair and run the migration again:\n{pairs}"
         )
 
-    op.create_exclude_constraint(
-        CONSTRAINT,
-        "lesson",
-        ("tutor_id", "="),
-        (sa.text(period("")), "&&"),
-        where=sa.text("status <> 'CANCELLED'"),
-        using="gist",
+    op.execute(
+        f"ALTER TABLE lesson ADD CONSTRAINT {CONSTRAINT} "
+        f"EXCLUDE USING gist (tutor_id WITH =, {period('')} WITH &&) "
+        "WHERE (status <> 'CANCELLED')"
     )
 
 
