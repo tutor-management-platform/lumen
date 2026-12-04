@@ -1,3 +1,5 @@
+import traceback
+
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
@@ -85,3 +87,20 @@ async def test_uses_a_given_client_instead_of_opening_one(settings):
 async def test_refuses_to_send_before_it_is_opened(settings):
     with pytest.raises(RuntimeError):
         await send(SesClient(settings))
+
+
+async def test_the_raised_error_does_not_carry_the_ses_message(settings):
+    rejected = ClientError(
+        {
+            "Error": {
+                "Code": "MessageRejected",
+                "Message": "Email address is not verified: bob@example.org",
+            }
+        },
+        "SendEmail",
+    )
+
+    with pytest.raises(ExternalServiceError) as caught:
+        await send(SesClient(settings, FakeBotoClient(rejected)))
+
+    assert "bob@example.org" not in "".join(traceback.format_exception(caught.value))

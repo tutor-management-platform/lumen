@@ -73,4 +73,4 @@ class SesClient:
                     },
                 )
         except (ClientError, BotoCoreError, TimeoutError) as error:
-            raise ExternalServiceError(_reason(error)) from error
+            raise ExternalServiceError(_reason(error)) from None
