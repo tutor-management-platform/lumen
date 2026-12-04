@@ -206,6 +206,46 @@ class TestCallbackWithoutAnAccount:
         assert "1//0e-refresh" not in session
 
 
+class TestSignupWithARole:
+    async def test_a_new_google_user_with_a_role_skips_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.status_code == 302
+        assert response.headers["location"] == FRONTEND
+        assert cookie_attributes(response, "access_token")["value"]
+        assert (await client.get("/api/users/me")).json()["role"] == "STUDENT"
+
+    async def test_an_existing_account_ignores_the_role(
+        self, offline_google, google_account, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        await client.get("/api/auth/callback/google")
+
+        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+
+    async def test_without_a_role_a_new_user_still_goes_to_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == ROLE_PICKER
+
+    async def test_an_unknown_role_is_rejected(self, offline_google, client):
+        response = await client.get("/api/auth/google?role=ADMIN")
+
+        assert response.status_code == 400
+
+
 class TestPendingSignup:
     async def test_shows_the_google_profile(self, signup_started, client):
         response = await client.get("/api/auth/google/signup")
