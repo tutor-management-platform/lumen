@@ -68,6 +68,11 @@ async def test_a_lost_connection_raises_external_service_error(settings):
         await send(SesClient(settings, FakeBotoClient(lost)))
 
 
+async def test_a_timeout_raises_external_service_error(settings):
+    with pytest.raises(ExternalServiceError, match="TimeoutError"):
+        await send(SesClient(settings, FakeBotoClient(TimeoutError())))
+
+
 async def test_opens_its_own_ses_v2_client_in_the_configured_region(settings):
     async with SesClient(settings) as client:
         assert client._client is not None
