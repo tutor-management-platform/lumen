@@ -81,8 +81,8 @@ class Settings(BaseSettings):
     s3_presigned_url_max_age: timedelta = timedelta(minutes=15)
     s3_max_upload_bytes: int = 104_857_600
 
-    email_backend: Literal["log", "ses"] = "log"
-    email_from: str = "Lumen <no-reply@localhost>"
+    email_backend: Literal["log", "ses"]
+    email_from: str
     ses_region: str = "eu-central-1"
 
     @property

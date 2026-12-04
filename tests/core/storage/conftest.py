@@ -12,6 +12,8 @@ SETTINGS_BASE = {
     "s3_access_key_id": "key",
     "s3_secret_access_key": "secret",
     "s3_bucket": "lumen",
+    "email_backend": "log",
+    "email_from": "Lumen <no-reply@localhost>",
 }
 
 

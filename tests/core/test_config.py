@@ -15,6 +15,8 @@ REQUIRED = [
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "OAUTH_TOKEN_ENCRYPTION_KEY",
+    "EMAIL_BACKEND",
+    "EMAIL_FROM",
 ]
 
 
@@ -164,11 +166,8 @@ class TestSignupRedirect:
 
 
 class TestEmailSettings:
-    def test_logs_mail_by_default(self, env):
-        settings = Settings(_env_file=None)
-
-        assert settings.email_backend == "log"
-        assert settings.ses_region == "eu-central-1"
+    def test_sends_from_frankfurt_by_default(self, env):
+        assert Settings(_env_file=None).ses_region == "eu-central-1"
 
     def test_reads_the_ses_backend_and_sender(self, env):
         env.setenv("EMAIL_BACKEND", "ses")

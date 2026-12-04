@@ -36,6 +36,8 @@ TEST_ENV = {
     "S3_ACCESS_KEY_ID": "test-access-key",
     "S3_SECRET_ACCESS_KEY": "test-secret-key",
     "S3_BUCKET": "lumen-test",
+    "EMAIL_BACKEND": "log",
+    "EMAIL_FROM": "Lumen <no-reply@localhost>",
 }
 
 CONTAINER_FIXTURES = frozenset(
