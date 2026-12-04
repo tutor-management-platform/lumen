@@ -5,9 +5,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
+    column,
+    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,10 +21,13 @@ from lumen.shared.domain.ids import UserId
 
 class UserModel(Base):
     __tablename__ = "user"
-    __table_args__ = (CheckConstraint("role IN ('TUTOR', 'STUDENT')", name="role"),)
+    __table_args__ = (
+        CheckConstraint("role IN ('TUTOR', 'STUDENT')", name="role"),
+        Index("uq_user_lower_email", func.lower(column("email")), unique=True),
+    )
 
     id: Mapped[UserId] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
-    email: Mapped[str] = mapped_column(String(255), unique=True)
+    email: Mapped[str] = mapped_column(String(255))
     password_hash: Mapped[str | None] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(150))
     phone: Mapped[str | None] = mapped_column(String(30))

@@ -7,7 +7,7 @@ from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.usecases.auth import OAuthLoginUseCase
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile
 from lumen.identity.domain.enums import OAuthProvider, Role
-from lumen.identity.domain.exceptions import UserDeactivatedError
+from lumen.identity.domain.exceptions import RoleRequiredError, UserDeactivatedError
 from lumen.shared.domain.mixins import utcnow
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
@@ -50,21 +50,23 @@ def existing_connection(user) -> OAuthConnection:
 
 class TestFirstEverLogin:
     async def test_returns_both_tokens(self, use_case, info):
-        tokens = await use_case(info)
+        tokens = await use_case(info, Role.TUTOR)
 
         assert tokens.access_token == "access-token"
         assert tokens.refresh_token == "refresh-token"
 
     async def test_creates_the_account_from_the_provider_profile(self, use_case, info, user_repo):
-        await use_case(info)
+        await use_case(info, Role.TUTOR)
 
         created = user_repo.create.await_args.args[0]
         assert created.email == "tutor@lumen.io"
         assert created.full_name == "Ada Lovelace"
         assert created.photo_url == "https://lh3.googleusercontent.com/ada"
 
-    async def test_creates_a_tutor(self, use_case, info, user_repo, tutor_profile_repo):
-        await use_case(info)
+    async def test_creates_a_tutor_with_a_tutor_profile(
+        self, use_case, info, user_repo, tutor_profile_repo
+    ):
+        await use_case(info, Role.TUTOR)
 
         created = user_repo.create.await_args.args[0]
         assert created.role is Role.TUTOR
@@ -72,8 +74,26 @@ class TestFirstEverLogin:
         assert isinstance(profile, TutorProfile)
         assert profile.user_id == created.id
 
+    async def test_creates_a_student_without_a_tutor_profile(
+        self, use_case, info, user_repo, tutor_profile_repo
+    ):
+        await use_case(info, Role.STUDENT)
+
+        assert user_repo.create.await_args.args[0].role is Role.STUDENT
+        tutor_profile_repo.create.assert_not_awaited()
+
+    async def test_signs_the_tokens_for_the_chosen_role(
+        self, use_case, info, user_repo, token_service
+    ):
+        await use_case(info, Role.STUDENT)
+
+        created = user_repo.create.await_args.args[0]
+        token_service.create_access_token.assert_called_once_with(
+            created.id, "tutor@lumen.io", Role.STUDENT
+        )
+
     async def test_leaves_the_account_without_a_password(self, use_case, info, user_repo):
-        await use_case(info)
+        await use_case(info, Role.TUTOR)
 
         created = user_repo.create.await_args.args[0]
         assert created.password_hash is None
@@ -82,12 +102,12 @@ class TestFirstEverLogin:
     async def test_falls_back_to_the_email_when_google_sends_no_name(
         self, use_case, info, user_repo
     ):
-        await use_case(info.model_copy(update={"full_name": None}))
+        await use_case(info.model_copy(update={"full_name": None}), Role.TUTOR)
 
         assert user_repo.create.await_args.args[0].full_name == "tutor@lumen.io"
 
     async def test_records_the_connection(self, use_case, info, oauth_connection_repo, user_repo):
-        await use_case(info)
+        await use_case(info, Role.TUTOR)
 
         connection = oauth_connection_repo.create.await_args.args[0]
         assert connection.user_id == user_repo.create.await_args.args[0].id
@@ -97,6 +117,29 @@ class TestFirstEverLogin:
         assert connection.access_token == "google-access"
         assert connection.refresh_token == "google-refresh"
         assert connection.scope == "openid email profile"
+
+
+class TestFirstEverLoginWithoutARole:
+    async def test_asks_for_a_role(self, use_case, info):
+        with pytest.raises(RoleRequiredError):
+            await use_case(info)
+
+    async def test_creates_nothing(
+        self, use_case, info, user_repo, tutor_profile_repo, oauth_connection_repo, uow
+    ):
+        with pytest.raises(RoleRequiredError):
+            await use_case(info)
+
+        user_repo.create.assert_not_awaited()
+        tutor_profile_repo.create.assert_not_awaited()
+        oauth_connection_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
+    async def test_issues_no_tokens(self, use_case, info, token_service):
+        with pytest.raises(RoleRequiredError):
+            await use_case(info)
+
+        token_service.create_access_token.assert_not_called()
 
 
 class TestLinkingAnExistingAccount:
@@ -134,9 +177,10 @@ class TestLinkingAnExistingAccount:
         student = make_user(role=Role.STUDENT)
         user_repo.get_by_email.return_value = student
 
-        await use_case(info)
+        await use_case(info, Role.TUTOR)
 
         assert student.role is Role.STUDENT
+        user_repo.create.assert_not_awaited()
 
     async def test_creates_no_tutor_profile_for_an_account_that_exists(
         self, use_case, info, user_repo, tutor_profile_repo, user

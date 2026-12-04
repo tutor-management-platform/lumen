@@ -1,3 +1,4 @@
 from lumen.scheduling.infrastructure.db.models.lesson import LessonModel
+from lumen.scheduling.infrastructure.db.models.lesson_attendance import LessonAttendanceModel
 
-__all__ = ["LessonModel"]
+__all__ = ["LessonAttendanceModel", "LessonModel"]

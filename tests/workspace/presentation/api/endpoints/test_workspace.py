@@ -196,6 +196,18 @@ class TestAddMember:
 
         assert response.status_code == 404
 
+    async def test_adds_again_a_student_who_was_removed(
+        self, client, workspace_with_member, rostered_student
+    ):
+        path = f"/api/workspaces/{workspace_with_member['id']}/students"
+        await client.delete(f"{path}/{rostered_student}")
+
+        response = await client.post(path, json={"tutorStudentId": rostered_student})
+
+        assert response.status_code == 201
+        listed = (await client.get(path)).json()
+        assert [member["tutorStudentId"] for member in listed] == [rostered_student]
+
     async def test_rejects_an_archived_roster_entry(self, client, workspace, rostered_student):
         await client.patch(f"/api/students/{rostered_student}/archive")
 
@@ -255,14 +267,24 @@ class TestRemoveMember:
         listed = await client.get(f"/api/workspaces/{workspace_with_member['id']}/students")
         assert listed.json() == []
 
-    async def test_stays_quiet_for_a_student_who_was_never_a_member(
+    async def test_answers_404_for_a_student_who_was_never_a_member(
         self, client, workspace, rostered_student
     ):
         response = await client.delete(
             f"/api/workspaces/{workspace['id']}/students/{rostered_student}"
         )
 
-        assert response.status_code == 204
+        assert response.status_code == 404
+
+    async def test_answers_404_when_removing_twice(
+        self, client, workspace_with_member, rostered_student
+    ):
+        path = f"/api/workspaces/{workspace_with_member['id']}/students/{rostered_student}"
+        await client.delete(path)
+
+        response = await client.delete(path)
+
+        assert response.status_code == 404
 
     async def test_answers_404_for_an_unknown_workspace(self, client, rostered_student):
         response = await client.delete(f"/api/workspaces/{uuid4()}/students/{rostered_student}")

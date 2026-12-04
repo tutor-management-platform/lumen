@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidStateError, ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError
+from lumen.identity.domain.entities import TutorProfile
 from lumen.scheduling.application.dto import CreateLessonCommand
 from lumen.scheduling.application.usecases import CreateLessonUseCase
 from lumen.scheduling.domain.entities import LessonStatus
@@ -13,15 +14,17 @@ from lumen.shared.domain.value_objects import Money
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 WORKSPACE_PRICE = Money(amount=Decimal("90.00"), currency="PLN")
+DEFAULT_PRICE = Money(amount=Decimal("120.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(
-    uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
-) -> CreateLessonUseCase:
-    return CreateLessonUseCase(
-        uow, lesson_repo, get_workspace, get_google_access_token, meeting_provider
-    )
+def get_profile(tutor_id) -> AsyncMock:
+    return AsyncMock(return_value=TutorProfile(user_id=tutor_id))
+
+
+@pytest.fixture
+def use_case(uow, lesson_repo, get_workspace, get_profile) -> CreateLessonUseCase:
+    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
 
 
 @pytest.fixture
@@ -99,6 +102,41 @@ class TestCreateLesson:
 
         assert created.price == PRICE
 
+    async def test_falls_back_to_the_default_price(
+        self, use_case, get_profile, tutor_id, workspace, command
+    ):
+        get_profile.return_value = TutorProfile(
+            user_id=tutor_id, default_lesson_price=DEFAULT_PRICE
+        )
+
+        created = await use_case(
+            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
+        )
+
+        assert created.price == DEFAULT_PRICE
+        get_profile.assert_awaited_once_with(tutor_id)
+
+    async def test_prefers_the_workspace_price_over_the_default(
+        self, use_case, get_profile, workspace_repo, workspace, tutor_id, command
+    ):
+        workspace_repo.get_by_id.return_value = workspace.model_copy(
+            update={"lesson_price": WORKSPACE_PRICE}
+        )
+
+        created = await use_case(
+            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
+        )
+
+        assert created.price == WORKSPACE_PRICE
+        get_profile.assert_not_awaited()
+
+    async def test_leaves_the_price_empty_without_a_profile(
+        self, use_case, get_profile, tutor_id, command
+    ):
+        get_profile.return_value = None
+
+        assert (await use_case(tutor_id, command)).price is None
+
     async def test_rejects_a_workspace_of_another_tutor(
         self, use_case, lesson_repo, other_tutor_id, workspace, command
     ):
@@ -139,118 +177,41 @@ class TestCreateLesson:
 MEET = "https://meet.google.com/abc-mnop-xyz"
 
 
-@pytest.fixture
-def connected(get_google_access_token) -> AsyncMock:
-    get_google_access_token.return_value = "ya29.access"
-    return get_google_access_token
-
-
-class TestGoogleMeet:
-    async def test_attaches_a_generated_meet_link(self, use_case, connected, tutor_id, command):
+class TestMeetingLink:
+    async def test_leaves_a_lesson_without_a_link_unlinked(self, use_case, tutor_id, command):
         created = await use_case(tutor_id, command)
+
+        assert created.meeting_url is None
+        assert created.google_meet_space is None
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, blank):
+        created = await use_case(
+            tutor_id,
+            CreateLessonCommand(
+                scheduled_start=SCHEDULED_START, duration_minutes=60, meeting_url=blank
+            ),
+        )
+
+        assert created.meeting_url is None
+
+    async def test_stores_the_space_of_a_generated_link(
+        self, use_case, lesson_repo, tutor_id, command
+    ):
+        created = await use_case(
+            tutor_id,
+            command.model_copy(
+                update={"meeting_url": MEET, "google_meet_space": "spaces/jQCFfuBOdN5z"}
+            ),
+        )
 
         assert created.meeting_url == MEET
         assert created.google_meet_space == "spaces/jQCFfuBOdN5z"
+        lesson_repo.create.assert_awaited_once_with(created)
 
-    async def test_stores_the_lesson_with_its_link(
-        self, use_case, connected, lesson_repo, tutor_id, command
-    ):
-        await use_case(tutor_id, command)
-
-        stored = lesson_repo.create.await_args.args[0]
-        assert stored.meeting_url == MEET
-        assert stored.google_meet_space == "spaces/jQCFfuBOdN5z"
-
-    async def test_creates_the_meeting_with_the_tutor_token(
-        self, use_case, connected, meeting_provider, tutor_id, command
-    ):
-        await use_case(tutor_id, command)
-
-        meeting_provider.create_meeting.assert_awaited_once_with("ya29.access")
-
-    async def test_asks_for_the_token_of_the_lesson_tutor(
-        self, use_case, connected, tutor_id, command
-    ):
-        await use_case(tutor_id, command)
-
-        connected.assert_awaited_once_with(tutor_id)
-
-    async def test_keeps_a_link_the_tutor_typed(
-        self, use_case, connected, meeting_provider, tutor_id, command
-    ):
+    async def test_ignores_a_space_without_a_link(self, use_case, tutor_id, command):
         created = await use_case(
-            tutor_id, command.model_copy(update={"meeting_url": "https://zoom.us/j/1"})
+            tutor_id, command.model_copy(update={"google_meet_space": "spaces/jQCFfuBOdN5z"})
         )
 
-        assert created.meeting_url == "https://zoom.us/j/1"
         assert created.google_meet_space is None
-        connected.assert_not_awaited()
-        meeting_provider.create_meeting.assert_not_awaited()
-
-    async def test_treats_a_blank_link_as_missing(self, use_case, connected, tutor_id, command):
-        created = await use_case(tutor_id, command.model_copy(update={"meeting_url": ""}))
-
-        assert created.meeting_url == MEET
-
-    async def test_skips_google_without_meet_access(
-        self, use_case, meeting_provider, tutor_id, command
-    ):
-        created = await use_case(tutor_id, command)
-
-        assert created.meeting_url is None
-        meeting_provider.create_meeting.assert_not_awaited()
-
-    async def test_creates_the_lesson_when_google_meet_fails(
-        self, use_case, connected, meeting_provider, lesson_repo, uow, tutor_id, command
-    ):
-        meeting_provider.create_meeting.side_effect = ExternalServiceError(
-            "Google Meet answered 503"
-        )
-
-        created = await use_case(tutor_id, command)
-
-        assert created.meeting_url is None
-        assert created.google_meet_space is None
-        lesson_repo.create.assert_awaited_once_with(created)
-        uow.commit.assert_awaited()
-
-    async def test_creates_the_lesson_when_the_token_cannot_be_refreshed(
-        self, use_case, get_google_access_token, meeting_provider, lesson_repo, tutor_id, command
-    ):
-        get_google_access_token.side_effect = ExternalServiceError(
-            "Google token endpoint answered 400"
-        )
-
-        created = await use_case(tutor_id, command)
-
-        assert created.meeting_url is None
-        lesson_repo.create.assert_awaited_once_with(created)
-        meeting_provider.create_meeting.assert_not_awaited()
-
-    @pytest.mark.parametrize(
-        "error",
-        [InvalidStateError("Stored provider token could not be decrypted"), RuntimeError("boom")],
-        ids=["undecryptable-token", "unexpected"],
-    )
-    async def test_creates_the_lesson_when_reading_the_connection_breaks(
-        self, use_case, get_google_access_token, lesson_repo, tutor_id, command, caplog, error
-    ):
-        get_google_access_token.side_effect = error
-
-        created = await use_case(tutor_id, command)
-
-        assert created.meeting_url is None
-        lesson_repo.create.assert_awaited_once_with(created)
-        assert str(created.id) in caplog.text
-
-    async def test_logs_the_failure_with_the_lesson_and_the_status(
-        self, use_case, connected, meeting_provider, tutor_id, command, caplog
-    ):
-        meeting_provider.create_meeting.side_effect = ExternalServiceError(
-            "Google Meet answered 503"
-        )
-
-        created = await use_case(tutor_id, command)
-
-        assert str(created.id) in caplog.text
-        assert "503" in caplog.text

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -9,6 +9,8 @@ from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
+LESSON_END = datetime(2026, 9, 1, 18, 0, tzinfo=UTC)
+BEFORE_START = datetime(2026, 9, 1, 16, 0, tzinfo=UTC)
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
@@ -84,6 +86,24 @@ class TestUpdateWithGoogleMeet:
 
         assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
 
+    def test_remembers_the_space_of_a_new_generated_link(self, lesson, unchanged):
+        lesson.update(
+            **(unchanged | {"meeting_url": "https://meet.google.com/xyz-abcd-efg"}),
+            google_meet_space="spaces/Kq2mWd9xT1",
+        )
+
+        assert lesson.google_meet_space == "spaces/Kq2mWd9xT1"
+
+    def test_ignores_a_space_while_the_link_stays(self, lesson, unchanged):
+        lesson.update(**unchanged, google_meet_space="spaces/Kq2mWd9xT1")
+
+        assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
+
+    def test_ignores_a_space_without_a_link(self, lesson, unchanged):
+        lesson.update(**(unchanged | {"meeting_url": None}), google_meet_space="spaces/Kq2mWd9xT1")
+
+        assert lesson.google_meet_space is None
+
 
 class TestAssignment:
     @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
@@ -99,3 +119,75 @@ class TestAssignment:
     def test_rejects_a_naive_scheduled_start(self, lesson):
         with pytest.raises(ValueError, match="scheduled_start"):
             lesson.scheduled_start = MOVED_START.replace(tzinfo=None)
+
+
+class TestScheduledEnd:
+    def test_adds_the_duration_to_the_start(self, lesson):
+        assert lesson.scheduled_end == LESSON_END
+
+
+class TestStatusAt:
+    def test_stays_scheduled_until_the_lesson_ends(self, lesson):
+        assert lesson.status_at(LESSON_END - timedelta(seconds=1)) is LessonStatus.SCHEDULED
+
+    @pytest.mark.parametrize("now", [LESSON_END, LESSON_END + timedelta(days=30)])
+    def test_reports_a_finished_lesson_as_completed(self, lesson, now):
+        assert lesson.status_at(now) is LessonStatus.COMPLETED
+
+    def test_keeps_a_lesson_completed_by_hand_before_it_starts(self, lesson):
+        lesson.change_status(LessonStatus.COMPLETED)
+
+        assert lesson.status_at(BEFORE_START) is LessonStatus.COMPLETED
+
+    def test_keeps_a_cancelled_lesson_cancelled_after_its_end(self, lesson):
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        assert lesson.status_at(LESSON_END + timedelta(days=1)) is LessonStatus.CANCELLED
+
+
+class TestIsChargeableAt:
+    def test_charges_nothing_before_the_lesson_ends(self, lesson):
+        assert lesson.is_chargeable_at(BEFORE_START) is False
+
+    def test_charges_a_finished_lesson(self, lesson):
+        assert lesson.is_chargeable_at(LESSON_END) is True
+
+    def test_charges_a_lesson_completed_by_hand_at_once(self, lesson):
+        lesson.change_status(LessonStatus.COMPLETED)
+
+        assert lesson.is_chargeable_at(BEFORE_START) is True
+
+    @pytest.mark.parametrize("chargeable", [True, False])
+    def test_charges_a_cancelled_lesson_as_the_tutor_chose(self, lesson, chargeable):
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=chargeable)
+
+        assert lesson.is_chargeable_at(LESSON_END) is chargeable
+
+
+class TestChangeStatus:
+    def test_cancels_with_the_charge_given(self, lesson):
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        assert lesson.status is LessonStatus.CANCELLED
+        assert lesson.chargeable is True
+
+    def test_cancels_free_of_charge_by_default(self, lesson):
+        lesson.change_status(LessonStatus.CANCELLED)
+
+        assert lesson.chargeable is False
+
+    @pytest.mark.parametrize("status", [LessonStatus.SCHEDULED, LessonStatus.COMPLETED])
+    def test_drops_the_cancellation_charge_outside_a_cancellation(self, lesson, status):
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        lesson.change_status(status, chargeable=True)
+
+        assert lesson.status is status
+        assert lesson.chargeable is False
+
+    def test_bumps_the_update_timestamp(self, lesson):
+        before = lesson.updated_at
+
+        lesson.change_status(LessonStatus.COMPLETED)
+
+        assert lesson.updated_at > before

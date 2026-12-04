@@ -28,7 +28,7 @@ class GetWorkspaceMembersUseCase:
         if workspace is None or workspace.tutor_id != tutor_id:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
-        memberships = await self.membership_repo.list_by_workspace(workspace_id)
+        memberships = await self.membership_repo.list_active(workspace_id)
         if not memberships:
             return []
 

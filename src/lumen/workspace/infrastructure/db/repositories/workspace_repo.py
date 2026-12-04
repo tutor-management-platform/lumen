@@ -81,7 +81,10 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
                         TutorStudentModel,
                         TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id,
                     )
-                    .where(TutorStudentModel.student_id == student_id)
+                    .where(
+                        TutorStudentModel.student_id == student_id,
+                        WorkspaceMembershipModel.removed_at.is_(None),
+                    )
                 )
             )
             .scalars()

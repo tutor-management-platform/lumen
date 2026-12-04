@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 from pydantic import AwareDatetime, ConfigDict, Field
@@ -10,6 +11,8 @@ from lumen.shared.domain.value_objects import Money
 
 class LessonStatus(StrEnum):
     SCHEDULED = "SCHEDULED"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
 
 
 class Lesson(TimestampMixin):
@@ -27,7 +30,28 @@ class Lesson(TimestampMixin):
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     status: LessonStatus = LessonStatus.SCHEDULED
+    chargeable: bool = False
     price: Money | None = None
+
+    @property
+    def scheduled_end(self) -> datetime:
+        return self.scheduled_start + timedelta(minutes=self.duration_minutes)
+
+    def status_at(self, now: datetime) -> LessonStatus:
+        if self.status is LessonStatus.SCHEDULED and now >= self.scheduled_end:
+            return LessonStatus.COMPLETED
+        return self.status
+
+    def is_chargeable_at(self, now: datetime) -> bool:
+        status = self.status_at(now)
+        return status is LessonStatus.COMPLETED or (
+            status is LessonStatus.CANCELLED and self.chargeable
+        )
+
+    def change_status(self, status: LessonStatus, chargeable: bool = False) -> None:
+        self.status = status
+        self.chargeable = chargeable and status is LessonStatus.CANCELLED
+        self.updated_at = utcnow()
 
     def update(
         self,
@@ -38,12 +62,13 @@ class Lesson(TimestampMixin):
         scheduled_start: AwareDatetime,
         duration_minutes: int,
         price: Money | None,
+        google_meet_space: str | None = None,
     ) -> None:
         self.workspace_id = workspace_id
         self.title = title
         self.description = description
         if meeting_url != self.meeting_url:
-            self.google_meet_space = None
+            self.google_meet_space = google_meet_space if meeting_url else None
         self.meeting_url = meeting_url
         self.scheduled_start = scheduled_start
         self.duration_minutes = duration_minutes

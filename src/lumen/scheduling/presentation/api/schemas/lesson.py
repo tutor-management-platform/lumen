@@ -1,12 +1,19 @@
 from decimal import Decimal
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import AwareDatetime, ConfigDict, Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.scheduling.application.dto import CreateLessonCommand, UpdateLessonCommand
-from lumen.scheduling.domain.entities import Lesson, LessonStatus
-from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.scheduling.application.dto import (
+    ChangeLessonStatusCommand,
+    CreateLessonCommand,
+    LessonParticipant,
+    SetLessonAttendanceCommand,
+    UpdateLessonCommand,
+)
+from lumen.scheduling.domain.entities import AttendanceStatus, Lesson, LessonStatus
+from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import CurrencyCode, Money, MoneyAmount
 
 
@@ -17,6 +24,7 @@ class CreateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     price: MoneyAmount | None = None
@@ -34,6 +42,7 @@ class CreateLessonRequest(BaseSchema):
             title=self.title,
             description=self.description,
             meeting_url=self.meeting_url,
+            google_meet_space=self.google_meet_space,
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=Money.of(self.price, self.currency),
@@ -47,6 +56,7 @@ class UpdateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
     scheduled_start: AwareDatetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
     price: MoneyAmount | None = None
@@ -66,6 +76,31 @@ class UpdateLessonRequest(BaseSchema):
         return UpdateLessonCommand(**changes)
 
 
+class ChangeLessonStatusRequest(BaseSchema):
+    status: LessonStatus
+    chargeable: bool | None = None
+
+    @model_validator(mode="after")
+    def _check_cancellation_is_complete(self) -> Self:
+        if self.status is LessonStatus.CANCELLED and self.chargeable is None:
+            raise ValueError("chargeable is required to cancel a lesson")
+        return self
+
+    def to_command(self) -> ChangeLessonStatusCommand:
+        return ChangeLessonStatusCommand(status=self.status, chargeable=bool(self.chargeable))
+
+
+class SetLessonAttendanceRequest(BaseSchema):
+    status: Literal[AttendanceStatus.ABSENT]
+    chargeable: bool
+    notified: bool
+
+    def to_command(self) -> SetLessonAttendanceCommand:
+        return SetLessonAttendanceCommand(
+            status=self.status, chargeable=self.chargeable, notified=self.notified
+        )
+
+
 class LessonSummaryResponse(BaseSchema):
     id: LessonId
     workspace_id: WorkspaceId | None
@@ -73,6 +108,20 @@ class LessonSummaryResponse(BaseSchema):
     scheduled_start: UtcTimestamp
     duration_minutes: int
     status: LessonStatus
+    chargeable: bool
+
+    @classmethod
+    def of(cls, lesson: Lesson) -> Self:
+        now = utcnow()
+        return cls(
+            id=lesson.id,
+            workspace_id=lesson.workspace_id,
+            title=lesson.title,
+            scheduled_start=lesson.scheduled_start,
+            duration_minutes=lesson.duration_minutes,
+            status=lesson.status_at(now),
+            chargeable=lesson.is_chargeable_at(now),
+        )
 
 
 class LessonResponse(BaseSchema):
@@ -85,6 +134,7 @@ class LessonResponse(BaseSchema):
     scheduled_start: UtcTimestamp
     duration_minutes: int
     status: LessonStatus
+    chargeable: bool
     price: Decimal | None
     currency: str | None
     created_at: UtcTimestamp
@@ -93,6 +143,7 @@ class LessonResponse(BaseSchema):
     @classmethod
     def of(cls, lesson: Lesson) -> Self:
         price = lesson.price
+        now = utcnow()
         return cls(
             id=lesson.id,
             tutor_id=lesson.tutor_id,
@@ -102,9 +153,34 @@ class LessonResponse(BaseSchema):
             meeting_url=lesson.meeting_url,
             scheduled_start=lesson.scheduled_start,
             duration_minutes=lesson.duration_minutes,
-            status=lesson.status,
+            status=lesson.status_at(now),
+            chargeable=lesson.is_chargeable_at(now),
             price=price.amount if price else None,
             currency=price.currency if price else None,
             created_at=lesson.created_at,
             updated_at=lesson.updated_at,
+        )
+
+
+class LessonParticipantResponse(BaseSchema):
+    tutor_student_id: TutorStudentId
+    student_id: UserId
+    full_name: str
+    photo_url: str | None
+    status: AttendanceStatus
+    chargeable: bool
+    notified: bool
+
+    @classmethod
+    def of(cls, participant: LessonParticipant) -> Self:
+        attendance = participant.attendance
+        student = participant.member.student
+        return cls(
+            tutor_student_id=participant.member.membership.tutor_student_id,
+            student_id=student.id,
+            full_name=student.full_name,
+            photo_url=student.photo_url,
+            status=attendance.status if attendance else AttendanceStatus.ATTENDED,
+            chargeable=attendance.chargeable if attendance else True,
+            notified=attendance.notified if attendance else False,
         )

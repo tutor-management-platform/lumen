@@ -31,6 +31,23 @@ class TestRegister:
 
         assert response.status_code == 409
 
+    async def test_rejects_an_email_taken_in_another_case(self, client, registered):
+        response = await client.post(
+            "/api/auth/register",
+            json=registered | {"email": "Ada@LUMEN.io", "fullName": "Ada King", "role": "STUDENT"},
+        )
+
+        assert response.status_code == 409
+
+    async def test_stores_the_email_in_lower_case(self, client, credentials):
+        signup = credentials | {"email": "Ada@Lumen.IO"}
+        await client.post(
+            "/api/auth/register", json=signup | {"fullName": "Ada Lovelace", "role": "TUTOR"}
+        )
+        await client.post("/api/auth/login", json=signup)
+
+        assert (await client.get("/api/users/me")).json()["email"] == "ada@lumen.io"
+
     async def test_rejects_a_password_too_short(self, client, credentials):
         response = await client.post(
             "/api/auth/register",
@@ -68,6 +85,11 @@ class TestLogin:
 
         assert cookie_attributes(response, "access_token")["max-age"] == "900"
         assert cookie_attributes(response, "refresh_token")["max-age"] == "604800"
+
+    async def test_accepts_the_email_in_any_case(self, client, registered):
+        response = await client.post("/api/auth/login", json=registered | {"email": "ADA@Lumen.io"})
+
+        assert response.status_code == 204
 
     async def test_rejects_a_wrong_password(self, client, registered):
         response = await client.post(

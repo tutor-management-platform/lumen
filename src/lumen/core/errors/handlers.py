@@ -13,6 +13,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from lumen.core.errors.exceptions import (
     AccessDeniedError,
     AuthenticationError,
+    ExternalServiceError,
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
@@ -151,6 +152,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         StorageUnavailableError,
         _handler(status.HTTP_503_SERVICE_UNAVAILABLE, "Storage unavailable"),
+    )
+    app.add_exception_handler(
+        ExternalServiceError, _handler(status.HTTP_502_BAD_GATEWAY, "Bad gateway")
     )
     app.add_exception_handler(RateLimitExceeded, _handle_rate_limit)
     app.add_exception_handler(ValueError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request"))

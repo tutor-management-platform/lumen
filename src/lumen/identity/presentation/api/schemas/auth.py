@@ -20,3 +20,13 @@ class LoginRequest(BaseSchema):
 class ChangePasswordRequest(BaseSchema):
     current_password: str = Field(min_length=1)
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class GoogleSignupRequest(BaseSchema):
+    role: Role
+
+
+class GoogleSignupResponse(BaseSchema):
+    email: Email
+    full_name: str | None
+    photo_url: str | None
