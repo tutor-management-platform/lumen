@@ -14,6 +14,7 @@ SETTINGS_BASE = {
     "s3_bucket": "lumen",
     "email_backend": "log",
     "email_from": "Lumen <no-reply@localhost>",
+    "frontend_url": "http://localhost:5173",
 }
 
 

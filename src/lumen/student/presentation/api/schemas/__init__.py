@@ -1,7 +1,17 @@
+from lumen.student.presentation.api.schemas.invitation import (
+    InvitationPreviewResponse,
+    InvitationResponse,
+    InviteStudentRequest,
+)
 from lumen.student.presentation.api.schemas.student import (
-    AddStudentRequest,
     StudentResponse,
     UpdateStudentRequest,
 )
 
-__all__ = ["AddStudentRequest", "StudentResponse", "UpdateStudentRequest"]
+__all__ = [
+    "InvitationPreviewResponse",
+    "InvitationResponse",
+    "InviteStudentRequest",
+    "StudentResponse",
+    "UpdateStudentRequest",
+]

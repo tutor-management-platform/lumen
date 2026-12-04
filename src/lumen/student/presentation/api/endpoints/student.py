@@ -6,33 +6,20 @@ from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.shared.domain.ids import TutorStudentId
-from lumen.student.application.dto import AddStudentCommand
 from lumen.student.domain.enums import StudentStatus
 from lumen.student.presentation.api.dependencies import (
     ActivateStudentUseCaseDep,
-    AddStudentUseCaseDep,
     ArchiveStudentUseCaseDep,
     StudentDetailUseCaseDep,
     StudentDirectoryUseCaseDep,
     UpdateStudentUseCaseDep,
 )
 from lumen.student.presentation.api.schemas.student import (
-    AddStudentRequest,
     StudentResponse,
     UpdateStudentRequest,
 )
 
 router = APIRouter(prefix="/students", tags=["students"])
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def add_student(
-    request: AddStudentRequest,
-    tutor_id: CurrentTutorId,
-    use_case: AddStudentUseCaseDep,
-) -> StudentResponse:
-    command = AddStudentCommand(**AddStudentRequest.model_dump(request))
-    return StudentResponse.of(await use_case(tutor_id, command))
 
 
 @router.get("")
