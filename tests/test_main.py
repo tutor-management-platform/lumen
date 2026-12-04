@@ -2,6 +2,7 @@ import httpx
 import pytest
 from fastapi import Request
 
+from lumen.core.email import LogEmailSender, SesEmailSender
 from lumen.main import create_app
 
 
@@ -91,3 +92,17 @@ class TestProxyHeaders:
             response = await client.get("/ip", headers={"X-Forwarded-For": "203.0.113.7"})
 
         assert response.json() == "10.0.0.2"
+
+
+class TestEmailSender:
+    async def test_the_log_backend_keeps_mail_local(self, settings):
+        app = create_app(settings)
+
+        async with app.router.lifespan_context(app):
+            assert isinstance(app.state.email, LogEmailSender)
+
+    async def test_the_ses_backend_sends_through_ses(self, settings):
+        app = create_app(settings.model_copy(update={"email_backend": "ses"}))
+
+        async with app.router.lifespan_context(app):
+            assert isinstance(app.state.email, SesEmailSender)
