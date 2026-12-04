@@ -1,6 +1,6 @@
 from datetime import timedelta
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cryptography.fernet import Fernet
 from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
     s3_presigned_url_max_age: timedelta = timedelta(minutes=15)
     s3_max_upload_bytes: int = 104_857_600
+
+    email_backend: Literal["log", "ses"]
+    email_from: str
+    ses_region: str = "eu-central-1"
 
     @property
     def database_url(self) -> URL:
