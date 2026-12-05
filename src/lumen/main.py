@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +12,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session_factory
+from lumen.core.email import LogEmailSender, SesClient, SesEmailSender
 from lumen.core.errors import register_exception_handlers
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
@@ -37,17 +38,23 @@ def operation_id(route: APIRoute) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
-    @asynccontextmanager
+     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         scheduler = build_scheduler(get_session_factory(), settings)
         scheduler.start()
         try:
-            async with open_client(settings) as client:
+            async with AsyncExitStack() as stack:
+                client = await stack.enter_async_context(open_client(settings))
                 app.state.storage = ObjectStorage(client, settings)
+                if settings.email_backend == "ses":
+                    ses = await stack.enter_async_context(SesClient(settings))
+                    app.state.email = SesEmailSender(ses, settings)
+                else:
+                    app.state.email = LogEmailSender()
                 yield
         finally:
             scheduler.shutdown(wait=False)
-
+            
     app = FastAPI(
         title="Lumen API",
         version="0.1.0",

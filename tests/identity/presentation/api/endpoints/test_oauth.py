@@ -1,3 +1,4 @@
+import base64
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -11,6 +12,7 @@ from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnect
 
 AUTHORIZE_URL = "https://accounts.google.test/o/oauth2/v2/auth"
 FRONTEND = "http://localhost:5173/auth/callback"
+ROLE_PICKER = "http://localhost:5173/auth/choose-role"
 
 
 def cookie_attributes(response, name: str) -> dict[str, str]:
@@ -23,6 +25,26 @@ def cookie_attributes(response, name: str) -> dict[str, str]:
                 attributes[key.lower()] = value
             return attributes
     raise AssertionError(f"{name} cookie was not set")
+
+
+async def count_rows(table: str) -> int:
+    async with get_engine().begin() as connection:
+        query = sa.select(sa.func.count()).select_from(sa.table(table))
+        return (await connection.execute(query)).scalar_one()
+
+
+@pytest.fixture
+async def google_account(google_returns, client) -> None:
+    google_returns()
+    await client.get("/api/auth/callback/google")
+    await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+    client.cookies.clear()
+
+
+@pytest.fixture
+async def signup_started(google_returns, client) -> None:
+    google_returns()
+    await client.get("/api/auth/callback/google")
 
 
 class TestStartingTheLogin:
@@ -104,25 +126,19 @@ class TestStartingTheLogin:
 
 
 class TestCallbackSuccess:
-    async def test_sends_the_visitor_to_the_frontend(self, google_returns, client):
-        google_returns()
-
+    async def test_sends_the_visitor_to_the_frontend(self, google_account, client):
         response = await client.get("/api/auth/callback/google")
 
         assert response.status_code == 302
         assert response.headers["location"] == FRONTEND
 
-    async def test_sets_both_auth_cookies(self, google_returns, client):
-        google_returns()
-
+    async def test_sets_both_auth_cookies(self, google_account, client):
         response = await client.get("/api/auth/callback/google")
 
         assert cookie_attributes(response, "access_token")["value"]
         assert cookie_attributes(response, "refresh_token")["value"]
 
-    async def test_the_cookies_match_the_password_login(self, google_returns, client):
-        google_returns()
-
+    async def test_the_cookies_match_the_password_login(self, google_account, client):
         response = await client.get("/api/auth/callback/google")
 
         access = cookie_attributes(response, "access_token")
@@ -133,28 +149,7 @@ class TestCallbackSuccess:
         assert refresh["max-age"] == "604800"
         assert "httponly" in access
 
-    async def test_the_new_account_can_use_the_api(self, google_returns, client):
-        google_returns()
-
-        await client.get("/api/auth/callback/google")
-
-        me = await client.get("/api/users/me")
-        assert me.status_code == 200
-        assert me.json()["email"] == "ada@gmail.com"
-
-    async def test_creates_a_tutor_without_a_password(self, google_returns, client):
-        google_returns()
-        await client.get("/api/auth/callback/google")
-
-        me = (await client.get("/api/users/me")).json()
-
-        assert me["role"] == "TUTOR"
-        assert me["fullName"] == "Ada Lovelace"
-        assert me["photoUrl"] == "https://lh3.googleusercontent.com/ada"
-
-    async def test_signing_in_twice_reuses_the_same_account(self, google_returns, client):
-        google_returns()
-
+    async def test_signing_in_twice_reuses_the_same_account(self, google_account, client):
         await client.get("/api/auth/callback/google")
         first = (await client.get("/api/users/me")).json()["id"]
         await client.get("/api/auth/callback/google")
@@ -165,12 +160,190 @@ class TestCallbackSuccess:
     async def test_signs_in_while_an_integration_consent_is_pending(
         self, integration_consent_started, google_returns, client, info
     ):
-        google_returns(info)
+        google_returns(info.model_copy(update={"email": integration_consent_started["email"]}))
 
         response = await client.get("/api/auth/callback/google")
 
         assert response.headers["location"] == FRONTEND
         assert cookie_attributes(response, "access_token")["value"]
+
+
+class TestCallbackWithoutAnAccount:
+    async def test_sends_the_visitor_to_pick_a_role(self, google_returns, client):
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.status_code == 302
+        assert response.headers["location"] == ROLE_PICKER
+
+    async def test_sets_no_auth_cookies(self, google_returns, client):
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert "access_token" not in response.headers.get("set-cookie", "")
+
+    async def test_creates_no_account(self, google_returns, client):
+        google_returns()
+
+        await client.get("/api/auth/callback/google")
+
+        assert await count_rows("user") == 0
+        assert await count_rows("oauth_connection") == 0
+
+    async def test_keeps_the_google_profile_and_tokens_unreadable_in_the_cookie(
+        self, google_returns, client
+    ):
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        payload = cookie_attributes(response, "oauth_state")["value"].split(".")[0]
+        session = base64.b64decode(payload + "==").decode()
+        assert "ada@gmail.com" not in session
+        assert "ya29" not in session
+        assert "1//0e-refresh" not in session
+
+
+class TestSignupWithARole:
+    async def test_a_new_google_user_with_a_role_skips_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.status_code == 302
+        assert response.headers["location"] == FRONTEND
+        assert cookie_attributes(response, "access_token")["value"]
+        assert (await client.get("/api/users/me")).json()["role"] == "STUDENT"
+
+    async def test_an_existing_account_ignores_the_role(
+        self, offline_google, google_account, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        await client.get("/api/auth/callback/google")
+
+        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+
+    async def test_without_a_role_a_new_user_still_goes_to_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == ROLE_PICKER
+
+    async def test_an_unknown_role_is_rejected(self, offline_google, client):
+        response = await client.get("/api/auth/google?role=ADMIN")
+
+        assert response.status_code == 400
+
+
+class TestPendingSignup:
+    async def test_shows_the_google_profile(self, signup_started, client):
+        response = await client.get("/api/auth/google/signup")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "email": "ada@gmail.com",
+            "fullName": "Ada Lovelace",
+            "photoUrl": "https://lh3.googleusercontent.com/ada",
+        }
+
+    async def test_refuses_without_a_google_login(self, client):
+        response = await client.get("/api/auth/google/signup")
+
+        assert response.status_code == 401
+
+
+class TestCompletingTheSignup:
+    async def test_signs_the_visitor_in(self, signup_started, client):
+        response = await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+
+        assert response.status_code == 204
+        assert cookie_attributes(response, "access_token")["value"]
+        assert cookie_attributes(response, "refresh_token")["value"]
+
+    @pytest.mark.parametrize("role", ["TUTOR", "STUDENT"])
+    async def test_creates_the_account_with_the_chosen_role(self, signup_started, client, role):
+        await client.post("/api/auth/google/signup", json={"role": role})
+
+        me = (await client.get("/api/users/me")).json()
+        assert me["role"] == role
+        assert me["email"] == "ada@gmail.com"
+        assert me["fullName"] == "Ada Lovelace"
+        assert me["photoUrl"] == "https://lh3.googleusercontent.com/ada"
+
+    @pytest.mark.parametrize(("role", "profiles"), [("TUTOR", 1), ("STUDENT", 0)])
+    async def test_gives_only_a_tutor_a_tutor_profile(self, signup_started, client, role, profiles):
+        await client.post("/api/auth/google/signup", json={"role": role})
+
+        assert await count_rows("tutor_profile") == profiles
+
+    async def test_leaves_the_account_without_a_password(self, signup_started, client):
+        await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+
+        response = await client.post(
+            "/api/auth/change-password",
+            json={"currentPassword": "anything", "newPassword": "s3cret-password"},
+        )
+        assert response.status_code == 400
+
+    async def test_the_account_signs_in_with_google_afterwards(self, signup_started, client):
+        await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+        client.cookies.clear()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == FRONTEND
+        assert cookie_attributes(response, "access_token")["value"]
+
+    async def test_the_google_login_completes_only_one_signup(self, signup_started, client):
+        await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+
+        response = await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+
+        assert response.status_code == 401
+        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+
+    async def test_refuses_without_a_google_login(self, client):
+        response = await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+
+        assert response.status_code == 401
+        assert await count_rows("user") == 0
+
+    async def test_refuses_an_unknown_role(self, signup_started, client):
+        response = await client.post("/api/auth/google/signup", json={"role": "ADMIN"})
+
+        assert response.status_code == 400
+        assert await count_rows("user") == 0
+
+    async def test_lets_the_visitor_retry_after_a_bad_request(self, signup_started, client):
+        await client.post("/api/auth/google/signup", json={"role": "ADMIN"})
+
+        response = await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+
+        assert response.status_code == 204
+
+    async def test_writes_nothing_when_the_signup_fails_halfway(
+        self, signup_started, client, monkeypatch
+    ):
+        async def boom(self, connection):
+            raise RuntimeError("connection store is down")
+
+        monkeypatch.setattr(SqlAlchemyOAuthConnectionRepository, "create", boom)
+
+        response = await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+
+        assert response.status_code == 500
+        assert await count_rows("user") == 0
 
 
 class TestCallbackLinking:
@@ -250,8 +423,7 @@ class TestCallbackFailure:
 
         assert (await client.get("/api/users/me")).status_code == 401
 
-    async def test_refuses_a_deactivated_account(self, google_returns, client, info):
-        google_returns()
+    async def test_refuses_a_deactivated_account(self, google_account, client):
         await client.get("/api/auth/callback/google")
         await client.delete("/api/users/me")
         client.cookies.clear()
@@ -266,19 +438,3 @@ class TestCallbackFailure:
         response = await client.get("/api/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=cancelled"
-
-    async def test_writes_nothing_when_the_login_fails_halfway(
-        self, google_returns, client, monkeypatch
-    ):
-        google_returns()
-
-        async def boom(self, connection):
-            raise RuntimeError("connection store is down")
-
-        monkeypatch.setattr(SqlAlchemyOAuthConnectionRepository, "create", boom)
-
-        await client.get("/api/auth/callback/google")
-
-        async with get_engine().begin() as connection:
-            rows = (await connection.execute(sa.text('SELECT id FROM "user"'))).scalars().all()
-        assert list(rows) == []

@@ -302,8 +302,10 @@ class TestScoping:
 
         assert (listing.status_code, download.status_code) == (404, 404)
 
-    async def test_students_cannot_change_the_attachments(self, client, homework, tutor, student):
-        await enrol(client, homework, tutor, student)
+    async def test_students_cannot_change_the_attachments(
+        self, client, homework, tutor, student, email_sender
+    ):
+        await enrol(client, email_sender, homework, tutor, student)
 
         assert (await client.post(url(homework), json=LINK, headers=student)).status_code == 403
         assert (
@@ -313,12 +315,12 @@ class TestScoping:
 
 class TestStudentReading:
     async def test_a_member_lists_the_same_attachments_as_the_tutor(
-        self, client, homework, material, tutor, student, file_storage
+        self, client, homework, material, tutor, student, file_storage, email_sender
     ):
         await attach_file(client, homework, tutor, file_storage)
         await client.post(url(homework), json=LINK, headers=tutor)
         await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
-        await enrol(client, homework, tutor, student)
+        await enrol(client, email_sender, homework, tutor, student)
 
         listing = await client.get(url(homework), headers=student)
 
@@ -327,11 +329,11 @@ class TestStudentReading:
         assert [item["source"] for item in listing.json()] == ["UPLOAD", "UPLOAD", "LIBRARY"]
 
     async def test_a_member_downloads_a_file_and_a_library_material(
-        self, client, homework, material, tutor, student, file_storage
+        self, client, homework, material, tutor, student, file_storage, email_sender
     ):
         attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
         await client.post(url(homework, "materials"), json={"materialId": material}, headers=tutor)
-        await enrol(client, homework, tutor, student)
+        await enrol(client, email_sender, homework, tutor, student)
 
         upload = await client.get(f"{url(homework)}/{attachment_id}/download-url", headers=student)
         library = await client.get(f"{url(homework)}/{material}/download-url", headers=student)
@@ -340,10 +342,10 @@ class TestStudentReading:
         assert upload.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
 
     async def test_a_member_of_another_workspace_of_the_tutor_cannot_see_them(
-        self, client, homework, tutor, student, file_storage
+        self, client, homework, tutor, student, file_storage, email_sender
     ):
         attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
-        await enrol(client, await homework_of(client, tutor), tutor, student)
+        await enrol(client, email_sender, await homework_of(client, tutor), tutor, student)
 
         listing = await client.get(url(homework), headers=student)
         download = await client.get(

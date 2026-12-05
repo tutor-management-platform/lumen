@@ -25,5 +25,9 @@ class PasswordlessAccountError(InvalidInputError):
     pass
 
 
+class RoleRequiredError(InvalidInputError):
+    pass
+
+
 class OAuthAccountConflictError(InvalidStateError):
     pass

@@ -1,9 +1,11 @@
-from sqlalchemy import ColumnElement, delete, func, insert, select
+from datetime import date
+
+from sqlalchemy import ColumnElement, Date, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.finance.domain.entities import Payment
 from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.value_objects import PaymentFilter, PaymentTotal
+from lumen.finance.domain.value_objects import MonthTotal, PaymentFilter, PaymentTotal
 from lumen.finance.infrastructure.db.mappers import payment_mapper
 from lumen.finance.infrastructure.db.models import PaymentModel
 from lumen.shared.domain.ids import PaymentId, UserId
@@ -82,4 +84,16 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
                 last_paid_on=last_paid_on,
             )
             for tutor_student_id, currency, paid, last_paid_on in rows.all()
+        ]
+
+    async def totals_by_month(self, tutor_id: UserId, since: date) -> list[MonthTotal]:
+        month = func.date_trunc("month", PaymentModel.paid_on).cast(Date)
+        rows = await self.session.execute(
+            select(month, PaymentModel.currency, func.sum(PaymentModel.amount))
+            .where(PaymentModel.tutor_id == tutor_id, PaymentModel.paid_on >= since)
+            .group_by(month, PaymentModel.currency)
+        )
+        return [
+            MonthTotal(month=month, currency=currency, amount=amount)
+            for month, currency, amount in rows.all()
         ]

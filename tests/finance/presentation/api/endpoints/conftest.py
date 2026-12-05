@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
 
 from lumen.core.db.session import get_engine
+from lumen.shared.domain.mixins import utcnow
 
 
 @pytest.fixture
@@ -25,9 +26,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 
 @pytest.fixture
-async def roster_entry(client, student_account) -> str:
-    response = await client.post("/api/students", json={"studentId": student_account})
-    return response.json()["id"]
+async def roster_entry(student_account, student_credentials, enrol_student) -> str:
+    return (await enrol_student(student_credentials))["id"]
 
 
 @pytest.fixture
@@ -58,3 +58,35 @@ async def other_tutor(client, signed_in) -> dict[str, str]:
     credentials = {"email": "eve@lumen.io", "password": "s3cret-password"}
     await client.post("/api/auth/register", json=credentials | {"fullName": "Eve", "role": "TUTOR"})
     return credentials
+
+
+@pytest.fixture
+async def workspace(client, roster_entry) -> dict:
+    workspace = (
+        await client.post(
+            "/api/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
+        )
+    ).json()
+    await client.post(
+        f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": roster_entry}
+    )
+    return workspace
+
+
+@pytest.fixture
+def schedule(client, workspace):
+    async def run(days_ago: int, **overrides) -> dict:
+        start = (utcnow() - timedelta(days=days_ago)).isoformat()
+        payload = {"workspaceId": workspace["id"], "scheduledStart": start, "durationMinutes": 60}
+        response = await client.post("/api/lessons", json=payload | overrides)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return run
+
+
+@pytest.fixture
+async def charged_lessons(schedule, backdate_memberships) -> list[dict]:
+    lessons = [await schedule(days_ago) for days_ago in (3, 2)]
+    await backdate_memberships(utcnow() - timedelta(days=30))
+    return lessons
