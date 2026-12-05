@@ -21,7 +21,8 @@ class GetReviewableAttachmentDownloadUrlUseCase:
         attachment_id: SubmissionAttachmentId,
     ) -> str:
         view = await self.get_reviewable_submission(tutor_id, homework_id, submission_id)
-        attachment = next((item for item in view.attachments if item.id == attachment_id), None)
+        attachments_by_id = {attachment.id: attachment for attachment in view.attachments}
+        attachment = attachments_by_id.get(attachment_id)
         if attachment is None:
             raise ResourceNotFoundError("Submission attachment", attachment_id)
         if attachment.s3_object_key is None:
