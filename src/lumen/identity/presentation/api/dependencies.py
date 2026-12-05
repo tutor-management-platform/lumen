@@ -9,6 +9,7 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import AccessDeniedError, AuthenticationError
 from lumen.core.google.deps import GoogleClientDep
+from lumen.core.ratelimit.deps import get_client_ip
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.auth import (
     LoginCommand,
@@ -170,6 +171,17 @@ def get_current_student_id(claims: CurrentClaims) -> UserId:
     if claims.role is not Role.STUDENT:
         raise AccessDeniedError("Student role required")
     return claims.user_id
+
+
+def user_rate_limit_key(request: Request) -> str:
+    try:
+        token = get_access_token(
+            request.headers.get("authorization"), request.cookies.get("access_token")
+        )
+        claims = get_token_service(get_settings()).decode_access_token(token)
+    except AuthenticationError:
+        return get_client_ip(request)
+    return f"user:{claims.user_id}"
 
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]

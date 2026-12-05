@@ -26,9 +26,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 
 @pytest.fixture
-async def roster_entry(client, student_account) -> str:
-    response = await client.post("/api/students", json={"studentId": student_account})
-    return response.json()["id"]
+async def roster_entry(student_account, student_credentials, enrol_student) -> str:
+    return (await enrol_student(student_credentials))["id"]
 
 
 @pytest.fixture

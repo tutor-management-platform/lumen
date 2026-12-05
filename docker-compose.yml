@@ -29,6 +29,7 @@ services:
       S3_REGION: ${S3_REGION:-us-east-1}
       EMAIL_BACKEND: ${EMAIL_BACKEND:-log}
       EMAIL_FROM: ${EMAIL_FROM:-Lumen <no-reply@localhost>}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       REDIS_URL: redis://redis:6379/0
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     depends_on:

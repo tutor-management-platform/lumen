@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
@@ -16,7 +17,9 @@ from testcontainers.community.redis import RedisContainer
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.email import EmailMessage, EmailSender
+from lumen.core.email.deps import get_email_sender
+from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
@@ -38,6 +41,7 @@ TEST_ENV = {
     "S3_BUCKET": "lumen-test",
     "EMAIL_BACKEND": "log",
     "EMAIL_FROM": "Lumen <no-reply@localhost>",
+    "FRONTEND_URL": "http://localhost:5173",
 }
 
 CONTAINER_FIXTURES = frozenset(
@@ -216,8 +220,65 @@ def file_storage() -> FakeFileStorage:
     return FakeFileStorage()
 
 
+class FakeEmailSender(EmailSender):
+    def __init__(self) -> None:
+        self.messages: list[EmailMessage] = []
+        self.fail = False
+
+    async def send(self, message: EmailMessage) -> None:
+        if self.fail:
+            raise ExternalServiceError("MessageRejected")
+        self.messages.append(message)
+
+    def token_for(self, email: str) -> str:
+        for message in reversed(self.messages):
+            if message.to == email:
+                match = re.search(r"/invitations/([A-Za-z0-9_-]+)", message.text)
+                assert match is not None
+                return match.group(1)
+        raise AssertionError(f"no email was sent to {email}")
+
+
 @pytest.fixture
-def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis_client) -> FastAPI:
+def email_sender() -> FakeEmailSender:
+    return FakeEmailSender()
+
+
+@pytest.fixture
+def sign_in_elsewhere(client):
+    async def sign_in(credentials: dict[str, str]) -> dict[str, str]:
+        saved = httpx.Cookies(client.cookies)
+        response = await client.post(
+            "/api/auth/login", json=credentials, headers={"X-Forwarded-For": "203.0.113.99"}
+        )
+        assert response.status_code == 204
+        client.cookies = saved
+        return {"Authorization": f"Bearer {response.cookies['access_token']}"}
+
+    return sign_in
+
+
+@pytest.fixture
+def enrol_student(client, email_sender, sign_in_elsewhere):
+    async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> dict:
+        invited = await client.post(
+            "/api/students/invitations", json={"email": student["email"]}, headers=tutor_headers
+        )
+        assert invited.status_code == 202
+        token = email_sender.token_for(student["email"])
+        accepted = await client.post(
+            f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
+        )
+        assert accepted.status_code == 201
+        return accepted.json()
+
+    return run
+
+
+@pytest.fixture
+def app(
+    alembic, database_env, test_env, monkeypatch, file_storage, email_sender, redis, redis_client
+) -> FastAPI:
     alembic("upgrade", "head")
 
     for key, value in test_env.items():
@@ -229,6 +290,7 @@ def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis
     _clear_caches()
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
+    app.dependency_overrides[get_email_sender] = lambda: email_sender
     return app
 
 

@@ -83,6 +83,7 @@ class Settings(BaseSettings):
 
     email_backend: Literal["log", "ses"]
     email_from: str
+    frontend_url: str
     ses_region: str = "eu-central-1"
 
     @property
