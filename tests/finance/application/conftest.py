@@ -20,6 +20,7 @@ def payment_repo(payment) -> AsyncMock:
     repo.list_by_tutor.return_value = [payment]
     repo.count_by_tutor.return_value = 1
     repo.totals_by_student.return_value = []
+    repo.totals_by_month.return_value = []
     return repo
 
 

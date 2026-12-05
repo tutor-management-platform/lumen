@@ -6,7 +6,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lumen.finance.domain.services import BalanceCalculator
-from lumen.finance.domain.value_objects import Balance, Charge, PaymentTotal
+from lumen.finance.domain.value_objects import (
+    Balance,
+    Charge,
+    MonthlyFigure,
+    MonthTotal,
+    PaymentTotal,
+)
 from lumen.scheduling.application.dto import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
@@ -20,7 +26,7 @@ WARSAW = ZoneInfo("Europe/Warsaw")
 
 @pytest.fixture
 def calculator() -> BalanceCalculator:
-    return BalanceCalculator(WARSAW)
+    return BalanceCalculator()
 
 
 @pytest.fixture
@@ -63,6 +69,15 @@ def make_period(workspace_id, student):
         return WorkspaceMembership(**(defaults | overrides))
 
     return build
+
+
+def make_charge(student, amount=PLN, charged_at=START) -> Charge:
+    return Charge(
+        lesson_id=LessonId(uuid4()),
+        tutor_student_id=student,
+        amount=amount,
+        charged_at=charged_at,
+    )
 
 
 class TestChargesFor:
@@ -141,16 +156,8 @@ class TestChargesFor:
 
 
 class TestBalances:
-    def make_charge(self, student, amount=PLN, charged_at=START) -> Charge:
-        return Charge(
-            lesson_id=LessonId(uuid4()),
-            tutor_student_id=student,
-            amount=amount,
-            charged_at=charged_at,
-        )
-
     def test_subtracts_the_charges_from_the_payments(self, calculator, student):
-        charges = [self.make_charge(student), self.make_charge(student)]
+        charges = [make_charge(student), make_charge(student)]
         paid = PaymentTotal(
             tutor_student_id=student,
             currency="PLN",
@@ -158,7 +165,7 @@ class TestBalances:
             last_paid_on=date(2026, 11, 5),
         )
 
-        [row] = calculator.balances(charges, [paid])
+        [row] = calculator.balances(charges, [paid], WARSAW)
 
         assert row == Balance(
             tutor_student_id=student,
@@ -171,9 +178,9 @@ class TestBalances:
         assert row.balance == Decimal("-80.00")
 
     def test_keeps_the_currencies_apart(self, calculator, student):
-        charges = [self.make_charge(student), self.make_charge(student, amount=EUR)]
+        charges = [make_charge(student), make_charge(student, amount=EUR)]
 
-        rows = calculator.balances(charges, [])
+        rows = calculator.balances(charges, [], WARSAW)
 
         assert {(row.currency, row.balance) for row in rows} == {
             ("PLN", Decimal("-90.00")),
@@ -188,7 +195,7 @@ class TestBalances:
             last_paid_on=date(2026, 11, 5),
         )
 
-        [row] = calculator.balances([], [paid])
+        [row] = calculator.balances([], [paid], WARSAW)
 
         assert row.balance == Decimal("50.00")
         assert row.last_charged_on is None
@@ -196,27 +203,93 @@ class TestBalances:
     def test_dates_the_last_charge_in_the_tutors_timezone(self, calculator, student):
         late_evening = datetime(2026, 11, 3, 23, 30, tzinfo=UTC)
 
-        [row] = calculator.balances([self.make_charge(student, charged_at=late_evening)], [])
+        [row] = calculator.balances([make_charge(student, charged_at=late_evening)], [], WARSAW)
 
         assert row.last_charged_on == date(2026, 11, 4)
 
     def test_keeps_the_latest_charge_date(self, calculator, student):
         charges = [
-            self.make_charge(student, charged_at=START + timedelta(days=2)),
-            self.make_charge(student),
+            make_charge(student, charged_at=START + timedelta(days=2)),
+            make_charge(student),
         ]
 
-        [row] = calculator.balances(charges, [])
+        [row] = calculator.balances(charges, [], WARSAW)
 
         assert row.last_charged_on == date(2026, 11, 5)
 
     def test_lists_the_largest_debt_first(self, calculator, student, other_student):
         charges = [
-            self.make_charge(student),
-            self.make_charge(other_student),
-            self.make_charge(other_student),
+            make_charge(student),
+            make_charge(other_student),
+            make_charge(other_student),
         ]
 
-        rows = calculator.balances(charges, [])
+        rows = calculator.balances(charges, [], WARSAW)
 
         assert [row.tutor_student_id for row in rows] == [other_student, student]
+
+
+class TestMonthWindow:
+    def test_ends_with_the_current_month(self, calculator):
+        window = calculator.month_window(datetime(2026, 11, 16, 12, 0, tzinfo=UTC), 3, WARSAW)
+
+        assert window == [date(2026, 9, 1), date(2026, 10, 1), date(2026, 11, 1)]
+
+    def test_crosses_the_year(self, calculator):
+        window = calculator.month_window(datetime(2026, 2, 10, 12, 0, tzinfo=UTC), 3, WARSAW)
+
+        assert window == [date(2025, 12, 1), date(2026, 1, 1), date(2026, 2, 1)]
+
+    def test_takes_the_month_in_the_tutors_timezone(self, calculator):
+        new_year_in_warsaw = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+
+        assert calculator.month_window(new_year_in_warsaw, 1, WARSAW) == [date(2027, 1, 1)]
+
+
+class TestMonthly:
+    MONTHS = (date(2026, 10, 1), date(2026, 11, 1))
+
+    def test_sets_the_earned_and_received_side_by_side(self, calculator, student):
+        received = [MonthTotal(month=date(2026, 11, 1), currency="PLN", amount=Decimal("50.00"))]
+
+        figures = calculator.monthly(
+            [make_charge(student), make_charge(student)], received, self.MONTHS, WARSAW
+        )
+
+        assert figures == [
+            MonthlyFigure(month=date(2026, 10, 1), currency="PLN"),
+            MonthlyFigure(
+                month=date(2026, 11, 1),
+                currency="PLN",
+                earned=Decimal("180.00"),
+                received=Decimal("50.00"),
+            ),
+        ]
+
+    def test_puts_a_charge_in_the_month_of_the_tutors_timezone(self, calculator, student):
+        november_in_warsaw = datetime(2026, 10, 31, 23, 30, tzinfo=UTC)
+
+        figures = calculator.monthly(
+            [make_charge(student, charged_at=november_in_warsaw)], [], self.MONTHS, WARSAW
+        )
+
+        assert [figure.earned for figure in figures] == [Decimal(0), Decimal("90.00")]
+
+    def test_keeps_the_currencies_apart(self, calculator, student):
+        figures = calculator.monthly(
+            [make_charge(student), make_charge(student, amount=EUR)], [], self.MONTHS[1:], WARSAW
+        )
+
+        assert [(figure.currency, figure.earned) for figure in figures] == [
+            ("EUR", Decimal("20.00")),
+            ("PLN", Decimal("90.00")),
+        ]
+
+    def test_ignores_currencies_seen_only_outside_the_window(self, calculator, student):
+        last_year = datetime(2025, 11, 3, 17, 0, tzinfo=UTC)
+
+        figures = calculator.monthly(
+            [make_charge(student, amount=EUR, charged_at=last_year)], [], self.MONTHS, WARSAW
+        )
+
+        assert figures == []

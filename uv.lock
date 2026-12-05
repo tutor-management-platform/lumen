@@ -1002,6 +1002,18 @@ wheels = [
 ]
 
 [[package]]
+name = "jinja2"
+version = "3.1.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "markupsafe" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
+]
+
+[[package]]
 name = "jmespath"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1100,6 +1112,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "itsdangerous" },
+    { name = "jinja2" },
     { name = "phonenumbers" },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-extra-types" },
@@ -1123,7 +1136,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "testcontainers", extra = ["redis"] },
-    { name = "types-aioboto3", extra = ["s3"] },
+    { name = "types-aioboto3", extra = ["s3", "sesv2"] },
 ]
 
 [package.metadata]
@@ -1138,6 +1151,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "phonenumbers", specifier = ">=9.0.36" },
     { name = "pydantic", extras = ["email"], specifier = ">=2.10" },
     { name = "pydantic-extra-types", specifier = ">=2.11.1" },
@@ -1161,7 +1175,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.9" },
     { name = "testcontainers", extras = ["postgres", "redis"], specifier = ">=4.9" },
-    { name = "types-aioboto3", extras = ["s3"], specifier = ">=15.5.0" },
+    { name = "types-aioboto3", extras = ["s3", "sesv2"], specifier = ">=15.5.0" },
 ]
 
 [[package]]
@@ -1959,6 +1973,9 @@ wheels = [
 s3 = [
     { name = "types-aiobotocore-s3" },
 ]
+sesv2 = [
+    { name = "types-aiobotocore-sesv2" },
+]
 
 [[package]]
 name = "types-aiobotocore"
@@ -1979,6 +1996,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a7/c6/9bb91a44eed1114690edb15d8251f32392e355dfa0a5b8e1c190b4cf89a4/types_aiobotocore_s3-2.25.2.tar.gz", hash = "sha256:678aa425491af19bd6d011d59ecdbbb7ae7e95800efddcf4fd559ab72c94e194", size = 75955, upload-time = "2025-11-12T01:52:06.536Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b4/0a/d0d9faefd7caa8536eb97647c38c711e73ab83341a65119d08c2cb20957d/types_aiobotocore_s3-2.25.2-py3-none-any.whl", hash = "sha256:151301e84bb2f1cbf30f0d1ef791bb75c141cfbfe47b93fd317b7f1ba3eb35e4", size = 83626, upload-time = "2025-11-12T01:52:04.763Z" },
+]
+
+[[package]]
+name = "types-aiobotocore-sesv2"
+version = "2.25.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/42/f492d11ca95dd6969abe0304fb9a0834ceb7a5145719093c6759a78230e0/types_aiobotocore_sesv2-2.25.2.tar.gz", hash = "sha256:c47a9027f6cb9b01a360952f2d2e5179a1bd441e08ad623b2c3311ea3798ab26", size = 46487, upload-time = "2025-11-12T01:52:44.116Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/13/a5b2283708bce75f17d77a9388e9e18c5435528065a8f9958da6513a6fc4/types_aiobotocore_sesv2-2.25.2-py3-none-any.whl", hash = "sha256:b236da10dd971f1ac97f21d2a3e4de4712400010f812cb5e5de8b5068dd3eff3", size = 52089, upload-time = "2025-11-12T01:52:42.058Z" },
 ]
 
 [[package]]

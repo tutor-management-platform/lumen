@@ -723,15 +723,12 @@ async def upcoming_lesson(client, signed_in, payload) -> dict:
 
 
 @pytest.fixture
-async def rostered_student(client, signed_in) -> str:
+async def rostered_student(client, signed_in, enrol_student) -> str:
     student = {"email": "john@lumen.io", "password": "s3cret-password"}
     await client.post(
         "/api/auth/register", json=student | {"fullName": "John Doe", "role": "STUDENT"}
     )
-    await client.post("/api/auth/login", json=student)
-    student_id = (await client.get("/api/users/me")).json()["id"]
-    await client.post("/api/auth/login", json=signed_in)
-    return (await client.post("/api/students", json={"studentId": student_id})).json()["id"]
+    return (await enrol_student(student))["id"]
 
 
 @pytest.fixture

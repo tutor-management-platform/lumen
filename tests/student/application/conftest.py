@@ -4,10 +4,15 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.email import EmailSender
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.student.domain.interfaces.repositories import TutorStudentRepository
+from lumen.student.domain.entities import StudentInvitation, hash_token
+from lumen.student.domain.interfaces.repositories import (
+    StudentInvitationRepository,
+    TutorStudentRepository,
+)
 
 
 @pytest.fixture
@@ -50,3 +55,35 @@ def user_repo(student_user) -> AsyncMock:
 @pytest.fixture
 def uow() -> AsyncMock:
     return AsyncMock(spec=UnitOfWork)
+
+
+@pytest.fixture
+def invitation_repo() -> AsyncMock:
+    repo = AsyncMock(spec=StudentInvitationRepository)
+    repo.get_pending.return_value = None
+    return repo
+
+
+@pytest.fixture
+def email_sender() -> AsyncMock:
+    return AsyncMock(spec=EmailSender)
+
+
+@pytest.fixture
+def tutor_user(make_student, tutor_id) -> User:
+    return make_student(
+        id=tutor_id, full_name="Iryna Melnyk", email="iryna@lumen.io", role=Role.TUTOR
+    )
+
+
+@pytest.fixture
+def make_invitation(tutor_id):
+    def build(**overrides) -> StudentInvitation:
+        defaults = {
+            "tutor_id": tutor_id,
+            "email": "john@lumen.io",
+            "token_hash": hash_token("issued-token"),
+        }
+        return StudentInvitation(**(defaults | overrides))
+
+    return build

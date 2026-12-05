@@ -1,0 +1,12 @@
+{{ tutor_name }} invited you to join their students on Lumen.
+
+Accept to see your lessons, homework and materials in one place:
+{{ accept_link }}
+
+The link expires on {{ expires_on }}.
+
+Don’t know {{ tutor_name }}? Decline the invitation:
+{{ decline_link }}
+
+--
+This is an automated message from Lumen. Replies to this address are not read.

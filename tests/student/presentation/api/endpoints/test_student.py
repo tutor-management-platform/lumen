@@ -4,57 +4,14 @@ import pytest
 
 
 class TestAddStudent:
-    async def test_creates_the_entry(self, client, student_account):
+    async def test_adding_a_student_directly_is_gone(self, client, student_account):
         response = await client.post("/api/students", json={"studentId": student_account})
 
-        assert response.status_code == 201
-        body = response.json()
-        assert body["studentId"] == student_account
-        assert body["fullName"] == "John Doe"
-        assert body["email"] == "john@lumen.io"
-        assert body["status"] == "ACTIVE"
-        assert body["notes"] is None
-        assert body["customLessonPrice"] is None
+        assert response.status_code == 405
 
-    async def test_accepts_an_email_instead_of_an_id(self, client, student_account):
-        response = await client.post("/api/students", json={"email": "john@lumen.io"})
-
-        assert response.status_code == 201
-        assert response.json()["studentId"] == student_account
-
-    async def test_serialises_the_timestamps_as_utc(self, client, student_account):
-        body = (await client.post("/api/students", json={"studentId": student_account})).json()
-
-        assert body["createdAt"].endswith("Z")
-        assert body["updatedAt"].endswith("Z")
-
-    async def test_rejects_an_empty_body(self, client, signed_in):
-        assert (await client.post("/api/students", json={})).status_code == 400
-
-    async def test_rejects_an_unknown_student(self, client, signed_in):
-        response = await client.post("/api/students", json={"studentId": str(uuid4())})
-
-        assert response.status_code == 404
-
-    async def test_rejects_a_tutor(self, client, signed_in):
-        response = await client.post("/api/students", json={"email": signed_in["email"]})
-
-        assert response.status_code == 400
-
-    async def test_rejects_a_duplicate(self, client, roster_entry, student_account):
-        response = await client.post("/api/students", json={"studentId": student_account})
-
-        assert response.status_code == 409
-
-    async def test_rejects_an_anonymous_caller(self, client, app):
-        assert (await client.post("/api/students", json={})).status_code == 401
-
-    async def test_rejects_a_student_caller(self, client, student_account, student_credentials):
-        await client.post("/api/auth/login", json=student_credentials)
-
-        response = await client.post("/api/students", json={"studentId": student_account})
-
-        assert response.status_code == 403
+    async def test_an_accepted_invitation_serialises_the_timestamps_as_utc(self, roster_entry):
+        assert roster_entry["createdAt"].endswith("Z")
+        assert roster_entry["updatedAt"].endswith("Z")
 
 
 class TestGetStudents:

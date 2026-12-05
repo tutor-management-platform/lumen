@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.finance.application.usecases import GetBalancesUseCase
+from lumen.finance.domain.services import BalanceCalculator
 from lumen.finance.domain.value_objects import PaymentTotal
 from lumen.scheduling.application.dto import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
@@ -50,7 +51,9 @@ def get_membership_history(tutor_student_id, other_student) -> AsyncMock:
 def use_case(
     payment_repo, get_billable_lessons, get_membership_history, get_user
 ) -> GetBalancesUseCase:
-    return GetBalancesUseCase(payment_repo, get_billable_lessons, get_membership_history, get_user)
+    return GetBalancesUseCase(
+        payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()
+    )
 
 
 class TestGetBalances:
