@@ -31,10 +31,12 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         )
         model = (
             await self.session.execute(
-                select(HomeworkSubmissionModel).where(
+                select(HomeworkSubmissionModel)
+                .where(
                     HomeworkSubmissionModel.homework_id == submission.homework_id,
                     HomeworkSubmissionModel.tutor_student_id == submission.tutor_student_id,
                 )
+                .with_for_update()
             )
         ).scalar_one()
         return HomeworkSubmission.model_validate(model)
