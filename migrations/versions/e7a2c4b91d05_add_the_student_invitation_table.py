@@ -60,9 +60,6 @@ def upgrade() -> None:
         op.f("idx_student_invitation_tutor_id"), "student_invitation", ["tutor_id"], unique=False
     )
     op.create_index(
-        op.f("idx_student_invitation_email"), "student_invitation", ["email"], unique=False
-    )
-    op.create_index(
         "uq_student_invitation_tutor_id_email_pending",
         "student_invitation",
         ["tutor_id", "email"],
@@ -77,6 +74,5 @@ def downgrade() -> None:
         table_name="student_invitation",
         postgresql_where=sa.text("status = 'PENDING'"),
     )
-    op.drop_index(op.f("idx_student_invitation_email"), table_name="student_invitation")
     op.drop_index(op.f("idx_student_invitation_tutor_id"), table_name="student_invitation")
     op.drop_table("student_invitation")

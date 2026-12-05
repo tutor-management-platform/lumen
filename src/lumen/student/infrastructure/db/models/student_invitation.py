@@ -24,7 +24,7 @@ class StudentInvitationModel(Base):
         primary_key=True, server_default=text("gen_random_uuid()")
     )
     tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
-    email: Mapped[str] = mapped_column(String(255), index=True)
+    email: Mapped[str] = mapped_column(String(255))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     status: Mapped[str] = mapped_column(String(20), server_default=text("'PENDING'"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
