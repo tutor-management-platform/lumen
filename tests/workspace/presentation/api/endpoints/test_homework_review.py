@@ -11,10 +11,10 @@ async def other_student(client) -> dict[str, str]:
 
 
 @pytest.fixture
-async def homework(client, tutor, student, other_student) -> str:
+async def homework(client, email_sender, tutor, student, other_student) -> str:
     homework_id = await homework_of(client, tutor)
-    await enrol(client, homework_id, tutor, student)
-    await enrol(client, homework_id, tutor, other_student)
+    await enrol(client, email_sender, homework_id, tutor, student)
+    await enrol(client, email_sender, homework_id, tutor, other_student)
     return homework_id
 
 
