@@ -38,7 +38,7 @@ def operation_id(route: APIRoute) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
-     @asynccontextmanager
+    @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         scheduler = build_scheduler(get_session_factory(), settings)
         scheduler.start()
@@ -54,7 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
         finally:
             scheduler.shutdown(wait=False)
-            
+
     app = FastAPI(
         title="Lumen API",
         version="0.1.0",
