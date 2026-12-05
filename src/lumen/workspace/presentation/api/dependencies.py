@@ -705,9 +705,13 @@ GradeSubmissionUseCaseDep = Annotated[
 
 
 def get_reviewable_attachment_download_url_use_case(
-    storage: FileStorageDep, get_reviewable_submission: GetReviewableSubmissionUseCaseDep
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_reviewable_submission: GetReviewableSubmissionUseCaseDep,
 ) -> GetReviewableAttachmentDownloadUrlUseCase:
-    return GetReviewableAttachmentDownloadUrlUseCase(storage, get_reviewable_submission)
+    return GetReviewableAttachmentDownloadUrlUseCase(
+        submission_repo, storage, get_reviewable_submission
+    )
 
 
 GetReviewableAttachmentDownloadUrlUseCaseDep = Annotated[

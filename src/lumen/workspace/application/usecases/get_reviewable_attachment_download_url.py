@@ -4,12 +4,17 @@ from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, Submission
 from lumen.workspace.application.usecases.get_reviewable_submission import (
     GetReviewableSubmissionUseCase,
 )
+from lumen.workspace.domain.interfaces.repositories import HomeworkSubmissionRepository
 
 
 class GetReviewableAttachmentDownloadUrlUseCase:
     def __init__(
-        self, storage: FileStorage, get_reviewable_submission: GetReviewableSubmissionUseCase
+        self,
+        submission_repo: HomeworkSubmissionRepository,
+        storage: FileStorage,
+        get_reviewable_submission: GetReviewableSubmissionUseCase,
     ) -> None:
+        self.submission_repo = submission_repo
         self.storage = storage
         self.get_reviewable_submission = get_reviewable_submission
 
@@ -21,8 +26,7 @@ class GetReviewableAttachmentDownloadUrlUseCase:
         attachment_id: SubmissionAttachmentId,
     ) -> str:
         view = await self.get_reviewable_submission(tutor_id, homework_id, submission_id)
-        attachments_by_id = {attachment.id: attachment for attachment in view.attachments}
-        attachment = attachments_by_id.get(attachment_id)
+        attachment = await self.submission_repo.get_attachment(view.submission.id, attachment_id)
         if attachment is None:
             raise ResourceNotFoundError("Submission attachment", attachment_id)
         if attachment.s3_object_key is None:
