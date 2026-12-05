@@ -24,6 +24,14 @@ class HomeworkSubmissionRepository(Protocol):
     ) -> HomeworkSubmission | None: ...
 
     @abstractmethod
+    async def get_submitted(
+        self, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+    ) -> HomeworkSubmission | None: ...
+
+    @abstractmethod
+    async def list_submitted(self, homework_id: HomeworkId) -> list[HomeworkSubmission]: ...
+
+    @abstractmethod
     async def add_attachment(self, attachment: SubmissionAttachment) -> None: ...
 
     @abstractmethod

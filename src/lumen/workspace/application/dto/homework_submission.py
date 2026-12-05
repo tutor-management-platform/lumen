@@ -1,13 +1,16 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.storage import FileStorage
-from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId
+from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, TutorStudentId, UserId
+from lumen.shared.domain.value_objects import Email
 from lumen.workspace.application.dto.homework_attachment import uploaded_object
 from lumen.workspace.domain.entities import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.entities.attachment import MAX_URL_LENGTH
+from lumen.workspace.domain.entities.homework_submission import MAX_GRADE, MIN_GRADE
 from lumen.workspace.domain.enums import AttachmentKind
 
 MAX_ANSWER_LENGTH = 10000
+MAX_FEEDBACK_LENGTH = 10000
 
 
 def submission_prefix(homework_id: HomeworkId, submission_id: HomeworkSubmissionId) -> str:
@@ -64,3 +67,18 @@ class SubmitHomeworkCommand(BaseModel):
 class SubmissionView(BaseModel):
     submission: HomeworkSubmission
     attachments: list[SubmissionAttachment]
+
+
+class GradeSubmissionCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    grade: int = Field(ge=MIN_GRADE, le=MAX_GRADE)
+    feedback: str | None = Field(default=None, max_length=MAX_FEEDBACK_LENGTH)
+
+
+class HomeworkSubmissionEntry(BaseModel):
+    tutor_student_id: TutorStudentId
+    student_id: UserId
+    full_name: str
+    email: Email
+    submission: HomeworkSubmission | None

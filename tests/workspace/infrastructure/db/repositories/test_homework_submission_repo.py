@@ -2,7 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
 from lumen.workspace.domain.entities import (
@@ -136,6 +137,69 @@ class TestSubmission:
             )
 
 
+class TestSubmitted:
+    async def test_a_draft_is_not_submitted(self, submissions, stored_submission, stored_homework):
+        assert await submissions.get_submitted(stored_homework.id, stored_submission.id) is None
+        assert await submissions.list_submitted(stored_homework.id) == []
+
+    async def test_finds_a_handed_in_submission(
+        self, submissions, stored_submission, stored_homework
+    ):
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+
+        assert await submissions.get_submitted(stored_homework.id, stored_submission.id) == (
+            stored_submission
+        )
+        assert await submissions.list_submitted(stored_homework.id) == [stored_submission]
+
+    async def test_lists_submissions_in_hand_in_order(
+        self,
+        submissions,
+        stored_submission,
+        stored_homework,
+        make_member,
+        other_roster_entry,
+    ):
+        other = await submissions.create_or_get(
+            HomeworkSubmission(
+                homework_id=stored_homework.id,
+                tutor_student_id=(await make_member(other_roster_entry)).tutor_student_id,
+            )
+        )
+        other.submit("first", None, START)
+        stored_submission.submit("second", None, START + timedelta(hours=1))
+        await submissions.update(other)
+        await submissions.update(stored_submission)
+
+        assert await submissions.list_submitted(stored_homework.id) == [other, stored_submission]
+
+    async def test_saves_a_review(self, submissions, stored_submission, stored_homework):
+        stored_submission.submit("x = 4", None, START)
+        stored_submission.review(10, "Perfect", START + timedelta(days=1))
+
+        await submissions.update(stored_submission)
+
+        found = await submissions.get_submitted(stored_homework.id, stored_submission.id)
+        assert found is not None
+        assert (found.grade, found.feedback, found.status) == (
+            10,
+            "Perfect",
+            SubmissionStatus.REVIEWED,
+        )
+
+    @pytest.mark.parametrize("grade", [0, 11])
+    async def test_the_grade_scale_is_guarded_by_the_database(
+        self, session, stored_submission, grade
+    ):
+        with pytest.raises(IntegrityError, match="chk_homework_submission_grade"):
+            await session.execute(
+                sa.update(HomeworkSubmissionModel)
+                .where(HomeworkSubmissionModel.id == stored_submission.id)
+                .values(grade=grade)
+            )
+
+
 class TestAttachments:
     async def test_lists_files_and_links_in_attach_order(self, submissions, stored_submission):
         link = SubmissionAttachment(
@@ -262,3 +326,33 @@ class TestHasWork:
         await workspaces.create(other_workspace)
 
         assert not await submissions.has_work(other_workspace.id, member.tutor_student_id)
+
+
+async def assert_locked(session, submission: HomeworkSubmission) -> None:
+    async with AsyncSession(session.bind) as other:
+        with pytest.raises(DBAPIError):
+            await other.execute(
+                sa.select(HomeworkSubmissionModel)
+                .where(HomeworkSubmissionModel.id == submission.id)
+                .with_for_update(nowait=True)
+            )
+
+
+async def test_get_locks_the_submission_until_commit(session, submissions, stored_submission):
+    await session.commit()
+
+    await submissions.get(stored_submission.homework_id, stored_submission.tutor_student_id)
+
+    await assert_locked(session, stored_submission)
+
+
+async def test_get_submitted_locks_the_submission_until_commit(
+    session, submissions, stored_submission
+):
+    stored_submission.submit("Answer", None, START)
+    await submissions.update(stored_submission)
+    await session.commit()
+
+    await submissions.get_submitted(stored_submission.homework_id, stored_submission.id)
+
+    await assert_locked(session, stored_submission)

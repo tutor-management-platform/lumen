@@ -9,9 +9,12 @@ from lumen.workspace.application.dto.homework_attachment import (
 )
 from lumen.workspace.application.dto.homework_submission import (
     MAX_ANSWER_LENGTH,
+    MAX_FEEDBACK_LENGTH,
     AddSubmissionAttachmentCommand,
     AddSubmissionFileCommand,
     AddSubmissionLinkCommand,
+    GradeSubmissionCommand,
+    HomeworkSubmissionEntry,
     SubmissionView,
     SubmitHomeworkCommand,
     submission_prefix,
@@ -25,6 +28,7 @@ from lumen.workspace.application.dto.workspace_material import WorkspaceMaterial
 
 __all__ = [
     "MAX_ANSWER_LENGTH",
+    "MAX_FEEDBACK_LENGTH",
     "AddSubmissionAttachmentCommand",
     "AddSubmissionFileCommand",
     "AddSubmissionLinkCommand",
@@ -32,8 +36,10 @@ __all__ = [
     "AttachLinkCommand",
     "AttachToHomeworkCommand",
     "CreateWorkspaceCommand",
+    "GradeSubmissionCommand",
     "HomeworkAccess",
     "HomeworkAttachmentEntry",
+    "HomeworkSubmissionEntry",
     "ReserveUploadCommand",
     "StudentHomework",
     "SubmissionView",

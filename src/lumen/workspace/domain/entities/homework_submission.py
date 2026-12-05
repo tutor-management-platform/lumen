@@ -12,6 +12,9 @@ from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.workspace.domain.entities.attachment import Attachment
 from lumen.workspace.domain.enums import SubmissionStatus
 
+MIN_GRADE = 1
+MAX_GRADE = 10
+
 
 class HomeworkSubmission(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
@@ -22,6 +25,7 @@ class HomeworkSubmission(TimestampMixin):
     answer: str | None = None
     status: SubmissionStatus = SubmissionStatus.DRAFT
     submitted_at: AwareDatetime | None = None
+    grade: int | None = Field(default=None, ge=MIN_GRADE, le=MAX_GRADE)
     feedback: str | None = None
     feedback_at: AwareDatetime | None = None
 
@@ -46,6 +50,15 @@ class HomeworkSubmission(TimestampMixin):
             SubmissionStatus.SUBMITTED_LATE if late else SubmissionStatus.SUBMITTED_ON_TIME
         )
         self.submitted_at = at
+        self.updated_at = at
+
+    def review(self, grade: int, feedback: str | None, at: AwareDatetime) -> None:
+        if self.status is SubmissionStatus.DRAFT:
+            raise InvalidStateError("A draft cannot be graded")
+        self.grade = grade
+        self.feedback = feedback
+        self.feedback_at = at
+        self.status = SubmissionStatus.REVIEWED
         self.updated_at = at
 
 
