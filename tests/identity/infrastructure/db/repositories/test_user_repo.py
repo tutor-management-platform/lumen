@@ -65,6 +65,24 @@ class TestSave:
         assert loaded.last_login_at is None
         assert loaded.deactivated_at is None
 
+    async def test_starts_at_token_version_zero(self, users, make_stored_user):
+        user = make_stored_user()
+
+        await users.create(user)
+
+        assert (await users.get_by_id(user.id)).token_version == 0
+
+    async def test_persists_the_token_version_bumped_by_a_reset(self, users, make_stored_user):
+        user = make_stored_user()
+        await users.create(user)
+
+        user.reset_password("second-hash")
+        await users.update(user)
+        loaded = await users.get_by_id(user.id)
+
+        assert loaded.token_version == 1
+        assert loaded.password_hash == "second-hash"
+
     async def test_stores_a_user_without_a_password(self, users, make_stored_user):
         user = make_stored_user()
         user.password_hash = None
@@ -86,6 +104,15 @@ class TestSave:
 class TestQueries:
     async def test_find_by_id_returns_nothing_for_an_unknown_user(self, users):
         assert await users.get_by_id(UserId(uuid4())) is None
+
+    async def test_finds_a_user_for_update(self, users, make_stored_user):
+        user = make_stored_user()
+        await users.create(user)
+
+        assert await users.get_for_update(user.id) == user
+
+    async def test_find_for_update_returns_nothing_for_an_unknown_user(self, users):
+        assert await users.get_for_update(UserId(uuid4())) is None
 
     async def test_finds_by_email(self, users, make_stored_user):
         user = make_stored_user()
