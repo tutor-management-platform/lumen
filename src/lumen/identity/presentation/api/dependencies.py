@@ -114,6 +114,7 @@ def get_token_service(settings: SettingsDep) -> TokenService:
         secret=settings.jwt_secret.get_secret_value(),
         access_expiration=settings.access_token_expiration,
         refresh_expiration=settings.refresh_token_expiration,
+        password_reset_expiration=settings.password_reset_token_expiration,
     )
 
 
