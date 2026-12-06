@@ -29,5 +29,9 @@ class RoleRequiredError(InvalidInputError):
     pass
 
 
+class InvalidResetTokenError(InvalidInputError):
+    pass
+
+
 class OAuthAccountConflictError(InvalidStateError):
     pass

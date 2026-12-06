@@ -22,6 +22,15 @@ class ChangePasswordRequest(BaseSchema):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class PasswordResetRequest(BaseSchema):
+    email: Email
+
+
+class PasswordResetConfirmRequest(BaseSchema):
+    token: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class GoogleSignupRequest(BaseSchema):
     role: Role
 

@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Request
@@ -7,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.email import EmailRenderer
+from lumen.core.email.deps import EmailSenderDep
 from lumen.core.errors import AccessDeniedError, AuthenticationError
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.ratelimit.deps import get_client_ip
@@ -15,6 +18,8 @@ from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
     RegisterUserCommand,
+    RequestPasswordResetCommand,
+    ResetPasswordCommand,
     TokenPair,
 )
 from lumen.identity.application.dto.integration import IntegrationStatus
@@ -25,12 +30,15 @@ from lumen.identity.application.provider_token import (
     ProviderTokenRefresher,
     ProviderTokenRevoker,
 )
+from lumen.identity.application.templates import TEMPLATES
 from lumen.identity.application.usecases.auth import (
     GetGoogleAccessTokenUseCase,
     LoginUserUseCase,
     OAuthLoginUseCase,
     RefreshTokenUseCase,
     RegisterUserUseCase,
+    RequestPasswordResetUseCase,
+    ResetPasswordUseCase,
 )
 from lumen.identity.application.usecases.integrations import (
     DisableIntegrationPermissionUseCase,
@@ -271,6 +279,49 @@ def get_change_password_use_case(
 ChangePasswordUseCaseDep = Annotated[
     UseCase[[UserId, ChangePasswordCommand], None],
     Depends(get_change_password_use_case),
+]
+
+
+@lru_cache
+def get_email_renderer() -> EmailRenderer:
+    return EmailRenderer(TEMPLATES)
+
+
+def get_request_password_reset_use_case(
+    user_repo: UserRepositoryDep,
+    token_service: TokenServiceDep,
+    email_sender: EmailSenderDep,
+    email_renderer: Annotated[EmailRenderer, Depends(get_email_renderer)],
+    settings: SettingsDep,
+) -> RequestPasswordResetUseCase:
+    return RequestPasswordResetUseCase(
+        user_repo,
+        token_service,
+        email_sender,
+        email_renderer,
+        settings.frontend_url,
+        settings.password_reset_token_expiration,
+    )
+
+
+RequestPasswordResetUseCaseDep = Annotated[
+    UseCase[[RequestPasswordResetCommand], None],
+    Depends(get_request_password_reset_use_case),
+]
+
+
+def get_reset_password_use_case(
+    uow: UowDep,
+    user_repo: UserRepositoryDep,
+    password_hasher: PasswordHasherDep,
+    token_service: TokenServiceDep,
+) -> ResetPasswordUseCase:
+    return ResetPasswordUseCase(uow, user_repo, password_hasher, token_service)
+
+
+ResetPasswordUseCaseDep = Annotated[
+    UseCase[[ResetPasswordCommand], None],
+    Depends(get_reset_password_use_case),
 ]
 
 
