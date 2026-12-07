@@ -145,6 +145,23 @@ class TestCreateLesson:
 
         assert response.status_code == 401
 
+    async def test_rejects_a_double_booking_naming_the_lesson_in_the_way(
+        self, client, lesson, payload
+    ):
+        response = await client.post(
+            "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T17:30:00Z"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflictingId"] == lesson["id"]
+
+    async def test_allows_a_lesson_right_after_another(self, client, lesson, payload):
+        response = await client.post(
+            "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T18:00:00Z"}
+        )
+
+        assert response.status_code == 201
+
 
 class TestGetLessons:
     async def test_lists_the_lessons_inside_the_range(self, client, signed_in, payload):
@@ -303,6 +320,20 @@ class TestGetLesson:
 
 
 class TestUpdateLesson:
+    async def test_rejects_moving_onto_another_lesson(self, client, lesson, payload):
+        later = (
+            await client.post(
+                "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T19:00:00Z"}
+            )
+        ).json()
+
+        response = await client.patch(
+            f"/api/lessons/{later['id']}", json={"scheduledStart": "2026-09-01T17:15:00Z"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflictingId"] == lesson["id"]
+
     async def test_writes_the_fields_given(self, client, lesson):
         response = await client.patch(
             f"/api/lessons/{lesson['id']}",

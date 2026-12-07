@@ -117,7 +117,7 @@ def database_env(postgres: PostgresContainer) -> dict[str, str]:
 
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
-    def run(*args: str) -> subprocess.CompletedProcess[str]:
+    def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         result = subprocess.run(  # noqa: S603
             [sys.executable, "-m", "alembic", *args],
             cwd=PROJECT_ROOT,
@@ -126,7 +126,7 @@ def alembic(database_env: dict[str, str]):
             text=True,
             check=False,
         )
-        if result.returncode:
+        if check and result.returncode:
             pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
         return result
 

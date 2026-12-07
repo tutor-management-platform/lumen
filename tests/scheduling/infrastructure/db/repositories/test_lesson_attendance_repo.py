@@ -112,7 +112,7 @@ class TestListByLesson:
     async def test_keeps_only_the_given_lesson(
         self, attendances, lessons, make_lesson, make_absence, stored_lesson
     ):
-        other_lesson = make_lesson()
+        other_lesson = make_lesson(scheduled_start=stored_lesson.scheduled_end)
         await lessons.create(other_lesson)
         absence = make_absence()
         await attendances.save(absence)
