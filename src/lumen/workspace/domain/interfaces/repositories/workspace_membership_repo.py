@@ -18,8 +18,8 @@ class WorkspaceMembershipRepository(Protocol):
     ) -> WorkspaceMembership | None: ...
 
     @abstractmethod
-    async def find_for_student(
-        self, workspace_id: WorkspaceId, student_id: UserId
+    async def find_active_among(
+        self, workspace_id: WorkspaceId, tutor_student_ids: list[TutorStudentId]
     ) -> WorkspaceMembership | None: ...
 
     @abstractmethod

@@ -2,7 +2,6 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
-from lumen.student.infrastructure.db.models import TutorStudentModel
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import WorkspaceMembershipRepository
 from lumen.workspace.infrastructure.db.mappers import membership_mapper
@@ -40,23 +39,24 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         ).scalar_one_or_none()
         return membership_mapper.to_domain(model) if model else None
 
-    async def find_for_student(
-        self, workspace_id: WorkspaceId, student_id: UserId
+    async def find_active_among(
+        self, workspace_id: WorkspaceId, tutor_student_ids: list[TutorStudentId]
     ) -> WorkspaceMembership | None:
+        if not tutor_student_ids:
+            return None
         model = (
-            await self.session.execute(
-                select(WorkspaceMembershipModel)
-                .join(
-                    TutorStudentModel,
-                    TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id,
-                )
-                .where(
-                    WorkspaceMembershipModel.workspace_id == workspace_id,
-                    TutorStudentModel.student_id == student_id,
-                    WorkspaceMembershipModel.removed_at.is_(None),
+            (
+                await self.session.execute(
+                    select(WorkspaceMembershipModel).where(
+                        WorkspaceMembershipModel.workspace_id == workspace_id,
+                        WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
+                        WorkspaceMembershipModel.removed_at.is_(None),
+                    )
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         return membership_mapper.to_domain(model) if model else None
 
     async def list_active(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]:
