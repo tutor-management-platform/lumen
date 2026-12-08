@@ -92,6 +92,53 @@ class TestGetWorkspaces:
     async def test_rejects_an_unknown_status(self, client, signed_in):
         assert (await client.get("/api/workspaces", params={"status": "GONE"})).status_code == 400
 
+    async def test_lists_a_member_student_their_workspace_without_a_price(
+        self, client, workspace_with_member, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get("/api/workspaces")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["totalElements"] == 1
+        assert body["content"][0] == {
+            "id": workspace_with_member["id"],
+            "name": "Math",
+            "description": None,
+            "status": "ACTIVE",
+        }
+
+    async def test_answers_an_empty_page_to_a_student_outside_every_workspace(
+        self, client, workspace, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get("/api/workspaces")
+
+        assert response.status_code == 200
+        assert response.json()["totalElements"] == 0
+
+    async def test_filters_a_students_workspaces_by_status(
+        self, client, workspace_with_member, student_credentials
+    ):
+        await client.patch(f"/api/workspaces/{workspace_with_member['id']}/archive")
+        await client.post("/api/auth/login", json=student_credentials)
+
+        archived = (await client.get("/api/workspaces", params={"status": "ARCHIVED"})).json()
+        active = (await client.get("/api/workspaces", params={"status": "ACTIVE"})).json()
+
+        assert [item["id"] for item in archived["content"]] == [workspace_with_member["id"]]
+        assert active["totalElements"] == 0
+
+    async def test_hides_the_workspaces_of_a_tutor_who_archived_the_student(
+        self, client, workspace_with_member, rostered_student, student_credentials
+    ):
+        await client.patch(f"/api/students/{rostered_student}/archive")
+        await client.post("/api/auth/login", json=student_credentials)
+
+        assert (await client.get("/api/workspaces")).json()["totalElements"] == 0
+
 
 class TestGetWorkspace:
     async def test_returns_the_workspace(self, client, workspace):

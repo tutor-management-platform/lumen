@@ -1,16 +1,16 @@
 from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
 from lumen.workspace.infrastructure.db.mappers import workspace_mapper
-from lumen.workspace.infrastructure.db.models import WorkspaceModel
+from lumen.workspace.infrastructure.db.models import WorkspaceMembershipModel, WorkspaceModel
 
 
-def _filters(tutor_id: UserId, status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
-    filters: list[ColumnElement[bool]] = [WorkspaceModel.tutor_id == tutor_id]
+def _filters(ids: list[WorkspaceId], status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
+    filters: list[ColumnElement[bool]] = [WorkspaceModel.id.in_(ids)]
     if status is not None:
         filters.append(WorkspaceModel.status == status.value)
     return filters
@@ -35,14 +35,16 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         model = await self.session.get(WorkspaceModel, workspace_id)
         return workspace_mapper.to_domain(model) if model else None
 
-    async def list_by_tutor(
-        self, tutor_id: UserId, status: WorkspaceStatus | None, limit: int, offset: int
+    async def list_by_ids(
+        self, ids: list[WorkspaceId], status: WorkspaceStatus | None, limit: int, offset: int
     ) -> list[Workspace]:
+        if not ids:
+            return []
         models = (
             (
                 await self.session.execute(
                     select(WorkspaceModel)
-                    .where(*_filters(tutor_id, status))
+                    .where(*_filters(ids, status))
                     .order_by(WorkspaceModel.created_at.desc())
                     .limit(limit)
                     .offset(offset)
@@ -52,6 +54,15 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
             .all()
         )
         return [workspace_mapper.to_domain(model) for model in models]
+
+    async def count_by_ids(self, ids: list[WorkspaceId], status: WorkspaceStatus | None) -> int:
+        if not ids:
+            return 0
+        return (
+            await self.session.execute(
+                select(func.count()).select_from(WorkspaceModel).where(*_filters(ids, status))
+            )
+        ).scalar_one()
 
     async def get_workspace_ids_by_tutor(self, tutor_id: UserId) -> list[WorkspaceId]:
         ids = (
@@ -65,36 +76,23 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         )
         return [WorkspaceId(id) for id in ids]
 
-    async def get_workspace_ids_by_student(self, student_id: UserId) -> list[WorkspaceId]:
-        from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
-        from lumen.workspace.infrastructure.db.models.workspace import WorkspaceMembershipModel
-
+    async def get_workspace_ids_by_members(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceId]:
+        if not tutor_student_ids:
+            return []
         ids = (
             (
                 await self.session.execute(
-                    select(WorkspaceModel.id)
-                    .join(
-                        WorkspaceMembershipModel,
-                        WorkspaceMembershipModel.workspace_id == WorkspaceModel.id,
-                    )
-                    .join(
-                        TutorStudentModel,
-                        TutorStudentModel.id == WorkspaceMembershipModel.tutor_student_id,
-                    )
+                    select(WorkspaceMembershipModel.workspace_id)
                     .where(
-                        TutorStudentModel.student_id == student_id,
+                        WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
                         WorkspaceMembershipModel.removed_at.is_(None),
                     )
+                    .distinct()
                 )
             )
             .scalars()
             .all()
         )
         return [WorkspaceId(id) for id in ids]
-
-    async def count_by_tutor(self, tutor_id: UserId, status: WorkspaceStatus | None) -> int:
-        return (
-            await self.session.execute(
-                select(func.count()).select_from(WorkspaceModel).where(*_filters(tutor_id, status))
-            )
-        ).scalar_one()

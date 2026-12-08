@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Response, status
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.presentation.api import CurrentTutorId
+from lumen.identity.presentation.api.dependencies import CurrentClaims
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, WorkspaceId
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.presentation.api.dependencies import (
@@ -48,12 +49,12 @@ async def create_workspace(
 
 @router.get("")
 async def get_workspaces(
-    tutor_id: CurrentTutorId,
+    claims: CurrentClaims,
     page_request: PageRequestDep,
     use_case: GetWorkspacesUseCaseDep,
     status_filter: Annotated[WorkspaceStatus | None, Query(alias="status")] = None,
 ) -> PageResponse[WorkspaceSummaryResponse]:
-    page = await use_case(tutor_id, status_filter, page_request)
+    page = await use_case(claims, status_filter, page_request)
     return PageResponse.of(
         [WorkspaceSummaryResponse.model_validate(item) for item in page.content],
         page_request,

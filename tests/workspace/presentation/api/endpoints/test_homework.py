@@ -53,6 +53,15 @@ class TestHomeworkEndpoints:
         assert response.status_code == 200
         assert response.json()["totalElements"] >= 1
 
+    async def test_answers_404_for_the_homeworks_of_a_foreign_workspace(self, client, homework):
+        other = {"email": "eve@lumen.io", "password": "s3cret-password"}
+        await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"})
+        await client.post("/api/auth/login", json=other)
+
+        response = await client.get(f"/api/homeworks?workspaceId={homework['workspaceId']}")
+
+        assert response.status_code == 404
+
     async def test_update_homework(self, client, signed_in, homework):
         response = await client.patch(
             f"/api/homeworks/{homework['id']}",

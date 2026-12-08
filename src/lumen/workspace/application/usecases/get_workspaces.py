@@ -1,19 +1,29 @@
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.shared.domain.ids import UserId
+from lumen.core.usecase import UseCase
+from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.shared.domain.ids import WorkspaceId
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
 
 
 class GetWorkspacesUseCase:
-    def __init__(self, workspace_repo: WorkspaceRepository) -> None:
+    def __init__(
+        self,
+        workspace_repo: WorkspaceRepository,
+        get_accessible_workspace_ids: UseCase[[AccessClaims], list[WorkspaceId]],
+    ) -> None:
         self.workspace_repo = workspace_repo
+        self.get_accessible_workspace_ids = get_accessible_workspace_ids
 
     async def __call__(
-        self, tutor_id: UserId, status: WorkspaceStatus | None, page_request: PageRequest
+        self, claims: AccessClaims, status: WorkspaceStatus | None, page_request: PageRequest
     ) -> PageResponse[Workspace]:
-        total = await self.workspace_repo.count_by_tutor(tutor_id, status)
-        workspaces = await self.workspace_repo.list_by_tutor(
-            tutor_id, status, page_request.limit, page_request.offset
+        ids = await self.get_accessible_workspace_ids(claims)
+        if not ids:
+            return PageResponse.of([], page_request, 0)
+        total = await self.workspace_repo.count_by_ids(ids, status)
+        workspaces = await self.workspace_repo.list_by_ids(
+            ids, status, page_request.limit, page_request.offset
         )
         return PageResponse.of(workspaces, page_request, total)

@@ -10,6 +10,12 @@ from lumen.workspace.application.usecases.create_workspace import CreateWorkspac
 from lumen.workspace.application.usecases.detach_material_from_workspace import (
     DetachMaterialFromWorkspaceUseCase,
 )
+from lumen.workspace.application.usecases.get_accessible_workspace import (
+    GetAccessibleWorkspaceUseCase,
+)
+from lumen.workspace.application.usecases.get_accessible_workspace_ids import (
+    GetAccessibleWorkspaceIdsUseCase,
+)
 from lumen.workspace.application.usecases.get_membership_history import (
     GetMembershipHistoryUseCase,
 )
@@ -31,6 +37,8 @@ __all__ = [
     "AttachMaterialToWorkspaceUseCase",
     "CreateWorkspaceUseCase",
     "DetachMaterialFromWorkspaceUseCase",
+    "GetAccessibleWorkspaceIdsUseCase",
+    "GetAccessibleWorkspaceUseCase",
     "GetMembershipHistoryUseCase",
     "GetWorkspaceMaterialsUseCase",
     "GetWorkspaceMembersUseCase",
