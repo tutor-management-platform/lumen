@@ -27,6 +27,7 @@ from lumen.student.application.usecases import (
     GetInvitationsUseCase,
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
+    GetTutorStudentIdsByStudentUseCase,
     InviteStudentUseCase,
     ResendInvitationUseCase,
     RevokeInvitationUseCase,
@@ -79,6 +80,18 @@ def get_student_detail_use_case(
 StudentDetailUseCaseDep = Annotated[
     UseCase[[UserId, TutorStudentId], StudentEntry],
     Depends(get_student_detail_use_case),
+]
+
+
+def get_tutor_student_ids_by_student_use_case(
+    tutor_student_repo: TutorStudentRepositoryDep,
+) -> GetTutorStudentIdsByStudentUseCase:
+    return GetTutorStudentIdsByStudentUseCase(tutor_student_repo)
+
+
+GetTutorStudentIdsByStudentUseCaseDep = Annotated[
+    UseCase[[UserId], list[TutorStudentId]],
+    Depends(get_tutor_student_ids_by_student_use_case),
 ]
 
 
