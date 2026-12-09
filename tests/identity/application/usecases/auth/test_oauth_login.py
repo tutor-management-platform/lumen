@@ -325,7 +325,7 @@ class TestTokens:
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id)
+        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
 
 class TestUserInfo:

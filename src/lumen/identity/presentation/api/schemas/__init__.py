@@ -1,6 +1,8 @@
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     RegisterRequest,
 )
 from lumen.identity.presentation.api.schemas.integration import (
@@ -14,6 +16,8 @@ __all__ = [
     "IntegrationPermissionResponse",
     "IntegrationResponse",
     "LoginRequest",
+    "PasswordResetConfirmRequest",
+    "PasswordResetRequest",
     "RegisterRequest",
     "UserResponse",
     "UserUpdateRequest",

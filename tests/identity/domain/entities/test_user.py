@@ -93,6 +93,49 @@ class TestChangePassword:
 
         assert user.password_hash == "new-hash"
 
+    def test_keeps_the_token_version(self):
+        user = make_user()
+
+        user.change_password("new-hash")
+
+        assert user.token_version == 0
+
+
+class TestResetPassword:
+    def test_starts_at_token_version_zero(self):
+        assert make_user().token_version == 0
+
+    def test_replaces_the_hash(self):
+        user = make_user()
+
+        user.reset_password("new-hash")
+
+        assert user.password_hash == "new-hash"
+
+    def test_bumps_the_token_version_on_every_reset(self):
+        user = make_user()
+
+        user.reset_password("second-hash")
+        user.reset_password("third-hash")
+
+        assert user.token_version == 2
+
+    def test_touches_the_update_timestamp(self):
+        user = make_user()
+        before = datetime.now(UTC) - timedelta(hours=1)
+        user.updated_at = before
+
+        user.reset_password("new-hash")
+
+        assert user.updated_at > before
+
+    def test_sets_a_password_on_an_account_without_one(self):
+        user = make_user(password_hash=None)
+
+        user.reset_password("new-hash")
+
+        assert user.has_password
+
 
 class TestRecordLogin:
     def test_stores_the_moment_of_the_login(self):

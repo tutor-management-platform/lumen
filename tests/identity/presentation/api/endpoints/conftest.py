@@ -72,6 +72,14 @@ def google_returns(app, info):
 
 
 @pytest.fixture
+async def google_account(google_returns, client) -> None:
+    google_returns()
+    await client.get("/api/auth/callback/google")
+    await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+    client.cookies.clear()
+
+
+@pytest.fixture
 def google_is_unreachable(app):
     class FakeClient:
         async def start(self, request, redirect_uri):

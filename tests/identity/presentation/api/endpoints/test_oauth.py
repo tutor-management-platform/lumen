@@ -34,14 +34,6 @@ async def count_rows(table: str) -> int:
 
 
 @pytest.fixture
-async def google_account(google_returns, client) -> None:
-    google_returns()
-    await client.get("/api/auth/callback/google")
-    await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
-    client.cookies.clear()
-
-
-@pytest.fixture
 async def signup_started(google_returns, client) -> None:
     google_returns()
     await client.get("/api/auth/callback/google")
