@@ -7,11 +7,12 @@ from lumen.scheduling.presentation.api.schemas.lesson import (
     SetLessonAttendanceRequest,
     UpdateLessonRequest,
 )
-from lumen.scheduling.presentation.api.schemas.meeting import MeetingResponse
+from lumen.scheduling.presentation.api.schemas.meeting import CreateMeetingRequest, MeetingResponse
 
 __all__ = [
     "ChangeLessonStatusRequest",
     "CreateLessonRequest",
+    "CreateMeetingRequest",
     "LessonParticipantResponse",
     "LessonResponse",
     "LessonSummaryResponse",

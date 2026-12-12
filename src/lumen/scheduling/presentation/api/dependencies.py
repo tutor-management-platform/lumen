@@ -8,7 +8,12 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep, TutorProfileUseCaseDep
+from lumen.core.zoom.deps import ZoomClientDep
+from lumen.identity.presentation.api import (
+    GetGoogleAccessTokenUseCaseDep,
+    GetZoomAccessTokenUseCaseDep,
+    TutorProfileUseCaseDep,
+)
 from lumen.scheduling.application.dto import (
     BillableLesson,
     ChangeLessonStatusCommand,
@@ -31,7 +36,7 @@ from lumen.scheduling.application.usecases import (
     SetLessonAttendanceUseCase,
     UpdateLessonUseCase,
 )
-from lumen.scheduling.domain.entities import Lesson, LessonStatus
+from lumen.scheduling.domain.entities import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.interfaces.repositories import (
     LessonAttendanceRepository,
     LessonRepository,
@@ -40,7 +45,8 @@ from lumen.scheduling.infrastructure.db.repositories import (
     SqlAlchemyLessonAttendanceRepository,
     SqlAlchemyLessonRepository,
 )
-from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider
+from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider, ZoomMeetingProvider
+from lumen.scheduling.presentation.api.schemas.meeting import CreateMeetingRequest
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
 
@@ -64,11 +70,23 @@ LessonAttendanceRepositoryDep = Annotated[
 ]
 
 
-def get_meeting_provider(google: GoogleClientDep) -> MeetingProvider:
+def get_meeting_platform(body: CreateMeetingRequest) -> MeetingPlatform:
+    return body.platform
+
+
+MeetingPlatformDep = Annotated[MeetingPlatform, Depends(get_meeting_platform)]
+
+
+def get_google_meet_provider(google: GoogleClientDep) -> MeetingProvider:
     return GoogleMeetProvider(google)
 
 
-MeetingProviderDep = Annotated[MeetingProvider, Depends(get_meeting_provider)]
+def get_zoom_meeting_provider(zoom: ZoomClientDep) -> MeetingProvider:
+    return ZoomMeetingProvider(zoom)
+
+
+GoogleMeetProviderDep = Annotated[MeetingProvider, Depends(get_google_meet_provider)]
+ZoomMeetingProviderDep = Annotated[MeetingProvider, Depends(get_zoom_meeting_provider)]
 
 
 def get_create_lesson_use_case(
@@ -87,11 +105,18 @@ CreateLessonUseCaseDep = Annotated[
 
 
 def get_create_meeting_use_case(
+    platform: MeetingPlatformDep,
     uow: UowDep,
     get_google_access_token: GetGoogleAccessTokenUseCaseDep,
-    meeting_provider: MeetingProviderDep,
+    get_zoom_access_token: GetZoomAccessTokenUseCaseDep,
+    google_meet: GoogleMeetProviderDep,
+    zoom_meeting: ZoomMeetingProviderDep,
 ) -> CreateMeetingUseCase:
-    return CreateMeetingUseCase(uow, get_google_access_token, meeting_provider)
+    match platform:
+        case MeetingPlatform.GOOGLE_MEET:
+            return CreateMeetingUseCase(uow, get_google_access_token, google_meet, platform)
+        case MeetingPlatform.ZOOM:
+            return CreateMeetingUseCase(uow, get_zoom_access_token, zoom_meeting, platform)
 
 
 CreateMeetingUseCaseDep = Annotated[

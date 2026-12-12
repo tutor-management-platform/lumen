@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from typing import Literal, Self
 
@@ -11,7 +12,12 @@ from lumen.scheduling.application.dto import (
     SetLessonAttendanceCommand,
     UpdateLessonCommand,
 )
-from lumen.scheduling.domain.entities import AttendanceStatus, Lesson, LessonStatus
+from lumen.scheduling.domain.entities import (
+    AttendanceStatus,
+    Lesson,
+    LessonStatus,
+    MeetingPlatform,
+)
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import CurrencyCode, Money, MoneyAmount
@@ -24,7 +30,8 @@ class CreateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
+    meeting_platform: MeetingPlatform | None = None
+    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     price: MoneyAmount | None = None
@@ -36,13 +43,19 @@ class CreateLessonRequest(BaseSchema):
             raise ValueError("price and currency must be given together")
         return self
 
+    @model_validator(mode="after")
+    def _check_meeting_is_complete(self) -> Self:
+        _check_meeting(self.meeting_platform, self.meeting_id)
+        return self
+
     def to_command(self) -> CreateLessonCommand:
         return CreateLessonCommand(
             workspace_id=self.workspace_id,
             title=self.title,
             description=self.description,
             meeting_url=self.meeting_url,
-            google_meet_space=self.google_meet_space,
+            meeting_platform=self.meeting_platform,
+            meeting_id=self.meeting_id,
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=Money.of(self.price, self.currency),
@@ -56,7 +69,8 @@ class UpdateLessonRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    google_meet_space: str | None = Field(default=None, max_length=255, pattern=r"^spaces/[\w-]+$")
+    meeting_platform: MeetingPlatform | None = None
+    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
     price: MoneyAmount | None = None
@@ -69,11 +83,27 @@ class UpdateLessonRequest(BaseSchema):
             raise ValueError("price and currency must be given together")
         return self
 
+    @model_validator(mode="after")
+    def _check_meeting_is_complete(self) -> Self:
+        _check_meeting(self.meeting_platform, self.meeting_id)
+        return self
+
     def to_command(self) -> UpdateLessonCommand:
         changes = self.model_dump(exclude_unset=True, exclude={"price", "currency"})
         if "price" in self.model_fields_set:
             changes["price"] = Money.of(self.price, self.currency)
         return UpdateLessonCommand(**changes)
+
+
+def _check_meeting(platform: MeetingPlatform | None, meeting_id: str | None) -> None:
+    if (platform is None) != (meeting_id is None):
+        raise ValueError("meeting platform and meeting id must be given together")
+    if platform is None or meeting_id is None:
+        return
+
+    pattern = {MeetingPlatform.GOOGLE_MEET: r"spaces/[\w-]+", MeetingPlatform.ZOOM: r"\d+"}
+    if not re.fullmatch(pattern[platform], meeting_id):
+        raise ValueError(f"{meeting_id} is not a {platform} meeting id")
 
 
 class ChangeLessonStatusRequest(BaseSchema):

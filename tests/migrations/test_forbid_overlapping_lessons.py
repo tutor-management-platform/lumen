@@ -1,11 +1,6 @@
 from datetime import UTC, datetime
 
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-from lumen.scheduling.domain.entities import Lesson
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
-from lumen.shared.domain.ids import UserId
+import sqlalchemy as sa
 
 PREVIOUS_REVISION = "53184a7c4e71"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
@@ -13,18 +8,28 @@ START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 
 async def test_names_the_lessons_that_already_overlap(session, alembic):
     alembic("downgrade", PREVIOUS_REVISION)
-    tutor = User(email="tutor@lumen.io", password_hash="hashed", full_name="Ada", role=Role.TUTOR)
-    await SqlAlchemyUserRepository(session).create(tutor)
-    lessons = SqlAlchemyLessonRepository(session)
-    first = Lesson(tutor_id=UserId(tutor.id), scheduled_start=START, duration_minutes=60)
-    second = Lesson(tutor_id=UserId(tutor.id), scheduled_start=START, duration_minutes=30)
-    await lessons.create(first)
-    await lessons.create(second)
+    tutor_id = (
+        await session.execute(
+            sa.text(
+                'INSERT INTO "user" (email, password_hash, full_name, role) '
+                "VALUES ('tutor@lumen.io', 'hashed', 'Ada', 'TUTOR') RETURNING id"
+            )
+        )
+    ).scalar_one()
+    first, second = (
+        await session.execute(
+            sa.text(
+                "INSERT INTO lesson (tutor_id, scheduled_start, duration_minutes) "
+                "VALUES (:tutor, :start, 60), (:tutor, :start, 30) RETURNING id"
+            ),
+            {"tutor": tutor_id, "start": START},
+        )
+    ).scalars()
     await session.commit()
 
     result = alembic("upgrade", "head", check=False)
 
     assert result.returncode != 0
     assert "1 pairs already overlap" in result.stderr
-    assert str(first.id) in result.stderr
-    assert str(second.id) in result.stderr
+    assert str(first) in result.stderr
+    assert str(second) in result.stderr

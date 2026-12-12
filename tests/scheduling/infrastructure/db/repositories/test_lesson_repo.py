@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.errors import ResourceConflictError
-from lumen.scheduling.domain.entities import LessonStatus
+from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
 from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -64,15 +64,24 @@ class TestSave:
         assert loaded.status is LessonStatus.CANCELLED
         assert loaded.chargeable is True
 
-    async def test_round_trips_the_google_meet_space(self, lessons, make_lesson):
-        lesson = make_lesson(google_meet_space="spaces/jQCFfuBOdN5z")
+    @pytest.mark.parametrize(
+        ("platform", "meeting_id"),
+        [(MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"), (MeetingPlatform.ZOOM, "857460")],
+        ids=["google-meet", "zoom"],
+    )
+    async def test_round_trips_the_generated_meeting(
+        self, lessons, make_lesson, platform, meeting_id
+    ):
+        lesson = make_lesson(meeting_platform=platform, meeting_id=meeting_id)
 
         await lessons.create(lesson)
+        loaded = await lessons.get_by_id(lesson.id)
 
-        assert (await lessons.get_by_id(lesson.id)).google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert loaded.meeting_platform is platform
+        assert loaded.meeting_id == meeting_id
 
-    async def test_an_update_keeps_the_google_meet_space(self, lessons, make_lesson):
-        lesson = make_lesson(google_meet_space="spaces/jQCFfuBOdN5z")
+    async def test_an_update_keeps_the_generated_meeting(self, lessons, make_lesson):
+        lesson = make_lesson(meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
         await lessons.create(lesson)
         loaded = await lessons.get_by_id(lesson.id)
 
@@ -87,7 +96,9 @@ class TestSave:
         )
         await lessons.update(loaded)
 
-        assert (await lessons.get_by_id(lesson.id)).google_meet_space == "spaces/jQCFfuBOdN5z"
+        loaded = await lessons.get_by_id(lesson.id)
+        assert loaded.meeting_platform is MeetingPlatform.ZOOM
+        assert loaded.meeting_id == "85746065432"
 
     async def test_keeps_a_missing_price_empty(self, lessons, lesson):
         await lessons.create(lesson)
