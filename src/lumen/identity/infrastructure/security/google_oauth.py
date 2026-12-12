@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from typing import Any
 
 from authlib.integrations.starlette_client import OAuth
@@ -9,14 +8,13 @@ from lumen.core.config import GOOGLE_METADATA_URL, Settings
 from lumen.core.errors import AuthenticationError
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.security.oauth_consent import OAuthConsentClient
+from lumen.identity.infrastructure.security.oauth_consent import OAuthConsentClient, token_expiry
 
 # TODO: move to dedicated enum
 PROVIDER_NAME = "google"
 
 
-def build_oauth_registry(settings: Settings) -> OAuth:
-    oauth = OAuth()
+def register_google(oauth: OAuth, settings: Settings) -> None:
     oauth.register(
         name=PROVIDER_NAME,
         client_id=settings.google_client_id,
@@ -24,7 +22,6 @@ def build_oauth_registry(settings: Settings) -> OAuth:
         server_metadata_url=GOOGLE_METADATA_URL,
         client_kwargs={"scope": settings.google_scope, "code_challenge_method": "S256"},
     )
-    return oauth
 
 
 def to_user_info(claims: dict[str, Any], token: dict[str, Any]) -> OAuthUserInfo:
@@ -44,13 +41,9 @@ def to_user_info(claims: dict[str, Any], token: dict[str, Any]) -> OAuthUserInfo
         photo_url=claims.get("picture"),
         access_token=token.get("access_token"),
         refresh_token=token.get("refresh_token"),
-        token_expires_at=_expiry(token.get("expires_at")),
+        token_expires_at=token_expiry(token),
         scope=token.get("scope"),
     )
-
-
-def _expiry(expires_at: int | None) -> datetime | None:
-    return datetime.fromtimestamp(expires_at, UTC) if expires_at else None
 
 
 class GoogleOAuthClient(OAuthConsentClient):

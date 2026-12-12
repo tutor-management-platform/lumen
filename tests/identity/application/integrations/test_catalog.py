@@ -102,3 +102,20 @@ class TestBuildIntegrationCatalog:
         google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
 
         assert list(google.permissions) == [IntegrationPermission.MEET]
+
+    def test_zoom_reads_the_profile_when_connecting(self, settings):
+        zoom = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.ZOOM)
+
+        assert zoom.sign_in_scopes == ("user:read:user",)
+
+    def test_zoom_offers_only_meetings_with_the_configured_scope(self, settings):
+        zoom = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.ZOOM)
+
+        assert dict(zoom.permissions) == {
+            IntegrationPermission.ZOOM_MEETING: (settings.zoom_meeting_scope,)
+        }
+
+    def test_lists_google_before_zoom(self, settings):
+        catalog = IntegrationCatalog.build_integration_catalog(settings)
+
+        assert [item.provider for item in catalog] == [OAuthProvider.GOOGLE, OAuthProvider.ZOOM]
