@@ -59,7 +59,7 @@ class TestSave:
         assert await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
 
     async def test_round_trips_every_field(self, connections, make_connection, stored_user):
-        connection = make_connection(synced_calendar_id="primary")
+        connection = make_connection()
 
         await connections.create(connection)
         loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
@@ -72,7 +72,6 @@ class TestSave:
         assert loaded.refresh_token == "refresh-token"
         assert loaded.token_expires_at == connection.token_expires_at
         assert loaded.scope == "openid email profile"
-        assert loaded.synced_calendar_id == "primary"
 
     async def test_keeps_a_connection_without_tokens(self, connections, make_connection):
         await connections.create(

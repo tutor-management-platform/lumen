@@ -694,7 +694,10 @@ class TestCreateMeeting:
 
         assert response.status_code == 409
         integrations = (await client.get("/api/integrations")).json()
-        assert integrations[0]["permissions"] == [{"permission": "MEET", "enabled": False}]
+        assert integrations[0]["permissions"] == [
+            {"permission": "MEET", "enabled": False},
+            {"permission": "CALENDAR", "enabled": False},
+        ]
 
     async def test_never_borrows_another_tutors_google_account(self, client, meet_connected, meet):
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}

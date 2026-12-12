@@ -14,3 +14,7 @@ class IntegrationStatus(BaseModel):
     connected: bool
     account_email: Email | None
     permissions: list[PermissionStatus]
+
+
+class IntegrationPermissionsChanged(BaseModel):
+    provider: OAuthProvider

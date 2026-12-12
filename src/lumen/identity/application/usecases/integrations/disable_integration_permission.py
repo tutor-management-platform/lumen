@@ -3,6 +3,8 @@ from collections.abc import Mapping
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ExternalServiceError
+from lumen.core.outbox import Outbox
+from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
 from lumen.identity.application.integrations import IntegrationCatalog
 from lumen.identity.application.provider_token import ProviderTokenRevoker
 from lumen.identity.domain.entities import OAuthConnection
@@ -20,11 +22,13 @@ class DisableIntegrationPermissionUseCase:
         oauth_connection_repo: OAuthConnectionRepository,
         catalog: IntegrationCatalog,
         token_revokers: Mapping[OAuthProvider, ProviderTokenRevoker],
+        outbox: Outbox,
     ) -> None:
         self.uow = uow
         self.oauth_connection_repo = oauth_connection_repo
         self.catalog = catalog
         self.token_revokers = token_revokers
+        self.outbox = outbox
 
     async def __call__(
         self, user_id: UserId, provider: OAuthProvider, permission: IntegrationPermission
@@ -40,6 +44,7 @@ class DisableIntegrationPermissionUseCase:
             connection.clear_tokens()
 
         await self.oauth_connection_repo.update(connection)
+        await self.outbox.enqueue(user_id, IntegrationPermissionsChanged(provider=provider))
         await self.uow.commit()
 
     async def _revoke(self, connection: OAuthConnection) -> None:

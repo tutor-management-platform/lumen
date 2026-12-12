@@ -1,4 +1,6 @@
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
+from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.exceptions import OAuthAccountConflictError
@@ -7,9 +9,12 @@ from lumen.shared.domain.ids import UserId
 
 
 class LinkProviderAccountUseCase:
-    def __init__(self, uow: UnitOfWork, oauth_connection_repo: OAuthConnectionRepository) -> None:
+    def __init__(
+        self, uow: UnitOfWork, oauth_connection_repo: OAuthConnectionRepository, outbox: Outbox
+    ) -> None:
         self.uow = uow
         self.oauth_connection_repo = oauth_connection_repo
+        self.outbox = outbox
 
     async def __call__(self, user_id: UserId, info: OAuthUserInfo, requested_scope: str) -> None:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
@@ -23,6 +28,7 @@ class LinkProviderAccountUseCase:
             _grant(connection, info, requested_scope)
             await self.oauth_connection_repo.update(connection)
 
+        await self.outbox.enqueue(user_id, IntegrationPermissionsChanged(provider=info.provider))
         await self.uow.commit()
 
     async def _connect(self, user_id: UserId, info: OAuthUserInfo, requested_scope: str) -> None:

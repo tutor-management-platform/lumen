@@ -57,7 +57,7 @@ def connected(oauth_connection_repo, make_connection):
 
 @pytest.fixture
 def use_case(oauth_connection_repo, token_refresher) -> GetGoogleAccessTokenUseCase:
-    return GetGoogleAccessTokenUseCase(oauth_connection_repo, token_refresher, MEET_SCOPE)
+    return GetGoogleAccessTokenUseCase(oauth_connection_repo, token_refresher, (MEET_SCOPE,))
 
 
 class TestWithoutMeetAccess:
@@ -66,6 +66,16 @@ class TestWithoutMeetAccess:
 
     async def test_answers_none_without_the_meet_scope(self, use_case, connected, user):
         connected(scope="openid email profile")
+
+        assert await use_case(user.id) is None
+
+    async def test_answers_none_without_every_required_scope(
+        self, oauth_connection_repo, token_refresher, connected, user
+    ):
+        connected()
+        use_case = GetGoogleAccessTokenUseCase(
+            oauth_connection_repo, token_refresher, (MEET_SCOPE, "openid", "calendar")
+        )
 
         assert await use_case(user.id) is None
 

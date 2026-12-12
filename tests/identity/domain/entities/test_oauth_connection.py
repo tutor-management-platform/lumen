@@ -43,7 +43,6 @@ class TestCreation:
         assert connection.access_token is None
         assert connection.refresh_token is None
         assert connection.token_expires_at is None
-        assert connection.synced_calendar_id is None
 
     def test_rejects_an_empty_provider_user_id(self, user):
         with pytest.raises(ValidationError, match="provider_user_id"):
