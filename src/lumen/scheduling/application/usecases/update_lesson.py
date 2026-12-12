@@ -41,7 +41,8 @@ class UpdateLessonUseCase:
             scheduled_start=command.scheduled_start or lesson.scheduled_start,
             duration_minutes=command.duration_minutes or lesson.duration_minutes,
             price=changes.get("price", lesson.price),
-            google_meet_space=command.google_meet_space,
+            meeting_platform=command.meeting_platform,
+            meeting_id=command.meeting_id,
         )
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue(tutor_id, lesson.id)

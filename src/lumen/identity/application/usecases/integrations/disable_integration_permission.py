@@ -52,7 +52,7 @@ class DisableIntegrationPermissionUseCase:
         if token is None:
             return
         try:
-            await self.token_revokers[connection.provider].revoke(token)
+            await self.token_revokers[connection.provider].revoke_token(token)
         except ExternalServiceError as error:
             log.warning(
                 "Could not revoke the %s grant of user %s: %s",

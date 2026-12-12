@@ -11,10 +11,12 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailRenderer
 from lumen.core.email.deps import EmailSenderDep
 from lumen.core.errors import AccessDeniedError, AuthenticationError
+from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.ratelimit.deps import get_client_ip
 from lumen.core.usecase import UseCase
+from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
@@ -33,7 +35,7 @@ from lumen.identity.application.provider_token import (
 )
 from lumen.identity.application.templates import TEMPLATES
 from lumen.identity.application.usecases.auth import (
-    GetGoogleAccessTokenUseCase,
+    GetProviderAccessTokenUseCase,
     LoginUserUseCase,
     OAuthLoginUseCase,
     RefreshTokenUseCase,
@@ -77,10 +79,10 @@ from lumen.identity.infrastructure.security import (
     AuthCookieManager,
     FernetTokenEncryptor,
     GoogleOAuthClient,
-    GoogleTokenRefresher,
-    GoogleTokenRevoker,
     OAuthConsentClient,
+    OAuthTokenRefresher,
     PyJWTService,
+    ZoomOAuthClient,
 )
 from lumen.shared.domain.ids import UserId
 
@@ -114,6 +116,10 @@ def get_google_oauth_client(request: Request) -> GoogleOAuthClient:
     return GoogleOAuthClient(request.app.state.oauth)
 
 
+def get_zoom_oauth_client(request: Request, zoom: ZoomClientDep) -> ZoomOAuthClient:
+    return ZoomOAuthClient(request.app.state.oauth, zoom)
+
+
 def get_password_hasher() -> PasswordHasher:
     return Argon2PasswordHasher()
 
@@ -141,6 +147,7 @@ OAuthConnectionRepositoryDep = Annotated[
     OAuthConnectionRepository, Depends(get_oauth_connection_repository)
 ]
 GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
+ZoomOAuthClientDep = Annotated[ZoomOAuthClient, Depends(get_zoom_oauth_client)]
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
@@ -389,21 +396,29 @@ def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
 IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]
 
 
-def get_provider_token_refresher(google: GoogleClientDep) -> ProviderTokenRefresher:
-    return GoogleTokenRefresher(google)
+def get_token_refreshers(
+    google: GoogleClientDep, zoom: ZoomClientDep
+) -> Mapping[OAuthProvider, ProviderTokenRefresher]:
+    return {
+        OAuthProvider.GOOGLE: OAuthTokenRefresher(google),
+        OAuthProvider.ZOOM: OAuthTokenRefresher(zoom),
+    }
 
 
-ProviderTokenRefresherDep = Annotated[ProviderTokenRefresher, Depends(get_provider_token_refresher)]
+TokenRefreshersDep = Annotated[
+    Mapping[OAuthProvider, ProviderTokenRefresher], Depends(get_token_refreshers)
+]
 
 
 def get_google_access_token_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
-    token_refresher: ProviderTokenRefresherDep,
+    token_refreshers: TokenRefreshersDep,
     catalog: IntegrationCatalogDep,
-) -> GetGoogleAccessTokenUseCase:
-    return GetGoogleAccessTokenUseCase(
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
         oauth_connection_repo,
-        token_refresher,
+        token_refreshers[OAuthProvider.GOOGLE],
+        OAuthProvider.GOOGLE,
         catalog.get(OAuthProvider.GOOGLE).scopes_of(IntegrationPermission.MEET),
     )
 
@@ -414,22 +429,42 @@ GetGoogleAccessTokenUseCaseDep = Annotated[
 ]
 
 
-def get_google_calendar_token_use_case(
+def get_zoom_access_token_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
-    token_refresher: ProviderTokenRefresherDep,
+    token_refreshers: TokenRefreshersDep,
     catalog: IntegrationCatalogDep,
-) -> GetGoogleAccessTokenUseCase:
-    return GetGoogleAccessTokenUseCase(
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
         oauth_connection_repo,
-        token_refresher,
+        token_refreshers[OAuthProvider.ZOOM],
+        OAuthProvider.ZOOM,
+        catalog.get(OAuthProvider.ZOOM).scopes_of(IntegrationPermission.ZOOM_MEETING),
+    )
+
+
+GetZoomAccessTokenUseCaseDep = Annotated[
+    UseCase[[UserId], str | None],
+    Depends(get_zoom_access_token_use_case),
+]
+
+
+def get_google_calendar_token_use_case(
+    oauth_connection_repo: OAuthConnectionRepository,
+    google: GoogleClient,
+    catalog: IntegrationCatalog,
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
+        oauth_connection_repo,
+        OAuthTokenRefresher(google),
+        OAuthProvider.GOOGLE,
         catalog.get(OAuthProvider.GOOGLE).scopes_of(IntegrationPermission.CALENDAR),
     )
 
 
 def get_consent_clients(
-    google: GoogleOAuthClientDep,
+    google: GoogleOAuthClientDep, zoom: ZoomOAuthClientDep
 ) -> Mapping[OAuthProvider, OAuthConsentClient]:
-    return {OAuthProvider.GOOGLE: google}
+    return {OAuthProvider.GOOGLE: google, OAuthProvider.ZOOM: zoom}
 
 
 ConsentClientsDep = Annotated[
@@ -437,8 +472,10 @@ ConsentClientsDep = Annotated[
 ]
 
 
-def get_token_revokers(google: GoogleClientDep) -> Mapping[OAuthProvider, ProviderTokenRevoker]:
-    return {OAuthProvider.GOOGLE: GoogleTokenRevoker(google)}
+def get_token_revokers(
+    google: GoogleClientDep, zoom: ZoomClientDep
+) -> Mapping[OAuthProvider, ProviderTokenRevoker]:
+    return {OAuthProvider.GOOGLE: google, OAuthProvider.ZOOM: zoom}
 
 
 TokenRevokersDep = Annotated[

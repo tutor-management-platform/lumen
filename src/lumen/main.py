@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
+from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
@@ -19,7 +20,7 @@ from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
 from lumen.finance.presentation.api import router as finance_router
-from lumen.identity.infrastructure.security import build_oauth_registry
+from lumen.identity.infrastructure.security import register_google, register_zoom
 from lumen.identity.presentation.api import router as identity_router
 from lumen.material.presentation.api import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
@@ -66,7 +67,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         generate_unique_id_function=operation_id,
         lifespan=lifespan,
     )
-    app.state.oauth = build_oauth_registry(settings)
+    app.state.oauth = OAuth()
+    register_google(app.state.oauth, settings)
+    register_zoom(app.state.oauth, settings)
     app.state.limiter = bind_storage(settings)
 
     register_exception_handlers(app)

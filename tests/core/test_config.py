@@ -14,6 +14,8 @@ REQUIRED = [
     "SESSION_SECRET",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
+    "ZOOM_CLIENT_ID",
+    "ZOOM_CLIENT_SECRET",
     "OAUTH_TOKEN_ENCRYPTION_KEY",
     "EMAIL_BACKEND",
     "EMAIL_FROM",
@@ -151,6 +153,14 @@ class TestGoogleScopes:
             Settings(_env_file=None).google_meet_scope
             == "https://www.googleapis.com/auth/meetings.space.created"
         )
+
+
+class TestZoomScopes:
+    def test_reads_the_zoom_profile_on_connect_by_default(self, env):
+        assert Settings(_env_file=None).zoom_scope == "user:read:user"
+
+    def test_asks_to_create_meetings_by_default(self, env):
+        assert Settings(_env_file=None).zoom_meeting_scope == "meeting:write:meeting"
 
 
 class TestMeetRedirect:

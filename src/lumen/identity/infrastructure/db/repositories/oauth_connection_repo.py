@@ -42,14 +42,13 @@ class SqlAlchemyOAuthConnectionRepository(OAuthConnectionRepository):
         return self.mapper.to_domain(model) if model else None
 
     async def get_by_user_id(
-        self, user_id: UserId, provider: OAuthProvider
+        self, user_id: UserId, provider: OAuthProvider, *, for_update: bool = False
     ) -> OAuthConnection | None:
-        model = (
-            await self.session.execute(
-                select(OAuthConnectionModel).where(
-                    OAuthConnectionModel.user_id == user_id,
-                    OAuthConnectionModel.provider == provider.value,
-                )
-            )
-        ).scalar_one_or_none()
+        statement = select(OAuthConnectionModel).where(
+            OAuthConnectionModel.user_id == user_id,
+            OAuthConnectionModel.provider == provider.value,
+        )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        model = (await self.session.execute(statement)).scalar_one_or_none()
         return self.mapper.to_domain(model) if model else None

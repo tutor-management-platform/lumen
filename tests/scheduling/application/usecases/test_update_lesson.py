@@ -7,7 +7,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.scheduling.application.dto import UpdateLessonCommand
 from lumen.scheduling.application.usecases import UpdateLessonUseCase
-from lumen.scheduling.domain.entities import Lesson
+from lumen.scheduling.domain.entities import Lesson, MeetingPlatform
 from lumen.shared.domain.ids import LessonId
 from lumen.shared.domain.value_objects import Money
 
@@ -171,21 +171,24 @@ class TestUpdateLesson:
 
 
 class TestMeetingLink:
-    async def test_remembers_the_space_of_a_generated_link(self, use_case, tutor_id, lesson):
+    async def test_remembers_the_meeting_of_a_generated_link(self, use_case, tutor_id, lesson):
         updated = await use_case(
             tutor_id,
             lesson.id,
             UpdateLessonCommand(
-                meeting_url="https://meet.google.com/abc-mnop-xyz",
-                google_meet_space="spaces/jQCFfuBOdN5z",
+                meeting_url="https://us05web.zoom.us/j/85746065432?pwd=abc",
+                meeting_platform=MeetingPlatform.ZOOM,
+                meeting_id="85746065432",
             ),
         )
 
-        assert updated.google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert updated.meeting_platform is MeetingPlatform.ZOOM
+        assert updated.meeting_id == "85746065432"
 
-    async def test_keeps_a_typed_link_without_a_space(self, use_case, tutor_id, lesson):
+    async def test_keeps_a_typed_link_without_a_meeting(self, use_case, tutor_id, lesson):
         updated = await use_case(
             tutor_id, lesson.id, UpdateLessonCommand(meeting_url="https://zoom.us/j/1")
         )
 
-        assert updated.google_meet_space is None
+        assert updated.meeting_platform is None
+        assert updated.meeting_id is None

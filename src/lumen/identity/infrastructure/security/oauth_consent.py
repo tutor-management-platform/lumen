@@ -1,5 +1,6 @@
 from abc import abstractmethod
-from typing import Protocol
+from datetime import UTC, datetime
+from typing import Any, Protocol
 
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
@@ -15,3 +16,8 @@ class OAuthConsentClient(Protocol):
 
     @abstractmethod
     async def complete(self, request: Request) -> OAuthUserInfo: ...
+
+
+def token_expiry(token: dict[str, Any]) -> datetime | None:
+    expires_at = token.get("expires_at")
+    return datetime.fromtimestamp(expires_at, UTC) if expires_at else None

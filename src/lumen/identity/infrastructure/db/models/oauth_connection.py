@@ -11,7 +11,7 @@ class OAuthConnectionModel(Base):
     __tablename__ = "oauth_connection"
     __table_args__ = (
         UniqueConstraint("provider", "provider_user_id"),
-        CheckConstraint("provider IN ('GOOGLE')", name="provider"),
+        CheckConstraint("provider IN ('GOOGLE', 'ZOOM')", name="provider"),
     )
 
     id: Mapped[OAuthConnectionId] = mapped_column(

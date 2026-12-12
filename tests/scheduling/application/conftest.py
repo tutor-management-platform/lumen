@@ -93,6 +93,6 @@ def get_google_access_token() -> AsyncMock:
 def meeting_provider() -> AsyncMock:
     provider = AsyncMock(spec=MeetingProvider)
     provider.create_meeting.return_value = Meeting(
-        space_name="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
+        meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
     )
     return provider

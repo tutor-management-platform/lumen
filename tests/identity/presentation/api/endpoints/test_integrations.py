@@ -12,11 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
 from lumen.core.errors import ExternalServiceError
+from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.api.dependencies import get_token_revokers
+from lumen.identity.presentation.api.dependencies import get_token_revokers, get_zoom_oauth_client
 from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
 
@@ -66,7 +67,7 @@ class FakeRevoker:
         self.tokens: list[str] = []
         self.failure: Exception | None = None
 
-    async def revoke(self, token: str) -> None:
+    async def revoke_token(self, token: str) -> None:
         self.tokens.append(token)
         if self.failure:
             raise self.failure
@@ -241,7 +242,7 @@ class TestConnect:
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
 
     async def test_refuses_an_unknown_provider(self, offline_google, client, signed_in):
-        assert (await client.get("/api/integrations/ZOOM/connect")).status_code == 400
+        assert (await client.get("/api/integrations/MICROSOFT/connect")).status_code == 400
 
     async def test_refuses_an_unknown_permission(self, offline_google, client, signed_in):
         response = await client.get(CONNECT, params={"permission": "DRIVE"})
@@ -409,7 +410,7 @@ class TestCallback:
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
 
     async def test_refuses_an_unknown_provider(self, client, signed_in):
-        assert (await client.get("/api/integrations/ZOOM/callback")).status_code == 400
+        assert (await client.get("/api/integrations/MICROSOFT/callback")).status_code == 400
 
 
 class TestDisablePermission:
@@ -488,3 +489,134 @@ class TestDisablePermission:
 
     async def test_refuses_a_student(self, client, student):
         assert (await client.delete(MEET_PERMISSION)).status_code == 403
+
+
+ZOOM_SCOPE = "user:read:user meeting:write:meeting"
+ZOOM_CONNECT = "/api/integrations/ZOOM/connect"
+ZOOM_CALLBACK = "/api/integrations/ZOOM/callback"
+ZOOM_MEETING_PERMISSION = "/api/integrations/ZOOM/permissions/ZOOM_MEETING"
+
+
+def zoom(body: list[dict]) -> dict:
+    [entry] = [item for item in body if item["provider"] == "ZOOM"]
+    return entry
+
+
+@pytest.fixture
+def zoom_info() -> OAuthUserInfo:
+    return OAuthUserInfo(
+        provider=OAuthProvider.ZOOM,
+        provider_user_id="KDcuGIm1QgePTO8WbOqwIQ",
+        email="ada@zoom.example",
+        access_token="zoom-access",
+        refresh_token="zoom-refresh",
+        token_expires_at=utcnow() + timedelta(hours=1),
+        scope=ZOOM_SCOPE,
+    )
+
+
+@pytest.fixture
+def zoom_returns(app):
+    def stub(result: OAuthUserInfo | Exception) -> None:
+        class FakeClient:
+            async def complete(self, request):
+                if isinstance(result, Exception):
+                    raise result
+                return result
+
+        app.dependency_overrides[get_zoom_oauth_client] = FakeClient
+
+    return stub
+
+
+@pytest.fixture
+async def zoom_consent_started(client, signed_in) -> dict[str, str]:
+    await client.get(ZOOM_CONNECT)
+    return signed_in
+
+
+class TestZoom:
+    async def test_offers_zoom_next_to_google(self, client, signed_in):
+        body = (await client.get("/api/integrations")).json()
+
+        assert [entry["provider"] for entry in body] == ["GOOGLE", "ZOOM"]
+        assert zoom(body) == {
+            "provider": "ZOOM",
+            "connected": False,
+            "accountEmail": None,
+            "permissions": [{"permission": "ZOOM_MEETING", "enabled": False}],
+        }
+
+    async def test_sends_the_tutor_to_zoom_with_pkce(self, client, signed_in):
+        response = await client.get(ZOOM_CONNECT)
+
+        assert response.status_code == 302
+        location = urlparse(response.headers["location"])
+        query = parse_qs(location.query)
+        assert f"{location.scheme}://{location.netloc}{location.path}" == (
+            "https://zoom.us/oauth/authorize"
+        )
+        assert query["scope"] == [ZOOM_SCOPE]
+        assert query["code_challenge_method"] == ["S256"]
+        assert query["redirect_uri"] == ["http://test/api/integrations/ZOOM/callback"]
+
+    async def test_asks_zoom_for_nothing_google_specific(self, client, signed_in):
+        query = parse_qs(urlparse((await client.get(ZOOM_CONNECT)).headers["location"]).query)
+
+        assert "prompt" not in query
+        assert "access_type" not in query
+
+    async def test_links_zoom_to_the_tutor(
+        self, zoom_consent_started, zoom_returns, client, zoom_info
+    ):
+        zoom_returns(zoom_info)
+
+        response = await client.get(ZOOM_CALLBACK)
+
+        assert response.headers["location"] == f"{SETTINGS_PAGE}?connected=ZOOM"
+        entry = zoom((await client.get("/api/integrations")).json())
+        assert entry["connected"] is True
+        assert entry["accountEmail"] == "ada@zoom.example"
+        assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": True}]
+
+    async def test_keeps_the_google_link_apart(
+        self, zoom_consent_started, zoom_returns, client, store_connection, zoom_info
+    ):
+        await store_connection()
+        zoom_returns(zoom_info)
+
+        await client.get(ZOOM_CALLBACK)
+
+        body = (await client.get("/api/integrations")).json()
+        assert {"permission": "MEET", "enabled": True} in google(body)["permissions"]
+        assert zoom(body)["connected"] is True
+
+    async def test_sends_the_tutor_back_when_zoom_fails(
+        self, zoom_consent_started, zoom_returns, client
+    ):
+        zoom_returns(ExternalServiceError("Zoom answered 500 on GET /users/me"))
+
+        response = await client.get(ZOOM_CALLBACK)
+
+        assert response.status_code == 302
+        assert response.headers["location"].startswith(f"{SETTINGS_PAGE}?error=")
+        assert zoom((await client.get("/api/integrations")).json())["connected"] is False
+
+    async def test_turning_meetings_off_revokes_the_zoom_grant(self, app, client, store_connection):
+        await store_connection(
+            provider=OAuthProvider.ZOOM,
+            provider_user_id="KDcuGIm1QgePTO8WbOqwIQ",
+            provider_account_email="ada@zoom.example",
+            access_token="zoom-access",
+            refresh_token="zoom-refresh",
+            scope=ZOOM_SCOPE,
+        )
+        fake = FakeRevoker()
+        app.dependency_overrides[get_token_revokers] = lambda: {OAuthProvider.ZOOM: fake}
+
+        response = await client.delete(ZOOM_MEETING_PERMISSION)
+
+        assert response.status_code == 204
+        assert fake.tokens == ["zoom-refresh"]
+        entry = zoom((await client.get("/api/integrations")).json())
+        assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": False}]

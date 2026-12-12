@@ -35,7 +35,7 @@ class TestLastPermission:
 
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_awaited_once_with("1//0e-refresh")
+        revoker.revoke_token.assert_awaited_once_with("1//0e-refresh")
 
     async def test_revokes_with_the_access_token_when_no_refresh_token_is_stored(
         self, use_case, connected, revoker, user
@@ -44,7 +44,7 @@ class TestLastPermission:
 
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_awaited_once_with("ya29.access")
+        revoker.revoke_token.assert_awaited_once_with("ya29.access")
 
     async def test_forgets_the_tokens_and_the_scope(
         self, use_case, connected, oauth_connection_repo, uow, user
@@ -80,7 +80,7 @@ class TestLastPermission:
         self, use_case, connected, revoker, uow, user, failure
     ):
         connection = connected()
-        revoker.revoke.side_effect = failure
+        revoker.revoke_token.side_effect = failure
 
         await use_case(user.id, GOOGLE, MEET)
 
@@ -91,7 +91,7 @@ class TestLastPermission:
         self, use_case, connected, revoker, user, caplog
     ):
         connected()
-        revoker.revoke.side_effect = ExternalServiceError("Google answered 503")
+        revoker.revoke_token.side_effect = ExternalServiceError("Google answered 503")
 
         await use_case(user.id, GOOGLE, MEET)
 
@@ -122,7 +122,7 @@ class TestOtherPermissionsStayOn:
 
         assert connection.scope == f"openid email profile {CALENDAR_SCOPE}"
         assert connection.refresh_token == "1//0e-refresh"
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
 
 
 class TestPermissionsChanged:
@@ -142,7 +142,7 @@ class TestNothingToDisable:
     ):
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
         outbox.enqueue.assert_not_awaited()
         uow.commit.assert_not_awaited()
@@ -155,7 +155,7 @@ class TestNothingToDisable:
         await use_case(user.id, GOOGLE, MEET)
 
         assert connection.refresh_token == "1//0e-refresh"
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
         outbox.enqueue.assert_not_awaited()
 

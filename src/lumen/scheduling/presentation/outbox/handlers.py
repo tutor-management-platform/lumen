@@ -4,6 +4,7 @@ from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxHandler, OutboxMessage
 from lumen.core.outbox.deps import get_outbox
 from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
+from lumen.identity.domain.enums import OAuthProvider
 from lumen.scheduling.application.calendar import SetUpCalendar, SyncLessonCalendar
 from lumen.scheduling.presentation.outbox.dependencies import (
     get_set_up_calendar_use_case,
@@ -23,7 +24,9 @@ def outbox_handlers(google: GoogleClient, settings: Settings) -> dict[str, Outbo
         await use_case(UserId(message.aggregate_id))
 
     async def request_calendar_set_up(uow: UnitOfWork, message: OutboxMessage) -> None:
-        await get_outbox(uow.session).enqueue(message.aggregate_id, SetUpCalendar())
+        event = IntegrationPermissionsChanged.model_validate(message.payload)
+        if event.provider is OAuthProvider.GOOGLE:
+            await get_outbox(uow.session).enqueue(message.aggregate_id, SetUpCalendar())
 
     return {
         SyncLessonCalendar.__name__: sync_lesson_calendar,

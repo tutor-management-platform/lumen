@@ -1,10 +1,12 @@
 from datetime import UTC, datetime
 
 import pytest
+from authlib.integrations.starlette_client import OAuth
 
 from lumen.core.errors import AuthenticationError
 from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.security.google_oauth import build_oauth_registry, to_user_info
+from lumen.identity.infrastructure.security import register_google
+from lumen.identity.infrastructure.security.google_oauth import to_user_info
 
 CLAIMS = {
     "sub": "108371829371",
@@ -22,15 +24,17 @@ TOKEN = {
 }
 
 
-class TestRegistry:
-    def test_asks_google_for_the_scopes_the_profile_needs(self, settings):
-        client = build_oauth_registry(settings).create_client("google")
+class TestRegistration:
+    @pytest.fixture
+    def client(self, settings):
+        oauth = OAuth()
+        register_google(oauth, settings)
+        return oauth.create_client("google")
 
+    def test_asks_google_for_the_scopes_the_profile_needs(self, client):
         assert client.client_kwargs["scope"] == "openid email profile"
 
-    def test_binds_the_code_to_this_browser_with_pkce(self, settings):
-        client = build_oauth_registry(settings).create_client("google")
-
+    def test_binds_the_code_to_this_browser_with_pkce(self, client):
         assert client.client_kwargs["code_challenge_method"] == "S256"
 
 

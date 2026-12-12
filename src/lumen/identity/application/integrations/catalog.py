@@ -55,6 +55,15 @@ class IntegrationCatalog:
                         ),
                     },
                 ),
+                Integration(
+                    provider=OAuthProvider.ZOOM,
+                    sign_in_scopes=tuple(settings.zoom_scope.split()),
+                    permissions={
+                        IntegrationPermission.ZOOM_MEETING: tuple(
+                            settings.zoom_meeting_scope.split()
+                        ),
+                    },
+                ),
             ]
         )
 

@@ -8,7 +8,7 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.entities import TutorProfile
 from lumen.scheduling.application.dto import CreateLessonCommand
 from lumen.scheduling.application.usecases import CreateLessonUseCase
-from lumen.scheduling.domain.entities import LessonStatus
+from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
 from lumen.shared.domain.value_objects import Money
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
@@ -182,6 +182,7 @@ class TestCreateLesson:
 
 
 MEET = "https://meet.google.com/abc-mnop-xyz"
+ZOOM = "https://us05web.zoom.us/j/85746065432?pwd=abc"
 
 
 class TestMeetingLink:
@@ -189,7 +190,8 @@ class TestMeetingLink:
         created = await use_case(tutor_id, command)
 
         assert created.meeting_url is None
-        assert created.google_meet_space is None
+        assert created.meeting_platform is None
+        assert created.meeting_id is None
 
     @pytest.mark.parametrize("blank", ["", "   "])
     async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, blank):
@@ -202,23 +204,40 @@ class TestMeetingLink:
 
         assert created.meeting_url is None
 
-    async def test_stores_the_space_of_a_generated_link(
-        self, use_case, lesson_repo, tutor_id, command
+    @pytest.mark.parametrize(
+        ("meeting_url", "platform", "meeting_id"),
+        [
+            (MEET, MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"),
+            (ZOOM, MeetingPlatform.ZOOM, "85746065432"),
+        ],
+        ids=["google-meet", "zoom"],
+    )
+    async def test_stores_the_meeting_of_a_generated_link(
+        self, use_case, lesson_repo, tutor_id, command, meeting_url, platform, meeting_id
     ):
         created = await use_case(
             tutor_id,
             command.model_copy(
-                update={"meeting_url": MEET, "google_meet_space": "spaces/jQCFfuBOdN5z"}
+                update={
+                    "meeting_url": meeting_url,
+                    "meeting_platform": platform,
+                    "meeting_id": meeting_id,
+                }
             ),
         )
 
-        assert created.meeting_url == MEET
-        assert created.google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert created.meeting_url == meeting_url
+        assert created.meeting_platform is platform
+        assert created.meeting_id == meeting_id
         lesson_repo.create.assert_awaited_once_with(created)
 
-    async def test_ignores_a_space_without_a_link(self, use_case, tutor_id, command):
+    async def test_ignores_a_meeting_without_a_link(self, use_case, tutor_id, command):
         created = await use_case(
-            tutor_id, command.model_copy(update={"google_meet_space": "spaces/jQCFfuBOdN5z"})
+            tutor_id,
+            command.model_copy(
+                update={"meeting_platform": MeetingPlatform.ZOOM, "meeting_id": "85746065432"}
+            ),
         )
 
-        assert created.google_meet_space is None
+        assert created.meeting_platform is None
+        assert created.meeting_id is None

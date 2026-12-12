@@ -10,6 +10,6 @@ class GoogleMeetProvider(MeetingProvider):
     async def create_meeting(self, access_token: str) -> Meeting:
         space = await self.google.create_meet_space(access_token)
         try:
-            return Meeting(space_name=space["name"], url=space["meetingUri"])
+            return Meeting(meeting_id=space["name"], url=space["meetingUri"])
         except (KeyError, ValueError) as error:
             raise ExternalServiceError("Google Meet returned no meeting link") from error

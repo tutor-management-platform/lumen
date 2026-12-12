@@ -2,13 +2,12 @@ from lumen.core.config import Settings
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google import GoogleClient
 from lumen.core.outbox.deps import get_outbox
-from lumen.identity.application.usecases.auth import GetGoogleAccessTokenUseCase
+from lumen.identity.application.usecases.auth import GetProviderAccessTokenUseCase
 from lumen.identity.presentation.api.dependencies import (
     get_current_user_use_case,
     get_google_calendar_token_use_case,
     get_integration_catalog,
     get_oauth_connection_repository,
-    get_provider_token_refresher,
     get_token_encryptor,
     get_user_repository,
 )
@@ -31,10 +30,10 @@ def get_calendar_provider(google: GoogleClient) -> CalendarProvider:
 
 def get_calendar_token_use_case(
     uow: UnitOfWork, google: GoogleClient, settings: Settings
-) -> GetGoogleAccessTokenUseCase:
+) -> GetProviderAccessTokenUseCase:
     return get_google_calendar_token_use_case(
         get_oauth_connection_repository(uow.session, get_token_encryptor(settings)),
-        get_provider_token_refresher(google),
+        google,
         get_integration_catalog(settings),
     )
 
