@@ -24,6 +24,9 @@ from lumen.scheduling.infrastructure.db.models.lesson import LESSON_PERIOD
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 
 EXCLUSION_VIOLATION = "23P01"
+SCHEDULED_END = LessonModel.scheduled_start + func.make_interval(
+    0, 0, 0, 0, 0, LessonModel.duration_minutes
+)
 
 
 def _utc(moment: datetime) -> datetime:
@@ -37,15 +40,12 @@ def _filters(
     status: LessonStatus | None,
     workspace_id: WorkspaceId | None,
 ) -> list[ColumnElement[bool]]:
-    scheduled_end = LessonModel.scheduled_start + func.make_interval(
-        0, 0, 0, 0, 0, LessonModel.duration_minutes
-    )
     filters: list[ColumnElement[bool]] = [
         LessonModel.tutor_id == tutor_id,
         LessonModel.scheduled_start < end,
-        scheduled_end > start,
+        start < SCHEDULED_END,
     ]
-    ended = scheduled_end <= func.now()
+    ended = func.now() >= SCHEDULED_END
     if status is LessonStatus.SCHEDULED:
         filters.append(and_(LessonModel.status == status.value, ~ended))
     elif status is LessonStatus.COMPLETED:
@@ -159,3 +159,16 @@ class SqlAlchemyLessonRepository(LessonRepository):
             .all()
         )
         return [lesson_mapper.to_domain(model) for model in models]
+
+    async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonId]:
+        return list(
+            (
+                await self.session.execute(
+                    select(LessonModel.id).where(
+                        LessonModel.tutor_id == tutor_id,
+                        LessonModel.status != LessonStatus.CANCELLED.value,
+                        func.now() < SCHEDULED_END,
+                    )
+                )
+            ).scalars()
+        )

@@ -16,15 +16,15 @@ class GetGoogleAccessTokenUseCase:
         self,
         oauth_connection_repo: OAuthConnectionRepository,
         token_refresher: ProviderTokenRefresher,
-        required_scope: str,
+        required_scopes: tuple[str, ...],
     ) -> None:
         self.oauth_connection_repo = oauth_connection_repo
         self.token_refresher = token_refresher
-        self.required_scope = required_scope
+        self.required_scopes = required_scopes
 
     async def __call__(self, user_id: UserId) -> str | None:
         connection = await self.oauth_connection_repo.get_by_user_id(user_id, OAuthProvider.GOOGLE)
-        if connection is None or not connection.has_scope(self.required_scope):
+        if connection is None or not connection.has_scopes(self.required_scopes):
             return None
 
         expires_at = connection.token_expires_at

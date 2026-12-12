@@ -7,12 +7,13 @@ from lumen.scheduling.domain.entities import Lesson
 from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import UserId
 
-PREVIOUS_REVISION = "53184a7c4e71"
+OVERLAP_REVISION = "b7d41e9c2a5f"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 
 
 async def test_names_the_lessons_that_already_overlap(session, alembic):
-    alembic("downgrade", PREVIOUS_REVISION)
+    alembic("downgrade", OVERLAP_REVISION)
+    alembic("downgrade", f"{OVERLAP_REVISION}@-1")
     tutor = User(email="tutor@lumen.io", password_hash="hashed", full_name="Ada", role=Role.TUTOR)
     await SqlAlchemyUserRepository(session).create(tutor)
     lessons = SqlAlchemyLessonRepository(session)

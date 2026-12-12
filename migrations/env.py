@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 
 from lumen.core.config import get_settings
 from lumen.core.db.base import Base
+from lumen.core.outbox import model as outbox_model  # noqa: F401
 from lumen.finance.infrastructure.db import models as finance_models  # noqa: F401
 from lumen.identity.infrastructure.db import models as identity_models  # noqa: F401
 from lumen.material.infrastructure.db import models as material_models  # noqa: F401

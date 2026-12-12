@@ -98,7 +98,15 @@ class TestBuildIntegrationCatalog:
 
         assert google.scopes_of(IntegrationPermission.MEET) == (settings.google_meet_scope,)
 
-    def test_google_offers_only_meet(self, settings):
+    def test_calendar_asks_for_the_configured_scope(self, settings):
         google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
 
-        assert list(google.permissions) == [IntegrationPermission.MEET]
+        assert google.scopes_of(IntegrationPermission.CALENDAR) == (settings.google_calendar_scope,)
+
+    def test_google_offers_meet_and_calendar(self, settings):
+        google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
+
+        assert list(google.permissions) == [
+            IntegrationPermission.MEET,
+            IntegrationPermission.CALENDAR,
+        ]

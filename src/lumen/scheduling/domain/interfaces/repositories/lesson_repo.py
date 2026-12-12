@@ -31,3 +31,6 @@ class LessonRepository(Protocol):
 
     @abstractmethod
     async def list_billable(self, tutor_id: UserId, until: datetime) -> list[Lesson]: ...
+
+    @abstractmethod
+    async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonId]: ...

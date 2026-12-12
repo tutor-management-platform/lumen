@@ -330,6 +330,32 @@ class TestListBillable:
         assert await lessons.list_billable(other_tutor_id, SCHEDULED_START + DAY) == []
 
 
+class TestListUpcomingIds:
+    async def test_lists_the_lessons_still_ahead(self, lessons, make_lesson, tutor_id):
+        upcoming = make_lesson(scheduled_start=utcnow() + timedelta(days=1))
+        running = make_lesson(scheduled_start=utcnow() - timedelta(minutes=30))
+        await lessons.create(upcoming)
+        await lessons.create(running)
+
+        assert sorted(await lessons.list_upcoming_ids(tutor_id)) == sorted(
+            [upcoming.id, running.id]
+        )
+
+    async def test_skips_ended_and_cancelled_lessons(self, lessons, make_lesson, tutor_id):
+        await lessons.create(make_lesson(scheduled_start=utcnow() - timedelta(days=1)))
+        cancelled = make_lesson(scheduled_start=utcnow() + timedelta(days=1))
+        await lessons.create(cancelled)
+        cancelled.change_status(LessonStatus.CANCELLED)
+        await lessons.update(cancelled)
+
+        assert await lessons.list_upcoming_ids(tutor_id) == []
+
+    async def test_skips_lessons_of_other_tutors(self, lessons, make_lesson, other_tutor_id):
+        await lessons.create(make_lesson(scheduled_start=utcnow() + timedelta(days=1)))
+
+        assert await lessons.list_upcoming_ids(other_tutor_id) == []
+
+
 class TestOverlap:
     async def test_rejects_a_lesson_on_the_same_slot(self, lessons, make_lesson):
         booked = make_lesson()

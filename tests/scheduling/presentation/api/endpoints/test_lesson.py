@@ -694,7 +694,10 @@ class TestCreateMeeting:
 
         assert response.status_code == 409
         integrations = (await client.get("/api/integrations")).json()
-        assert integrations[0]["permissions"] == [{"permission": "MEET", "enabled": False}]
+        assert integrations[0]["permissions"] == [
+            {"permission": "MEET", "enabled": False},
+            {"permission": "CALENDAR", "enabled": False},
+        ]
 
     async def test_never_borrows_another_tutors_google_account(self, client, meet_connected, meet):
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
@@ -960,3 +963,64 @@ class TestLessonAttendance:
         client.cookies.clear()
 
         assert (await client.get(self.url(group_lesson))).status_code == 401
+
+
+async def sync_calendar_of_every_user() -> None:
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            sa.text(
+                "INSERT INTO calendar_sync (tutor_id, calendar_id) "
+                "SELECT id, 'lumen@group.calendar.google.com' FROM \"user\""
+            )
+        )
+
+
+async def queued_calendar_changes() -> list[UUID]:
+    async with get_engine().begin() as connection:
+        return list(
+            (
+                await connection.execute(
+                    sa.text("SELECT aggregate_id FROM outbox WHERE type = 'SyncLessonCalendar'")
+                )
+            ).scalars()
+        )
+
+
+class TestCalendarQueue:
+    async def test_leaves_the_queue_empty_without_a_synced_calendar(
+        self, client, signed_in, payload
+    ):
+        await client.post("/api/lessons", json=payload)
+
+        assert await queued_calendar_changes() == []
+
+    async def test_queues_a_created_lesson(self, client, signed_in, payload):
+        await sync_calendar_of_every_user()
+
+        created = (await client.post("/api/lessons", json=payload)).json()
+
+        assert await queued_calendar_changes() == [UUID(created["id"])]
+
+    async def test_queues_an_updated_lesson(self, client, lesson):
+        await sync_calendar_of_every_user()
+
+        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Past simple"})
+
+        assert await queued_calendar_changes() == [UUID(lesson["id"])]
+
+    async def test_queues_a_cancelled_lesson(self, client, lesson):
+        await sync_calendar_of_every_user()
+
+        await client.patch(
+            f"/api/lessons/{lesson['id']}/status",
+            json={"status": "CANCELLED", "chargeable": False},
+        )
+
+        assert await queued_calendar_changes() == [UUID(lesson["id"])]
+
+    async def test_queues_a_deleted_lesson(self, client, lesson):
+        await sync_calendar_of_every_user()
+
+        await client.delete(f"/api/lessons/{lesson['id']}")
+
+        assert await queued_calendar_changes() == [UUID(lesson["id"])]

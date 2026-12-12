@@ -21,7 +21,6 @@ class OAuthConnection(TimestampMixin):
     refresh_token: str | None = None
     token_expires_at: AwareDatetime | None = None
     scope: str | None = Field(default=None, max_length=512)
-    synced_calendar_id: str | None = Field(default=None, max_length=255)
 
     @property
     def scopes(self) -> list[str]:

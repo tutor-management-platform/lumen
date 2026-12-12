@@ -16,8 +16,8 @@ PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(uow, lesson_repo, get_workspace) -> UpdateLessonUseCase:
-    return UpdateLessonUseCase(uow, lesson_repo, get_workspace)
+def use_case(uow, lesson_repo, calendar_queue, get_workspace) -> UpdateLessonUseCase:
+    return UpdateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 @pytest.fixture
@@ -54,6 +54,13 @@ class TestUpdateLesson:
         assert updated.price == PRICE
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
+
+    async def test_queues_the_lesson_for_the_calendar(
+        self, use_case, calendar_queue, tutor_id, lesson
+    ):
+        await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
+
+        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
     async def test_keeps_the_fields_left_out(self, use_case, tutor_id, lesson):
         updated = await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
