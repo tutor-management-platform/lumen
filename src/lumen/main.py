@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
+import httpx
 from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,8 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from lumen.core.config import Settings, get_settings
 from lumen.core.email import LogEmailSender, SesClient, SesEmailSender
 from lumen.core.errors import register_exception_handlers
+from lumen.core.google.deps import get_google_client
+from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
 from lumen.finance.presentation.api import router as finance_router
@@ -21,6 +24,7 @@ from lumen.identity.infrastructure.security import register_google, register_zoo
 from lumen.identity.presentation.api import router as identity_router
 from lumen.material.presentation.api import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
+from lumen.scheduling.presentation.outbox import outbox_handlers as scheduling_outbox_handlers
 from lumen.student.presentation.api import router as student_router
 from lumen.workspace.presentation.api import router as workspace_router
 
@@ -47,6 +51,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.email = SesEmailSender(ses, settings)
             else:
                 app.state.email = LogEmailSender()
+            if settings.outbox_relay_enabled:
+                http_client = await stack.enter_async_context(httpx.AsyncClient(timeout=30))
+                google = get_google_client(http_client, settings)
+                handlers = scheduling_outbox_handlers(google, settings)
+                await stack.enter_async_context(relaying(settings, handlers))
             yield
 
     app = FastAPI(

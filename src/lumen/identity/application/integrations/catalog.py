@@ -50,6 +50,9 @@ class IntegrationCatalog:
                     sign_in_scopes=tuple(settings.google_scope.split()),
                     permissions={
                         IntegrationPermission.MEET: tuple(settings.google_meet_scope.split()),
+                        IntegrationPermission.CALENDAR: tuple(
+                            settings.google_calendar_scope.split()
+                        ),
                     },
                 ),
                 Integration(

@@ -1,0 +1,286 @@
+import json
+from datetime import timedelta
+from uuid import UUID
+
+import httpx
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lumen.core.config import get_settings
+from lumen.core.db.session import get_engine, get_session_factory
+from lumen.core.google import GoogleClient
+from lumen.core.outbox import OutboxRelay, SqlAlchemyOutbox
+from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
+from lumen.identity.domain.entities import OAuthConnection
+from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.infrastructure.security import FernetTokenEncryptor
+from lumen.scheduling.presentation.outbox import outbox_handlers
+from lumen.shared.domain.mixins import utcnow
+
+SIGN_IN_SCOPE = "openid email profile"
+CALENDAR_SCOPE = f"{SIGN_IN_SCOPE} https://www.googleapis.com/auth/calendar.app.created"
+CALENDAR_ID = "lumen@group.calendar.google.com"
+NEW_CALENDAR_ID = "fresh@group.calendar.google.com"
+
+
+class GoogleCalendarStub:
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self.calendar_id: str | None = None
+        self.events: dict[str, dict[str, object]] = {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.url.path == "/calendar/v3/calendars":
+            self.calendar_id = (CALENDAR_ID, NEW_CALENDAR_ID)[len(self.created_calendars) - 1]
+            return httpx.Response(200, json={"id": self.calendar_id, **json.loads(request.content)})
+        if request.url.path.split("/")[4] != self.calendar_id:
+            return httpx.Response(404, json={"error": {"message": "Not Found"}})
+        if request.method == "GET":
+            return httpx.Response(200, json={"id": self.calendar_id})
+        event_id = request.url.path.rsplit("/", 1)[1]
+        if request.method == "POST":
+            event = json.loads(request.content)
+            self.events[event["id"]] = event
+            return httpx.Response(200, json=event)
+        if request.method == "PATCH":
+            self.events[event_id] |= json.loads(request.content)
+            return httpx.Response(200, json=self.events[event_id])
+        self.events.pop(event_id)
+        return httpx.Response(204)
+
+    def calls(self, method: str) -> list[httpx.Request]:
+        return [request for request in self.requests if request.method == method]
+
+    def delete_calendar(self) -> None:
+        self.calendar_id = None
+        self.events = {}
+
+    @property
+    def created_calendars(self) -> list[httpx.Request]:
+        return [r for r in self.calls("POST") if r.url.path == "/calendar/v3/calendars"]
+
+
+@pytest.fixture
+def google_calendar() -> GoogleCalendarStub:
+    return GoogleCalendarStub()
+
+
+@pytest.fixture
+def relay(client, google_calendar) -> OutboxRelay:
+    google = GoogleClient(
+        httpx.AsyncClient(transport=httpx.MockTransport(google_calendar)), "client-id", "secret"
+    )
+    handlers = outbox_handlers(google, get_settings())
+    return OutboxRelay(get_session_factory(), handlers, timedelta(minutes=5))
+
+
+@pytest.fixture
+async def user_id(client, signed_in) -> UUID:
+    return UUID((await client.get("/api/users/me")).json()["id"])
+
+
+@pytest.fixture
+async def calendar_connected(user_id, test_env) -> None:
+    encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
+    async with AsyncSession(get_engine()) as session:
+        await SqlAlchemyOAuthConnectionRepository(session, encryptor).create(
+            OAuthConnection(
+                user_id=user_id,
+                provider=OAuthProvider.GOOGLE,
+                provider_user_id="108371829371",
+                access_token="ya29.access",
+                refresh_token="1//0e-refresh",
+                token_expires_at=utcnow() + timedelta(hours=1),
+                scope=CALENDAR_SCOPE,
+            )
+        )
+        await session.commit()
+
+
+@pytest.fixture
+async def lesson(client, signed_in) -> dict:
+    start = (utcnow() + timedelta(days=1)).isoformat()
+    response = await client.post(
+        "/api/lessons",
+        json={"title": "Past simple", "scheduledStart": start, "durationMinutes": 60},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+@pytest.fixture
+def permissions_changed(user_id):
+    async def announce() -> None:
+        async with AsyncSession(get_engine()) as session:
+            await SqlAlchemyOutbox(session).enqueue(
+                user_id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+            )
+            await session.commit()
+
+    return announce
+
+
+@pytest.fixture
+async def synced(relay, calendar_connected, lesson, permissions_changed) -> None:
+    await permissions_changed()
+    await relay()
+
+
+async def scalar(query: str) -> object:
+    async with get_engine().begin() as connection:
+        return (await connection.execute(sa.text(query))).scalar_one_or_none()
+
+
+async def grant_scope(scope: str) -> None:
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            sa.text("UPDATE oauth_connection SET scope = :scope"), {"scope": scope}
+        )
+
+
+async def open_messages() -> object:
+    return await scalar("SELECT count(*) FROM outbox WHERE status IN ('PENDING', 'PROCESSING')")
+
+
+def event_id(lesson: dict) -> str:
+    return UUID(lesson["id"]).hex
+
+
+class TestFirstSync:
+    async def test_creates_the_lumen_calendar(
+        self, relay, google_calendar, calendar_connected, lesson, permissions_changed
+    ):
+        await permissions_changed()
+
+        await relay()
+
+        created = google_calendar.requests[0]
+        assert json.loads(created.content) == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
+        assert await scalar("SELECT calendar_id FROM calendar_sync WHERE active") == CALENDAR_ID
+
+    async def test_sends_the_upcoming_lessons(self, google_calendar, synced, lesson):
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Past simple"
+        assert await open_messages() == 0
+
+    async def test_skips_a_tutor_without_calendar_access(
+        self, relay, google_calendar, lesson, permissions_changed
+    ):
+        await permissions_changed()
+
+        await relay()
+
+        assert google_calendar.requests == []
+        assert await scalar("SELECT count(*) FROM calendar_sync") == 0
+
+    async def test_leaves_the_set_up_to_a_calendar_task(
+        self, relay, google_calendar, calendar_connected, permissions_changed, user_id
+    ):
+        await permissions_changed()
+
+        await relay.relay_next()
+
+        assert google_calendar.requests == []
+        pending = await scalar(
+            "SELECT type || ':' || aggregate_id FROM outbox WHERE status = 'PENDING'"
+        )
+        assert pending == f"SetUpCalendar:{user_id}"
+
+
+class TestLaterChanges:
+    async def test_updates_the_event_of_an_edited_lesson(
+        self, relay, google_calendar, synced, client, lesson
+    ):
+        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+
+        await relay()
+
+        assert len(google_calendar.calls("PATCH")) == 1
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Present perfect"
+
+    async def test_removes_the_event_of_a_deleted_lesson(
+        self, relay, google_calendar, synced, client, lesson
+    ):
+        await client.delete(f"/api/lessons/{lesson['id']}")
+
+        await relay()
+
+        assert event_id(lesson) not in google_calendar.events
+
+    async def test_removes_the_event_of_a_cancelled_lesson(
+        self, relay, google_calendar, synced, client, lesson
+    ):
+        await client.patch(
+            f"/api/lessons/{lesson['id']}/status",
+            json={"status": "CANCELLED", "chargeable": False},
+        )
+
+        await relay()
+
+        assert event_id(lesson) not in google_calendar.events
+
+    async def test_leaves_google_alone_when_nothing_changed(self, relay, google_calendar, synced):
+        sent = len(google_calendar.requests)
+
+        await relay()
+
+        assert len(google_calendar.requests) == sent
+
+
+class TestDeletedCalendar:
+    async def test_moves_the_lessons_into_a_new_calendar(
+        self, relay, google_calendar, synced, client, lesson
+    ):
+        google_calendar.delete_calendar()
+        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+
+        await relay()
+
+        assert len(google_calendar.created_calendars) == 2
+        assert await scalar("SELECT calendar_id FROM calendar_sync WHERE active") == NEW_CALENDAR_ID
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Present perfect"
+        assert await open_messages() == 0
+
+
+class TestRevokedAccess:
+    async def test_pauses_the_sync_without_calling_google(
+        self, relay, google_calendar, synced, permissions_changed
+    ):
+        sent = len(google_calendar.requests)
+        await grant_scope(SIGN_IN_SCOPE)
+        await permissions_changed()
+
+        await relay()
+
+        assert len(google_calendar.requests) == sent
+        assert await scalar("SELECT active FROM calendar_sync") is False
+
+    async def test_pauses_on_the_next_lesson_change_too(
+        self, relay, google_calendar, synced, client, lesson
+    ):
+        sent = len(google_calendar.requests)
+        await grant_scope(SIGN_IN_SCOPE)
+        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+
+        await relay()
+
+        assert len(google_calendar.requests) == sent
+        assert await scalar("SELECT active FROM calendar_sync") is False
+
+    async def test_resumes_into_the_same_calendar(
+        self, relay, google_calendar, synced, client, lesson, permissions_changed
+    ):
+        await grant_scope(SIGN_IN_SCOPE)
+        await permissions_changed()
+        await relay()
+        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+
+        await grant_scope(CALENDAR_SCOPE)
+        await permissions_changed()
+        await relay()
+
+        assert len(google_calendar.created_calendars) == 1
+        assert await scalar("SELECT active FROM calendar_sync") is True
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Present perfect"

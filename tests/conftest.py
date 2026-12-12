@@ -44,6 +44,7 @@ TEST_ENV = {
     "EMAIL_BACKEND": "log",
     "EMAIL_FROM": "Lumen <no-reply@localhost>",
     "FRONTEND_URL": "http://localhost:5173",
+    "OUTBOX_RELAY_ENABLED": "false",
 }
 
 CONTAINER_FIXTURES = frozenset(
@@ -149,6 +150,8 @@ async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncS
     )
     engine = create_async_engine(url)
     try:
+        async with engine.begin() as connection:
+            await connection.execute(sa.text("TRUNCATE TABLE outbox"))
         async with AsyncSession(engine, expire_on_commit=False) as db_session:
             yield db_session
             await db_session.rollback()
@@ -299,6 +302,8 @@ def app(
 @pytest.fixture
 async def client(app) -> AsyncIterator[httpx.AsyncClient]:
     try:
+        async with get_engine().begin() as connection:
+            await connection.execute(sa.text("TRUNCATE TABLE outbox"))
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as api_client:

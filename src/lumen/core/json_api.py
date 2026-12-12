@@ -61,7 +61,8 @@ class JsonApiClient:
             )
             raise error_type(
                 f"{self.service} answered {error.response.status_code} on {method} {url}: "
-                f"{_reason(error.response)}"
+                f"{_reason(error.response)}",
+                error.response.status_code,
             ) from error
         except httpx.HTTPError as error:
             raise ExternalServiceError(

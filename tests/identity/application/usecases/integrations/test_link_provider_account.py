@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.usecases.integrations import LinkProviderAccountUseCase
 from lumen.identity.domain.entities import OAuthConnection
@@ -30,8 +31,8 @@ def info() -> OAuthUserInfo:
 
 
 @pytest.fixture
-def use_case(uow, oauth_connection_repo) -> LinkProviderAccountUseCase:
-    return LinkProviderAccountUseCase(uow, oauth_connection_repo)
+def use_case(uow, oauth_connection_repo, outbox) -> LinkProviderAccountUseCase:
+    return LinkProviderAccountUseCase(uow, oauth_connection_repo, outbox)
 
 
 @pytest.fixture
@@ -113,6 +114,28 @@ class TestReconnection:
         await use_case(user.id, info.model_copy(update={"scope": f"{MEET} {CALENDAR_SCOPE}"}), MEET)
 
         assert not own_connection.has_scope(CALENDAR_SCOPE)
+
+
+class TestPermissionsChanged:
+    async def test_announces_a_first_connection(self, use_case, outbox, user, info):
+        await use_case(user.id, info, MEET)
+
+        outbox.enqueue.assert_awaited_once_with(
+            user.id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+        )
+
+    async def test_announces_a_reconnection(self, use_case, own_connection, outbox, user, info):
+        await use_case(user.id, info, MEET)
+
+        outbox.enqueue.assert_awaited_once_with(
+            user.id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+        )
+
+    async def test_announces_nothing_on_a_conflict(self, use_case, own_connection, outbox, info):
+        with pytest.raises(OAuthAccountConflictError):
+            await use_case(UserId(uuid4()), info, MEET)
+
+        outbox.enqueue.assert_not_awaited()
 
 
 class TestConflicts:

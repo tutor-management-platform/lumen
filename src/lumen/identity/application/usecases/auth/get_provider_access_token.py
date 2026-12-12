@@ -19,12 +19,12 @@ class GetProviderAccessTokenUseCase:
         oauth_connection_repo: OAuthConnectionRepository,
         token_refresher: ProviderTokenRefresher,
         provider: OAuthProvider,
-        required_scope: str,
+        required_scopes: tuple[str, ...],
     ) -> None:
         self.oauth_connection_repo = oauth_connection_repo
         self.token_refresher = token_refresher
         self.provider = provider
-        self.required_scope = required_scope
+        self.required_scopes = required_scopes
 
     async def __call__(self, user_id: UserId) -> str | None:
         connection = await self.oauth_connection_repo.get_by_user_id(user_id, self.provider)
@@ -60,7 +60,7 @@ class GetProviderAccessTokenUseCase:
         return token.access_token
 
     def _grants_access(self, connection: OAuthConnection | None) -> TypeGuard[OAuthConnection]:
-        return connection is not None and connection.has_scope(self.required_scope)
+        return connection is not None and connection.has_scopes(self.required_scopes)
 
 
 def _is_live(connection: OAuthConnection) -> bool:

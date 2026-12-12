@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google.deps import GoogleClientDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.usecase import UseCase
 from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.presentation.api import (
@@ -14,6 +15,7 @@ from lumen.identity.presentation.api import (
     GetZoomAccessTokenUseCaseDep,
     TutorProfileUseCaseDep,
 )
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.dto import (
     BillableLesson,
     ChangeLessonStatusCommand,
@@ -38,10 +40,12 @@ from lumen.scheduling.application.usecases import (
 )
 from lumen.scheduling.domain.entities import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.interfaces.repositories import (
+    CalendarSyncRepository,
     LessonAttendanceRepository,
     LessonRepository,
 )
 from lumen.scheduling.infrastructure.db.repositories import (
+    SqlAlchemyCalendarSyncRepository,
     SqlAlchemyLessonAttendanceRepository,
     SqlAlchemyLessonRepository,
 )
@@ -70,6 +74,22 @@ LessonAttendanceRepositoryDep = Annotated[
 ]
 
 
+def get_calendar_sync_repository(session: SessionDep) -> CalendarSyncRepository:
+    return SqlAlchemyCalendarSyncRepository(session)
+
+
+CalendarSyncRepositoryDep = Annotated[CalendarSyncRepository, Depends(get_calendar_sync_repository)]
+
+
+def get_lesson_calendar_queue(
+    calendar_sync_repo: CalendarSyncRepositoryDep, outbox: OutboxDep
+) -> LessonCalendarQueue:
+    return LessonCalendarQueue(calendar_sync_repo, outbox)
+
+
+LessonCalendarQueueDep = Annotated[LessonCalendarQueue, Depends(get_lesson_calendar_queue)]
+
+
 def get_meeting_platform(body: CreateMeetingRequest) -> MeetingPlatform:
     return body.platform
 
@@ -92,10 +112,11 @@ ZoomMeetingProviderDep = Annotated[MeetingProvider, Depends(get_zoom_meeting_pro
 def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
     get_profile: TutorProfileUseCaseDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
+    return CreateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace, get_profile)
 
 
 CreateLessonUseCaseDep = Annotated[
@@ -148,9 +169,10 @@ GetLessonUseCaseDep = Annotated[
 def get_update_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
 ) -> UpdateLessonUseCase:
-    return UpdateLessonUseCase(uow, lesson_repo, get_workspace)
+    return UpdateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 UpdateLessonUseCaseDep = Annotated[
@@ -160,9 +182,9 @@ UpdateLessonUseCaseDep = Annotated[
 
 
 def get_delete_lesson_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep
+    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
 ) -> DeleteLessonUseCase:
-    return DeleteLessonUseCase(uow, lesson_repo)
+    return DeleteLessonUseCase(uow, lesson_repo, calendar_queue)
 
 
 DeleteLessonUseCaseDep = Annotated[
@@ -172,9 +194,9 @@ DeleteLessonUseCaseDep = Annotated[
 
 
 def get_change_lesson_status_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep
+    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
 ) -> ChangeLessonStatusUseCase:
-    return ChangeLessonStatusUseCase(uow, lesson_repo)
+    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
 
 
 ChangeLessonStatusUseCaseDep = Annotated[

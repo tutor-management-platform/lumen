@@ -58,7 +58,7 @@ def connected(oauth_connection_repo, make_connection):
 @pytest.fixture
 def use_case(oauth_connection_repo, token_refresher) -> GetProviderAccessTokenUseCase:
     return GetProviderAccessTokenUseCase(
-        oauth_connection_repo, token_refresher, OAuthProvider.GOOGLE, MEET_SCOPE
+        oauth_connection_repo, token_refresher, OAuthProvider.GOOGLE, (MEET_SCOPE,)
     )
 
 
@@ -68,6 +68,19 @@ class TestWithoutMeetAccess:
 
     async def test_answers_none_without_the_meet_scope(self, use_case, connected, user):
         connected(scope="openid email profile")
+
+        assert await use_case(user.id) is None
+
+    async def test_answers_none_without_every_required_scope(
+        self, oauth_connection_repo, token_refresher, connected, user
+    ):
+        connected()
+        use_case = GetProviderAccessTokenUseCase(
+            oauth_connection_repo,
+            token_refresher,
+            OAuthProvider.GOOGLE,
+            (MEET_SCOPE, "openid", "calendar"),
+        )
 
         assert await use_case(user.id) is None
 
@@ -228,7 +241,7 @@ class TestOtherProvider:
             provider=OAuthProvider.ZOOM, scope="user:read:user meeting:write:meeting"
         )
         use_case = GetProviderAccessTokenUseCase(
-            oauth_connection_repo, token_refresher, OAuthProvider.ZOOM, "meeting:write:meeting"
+            oauth_connection_repo, token_refresher, OAuthProvider.ZOOM, ("meeting:write:meeting",)
         )
 
         assert await use_case(user.id) == "live-access"

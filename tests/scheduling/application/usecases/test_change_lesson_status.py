@@ -7,8 +7,8 @@ from lumen.scheduling.domain.entities import LessonStatus
 
 
 @pytest.fixture
-def use_case(uow, lesson_repo) -> ChangeLessonStatusUseCase:
-    return ChangeLessonStatusUseCase(uow, lesson_repo)
+def use_case(uow, lesson_repo, calendar_queue) -> ChangeLessonStatusUseCase:
+    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
 
 
 class TestChangeLessonStatus:
@@ -23,6 +23,15 @@ class TestChangeLessonStatus:
         assert changed.chargeable is True
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
+
+    async def test_queues_the_lesson_for_the_calendar(
+        self, use_case, calendar_queue, tutor_id, lesson
+    ):
+        command = ChangeLessonStatusCommand(status=LessonStatus.CANCELLED, chargeable=False)
+
+        await use_case(tutor_id, lesson.id, command)
+
+        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
     async def test_completes_the_lesson(self, use_case, tutor_id, lesson):
         command = ChangeLessonStatusCommand(status=LessonStatus.COMPLETED)

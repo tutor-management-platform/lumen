@@ -1,7 +1,7 @@
 """connect zoom and store the meeting platform of a lesson
 
 Revision ID: 0b374b8c314f
-Revises: 327c6756946d, b7d41e9c2a5f
+Revises: c4f8a1d2e9b7
 Create Date: 2026-12-12 01:30:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0b374b8c314f"
-down_revision: str | Sequence[str] | None = ("327c6756946d", "b7d41e9c2a5f")
+down_revision: str | Sequence[str] | None = "c4f8a1d2e9b7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

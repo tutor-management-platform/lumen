@@ -6,7 +6,7 @@ from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 
-PREVIOUS_REVISION = "327c6756946d"
+PREVIOUS_REVISION = "c4f8a1d2e9b7"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 
 
