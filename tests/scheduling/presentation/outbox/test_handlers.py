@@ -113,10 +113,10 @@ async def lesson(client, signed_in) -> dict:
 
 @pytest.fixture
 def permissions_changed(user_id):
-    async def announce() -> None:
+    async def announce(provider: OAuthProvider = OAuthProvider.GOOGLE) -> None:
         async with AsyncSession(get_engine()) as session:
             await SqlAlchemyOutbox(session).enqueue(
-                user_id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+                user_id, IntegrationPermissionsChanged(provider=provider)
             )
             await session.commit()
 
@@ -174,6 +174,17 @@ class TestFirstSync:
 
         assert google_calendar.requests == []
         assert await scalar("SELECT count(*) FROM calendar_sync") == 0
+
+    async def test_ignores_a_change_of_another_provider(
+        self, relay, google_calendar, calendar_connected, permissions_changed
+    ):
+        await permissions_changed(OAuthProvider.ZOOM)
+
+        await relay()
+
+        assert google_calendar.requests == []
+        assert await scalar("SELECT count(*) FROM calendar_sync") == 0
+        assert await open_messages() == 0
 
     async def test_leaves_the_set_up_to_a_calendar_task(
         self, relay, google_calendar, calendar_connected, permissions_changed, user_id
