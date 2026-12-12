@@ -23,8 +23,8 @@ def get_profile(tutor_id) -> AsyncMock:
 
 
 @pytest.fixture
-def use_case(uow, lesson_repo, get_workspace, get_profile) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
+def use_case(uow, lesson_repo, calendar_queue, get_workspace, get_profile) -> CreateLessonUseCase:
+    return CreateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace, get_profile)
 
 
 @pytest.fixture
@@ -42,6 +42,13 @@ class TestCreateLesson:
         assert created.status is LessonStatus.SCHEDULED
         lesson_repo.create.assert_awaited_once_with(created)
         uow.commit.assert_awaited_once()
+
+    async def test_queues_the_lesson_for_the_calendar(
+        self, use_case, calendar_queue, tutor_id, command
+    ):
+        created = await use_case(tutor_id, command)
+
+        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, created.id)
 
     async def test_leaves_a_standalone_lesson_unattached(self, use_case, tutor_id, command):
         created = await use_case(tutor_id, command)

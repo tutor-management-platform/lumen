@@ -14,6 +14,10 @@ from lumen.scheduling.application.usecases.reset_lesson_attendance import (
 from lumen.scheduling.application.usecases.set_lesson_attendance import (
     SetLessonAttendanceUseCase,
 )
+from lumen.scheduling.application.usecases.set_up_calendar import (
+    SetUpCalendarUseCase,
+)
+from lumen.scheduling.application.usecases.sync_lesson_calendar import SyncLessonCalendarUseCase
 from lumen.scheduling.application.usecases.update_lesson import UpdateLessonUseCase
 
 __all__ = [
@@ -27,5 +31,7 @@ __all__ = [
     "GetLessonsUseCase",
     "ResetLessonAttendanceUseCase",
     "SetLessonAttendanceUseCase",
+    "SetUpCalendarUseCase",
+    "SyncLessonCalendarUseCase",
     "UpdateLessonUseCase",
 ]

@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     google_scope: str = "openid email profile"
     google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
     google_calendar_scope: str = "https://www.googleapis.com/auth/calendar.app.created"
+    outbox_relay_enabled: bool = True
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
     oauth_signup_redirect_url: str = "http://localhost:5173/auth/choose-role"

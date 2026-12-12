@@ -42,6 +42,7 @@ TEST_ENV = {
     "EMAIL_BACKEND": "log",
     "EMAIL_FROM": "Lumen <no-reply@localhost>",
     "FRONTEND_URL": "http://localhost:5173",
+    "OUTBOX_RELAY_ENABLED": "false",
 }
 
 CONTAINER_FIXTURES = frozenset(
