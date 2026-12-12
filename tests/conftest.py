@@ -35,6 +35,8 @@ TEST_ENV = {
     "SESSION_SECRET": "session-secret-long-enough-for-signing",
     "GOOGLE_CLIENT_ID": "client-id",
     "GOOGLE_CLIENT_SECRET": "client-secret",
+    "ZOOM_CLIENT_ID": "zoom-client-id",
+    "ZOOM_CLIENT_SECRET": "zoom-client-secret",
     "OAUTH_TOKEN_ENCRYPTION_KEY": "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI=",
     "S3_ACCESS_KEY_ID": "test-access-key",
     "S3_SECRET_ACCESS_KEY": "test-secret-key",
