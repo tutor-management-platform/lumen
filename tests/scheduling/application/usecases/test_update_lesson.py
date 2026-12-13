@@ -7,7 +7,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.scheduling.application.dto import UpdateLessonCommand
 from lumen.scheduling.application.usecases import UpdateLessonUseCase
-from lumen.scheduling.domain.entities import Lesson
+from lumen.scheduling.domain.entities import Lesson, MeetingPlatform
 from lumen.shared.domain.ids import LessonId
 from lumen.shared.domain.value_objects import Money
 
@@ -16,8 +16,8 @@ PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
 @pytest.fixture
-def use_case(uow, lesson_repo, get_workspace) -> UpdateLessonUseCase:
-    return UpdateLessonUseCase(uow, lesson_repo, get_workspace)
+def use_case(uow, lesson_repo, calendar_queue, get_workspace) -> UpdateLessonUseCase:
+    return UpdateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 @pytest.fixture
@@ -54,6 +54,13 @@ class TestUpdateLesson:
         assert updated.price == PRICE
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
+
+    async def test_queues_the_lesson_for_the_calendar(
+        self, use_case, calendar_queue, tutor_id, lesson
+    ):
+        await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
+
+        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
     async def test_keeps_the_fields_left_out(self, use_case, tutor_id, lesson):
         updated = await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
@@ -164,21 +171,24 @@ class TestUpdateLesson:
 
 
 class TestMeetingLink:
-    async def test_remembers_the_space_of_a_generated_link(self, use_case, tutor_id, lesson):
+    async def test_remembers_the_meeting_of_a_generated_link(self, use_case, tutor_id, lesson):
         updated = await use_case(
             tutor_id,
             lesson.id,
             UpdateLessonCommand(
-                meeting_url="https://meet.google.com/abc-mnop-xyz",
-                google_meet_space="spaces/jQCFfuBOdN5z",
+                meeting_url="https://us05web.zoom.us/j/85746065432?pwd=abc",
+                meeting_platform=MeetingPlatform.ZOOM,
+                meeting_id="85746065432",
             ),
         )
 
-        assert updated.google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert updated.meeting_platform is MeetingPlatform.ZOOM
+        assert updated.meeting_id == "85746065432"
 
-    async def test_keeps_a_typed_link_without_a_space(self, use_case, tutor_id, lesson):
+    async def test_keeps_a_typed_link_without_a_meeting(self, use_case, tutor_id, lesson):
         updated = await use_case(
             tutor_id, lesson.id, UpdateLessonCommand(meeting_url="https://zoom.us/j/1")
         )
 
-        assert updated.google_meet_space is None
+        assert updated.meeting_platform is None
+        assert updated.meeting_id is None

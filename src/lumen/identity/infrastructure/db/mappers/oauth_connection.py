@@ -23,7 +23,6 @@ class OAuthConnectionMapper(BaseMapper[OAuthConnection, OAuthConnectionModel]):
             refresh_token=self.encryptor.decrypt(model.refresh_token_encrypted),
             token_expires_at=model.token_expires_at,
             scope=model.scope,
-            synced_calendar_id=model.synced_calendar_id,
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
@@ -39,7 +38,6 @@ class OAuthConnectionMapper(BaseMapper[OAuthConnection, OAuthConnectionModel]):
             "refresh_token_encrypted": self.encryptor.encrypt(entity.refresh_token),
             "token_expires_at": entity.token_expires_at,
             "scope": entity.scope,
-            "synced_calendar_id": entity.synced_calendar_id,
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
         }

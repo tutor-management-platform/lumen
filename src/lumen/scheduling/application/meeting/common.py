@@ -2,5 +2,5 @@ from pydantic import BaseModel
 
 
 class Meeting(BaseModel):
-    space_name: str
+    meeting_id: str
     url: str

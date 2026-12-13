@@ -1,13 +1,15 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
 
 from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
     RegisterUserCommand,
+    RequestPasswordResetCommand,
+    ResetPasswordCommand,
 )
 from lumen.identity.application.dto.user import ChangePasswordCommand
 from lumen.identity.presentation.api.dependencies import (
@@ -17,10 +19,14 @@ from lumen.identity.presentation.api.dependencies import (
     LoginUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
+    RequestPasswordResetUseCaseDep,
+    ResetPasswordUseCaseDep,
 )
 from lumen.identity.presentation.api.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     RegisterRequest,
 )
 from lumen.identity.presentation.api.v1 import oauth
@@ -78,6 +84,29 @@ async def change_password(
     use_case: ChangePasswordUseCaseDep,
 ) -> Response:
     await use_case(user_id, ChangePasswordCommand(**request.model_dump()))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
+@limit(requests=5, window=timedelta(hours=1))
+async def request_password_reset(
+    request: Request,
+    body: PasswordResetRequest,
+    use_case: RequestPasswordResetUseCaseDep,
+    background_tasks: BackgroundTasks,
+) -> Response:
+    background_tasks.add_task(use_case, RequestPasswordResetCommand(**body.model_dump()))
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+@limit(requests=10, window=timedelta(hours=1))
+async def confirm_password_reset(
+    request: Request,
+    body: PasswordResetConfirmRequest,
+    use_case: ResetPasswordUseCaseDep,
+) -> Response:
+    await use_case(ResetPasswordCommand(**body.model_dump()))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

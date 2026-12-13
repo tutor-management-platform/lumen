@@ -26,6 +26,19 @@ class RefreshTokenCommand(BaseModel):
     refresh_token: str = Field(min_length=1)
 
 
+class RequestPasswordResetCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+
+
+class ResetPasswordCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str

@@ -5,7 +5,7 @@ import pytest
 
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.identity.application.provider_token import ProviderAccessToken, ProviderTokenRefresher
-from lumen.identity.application.usecases.auth import GetGoogleAccessTokenUseCase
+from lumen.identity.application.usecases.auth import GetProviderAccessTokenUseCase
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.shared.domain.mixins import utcnow
@@ -56,8 +56,10 @@ def connected(oauth_connection_repo, make_connection):
 
 
 @pytest.fixture
-def use_case(oauth_connection_repo, token_refresher) -> GetGoogleAccessTokenUseCase:
-    return GetGoogleAccessTokenUseCase(oauth_connection_repo, token_refresher, MEET_SCOPE)
+def use_case(oauth_connection_repo, token_refresher) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
+        oauth_connection_repo, token_refresher, OAuthProvider.GOOGLE, (MEET_SCOPE,)
+    )
 
 
 class TestWithoutMeetAccess:
@@ -66,6 +68,19 @@ class TestWithoutMeetAccess:
 
     async def test_answers_none_without_the_meet_scope(self, use_case, connected, user):
         connected(scope="openid email profile")
+
+        assert await use_case(user.id) is None
+
+    async def test_answers_none_without_every_required_scope(
+        self, oauth_connection_repo, token_refresher, connected, user
+    ):
+        connected()
+        use_case = GetProviderAccessTokenUseCase(
+            oauth_connection_repo,
+            token_refresher,
+            OAuthProvider.GOOGLE,
+            (MEET_SCOPE, "openid", "calendar"),
+        )
 
         assert await use_case(user.id) is None
 
@@ -172,6 +187,65 @@ class TestRefresh:
         await use_case(user.id)
 
         assert connection.scope == f"openid email profile {MEET_SCOPE}"
+
+
+class TestConcurrentRefresh:
+    async def test_reads_a_live_token_without_locking(
+        self, use_case, connected, oauth_connection_repo, user
+    ):
+        connected()
+
+        await use_case(user.id)
+
+        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
+
+    async def test_locks_the_connection_before_refreshing(
+        self, use_case, connected, oauth_connection_repo, user
+    ):
+        connected(token_expires_at=utcnow() - timedelta(minutes=5))
+
+        await use_case(user.id)
+
+        oauth_connection_repo.get_by_user_id.assert_awaited_with(
+            user.id, OAuthProvider.GOOGLE, for_update=True
+        )
+
+    async def test_takes_the_token_another_request_refreshed_meanwhile(
+        self, use_case, oauth_connection_repo, make_connection, token_refresher, user
+    ):
+        oauth_connection_repo.get_by_user_id.side_effect = [
+            make_connection(token_expires_at=utcnow() - timedelta(minutes=5)),
+            make_connection(access_token="refreshed-meanwhile"),
+        ]
+
+        assert await use_case(user.id) == "refreshed-meanwhile"
+        token_refresher.refresh.assert_not_awaited()
+
+    async def test_answers_none_when_the_grant_vanished_meanwhile(
+        self, use_case, oauth_connection_repo, make_connection, token_refresher, user
+    ):
+        oauth_connection_repo.get_by_user_id.side_effect = [
+            make_connection(token_expires_at=utcnow() - timedelta(minutes=5)),
+            None,
+        ]
+
+        assert await use_case(user.id) is None
+        token_refresher.refresh.assert_not_awaited()
+
+
+class TestOtherProvider:
+    async def test_reads_the_connection_of_its_own_provider(
+        self, oauth_connection_repo, token_refresher, make_connection, user
+    ):
+        oauth_connection_repo.get_by_user_id.return_value = make_connection(
+            provider=OAuthProvider.ZOOM, scope="user:read:user meeting:write:meeting"
+        )
+        use_case = GetProviderAccessTokenUseCase(
+            oauth_connection_repo, token_refresher, OAuthProvider.ZOOM, ("meeting:write:meeting",)
+        )
+
+        assert await use_case(user.id) == "live-access"
+        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.ZOOM)
 
 
 class TestRevokedGrant:

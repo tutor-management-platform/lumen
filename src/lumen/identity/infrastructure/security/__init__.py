@@ -1,23 +1,21 @@
 from lumen.identity.infrastructure.security.cookie_manager import AuthCookieManager
-from lumen.identity.infrastructure.security.google_oauth import (
-    GoogleOAuthClient,
-    build_oauth_registry,
-)
-from lumen.identity.infrastructure.security.google_token_refresher import GoogleTokenRefresher
-from lumen.identity.infrastructure.security.google_token_revoker import GoogleTokenRevoker
+from lumen.identity.infrastructure.security.google_oauth import GoogleOAuthClient, register_google
 from lumen.identity.infrastructure.security.jwt_service import PyJWTService
 from lumen.identity.infrastructure.security.oauth_consent import OAuthConsentClient
+from lumen.identity.infrastructure.security.oauth_token_refresher import OAuthTokenRefresher
 from lumen.identity.infrastructure.security.password_hasher import Argon2PasswordHasher
 from lumen.identity.infrastructure.security.token_encryptor import FernetTokenEncryptor
+from lumen.identity.infrastructure.security.zoom_oauth import ZoomOAuthClient, register_zoom
 
 __all__ = [
     "Argon2PasswordHasher",
     "AuthCookieManager",
     "FernetTokenEncryptor",
     "GoogleOAuthClient",
-    "GoogleTokenRefresher",
-    "GoogleTokenRevoker",
     "OAuthConsentClient",
+    "OAuthTokenRefresher",
     "PyJWTService",
-    "build_oauth_registry",
+    "ZoomOAuthClient",
+    "register_google",
+    "register_zoom",
 ]

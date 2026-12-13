@@ -3,13 +3,16 @@ import pytest
 from lumen.core.errors import ExternalServiceError, InvalidStateError
 from lumen.scheduling.application.meeting import Meeting
 from lumen.scheduling.application.usecases import CreateMeetingUseCase
+from lumen.scheduling.domain.entities import MeetingPlatform
 
 GOOGLE_FAILURE = "Google answered 503 on POST https://meet.googleapis.com/v2/spaces: Backend Error"
 
 
 @pytest.fixture
 def use_case(uow, get_google_access_token, meeting_provider) -> CreateMeetingUseCase:
-    return CreateMeetingUseCase(uow, get_google_access_token, meeting_provider)
+    return CreateMeetingUseCase(
+        uow, get_google_access_token, meeting_provider, MeetingPlatform.GOOGLE_MEET
+    )
 
 
 @pytest.fixture
@@ -21,7 +24,7 @@ def connected(get_google_access_token):
 class TestCreateMeeting:
     async def test_returns_the_created_meeting(self, use_case, connected, tutor_id):
         assert await use_case(tutor_id) == Meeting(
-            space_name="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
+            meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
         )
 
     async def test_creates_the_meeting_with_the_tutor_token(
@@ -37,14 +40,14 @@ class TestCreateMeeting:
 
         uow.commit.assert_awaited_once()
 
-    async def test_refuses_without_meet_access(self, use_case, meeting_provider, uow, tutor_id):
+    async def test_refuses_without_access(self, use_case, meeting_provider, uow, tutor_id):
         with pytest.raises(InvalidStateError, match="Google Meet is not connected"):
             await use_case(tutor_id)
 
         meeting_provider.create_meeting.assert_not_awaited()
         uow.commit.assert_awaited_once()
 
-    async def test_hides_google_details_when_google_fails(
+    async def test_hides_provider_details_when_the_provider_fails(
         self, use_case, connected, meeting_provider, uow, tutor_id
     ):
         meeting_provider.create_meeting.side_effect = ExternalServiceError(GOOGLE_FAILURE)
@@ -67,7 +70,7 @@ class TestCreateMeeting:
 
         meeting_provider.create_meeting.assert_not_awaited()
 
-    async def test_logs_the_failure_with_the_tutor_and_googles_reason(
+    async def test_logs_the_failure_with_the_tutor_and_the_reason(
         self, use_case, connected, meeting_provider, tutor_id, caplog
     ):
         meeting_provider.create_meeting.side_effect = ExternalServiceError(GOOGLE_FAILURE)
@@ -77,3 +80,22 @@ class TestCreateMeeting:
 
         assert str(tutor_id) in caplog.text
         assert "Backend Error" in caplog.text
+
+
+class TestPlatformName:
+    async def test_names_zoom_when_zoom_is_not_connected(
+        self, uow, get_google_access_token, meeting_provider, tutor_id
+    ):
+        use_case = CreateMeetingUseCase(
+            uow, get_google_access_token, meeting_provider, MeetingPlatform.ZOOM
+        )
+
+        with pytest.raises(InvalidStateError, match="Zoom is not connected"):
+            await use_case(tutor_id)
+
+    async def test_names_zoom_when_zoom_fails(self, uow, connected, meeting_provider, tutor_id):
+        meeting_provider.create_meeting.side_effect = ExternalServiceError("Zoom answered 429")
+        use_case = CreateMeetingUseCase(uow, connected, meeting_provider, MeetingPlatform.ZOOM)
+
+        with pytest.raises(ExternalServiceError, match="Zoom could not create a link"):
+            await use_case(tutor_id)

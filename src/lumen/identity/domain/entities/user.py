@@ -25,6 +25,7 @@ class User(TimestampMixin):
     bio: str | None = None
     deactivated_at: AwareDatetime | None = None
     last_login_at: AwareDatetime | None = None
+    token_version: int = 0
 
     @property
     def is_active(self) -> bool:
@@ -54,6 +55,10 @@ class User(TimestampMixin):
     def change_password(self, password_hash: str) -> None:
         self.password_hash = password_hash
         self.updated_at = utcnow()
+
+    def reset_password(self, password_hash: str) -> None:
+        self.change_password(password_hash)
+        self.token_version += 1
 
     def record_login(self) -> None:
         now = utcnow()

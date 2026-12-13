@@ -37,7 +37,7 @@ class LoginUserUseCase:
 
         return TokenPair(
             access_token=self.token_service.create_access_token(user.id, user.email, user.role),
-            refresh_token=self.token_service.create_refresh_token(user.id),
+            refresh_token=self.token_service.create_refresh_token(user.id, user.token_version),
         )
 
     async def _password_accepted(self, user: User | None, password: str) -> bool:

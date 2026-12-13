@@ -41,7 +41,7 @@ class TestCreateMeeting:
     async def test_returns_the_space_and_its_link(self, provider):
         meeting = await provider.create_meeting(ACCESS_TOKEN)
 
-        assert meeting.space_name == "spaces/jQCFfuBOdN5z"
+        assert meeting.meeting_id == "spaces/jQCFfuBOdN5z"
         assert meeting.url == MEET
 
 

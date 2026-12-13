@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
+    password_reset_token_expiration: timedelta = timedelta(minutes=15)
 
     cookie_access_token_max_age: int = 900
     cookie_refresh_token_max_age: int = 604800
@@ -63,6 +64,12 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr
     google_scope: str = "openid email profile"
     google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
+    google_calendar_scope: str = "https://www.googleapis.com/auth/calendar.app.created"
+    zoom_client_id: str
+    zoom_client_secret: SecretStr
+    zoom_scope: str = "user:read:user"
+    zoom_meeting_scope: str = "meeting:write:meeting"
+    outbox_relay_enabled: bool = True
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
     oauth_signup_redirect_url: str = "http://localhost:5173/auth/choose-role"

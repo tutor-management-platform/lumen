@@ -7,8 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.google.deps import GoogleClientDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import GetGoogleAccessTokenUseCaseDep, TutorProfileUseCaseDep
+from lumen.core.zoom.deps import ZoomClientDep
+from lumen.identity.presentation.api import (
+    GetGoogleAccessTokenUseCaseDep,
+    GetZoomAccessTokenUseCaseDep,
+    TutorProfileUseCaseDep,
+)
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.dto import (
     BillableLesson,
     ChangeLessonStatusCommand,
@@ -31,16 +38,19 @@ from lumen.scheduling.application.usecases import (
     SetLessonAttendanceUseCase,
     UpdateLessonUseCase,
 )
-from lumen.scheduling.domain.entities import Lesson, LessonStatus
+from lumen.scheduling.domain.entities import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.interfaces.repositories import (
+    CalendarSyncRepository,
     LessonAttendanceRepository,
     LessonRepository,
 )
 from lumen.scheduling.infrastructure.db.repositories import (
+    SqlAlchemyCalendarSyncRepository,
     SqlAlchemyLessonAttendanceRepository,
     SqlAlchemyLessonRepository,
 )
-from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider
+from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider, ZoomMeetingProvider
+from lumen.scheduling.presentation.api.schemas.meeting import CreateMeetingRequest
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
 
@@ -64,20 +74,49 @@ LessonAttendanceRepositoryDep = Annotated[
 ]
 
 
-def get_meeting_provider(google: GoogleClientDep) -> MeetingProvider:
+def get_calendar_sync_repository(session: SessionDep) -> CalendarSyncRepository:
+    return SqlAlchemyCalendarSyncRepository(session)
+
+
+CalendarSyncRepositoryDep = Annotated[CalendarSyncRepository, Depends(get_calendar_sync_repository)]
+
+
+def get_lesson_calendar_queue(
+    calendar_sync_repo: CalendarSyncRepositoryDep, outbox: OutboxDep
+) -> LessonCalendarQueue:
+    return LessonCalendarQueue(calendar_sync_repo, outbox)
+
+
+LessonCalendarQueueDep = Annotated[LessonCalendarQueue, Depends(get_lesson_calendar_queue)]
+
+
+def get_meeting_platform(body: CreateMeetingRequest) -> MeetingPlatform:
+    return body.platform
+
+
+MeetingPlatformDep = Annotated[MeetingPlatform, Depends(get_meeting_platform)]
+
+
+def get_google_meet_provider(google: GoogleClientDep) -> MeetingProvider:
     return GoogleMeetProvider(google)
 
 
-MeetingProviderDep = Annotated[MeetingProvider, Depends(get_meeting_provider)]
+def get_zoom_meeting_provider(zoom: ZoomClientDep) -> MeetingProvider:
+    return ZoomMeetingProvider(zoom)
+
+
+GoogleMeetProviderDep = Annotated[MeetingProvider, Depends(get_google_meet_provider)]
+ZoomMeetingProviderDep = Annotated[MeetingProvider, Depends(get_zoom_meeting_provider)]
 
 
 def get_create_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
     get_profile: TutorProfileUseCaseDep,
 ) -> CreateLessonUseCase:
-    return CreateLessonUseCase(uow, lesson_repo, get_workspace, get_profile)
+    return CreateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace, get_profile)
 
 
 CreateLessonUseCaseDep = Annotated[
@@ -87,11 +126,18 @@ CreateLessonUseCaseDep = Annotated[
 
 
 def get_create_meeting_use_case(
+    platform: MeetingPlatformDep,
     uow: UowDep,
     get_google_access_token: GetGoogleAccessTokenUseCaseDep,
-    meeting_provider: MeetingProviderDep,
+    get_zoom_access_token: GetZoomAccessTokenUseCaseDep,
+    google_meet: GoogleMeetProviderDep,
+    zoom_meeting: ZoomMeetingProviderDep,
 ) -> CreateMeetingUseCase:
-    return CreateMeetingUseCase(uow, get_google_access_token, meeting_provider)
+    match platform:
+        case MeetingPlatform.GOOGLE_MEET:
+            return CreateMeetingUseCase(uow, get_google_access_token, google_meet, platform)
+        case MeetingPlatform.ZOOM:
+            return CreateMeetingUseCase(uow, get_zoom_access_token, zoom_meeting, platform)
 
 
 CreateMeetingUseCaseDep = Annotated[
@@ -123,9 +169,10 @@ GetLessonUseCaseDep = Annotated[
 def get_update_lesson_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
 ) -> UpdateLessonUseCase:
-    return UpdateLessonUseCase(uow, lesson_repo, get_workspace)
+    return UpdateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 UpdateLessonUseCaseDep = Annotated[
@@ -135,9 +182,9 @@ UpdateLessonUseCaseDep = Annotated[
 
 
 def get_delete_lesson_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep
+    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
 ) -> DeleteLessonUseCase:
-    return DeleteLessonUseCase(uow, lesson_repo)
+    return DeleteLessonUseCase(uow, lesson_repo, calendar_queue)
 
 
 DeleteLessonUseCaseDep = Annotated[
@@ -147,9 +194,9 @@ DeleteLessonUseCaseDep = Annotated[
 
 
 def get_change_lesson_status_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep
+    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
 ) -> ChangeLessonStatusUseCase:
-    return ChangeLessonStatusUseCase(uow, lesson_repo)
+    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
 
 
 ChangeLessonStatusUseCaseDep = Annotated[

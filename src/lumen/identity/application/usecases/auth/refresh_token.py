@@ -13,7 +13,7 @@ class RefreshTokenUseCase:
         claims = self.token_service.decode_refresh_token(command.refresh_token)
 
         user = await self.user_repo.get_by_id(claims.user_id)
-        if user is None:
+        if user is None or user.token_version != claims.token_version:
             raise TokenRevokedError("Token has been revoked")
 
         if not user.is_active:
@@ -21,5 +21,5 @@ class RefreshTokenUseCase:
 
         return TokenPair(
             access_token=self.token_service.create_access_token(user.id, user.email, user.role),
-            refresh_token=self.token_service.create_refresh_token(user.id),
+            refresh_token=self.token_service.create_refresh_token(user.id, user.token_version),
         )

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.entities import LessonStatus
+from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
@@ -67,42 +67,53 @@ class TestUpdate:
         assert lesson.status is LessonStatus.SCHEDULED
 
 
-class TestUpdateWithGoogleMeet:
+class TestUpdateWithAGeneratedMeeting:
     @pytest.fixture
     def lesson(self, make_lesson):
         return make_lesson(
             meeting_url="https://meet.google.com/abc-mnop-xyz",
-            google_meet_space="spaces/jQCFfuBOdN5z",
+            meeting_platform=MeetingPlatform.GOOGLE_MEET,
+            meeting_id="spaces/jQCFfuBOdN5z",
         )
 
     @pytest.mark.parametrize("meeting_url", ["https://meet.lumen.io/abc", None])
-    def test_forgets_the_meet_space_once_the_link_changes(self, lesson, unchanged, meeting_url):
+    def test_forgets_the_meeting_once_the_link_changes(self, lesson, unchanged, meeting_url):
         lesson.update(**(unchanged | {"meeting_url": meeting_url}))
 
-        assert lesson.google_meet_space is None
+        assert lesson.meeting_platform is None
+        assert lesson.meeting_id is None
 
-    def test_keeps_the_meet_space_while_the_link_stays(self, lesson, unchanged):
+    def test_keeps_the_meeting_while_the_link_stays(self, lesson, unchanged):
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
-        assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
+        assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
 
-    def test_remembers_the_space_of_a_new_generated_link(self, lesson, unchanged):
+    def test_remembers_the_meeting_of_a_new_generated_link(self, lesson, unchanged):
         lesson.update(
-            **(unchanged | {"meeting_url": "https://meet.google.com/xyz-abcd-efg"}),
-            google_meet_space="spaces/Kq2mWd9xT1",
+            **(unchanged | {"meeting_url": "https://us05web.zoom.us/j/85746065432?pwd=abc"}),
+            meeting_platform=MeetingPlatform.ZOOM,
+            meeting_id="85746065432",
         )
 
-        assert lesson.google_meet_space == "spaces/Kq2mWd9xT1"
+        assert lesson.meeting_platform is MeetingPlatform.ZOOM
+        assert lesson.meeting_id == "85746065432"
 
-    def test_ignores_a_space_while_the_link_stays(self, lesson, unchanged):
-        lesson.update(**unchanged, google_meet_space="spaces/Kq2mWd9xT1")
+    def test_ignores_a_meeting_while_the_link_stays(self, lesson, unchanged):
+        lesson.update(**unchanged, meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
 
-        assert lesson.google_meet_space == "spaces/jQCFfuBOdN5z"
+        assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
+        assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
 
-    def test_ignores_a_space_without_a_link(self, lesson, unchanged):
-        lesson.update(**(unchanged | {"meeting_url": None}), google_meet_space="spaces/Kq2mWd9xT1")
+    def test_ignores_a_meeting_without_a_link(self, lesson, unchanged):
+        lesson.update(
+            **(unchanged | {"meeting_url": None}),
+            meeting_platform=MeetingPlatform.ZOOM,
+            meeting_id="85746065432",
+        )
 
-        assert lesson.google_meet_space is None
+        assert lesson.meeting_platform is None
+        assert lesson.meeting_id is None
 
 
 class TestAssignment:

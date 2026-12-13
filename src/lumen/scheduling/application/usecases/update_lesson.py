@@ -1,6 +1,7 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.usecase import UseCase
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.dto import UpdateLessonCommand
 from lumen.scheduling.domain.entities import Lesson
 from lumen.scheduling.domain.interfaces.repositories import LessonRepository
@@ -13,10 +14,12 @@ class UpdateLessonUseCase:
         self,
         uow: UnitOfWork,
         lesson_repo: LessonRepository,
+        calendar_queue: LessonCalendarQueue,
         get_workspace: UseCase[[UserId, WorkspaceId], Workspace],
     ) -> None:
         self.uow = uow
         self.lesson_repo = lesson_repo
+        self.calendar_queue = calendar_queue
         self.get_workspace = get_workspace
 
     async def __call__(
@@ -38,9 +41,11 @@ class UpdateLessonUseCase:
             scheduled_start=command.scheduled_start or lesson.scheduled_start,
             duration_minutes=command.duration_minutes or lesson.duration_minutes,
             price=changes.get("price", lesson.price),
-            google_meet_space=command.google_meet_space,
+            meeting_platform=command.meeting_platform,
+            meeting_id=command.meeting_id,
         )
         await self.lesson_repo.update(lesson)
+        await self.calendar_queue.enqueue(tutor_id, lesson.id)
         await self.uow.commit()
 
         return lesson

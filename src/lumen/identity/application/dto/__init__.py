@@ -2,6 +2,8 @@ from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
     RegisterUserCommand,
+    RequestPasswordResetCommand,
+    ResetPasswordCommand,
     TokenPair,
 )
 from lumen.identity.application.dto.oauth import OAuthUserInfo
@@ -17,6 +19,8 @@ __all__ = [
     "OAuthUserInfo",
     "RefreshTokenCommand",
     "RegisterUserCommand",
+    "RequestPasswordResetCommand",
+    "ResetPasswordCommand",
     "TokenPair",
     "UpdateUserCommand",
     "UserSummary",

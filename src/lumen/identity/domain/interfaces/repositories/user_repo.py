@@ -18,6 +18,9 @@ class UserRepository(Protocol):
     async def get_by_id(self, user_id: UserId) -> User | None: ...
 
     @abstractmethod
+    async def get_for_update(self, user_id: UserId) -> User | None: ...
+
+    @abstractmethod
     async def get_by_email(self, email: str) -> User | None: ...
 
     @abstractmethod
