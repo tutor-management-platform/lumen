@@ -203,9 +203,19 @@ class FakeFileStorage(FileStorage):
         )
 
     async def generate_presigned_download_url(
-        self, key: str, filename: str, expires_in: timedelta | None = None
+        self,
+        key: str,
+        filename: str,
+        expires_in: timedelta | None = None,
+        *,
+        inline: bool = False,
     ) -> str:
         return f"https://storage.test/{key}?signature=download"
+
+    async def put_object(self, prefix: str, filename: str, content_type: str, data: bytes) -> str:
+        key = build_key(prefix, filename)
+        self.stored[key] = ObjectInfo(key=key, size_bytes=len(data), content_type=content_type)
+        return key
 
     async def get_object_info(self, key: str) -> ObjectInfo:
         if key not in self.stored:

@@ -15,6 +15,8 @@ from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.ratelimit.deps import get_client_ip
+from lumen.core.storage import PresignedUpload
+from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.application.dto.auth import (
@@ -25,9 +27,17 @@ from lumen.identity.application.dto.auth import (
     ResetPasswordCommand,
     TokenPair,
 )
+from lumen.identity.application.dto.avatar import (
+    ConfirmAvatarUploadCommand,
+    ReserveAvatarUploadCommand,
+)
 from lumen.identity.application.dto.integration import IntegrationStatus
 from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
+from lumen.identity.application.dto.user import (
+    ChangePasswordCommand,
+    UpdateUserCommand,
+    UserProfile,
+)
 from lumen.identity.application.integrations import IntegrationCatalog
 from lumen.identity.application.provider_token import (
     ProviderTokenRefresher,
@@ -50,10 +60,14 @@ from lumen.identity.application.usecases.integrations import (
 )
 from lumen.identity.application.usecases.users import (
     ChangePasswordUseCase,
+    ConfirmAvatarUploadUseCase,
     DeactivateUserUseCase,
+    DeleteAvatarUseCase,
     GetCurrentUserUseCase,
     GetTutorProfileUseCase,
+    GetUserProfileUseCase,
     ReactivateUserUseCase,
+    ReserveAvatarUploadUseCase,
     UpdateUserUseCase,
 )
 from lumen.identity.domain.entities import TutorProfile, User
@@ -254,9 +268,17 @@ def get_oauth_login_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
     tutor_profile_repo: TutorProfileRepositoryDep,
     token_service: TokenServiceDep,
+    storage: FileStorageDep,
+    google: GoogleClientDep,
 ) -> OAuthLoginUseCase:
     return OAuthLoginUseCase(
-        uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+        uow,
+        user_repo,
+        oauth_connection_repo,
+        tutor_profile_repo,
+        token_service,
+        storage,
+        google,
     )
 
 
@@ -355,13 +377,66 @@ TutorProfileUseCaseDep = Annotated[
 ]
 
 
-def get_update_user_use_case(uow: UowDep, user_repo: UserRepositoryDep) -> UpdateUserUseCase:
-    return UpdateUserUseCase(uow, user_repo)
+def get_user_profile_use_case(
+    get_current_user: CurrentUserUseCaseDep, storage: FileStorageDep
+) -> GetUserProfileUseCase:
+    return GetUserProfileUseCase(get_current_user, storage)
+
+
+UserProfileUseCaseDep = Annotated[
+    UseCase[[UserId], UserProfile],
+    Depends(get_user_profile_use_case),
+]
+
+
+def get_update_user_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep, get_user_profile: UserProfileUseCaseDep
+) -> UpdateUserUseCase:
+    return UpdateUserUseCase(uow, user_repo, get_user_profile)
 
 
 UpdateUserUseCaseDep = Annotated[
-    UseCase[[UserId, UpdateUserCommand], User],
+    UseCase[[UserId, UpdateUserCommand], UserProfile],
     Depends(get_update_user_use_case),
+]
+
+
+def get_reserve_avatar_upload_use_case(
+    user_repo: UserRepositoryDep, storage: FileStorageDep
+) -> ReserveAvatarUploadUseCase:
+    return ReserveAvatarUploadUseCase(user_repo, storage)
+
+
+ReserveAvatarUploadUseCaseDep = Annotated[
+    UseCase[[UserId, ReserveAvatarUploadCommand], PresignedUpload],
+    Depends(get_reserve_avatar_upload_use_case),
+]
+
+
+def get_confirm_avatar_upload_use_case(
+    uow: UowDep,
+    user_repo: UserRepositoryDep,
+    storage: FileStorageDep,
+    get_user_profile: UserProfileUseCaseDep,
+) -> ConfirmAvatarUploadUseCase:
+    return ConfirmAvatarUploadUseCase(uow, user_repo, storage, get_user_profile)
+
+
+ConfirmAvatarUploadUseCaseDep = Annotated[
+    UseCase[[UserId, ConfirmAvatarUploadCommand], UserProfile],
+    Depends(get_confirm_avatar_upload_use_case),
+]
+
+
+def get_delete_avatar_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep, storage: FileStorageDep
+) -> DeleteAvatarUseCase:
+    return DeleteAvatarUseCase(uow, user_repo, storage)
+
+
+DeleteAvatarUseCaseDep = Annotated[
+    UseCase[[UserId], None],
+    Depends(get_delete_avatar_use_case),
 ]
 
 

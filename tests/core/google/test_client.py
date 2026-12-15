@@ -29,6 +29,22 @@ def google(stub: GoogleStub) -> GoogleClient:
     return GoogleClient(http_client, "client-id", "client-secret")
 
 
+class TestDownloadPhoto:
+    async def test_returns_the_bytes_and_their_content_type(self):
+        stub = GoogleStub(
+            httpx.Response(200, headers={"content-type": "image/png"}, content=b"png-bytes")
+        )
+
+        photo = await google(stub).download_photo("https://lh3.googleusercontent.com/ada")
+
+        assert photo == (b"png-bytes", "image/png")
+        assert str(stub.requests[0].url) == "https://lh3.googleusercontent.com/ada"
+
+    async def test_raises_when_google_refuses(self):
+        with pytest.raises(ExternalServiceError):
+            await google(GoogleStub(httpx.Response(404))).download_photo("https://lh3.test/a")
+
+
 class TestCreateMeetSpace:
     async def test_posts_an_empty_space_to_the_meet_api(self):
         stub = GoogleStub()

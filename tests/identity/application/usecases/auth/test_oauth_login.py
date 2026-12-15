@@ -1,8 +1,10 @@
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import ExternalServiceError, ResourceNotFoundError, StorageUnavailableError
+from lumen.core.google import GoogleClient
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.application.usecases.auth import OAuthLoginUseCase
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile
@@ -14,11 +16,30 @@ MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 
 
 @pytest.fixture
+def google() -> AsyncMock:
+    client = AsyncMock(spec=GoogleClient)
+    client.download_photo.return_value = (b"png-bytes", "image/png")
+    return client
+
+
+@pytest.fixture
 def use_case(
-    uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+    uow,
+    user_repo,
+    oauth_connection_repo,
+    tutor_profile_repo,
+    token_service,
+    file_storage,
+    google,
 ) -> OAuthLoginUseCase:
     return OAuthLoginUseCase(
-        uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+        uow,
+        user_repo,
+        oauth_connection_repo,
+        tutor_profile_repo,
+        token_service,
+        file_storage,
+        google,
     )
 
 
@@ -61,7 +82,72 @@ class TestFirstEverLogin:
         created = user_repo.create.await_args.args[0]
         assert created.email == "tutor@lumen.io"
         assert created.full_name == "Ada Lovelace"
-        assert created.photo_url == "https://lh3.googleusercontent.com/ada"
+
+    async def test_copies_the_provider_photo_into_storage(
+        self, use_case, info, user_repo, file_storage, google
+    ):
+        await use_case(info, Role.TUTOR)
+
+        created = user_repo.create.await_args.args[0]
+        google.download_photo.assert_awaited_once_with("https://lh3.googleusercontent.com/ada")
+        assert created.avatar_key.startswith(f"avatars/{created.id}/")
+        assert created.avatar_key.endswith(".png")
+        assert file_storage.stored[created.avatar_key].content_type == "image/png"
+
+    async def test_imports_the_photo_only_after_the_account_is_saved(
+        self, use_case, info, uow, google
+    ):
+        def download(url):
+            uow.commit.assert_awaited_once()
+            return b"png-bytes", "image/png"
+
+        google.download_photo.side_effect = download
+
+        await use_case(info, Role.TUTOR)
+
+        assert uow.commit.await_count == 2
+
+    async def test_creates_the_account_without_a_photo_it_could_not_fetch(
+        self, use_case, info, user_repo, google
+    ):
+        google.download_photo.side_effect = ExternalServiceError("Google is unreachable")
+
+        await use_case(info, Role.TUTOR)
+
+        assert user_repo.create.await_args.args[0].avatar_key is None
+
+    @pytest.mark.parametrize(
+        "photo",
+        [(b"<html>", "text/html"), (b"", "image/png"), (b"x" * (5 * 1024 * 1024 + 1), "image/png")],
+    )
+    async def test_creates_the_account_without_a_photo_it_cannot_accept(
+        self, use_case, info, user_repo, google, file_storage, photo
+    ):
+        google.download_photo.return_value = photo
+
+        await use_case(info, Role.TUTOR)
+
+        assert user_repo.create.await_args.args[0].avatar_key is None
+        assert file_storage.stored == {}
+
+    async def test_creates_the_account_when_storage_is_down(
+        self, use_case, info, user_repo, file_storage, monkeypatch
+    ):
+        monkeypatch.setattr(
+            file_storage, "put_object", AsyncMock(side_effect=StorageUnavailableError("down"))
+        )
+
+        await use_case(info, Role.TUTOR)
+
+        assert user_repo.create.await_args.args[0].avatar_key is None
+
+    async def test_skips_the_fetch_when_the_provider_has_no_photo(
+        self, use_case, info, user_repo, google
+    ):
+        await use_case(info.model_copy(update={"photo_url": None}), Role.TUTOR)
+
+        google.download_photo.assert_not_awaited()
+        assert user_repo.create.await_args.args[0].avatar_key is None
 
     async def test_creates_a_tutor_with_a_tutor_profile(
         self, use_case, info, user_repo, tutor_profile_repo
@@ -197,7 +283,16 @@ class TestLinkingAnExistingAccount:
         await use_case(info)
 
         assert user.full_name == "Ada Lovelace"
-        assert user.photo_url is None
+        assert user.avatar_key is None
+
+    async def test_does_not_import_the_photo_for_an_account_that_exists(
+        self, use_case, info, user_repo, user, google
+    ):
+        user_repo.get_by_email.return_value = user
+
+        await use_case(info)
+
+        google.download_photo.assert_not_awaited()
 
 
 class TestReturningUser:

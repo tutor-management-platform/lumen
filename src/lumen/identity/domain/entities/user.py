@@ -3,11 +3,30 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidStateError
+from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+AVATAR_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+
+
+def avatar_mime_type(content_type: str, size_bytes: int) -> str:
+    mime_type = content_type.split(";", 1)[0].strip().lower()
+    if mime_type not in AVATAR_EXTENSIONS:
+        raise InvalidInputError(f"Unsupported avatar type: {content_type}")
+    if not 0 < size_bytes <= MAX_AVATAR_BYTES:
+        raise InvalidInputError(
+            f"Avatar size must be between 1 and {MAX_AVATAR_BYTES} bytes, got {size_bytes}"
+        )
+    return mime_type
 
 
 class User(TimestampMixin):
@@ -21,7 +40,7 @@ class User(TimestampMixin):
     timezone: ZoneInfo = ZoneInfo("Europe/Warsaw")
     locale: LocaleCode = "en"
     phone: PhoneNumber | None = None
-    photo_url: str | None = None
+    avatar_key: str | None = None
     bio: str | None = None
     deactivated_at: AwareDatetime | None = None
     last_login_at: AwareDatetime | None = None
@@ -39,18 +58,26 @@ class User(TimestampMixin):
         self,
         full_name: str,
         phone: PhoneNumber | None,
-        photo_url: str | None,
         bio: str | None,
         timezone: ZoneInfo,
         locale: LocaleCode,
     ) -> None:
         self.full_name = full_name
         self.phone = phone
-        self.photo_url = photo_url
         self.bio = bio
         self.timezone = timezone
         self.locale = locale
         self.updated_at = utcnow()
+
+    @property
+    def avatar_prefix(self) -> str:
+        return f"avatars/{self.id}"
+
+    def change_avatar(self, key: str | None) -> str | None:
+        previous = self.avatar_key
+        self.avatar_key = key
+        self.updated_at = utcnow()
+        return previous
 
     def change_password(self, password_hash: str) -> None:
         self.password_hash = password_hash

@@ -67,7 +67,6 @@ class TestUpdateMe:
             json={
                 "fullName": "Ada King",
                 "phoneNumber": "+48221234567",
-                "photoUrl": "https://cdn.lumen.io/ada.png",
                 "bio": "Mathematician",
                 "timezone": "America/New_York",
                 "locale": "pl",
@@ -78,7 +77,6 @@ class TestUpdateMe:
         body = response.json()
         assert body["fullName"] == "Ada King"
         assert body["phone"] == "+48221234567"
-        assert body["photoUrl"] == "https://cdn.lumen.io/ada.png"
         assert body["bio"] == "Mathematician"
         assert body["timezone"] == "America/New_York"
         assert body["locale"] == "pl"
@@ -156,3 +154,50 @@ class TestReactivateMe:
 
     async def test_rejects_a_caller_who_is_not_signed_in(self, client):
         assert (await client.post("/api/users/me/reactivate")).status_code == 401
+
+
+class TestAvatar:
+    async def upload(self, client, file_storage) -> str:
+        response = await client.post(
+            "/api/users/me/avatar/uploads",
+            json={"mimeType": "image/png", "fileSizeBytes": 1024},
+        )
+        assert response.status_code == 201
+        key: str = response.json()["key"]
+        file_storage.finish_upload(key)
+        return key
+
+    async def test_shows_a_confirmed_avatar_on_the_profile(self, client, signed_in, file_storage):
+        key = await self.upload(client, file_storage)
+
+        response = await client.put("/api/users/me/avatar", json={"key": key})
+
+        assert response.status_code == 200
+        assert response.json()["photoUrl"] == f"https://storage.test/{key}?signature=download"
+        assert (await client.get("/api/users/me")).json()["photoUrl"] is not None
+
+    async def test_rejects_a_non_image_upload(self, client, signed_in):
+        response = await client.post(
+            "/api/users/me/avatar/uploads",
+            json={"mimeType": "application/pdf", "fileSizeBytes": 1024},
+        )
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_key_reserved_for_another_user(self, client, signed_in):
+        response = await client.put(
+            "/api/users/me/avatar",
+            json={"key": "avatars/019273a4-0000-7000-8000-000000000001/x.png"},
+        )
+
+        assert response.status_code == 400
+
+    async def test_removes_the_avatar(self, client, signed_in, file_storage):
+        key = await self.upload(client, file_storage)
+        await client.put("/api/users/me/avatar", json={"key": key})
+
+        response = await client.delete("/api/users/me/avatar")
+
+        assert response.status_code == 204
+        assert (await client.get("/api/users/me")).json()["photoUrl"] is None
+        assert key in file_storage.deleted

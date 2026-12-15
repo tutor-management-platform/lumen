@@ -16,6 +16,10 @@ class GoogleClient(JsonApiClient):
         self.client_id = client_id
         self.client_secret = client_secret
 
+    async def download_photo(self, url: str) -> tuple[bytes, str]:
+        response = await self._send("GET", url)
+        return response.content, response.headers.get("content-type", "")
+
     async def create_meet_space(self, access_token: str) -> dict[str, Any]:
         return await self._request(
             "POST", "https://meet.googleapis.com/v2/spaces", bearer=access_token, json={}

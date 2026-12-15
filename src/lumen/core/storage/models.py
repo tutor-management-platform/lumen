@@ -17,10 +17,11 @@ def build_key(prefix: str, filename: str) -> str:
     return f"{prefix.strip('/')}/{uuid7()}{_extension(filename)}"
 
 
-def content_disposition(filename: str) -> str:
+def content_disposition(filename: str, inline: bool = False) -> str:
     fallback = filename.encode("ascii", "replace").decode("ascii")
     fallback = re.sub(r'[\\"\x00-\x1f\x7f]', "_", fallback) or "download"
-    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+    kind = "inline" if inline else "attachment"
+    return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 class PresignedUpload(BaseModel):

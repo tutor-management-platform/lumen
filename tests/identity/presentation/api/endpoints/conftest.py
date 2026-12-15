@@ -4,6 +4,8 @@ import httpx
 import pytest
 from authlib.integrations.starlette_client import OAuth
 
+from lumen.core.google import GoogleClient
+from lumen.core.google.deps import get_google_client
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.presentation.api.dependencies import get_google_oauth_client
@@ -56,6 +58,10 @@ async def integration_consent_started(offline_google, client, signed_in) -> dict
     return signed_in
 
 
+def google_photo(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png-bytes")
+
+
 @pytest.fixture
 def google_returns(app, info):
     def stub(result=info):
@@ -66,6 +72,9 @@ def google_returns(app, info):
                 return result
 
         app.dependency_overrides[get_google_oauth_client] = FakeClient
+        app.dependency_overrides[get_google_client] = lambda: GoogleClient(
+            httpx.AsyncClient(transport=httpx.MockTransport(google_photo)), "id", "secret"
+        )
         return app
 
     return stub

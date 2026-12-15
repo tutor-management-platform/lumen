@@ -58,14 +58,7 @@ class ObjectStorage(FileStorage):
             raise InvalidInputError("expires_in must be positive")
         return min(requested, self._max_age)
 
-    async def generate_presigned_upload_url(
-        self,
-        prefix: str,
-        filename: str,
-        content_type: str,
-        size_bytes: int,
-        expires_in: timedelta | None = None,
-    ) -> PresignedUpload:
+    def _prepare_key(self, prefix: str, filename: str, size_bytes: int) -> str:
         if not 0 <= size_bytes <= self._max_upload_bytes:
             raise InvalidInputError(
                 f"size must be between 0 and {self._max_upload_bytes} bytes, got {size_bytes}"
@@ -74,7 +67,17 @@ class ObjectStorage(FileStorage):
         key = build_key(prefix, filename)
         if len(key) > 512:
             raise InvalidInputError(f"key would exceed 512 characters: {len(key)}")
+        return key
 
+    async def generate_presigned_upload_url(
+        self,
+        prefix: str,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        expires_in: timedelta | None = None,
+    ) -> PresignedUpload:
+        key = self._prepare_key(prefix, filename, size_bytes)
         lifetime = self._lifetime(expires_in)
 
         async with _storage_call("generate_presigned_upload_url", key):
@@ -101,6 +104,8 @@ class ObjectStorage(FileStorage):
         key: str,
         filename: str,
         expires_in: timedelta | None = None,
+        *,
+        inline: bool = False,
     ) -> str:
         await self.get_object_info(key)
         lifetime = self._lifetime(expires_in)
@@ -111,10 +116,23 @@ class ObjectStorage(FileStorage):
                 Params={
                     "Bucket": self._bucket,
                     "Key": key,
-                    "ResponseContentDisposition": content_disposition(filename),
+                    "ResponseContentDisposition": content_disposition(filename, inline=inline),
                 },
                 ExpiresIn=int(lifetime.total_seconds()),
             )
+
+    async def put_object(self, prefix: str, filename: str, content_type: str, data: bytes) -> str:
+        key = self._prepare_key(prefix, filename, len(data))
+
+        async with _storage_call("put_object", key):
+            await self._client.put_object(
+                Bucket=self._bucket,
+                Key=key,
+                Body=data,
+                ContentType=content_type,
+            )
+
+        return key
 
     async def get_object_info(self, key: str) -> ObjectInfo:
         async with _storage_call("get_object_info", key):

@@ -18,8 +18,8 @@ async def create_tutor(session) -> User:
 
 
 async def test_marks_every_stored_meet_space_as_google_meet(session, alembic):
-    alembic("downgrade", PREVIOUS_REVISION)
     tutor = await create_tutor(session)
+    alembic("downgrade", PREVIOUS_REVISION)
     await session.execute(
         sa.text(
             "INSERT INTO lesson (tutor_id, scheduled_start, duration_minutes, meeting_url, "
