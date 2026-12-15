@@ -93,6 +93,17 @@ class TestUpdateMe:
         assert body["fullName"] == "Ada King"
         assert body["bio"] == "Mathematician"
 
+    async def test_clears_what_the_payload_sends_as_null(self, client, signed_in):
+        await client.put(
+            "/api/users/me", json={"phoneNumber": "+48221234567", "bio": "Mathematician"}
+        )
+
+        body = (await client.put("/api/users/me", json={"phoneNumber": None, "bio": None})).json()
+
+        assert body["phone"] is None
+        assert body["bio"] is None
+        assert body["fullName"] == "Ada Lovelace"
+
     async def test_survives_a_round_trip(self, client, signed_in):
         await client.put("/api/users/me", json={"fullName": "Ada King"})
 

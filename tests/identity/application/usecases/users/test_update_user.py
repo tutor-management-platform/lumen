@@ -55,6 +55,21 @@ class TestUpdateUser:
         assert updated.timezone == ZoneInfo("Europe/Warsaw")
         assert updated.locale == "en"
 
+    async def test_clears_the_phone_and_bio_sent_as_null(self, use_case, user):
+        user.update_profile(
+            full_name="Ada Lovelace",
+            phone="+48221234567",
+            bio="Mathematician",
+            timezone=ZoneInfo("Europe/Warsaw"),
+            locale="en",
+        )
+
+        updated = await use_case(user.id, UpdateUserCommand(phone_number=None, bio=None))
+
+        assert updated.phone is None
+        assert updated.bio is None
+        assert updated.full_name == "Ada Lovelace"
+
     async def test_bumps_the_update_timestamp(self, use_case, user):
         before = user.updated_at
 
