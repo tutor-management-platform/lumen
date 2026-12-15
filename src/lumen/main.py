@@ -22,6 +22,7 @@ from lumen.core.storage import ObjectStorage, open_client
 from lumen.finance.presentation.api import router as finance_router
 from lumen.identity.infrastructure.security import register_google, register_zoom
 from lumen.identity.presentation.api import router as identity_router
+from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.material.presentation.api import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.scheduling.presentation.outbox import outbox_handlers as scheduling_outbox_handlers
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 handlers = {
                     **scheduling_outbox_handlers(google, settings),
                     **student_outbox_handlers(app.state.email, settings),
+                    **identity_outbox_handlers(app.state.email, settings),
                 }
                 await stack.enter_async_context(relaying(settings, handlers))
             yield

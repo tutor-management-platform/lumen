@@ -9,7 +9,6 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailRenderer
-from lumen.core.email.deps import EmailSenderDep
 from lumen.core.errors import AccessDeniedError, AuthenticationError
 from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
@@ -318,20 +317,9 @@ def get_email_renderer() -> EmailRenderer:
 
 
 def get_request_password_reset_use_case(
-    user_repo: UserRepositoryDep,
-    token_service: TokenServiceDep,
-    email_sender: EmailSenderDep,
-    email_renderer: Annotated[EmailRenderer, Depends(get_email_renderer)],
-    settings: SettingsDep,
+    uow: UowDep, user_repo: UserRepositoryDep, outbox: OutboxDep
 ) -> RequestPasswordResetUseCase:
-    return RequestPasswordResetUseCase(
-        user_repo,
-        token_service,
-        email_sender,
-        email_renderer,
-        settings.frontend_url,
-        settings.password_reset_token_expiration,
-    )
+    return RequestPasswordResetUseCase(uow, user_repo, outbox)
 
 
 RequestPasswordResetUseCaseDep = Annotated[

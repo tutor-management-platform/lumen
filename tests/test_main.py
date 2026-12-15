@@ -135,6 +135,7 @@ class TestOutboxRelay:
                     "SetUpCalendar",
                     "IntegrationPermissionsChanged",
                     "SendInvitationEmail",
+                    "SendPasswordResetEmail",
                 }
             ]
 

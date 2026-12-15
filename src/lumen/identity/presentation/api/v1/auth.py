@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
 from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.dto.auth import (
@@ -93,9 +93,8 @@ async def request_password_reset(
     request: Request,
     body: PasswordResetRequest,
     use_case: RequestPasswordResetUseCaseDep,
-    background_tasks: BackgroundTasks,
 ) -> Response:
-    background_tasks.add_task(use_case, RequestPasswordResetCommand(**body.model_dump()))
+    await use_case(RequestPasswordResetCommand(**body.model_dump()))
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 

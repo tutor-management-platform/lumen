@@ -18,12 +18,12 @@ from testcontainers.community.redis import RedisContainer
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.email import EmailMessage, EmailSender
-from lumen.core.email.deps import get_email_sender
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
+from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 
@@ -327,10 +327,12 @@ def app(
     _clear_caches()
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
-    app.dependency_overrides[get_email_sender] = lambda: email_sender
     email_sender.relay = OutboxRelay(
         get_session_factory(),
-        student_outbox_handlers(email_sender, get_settings()),
+        {
+            **student_outbox_handlers(email_sender, get_settings()),
+            **identity_outbox_handlers(email_sender, get_settings()),
+        },
         timedelta(minutes=5),
     )
     return app
