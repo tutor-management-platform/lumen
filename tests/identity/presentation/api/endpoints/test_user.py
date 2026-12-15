@@ -67,7 +67,6 @@ class TestUpdateMe:
             json={
                 "fullName": "Ada King",
                 "phoneNumber": "+48221234567",
-                "photoUrl": "https://cdn.lumen.io/ada.png",
                 "bio": "Mathematician",
                 "timezone": "America/New_York",
                 "locale": "pl",
@@ -78,7 +77,6 @@ class TestUpdateMe:
         body = response.json()
         assert body["fullName"] == "Ada King"
         assert body["phone"] == "+48221234567"
-        assert body["photoUrl"] == "https://cdn.lumen.io/ada.png"
         assert body["bio"] == "Mathematician"
         assert body["timezone"] == "America/New_York"
         assert body["locale"] == "pl"
@@ -162,7 +160,7 @@ class TestAvatar:
     async def upload(self, client, file_storage) -> str:
         response = await client.post(
             "/api/users/me/avatar/uploads",
-            json={"fileName": "me.png", "mimeType": "image/png", "fileSizeBytes": 1024},
+            json={"mimeType": "image/png", "fileSizeBytes": 1024},
         )
         assert response.status_code == 201
         key: str = response.json()["key"]
@@ -181,7 +179,15 @@ class TestAvatar:
     async def test_rejects_a_non_image_upload(self, client, signed_in):
         response = await client.post(
             "/api/users/me/avatar/uploads",
-            json={"fileName": "cv.pdf", "mimeType": "application/pdf", "fileSizeBytes": 1024},
+            json={"mimeType": "application/pdf", "fileSizeBytes": 1024},
+        )
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_key_reserved_for_another_user(self, client, signed_in):
+        response = await client.put(
+            "/api/users/me/avatar",
+            json={"key": "avatars/019273a4-0000-7000-8000-000000000001/x.png"},
         )
 
         assert response.status_code == 400

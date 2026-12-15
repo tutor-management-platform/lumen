@@ -1,7 +1,7 @@
 import logging
 from pathlib import PurePosixPath
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.core.usecase import UseCase
 from lumen.identity.application.dto.user import UserProfile
@@ -27,6 +27,6 @@ class GetUserProfileUseCase:
             return await self.storage.generate_presigned_download_url(
                 avatar_key, PurePosixPath(avatar_key).name, inline=True
             )
-        except ResourceNotFoundError:
-            log.warning("Avatar missing from storage: %s", avatar_key)
+        except (ResourceNotFoundError, StorageUnavailableError):
+            log.warning("Could not sign the avatar link: %s", avatar_key)
             return None

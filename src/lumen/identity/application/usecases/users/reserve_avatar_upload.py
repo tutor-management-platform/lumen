@@ -1,7 +1,7 @@
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.application.dto.avatar import ReserveAvatarUploadCommand
-from lumen.identity.domain.entities.user import avatar_mime_type
+from lumen.identity.domain.entities.user import AVATAR_EXTENSIONS, avatar_mime_type
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import UserId
 
@@ -21,5 +21,8 @@ class ReserveAvatarUploadUseCase:
             raise ResourceNotFoundError("User", user_id)
 
         return await self.storage.generate_presigned_upload_url(
-            user.avatar_prefix, command.file_name, mime_type, command.file_size_bytes
+            user.avatar_prefix,
+            f"avatar{AVATAR_EXTENSIONS[mime_type]}",
+            mime_type,
+            command.file_size_bytes,
         )

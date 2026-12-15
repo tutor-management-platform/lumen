@@ -49,11 +49,10 @@ class OAuthLoginUseCase:
             info.provider, info.provider_user_id
         )
 
-        user = (
-            await self._returning_user(connection, info)
-            if connection
-            else await self._link_or_create_user(info, role)
-        )
+        if connection:
+            user, created = await self._returning_user(connection, info), False
+        else:
+            user, created = await self._link_or_create_user(info, role)
 
         if not user.is_active:
             raise UserDeactivatedError("Account is deactivated")
@@ -61,6 +60,9 @@ class OAuthLoginUseCase:
         user.record_login()
         await self.user_repo.update(user)
         await self.uow.commit()
+
+        if created and info.photo_url is not None:
+            await self._import_avatar(user, info.photo_url)
 
         return TokenPair(
             access_token=self.token_service.create_access_token(user.id, user.email, user.role),
@@ -79,8 +81,11 @@ class OAuthLoginUseCase:
             raise ResourceNotFoundError("User", connection.user_id)
         return user
 
-    async def _link_or_create_user(self, info: OAuthUserInfo, role: Role | None) -> User:
+    async def _link_or_create_user(
+        self, info: OAuthUserInfo, role: Role | None
+    ) -> tuple[User, bool]:
         user = await self.user_repo.get_by_email(info.email)
+        created = user is None
         if user is None:
             if role is None:
                 raise RoleRequiredError("Choose a role to create the account")
@@ -98,7 +103,7 @@ class OAuthLoginUseCase:
                 scope=info.scope,
             )
         )
-        return user
+        return user, created
 
     async def _create_user(self, info: OAuthUserInfo, role: Role) -> User:
         user = User(
@@ -107,20 +112,22 @@ class OAuthLoginUseCase:
             full_name=info.full_name or info.email,
             role=role,
         )
-        if info.photo_url is not None:
-            user.avatar_key = await self._import_avatar(user, info.photo_url)
         await self.user_repo.create(user)
         if role is Role.TUTOR:
             await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))
         return user
 
-    async def _import_avatar(self, user: User, photo_url: str) -> str | None:
+    async def _import_avatar(self, user: User, photo_url: str) -> None:
         try:
             data, content_type = await self.google.download_photo(photo_url)
             mime_type = avatar_mime_type(content_type, len(data))
-            return await self.storage.put_object(
+            key = await self.storage.put_object(
                 user.avatar_prefix, f"avatar{AVATAR_EXTENSIONS[mime_type]}", mime_type, data
             )
         except (ExternalServiceError, InvalidInputError, StorageUnavailableError) as error:
             log.warning("Could not import the provider photo for user %s: %s", user.id, error)
-            return None
+            return
+
+        user.change_avatar(key)
+        await self.user_repo.update(user)
+        await self.uow.commit()

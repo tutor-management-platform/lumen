@@ -33,7 +33,6 @@ class UserResponse(BaseSchema):
 class AvatarUploadRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    file_name: str = Field(min_length=1, max_length=255)
     mime_type: str = Field(min_length=1, max_length=100)
     file_size_bytes: int = Field(gt=0)
 

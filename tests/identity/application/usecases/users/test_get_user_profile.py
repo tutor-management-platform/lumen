@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.identity.application.usecases.users import GetCurrentUserUseCase, GetUserProfileUseCase
 
@@ -38,9 +38,12 @@ class TestGetUserProfile:
             f"{user.avatar_prefix}/019273a4.png", "019273a4.png", inline=True
         )
 
-    async def test_has_no_photo_when_the_file_is_gone(self, user_repo, user):
+    @pytest.mark.parametrize(
+        "error", [ResourceNotFoundError("File", "k"), StorageUnavailableError("down")]
+    )
+    async def test_has_no_photo_when_the_link_cannot_be_signed(self, user_repo, user, error):
         storage = AsyncMock(spec=FileStorage)
-        storage.generate_presigned_download_url.side_effect = ResourceNotFoundError("File", "k")
+        storage.generate_presigned_download_url.side_effect = error
         user.change_avatar(f"{user.avatar_prefix}/019273a4.png")
 
         assert (

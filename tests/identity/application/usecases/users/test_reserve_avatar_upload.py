@@ -12,7 +12,7 @@ def use_case(user_repo, file_storage) -> ReserveAvatarUploadUseCase:
 
 
 def command(**overrides) -> ReserveAvatarUploadCommand:
-    fields = {"file_name": "me.png", "mime_type": "image/png", "file_size_bytes": 1024}
+    fields = {"mime_type": "image/png", "file_size_bytes": 1024}
     return ReserveAvatarUploadCommand(**fields | overrides)
 
 
@@ -22,6 +22,11 @@ class TestReserveAvatarUpload:
 
         assert upload.key.startswith(f"avatars/{user.id}/")
         assert upload.key.endswith(".png")
+
+    async def test_takes_the_extension_from_the_verified_type(self, use_case, user):
+        upload = await use_case(user.id, command(mime_type="image/jpeg"))
+
+        assert upload.key.endswith(".jpg")
 
     async def test_signs_the_normalised_content_type(self, use_case, user):
         upload = await use_case(user.id, command(mime_type="Image/PNG"))

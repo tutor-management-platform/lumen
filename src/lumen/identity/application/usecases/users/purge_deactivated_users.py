@@ -22,11 +22,12 @@ class PurgeDeactivatedUsersUseCase:
         avatar_keys = await self.user_repo.delete_deactivated_before(utcnow() - RETENTION_PERIOD)
         await self.uow.commit()
 
-        try:
-            for key in avatar_keys:
-                if key is not None:
-                    await self.storage.delete_object(key)
-        except StorageUnavailableError:
-            log.warning("Left avatars of purged users in storage")
+        for key in avatar_keys:
+            if key is None:
+                continue
+            try:
+                await self.storage.delete_object(key)
+            except StorageUnavailableError:
+                log.warning("Left the avatar of a purged user in storage: %s", key)
 
         return len(avatar_keys)

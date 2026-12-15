@@ -94,6 +94,19 @@ class TestFirstEverLogin:
         assert created.avatar_key.endswith(".png")
         assert file_storage.stored[created.avatar_key].content_type == "image/png"
 
+    async def test_imports_the_photo_only_after_the_account_is_saved(
+        self, use_case, info, uow, google
+    ):
+        def download(url):
+            uow.commit.assert_awaited_once()
+            return b"png-bytes", "image/png"
+
+        google.download_photo.side_effect = download
+
+        await use_case(info, Role.TUTOR)
+
+        assert uow.commit.await_count == 2
+
     async def test_creates_the_account_without_a_photo_it_could_not_fetch(
         self, use_case, info, user_repo, google
     ):

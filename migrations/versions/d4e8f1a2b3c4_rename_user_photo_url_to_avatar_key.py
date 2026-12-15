@@ -18,6 +18,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.alter_column("user", "photo_url", new_column_name="avatar_key")
+    op.execute('UPDATE "user" SET avatar_key = NULL')
 
 
 def downgrade() -> None:

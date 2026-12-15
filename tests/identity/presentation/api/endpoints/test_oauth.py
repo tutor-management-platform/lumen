@@ -271,7 +271,7 @@ class TestCompletingTheSignup:
         assert me["role"] == role
         assert me["email"] == "ada@gmail.com"
         assert me["fullName"] == "Ada Lovelace"
-        assert me["photoUrl"] == "https://lh3.googleusercontent.com/ada"
+        assert me["photoUrl"].startswith("https://storage.test/avatars/")
 
     @pytest.mark.parametrize(("role", "profiles"), [("TUTOR", 1), ("STUDENT", 0)])
     async def test_gives_only_a_tutor_a_tutor_profile(self, signup_started, client, role, profiles):
