@@ -118,28 +118,37 @@ def database_env(postgres: PostgresContainer) -> dict[str, str]:
     )
 
 
+def run_alembic(
+    env: dict[str, str], *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "alembic", *args],
+        cwd=PROJECT_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check and result.returncode:
+        pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
+    return result
+
+
+@pytest.fixture(scope="session")
+def migrated_database(database_env: dict[str, str]) -> None:
+    run_alembic(database_env, "upgrade", "head")
+
+
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
     def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        result = subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "alembic", *args],
-            cwd=PROJECT_ROOT,
-            env=database_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if check and result.returncode:
-            pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
-        return result
+        return run_alembic(database_env, *args, check=check)
 
     return run
 
 
 @pytest.fixture
-async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
-    alembic("upgrade", "head")
-
+async def session(migrated_database, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
     url = sa.URL.create(
         drivername="postgresql+asyncpg",
         username=database_env["POSTGRES_USER"],
@@ -292,10 +301,15 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
 
 @pytest.fixture
 def app(
-    alembic, database_env, test_env, monkeypatch, file_storage, email_sender, redis, redis_client
+    migrated_database,
+    database_env,
+    test_env,
+    monkeypatch,
+    file_storage,
+    email_sender,
+    redis,
+    redis_client,
 ) -> FastAPI:
-    alembic("upgrade", "head")
-
     for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     for key in DATABASE_KEYS:
