@@ -11,10 +11,11 @@ START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 
 
 async def test_names_the_lessons_that_already_overlap(session, alembic):
-    alembic("downgrade", OVERLAP_REVISION)
-    alembic("downgrade", f"{OVERLAP_REVISION}@-1")
     tutor = User(email="tutor@lumen.io", password_hash="hashed", full_name="Ada", role=Role.TUTOR)
     await SqlAlchemyUserRepository(session).create(tutor)
+    await session.commit()
+    alembic("downgrade", OVERLAP_REVISION)
+    alembic("downgrade", f"{OVERLAP_REVISION}@-1")
     first, second = (
         await session.execute(
             sa.text(
