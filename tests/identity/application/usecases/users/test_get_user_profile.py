@@ -20,6 +20,15 @@ class TestGetUserProfile:
         assert profile.email == user.email
         assert profile.photo_url is None
 
+    async def test_says_the_user_has_a_password(self, use_case, user):
+        assert (await use_case(user.id)).has_password is True
+
+    async def test_says_a_google_only_user_has_no_password(self, use_case, user_repo, make_user):
+        google_user = make_user(password_hash=None)
+        user_repo.get_by_id.return_value = google_user
+
+        assert (await use_case(google_user.id)).has_password is False
+
     async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
         user_repo.get_by_id.return_value = None
 

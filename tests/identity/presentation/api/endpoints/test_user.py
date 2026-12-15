@@ -23,6 +23,7 @@ class TestGetMe:
             "timezone",
             "locale",
             "isActive",
+            "hasPassword",
             "createdAt",
         }
 
@@ -36,6 +37,9 @@ class TestGetMe:
         body = (await client.get("/api/users/me")).json()
 
         assert body["createdAt"].endswith("Z")
+
+    async def test_says_the_user_has_a_password(self, client, signed_in):
+        assert (await client.get("/api/users/me")).json()["hasPassword"] is True
 
     async def test_never_exposes_the_password_hash(self, client, signed_in):
         assert "password" not in (await client.get("/api/users/me")).text

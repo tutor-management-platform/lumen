@@ -27,6 +27,7 @@ class UserResponse(BaseSchema):
     timezone: ZoneInfo
     locale: LocaleCode
     is_active: bool
+    has_password: bool
     created_at: UtcTimestamp
 
 
