@@ -1,8 +1,18 @@
+import logging
+
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import (
+    ExternalServiceError,
+    InvalidInputError,
+    ResourceNotFoundError,
+    StorageUnavailableError,
+)
+from lumen.core.google import GoogleClient
+from lumen.core.storage import FileStorage
 from lumen.identity.application.dto.auth import TokenPair
 from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.entities import OAuthConnection, TutorProfile, User
+from lumen.identity.domain.entities.user import AVATAR_EXTENSIONS, avatar_mime_type
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import RoleRequiredError, UserDeactivatedError
 from lumen.identity.domain.interfaces.repositories import (
@@ -11,6 +21,8 @@ from lumen.identity.domain.interfaces.repositories import (
     UserRepository,
 )
 from lumen.identity.domain.interfaces.security import TokenService
+
+log = logging.getLogger(__name__)
 
 
 class OAuthLoginUseCase:
@@ -21,12 +33,16 @@ class OAuthLoginUseCase:
         oauth_connection_repo: OAuthConnectionRepository,
         tutor_profile_repo: TutorProfileRepository,
         token_service: TokenService,
+        storage: FileStorage,
+        google: GoogleClient,
     ) -> None:
         self.uow = uow
         self.user_repo = user_repo
         self.oauth_connection_repo = oauth_connection_repo
         self.tutor_profile_repo = tutor_profile_repo
         self.token_service = token_service
+        self.storage = storage
+        self.google = google
 
     async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
@@ -90,9 +106,21 @@ class OAuthLoginUseCase:
             password_hash=None,
             full_name=info.full_name or info.email,
             role=role,
-            photo_url=info.photo_url,
         )
+        if info.photo_url is not None:
+            user.avatar_key = await self._import_avatar(user, info.photo_url)
         await self.user_repo.create(user)
         if role is Role.TUTOR:
             await self.tutor_profile_repo.create(TutorProfile(user_id=user.id))
         return user
+
+    async def _import_avatar(self, user: User, photo_url: str) -> str | None:
+        try:
+            data, content_type = await self.google.download_photo(photo_url)
+            mime_type = avatar_mime_type(content_type, len(data))
+            return await self.storage.put_object(
+                user.avatar_prefix, f"avatar{AVATAR_EXTENSIONS[mime_type]}", mime_type, data
+            )
+        except (ExternalServiceError, InvalidInputError, StorageUnavailableError) as error:
+            log.warning("Could not import the provider photo for user %s: %s", user.id, error)
+            return None

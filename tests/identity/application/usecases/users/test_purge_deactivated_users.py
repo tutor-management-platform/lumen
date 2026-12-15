@@ -8,9 +8,9 @@ from lumen.shared.domain.mixins import utcnow
 
 
 @pytest.fixture
-def use_case(uow, user_repo) -> PurgeDeactivatedUsersUseCase:
-    user_repo.delete_deactivated_before.return_value = 3
-    return PurgeDeactivatedUsersUseCase(uow, user_repo)
+def use_case(uow, user_repo, file_storage) -> PurgeDeactivatedUsersUseCase:
+    user_repo.delete_deactivated_before.return_value = ["avatars/a/1.png", None, "avatars/c/3.png"]
+    return PurgeDeactivatedUsersUseCase(uow, user_repo, file_storage)
 
 
 class TestPurgeDeactivatedUsers:
@@ -22,3 +22,8 @@ class TestPurgeDeactivatedUsers:
 
         cutoff = user_repo.delete_deactivated_before.await_args.args[0]
         assert utcnow() - RETENTION_PERIOD - cutoff < timedelta(seconds=1)
+
+    async def test_removes_the_avatars_of_purged_users(self, use_case, file_storage):
+        await use_case()
+
+        assert file_storage.deleted == ["avatars/a/1.png", "avatars/c/3.png"]
