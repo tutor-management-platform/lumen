@@ -60,7 +60,7 @@ revoker in `get_token_revokers`, and its callback URI registered with the provid
 The consent comes back through `GET /api/integrations/{provider}/callback`, separate from the
 login callback. Behind a proxy, pin it with `OAUTH_INTEGRATION_REDIRECT_URI`, a template with a
 `{provider}` placeholder. When the flow ends, the browser lands on `OAUTH_MEET_REDIRECT_URL`
-(the frontend settings page) with one of these query strings:
+(the Integrations section of the frontend settings) with one of these query strings:
 
 - `?connected=GOOGLE` when the consent succeeded;
 - `?error=cancelled`, `?error=account_conflict` or `?error=oauth_failed` when it did not.

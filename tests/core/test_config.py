@@ -164,8 +164,11 @@ class TestZoomScopes:
 
 
 class TestMeetRedirect:
-    def test_lands_on_the_local_settings_page_by_default(self, env):
-        assert Settings(_env_file=None).oauth_meet_redirect_url == "http://localhost:5173/settings"
+    def test_lands_on_the_local_integrations_settings_by_default(self, env):
+        assert (
+            Settings(_env_file=None).oauth_meet_redirect_url
+            == "http://localhost:5173/settings/integrations"
+        )
 
 
 class TestSignupRedirect:

@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
     oauth_signup_redirect_url: str = "http://localhost:5173/auth/choose-role"
-    oauth_meet_redirect_url: str = "http://localhost:5173/settings"
+    oauth_meet_redirect_url: str = "http://localhost:5173/settings/integrations"
     oauth_redirect_uri: str | None = None
     oauth_integration_redirect_uri: str | None = None
     oauth_state_max_age: int = 600
