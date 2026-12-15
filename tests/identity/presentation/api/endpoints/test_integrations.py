@@ -21,7 +21,7 @@ from lumen.identity.presentation.api.dependencies import get_token_revokers, get
 from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
 
-SETTINGS_PAGE = "http://localhost:5173/settings"
+SETTINGS_PAGE = "http://localhost:5173/settings/integrations"
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
 CALENDAR_OFF = {"permission": "CALENDAR", "enabled": False}

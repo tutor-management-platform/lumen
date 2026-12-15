@@ -41,7 +41,7 @@ async def update_me(
     use_case: UpdateUserUseCaseDep,
 ) -> UserResponse:
     return UserResponse.model_validate(
-        await use_case(user_id, UpdateUserCommand(**request.model_dump()))
+        await use_case(user_id, UpdateUserCommand(**request.model_dump(exclude_unset=True)))
     )
 
 

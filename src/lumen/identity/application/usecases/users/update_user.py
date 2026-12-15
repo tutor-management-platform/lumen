@@ -22,10 +22,11 @@ class UpdateUserUseCase:
         if user is None:
             raise ResourceNotFoundError("User", user_id)
 
+        sent = command.model_fields_set
         user.update_profile(
             full_name=command.full_name if command.full_name is not None else user.full_name,
-            phone=command.phone_number if command.phone_number is not None else user.phone,
-            bio=command.bio if command.bio is not None else user.bio,
+            phone=command.phone_number if "phone_number" in sent else user.phone,
+            bio=command.bio if "bio" in sent else user.bio,
             timezone=command.timezone if command.timezone is not None else user.timezone,
             locale=command.locale if command.locale is not None else user.locale,
         )

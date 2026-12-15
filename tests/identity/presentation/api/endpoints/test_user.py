@@ -23,6 +23,7 @@ class TestGetMe:
             "timezone",
             "locale",
             "isActive",
+            "hasPassword",
             "createdAt",
         }
 
@@ -36,6 +37,9 @@ class TestGetMe:
         body = (await client.get("/api/users/me")).json()
 
         assert body["createdAt"].endswith("Z")
+
+    async def test_says_the_user_has_a_password(self, client, signed_in):
+        assert (await client.get("/api/users/me")).json()["hasPassword"] is True
 
     async def test_never_exposes_the_password_hash(self, client, signed_in):
         assert "password" not in (await client.get("/api/users/me")).text
@@ -88,6 +92,17 @@ class TestUpdateMe:
 
         assert body["fullName"] == "Ada King"
         assert body["bio"] == "Mathematician"
+
+    async def test_clears_what_the_payload_sends_as_null(self, client, signed_in):
+        await client.put(
+            "/api/users/me", json={"phoneNumber": "+48221234567", "bio": "Mathematician"}
+        )
+
+        body = (await client.put("/api/users/me", json={"phoneNumber": None, "bio": None})).json()
+
+        assert body["phone"] is None
+        assert body["bio"] is None
+        assert body["fullName"] == "Ada Lovelace"
 
     async def test_survives_a_round_trip(self, client, signed_in):
         await client.put("/api/users/me", json={"fullName": "Ada King"})

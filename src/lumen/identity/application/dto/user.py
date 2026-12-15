@@ -37,6 +37,7 @@ class UserProfile(BaseModel):
     timezone: ZoneInfo
     locale: LocaleCode
     is_active: bool
+    has_password: bool
     created_at: AwareDatetime
 
     @classmethod
@@ -52,6 +53,7 @@ class UserProfile(BaseModel):
             timezone=user.timezone,
             locale=user.locale,
             is_active=user.is_active,
+            has_password=user.has_password,
             created_at=user.created_at,
         )
 
