@@ -20,10 +20,12 @@ from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.email import EmailMessage, EmailSender
 from lumen.core.email.deps import get_email_sender
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
+from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
 from lumen.main import create_app
+from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -248,11 +250,16 @@ class FakeEmailSender(EmailSender):
     def __init__(self) -> None:
         self.messages: list[EmailMessage] = []
         self.fail = False
+        self.relay: OutboxRelay | None = None
 
     async def send(self, message: EmailMessage) -> None:
         if self.fail:
             raise ExternalServiceError("MessageRejected")
         self.messages.append(message)
+
+    async def deliver(self) -> None:
+        assert self.relay is not None
+        await self.relay()
 
     def token_for(self, email: str) -> str:
         for message in reversed(self.messages):
@@ -289,6 +296,7 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
             "/api/students/invitations", json={"email": student["email"]}, headers=tutor_headers
         )
         assert invited.status_code == 202
+        await email_sender.deliver()
         token = email_sender.token_for(student["email"])
         accepted = await client.post(
             f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
@@ -320,6 +328,11 @@ def app(
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
     app.dependency_overrides[get_email_sender] = lambda: email_sender
+    email_sender.relay = OutboxRelay(
+        get_session_factory(),
+        student_outbox_handlers(email_sender, get_settings()),
+        timedelta(minutes=5),
+    )
     return app
 
 

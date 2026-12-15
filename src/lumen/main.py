@@ -26,6 +26,7 @@ from lumen.material.presentation.api import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.scheduling.presentation.outbox import outbox_handlers as scheduling_outbox_handlers
 from lumen.student.presentation.api import router as student_router
+from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 from lumen.workspace.presentation.api import router as workspace_router
 
 API_PREFIX = "/api"
@@ -54,7 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if settings.outbox_relay_enabled:
                 http_client = await stack.enter_async_context(httpx.AsyncClient(timeout=30))
                 google = get_google_client(http_client, settings)
-                handlers = scheduling_outbox_handlers(google, settings)
+                handlers = {
+                    **scheduling_outbox_handlers(google, settings),
+                    **student_outbox_handlers(app.state.email, settings),
+                }
                 await stack.enter_async_context(relaying(settings, handlers))
             yield
 

@@ -12,7 +12,6 @@ from lumen.shared.domain.value_objects import Email
 from lumen.student.domain.enums import InvitationStatus
 
 INVITATION_LIFETIME = timedelta(days=7)
-RESEND_COOLDOWN = timedelta(seconds=60)
 
 
 def hash_token(token: str) -> str:
@@ -42,9 +41,8 @@ class StudentInvitation(TimestampMixin):
     responded_at: AwareDatetime | None = None
 
     @classmethod
-    def issue(cls, tutor_id: UserId, email: str) -> tuple["StudentInvitation", str]:
-        token, token_hash = _new_token()
-        return cls(tutor_id=tutor_id, email=email, token_hash=token_hash), token
+    def issue(cls, tutor_id: UserId, email: str) -> "StudentInvitation":
+        return cls(tutor_id=tutor_id, email=email, token_hash=_new_token()[1])
 
     @property
     def is_expired(self) -> bool:
@@ -54,15 +52,20 @@ class StudentInvitation(TimestampMixin):
     def is_open(self) -> bool:
         return self.status is InvitationStatus.PENDING and not self.is_expired
 
-    def reissue(self) -> str:
+    def renew(self) -> None:
         if self.status is not InvitationStatus.PENDING:
-            raise InvalidStateError("Invitation is already answered")
-        if self.last_sent_at is not None and utcnow() - self.last_sent_at < RESEND_COOLDOWN:
-            raise InvalidStateError("Invitation was sent less than a minute ago")
-        token, self.token_hash = _new_token()
+            raise InvalidStateError("Invitation is no longer open")
+        if not self.is_expired and self.send_failed_at is None:
+            raise InvalidStateError("Invitation is already on its way")
+        self.token_hash = _new_token()[1]
         now = utcnow()
         self.expires_at = now + INVITATION_LIFETIME
+        self.last_sent_at = None
+        self.send_failed_at = None
         self.updated_at = now
+
+    def new_link(self) -> str:
+        token, self.token_hash = _new_token()
         return token
 
     def mark_sent(self) -> None:

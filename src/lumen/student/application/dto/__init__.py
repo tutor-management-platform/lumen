@@ -1,7 +1,7 @@
 from lumen.student.application.dto.invitation import (
     InvitationPreview,
     InviteStudentCommand,
-    IssuedInvitation,
+    SendInvitationEmail,
 )
 from lumen.student.application.dto.student import (
     StudentEntry,
@@ -11,7 +11,7 @@ from lumen.student.application.dto.student import (
 __all__ = [
     "InvitationPreview",
     "InviteStudentCommand",
-    "IssuedInvitation",
+    "SendInvitationEmail",
     "StudentEntry",
     "UpdateStudentCommand",
 ]
