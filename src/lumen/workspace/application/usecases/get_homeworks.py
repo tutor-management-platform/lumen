@@ -1,8 +1,10 @@
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.core.usecase import UseCase
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceId
+from lumen.workspace.application.usecases.get_accessible_workspace_ids import (
+    GetAccessibleWorkspaceIdsUseCase,
+)
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
@@ -12,7 +14,7 @@ class GetHomeworksUseCase:
     def __init__(
         self,
         homework_repo: HomeworkRepository,
-        get_accessible_workspace_ids: UseCase[[AccessClaims], list[WorkspaceId]],
+        get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase,
     ) -> None:
         self.homework_repo = homework_repo
         self.get_accessible_workspace_ids = get_accessible_workspace_ids

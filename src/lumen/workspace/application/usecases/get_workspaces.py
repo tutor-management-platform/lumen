@@ -1,7 +1,8 @@
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.core.usecase import UseCase
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.shared.domain.ids import WorkspaceId
+from lumen.workspace.application.usecases.get_accessible_workspace_ids import (
+    GetAccessibleWorkspaceIdsUseCase,
+)
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
 from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
@@ -11,7 +12,7 @@ class GetWorkspacesUseCase:
     def __init__(
         self,
         workspace_repo: WorkspaceRepository,
-        get_accessible_workspace_ids: UseCase[[AccessClaims], list[WorkspaceId]],
+        get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase,
     ) -> None:
         self.workspace_repo = workspace_repo
         self.get_accessible_workspace_ids = get_accessible_workspace_ids

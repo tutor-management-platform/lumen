@@ -240,8 +240,7 @@ def get_accessible_workspace_ids_use_case(
 
 
 GetAccessibleWorkspaceIdsUseCaseDep = Annotated[
-    UseCase[[AccessClaims], list[WorkspaceId]],
-    Depends(get_accessible_workspace_ids_use_case),
+    GetAccessibleWorkspaceIdsUseCase, Depends(get_accessible_workspace_ids_use_case)
 ]
 
 
