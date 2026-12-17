@@ -50,6 +50,11 @@ jobs:
       S3_ACCESS_KEY_ID: ci
       S3_SECRET_ACCESS_KEY: ci
       S3_BUCKET: lumen
+      ZOOM_CLIENT_ID: ci
+      ZOOM_CLIENT_SECRET: ci
+      EMAIL_BACKEND: log
+      EMAIL_FROM: ci@example.com
+      FRONTEND_URL: http://localhost:5173
 
     steps:
       - name: Checkout repository
