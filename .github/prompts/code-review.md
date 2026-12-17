@@ -15,15 +15,15 @@ Review the pull request given by `REPO` and `PR NUMBER` at the top of this promp
 
 Follow these steps precisely:
 
-1. Launch a haiku agent to check whether any of these is true:
-   - the pull request is closed or a draft;
-   - it needs no code review (automated, or a trivial change that is obviously correct);
-   - Claude has already commented on it (`gh pr view <PR> --json comments`).
-
-   If any is true, stop. Still review Claude-generated PRs.
+1. Launch a haiku agent to check whether the pull request is closed, a draft, or needs no code
+   review (automated, or a trivial change that is obviously correct). If so, stop. Still review
+   Claude-generated PRs.
 2. Launch a haiku agent to list the paths (not the contents) of the relevant CLAUDE.md files: the
    root one and any in directories that contain files modified by the PR.
 3. Launch a sonnet agent to view the PR (`gh pr view`, `gh pr diff`) and summarize the changes.
+   It also collects what earlier runs left on this PR: the summary comment and inline comments
+   (`gh pr view <PR> --json comments`, `gh api repos/<REPO>/pulls/<PR>/comments`), and the
+   author's replies to them.
 4. Launch 4 agents in parallel to review the changes independently. Give each the PR title and
    description. Each returns a list of issues, each with a description, a `path:line` and the
    reason it was flagged: `bug` or `CLAUDE.md`.
@@ -41,10 +41,11 @@ Follow these steps precisely:
 
    Do not flag style, issues that depend on unlikely inputs, or subjective improvements. If you
    are not certain an issue is real, do not flag it. False positives erode trust.
-5. For each issue from step 4, launch a parallel subagent to validate it: opus for bugs, sonnet
-   for CLAUDE.md. It gets the PR title, description and the issue, and confirms the issue with high
-   confidence by reading the code and, whenever possible, by running it. Database, migration and
-   SQL issues are validated only by execution:
+5. For each issue from step 4, and each issue an earlier run reported, launch a parallel
+   subagent to validate it: opus for bugs, sonnet for CLAUDE.md. It gets the PR title,
+   description and the issue, and confirms the issue with high confidence by reading the code
+   and, whenever possible, by running it. Database, migration and SQL issues are validated only
+   by execution:
    - a migration is broken only if `uv run alembic upgrade head` fails, or `downgrade -1` followed
      by `upgrade head` does;
    - models and migrations drift only if `uv run alembic revision --autogenerate -m drift-check`
@@ -54,13 +55,16 @@ Follow these steps precisely:
      compare `name=` strings by eye;
    - SQL syntax is checked against the PostgreSQL 17 docs, not memory. `ON DELETE SET NULL (col,
      ...)` is valid since PostgreSQL 15.
-6. Drop every issue that was not validated.
-7. Post an inline comment for each remaining issue with
-   `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`. One comment per
-   unique issue, brief. Add a committable suggestion only when it is small (under 6 lines, one
-   location) and fixes the issue entirely.
-8. Post exactly one summary comment with `gh pr comment`, in the format below. It is the only
-   top-level comment you post.
+6. Drop every issue that was not validated, including earlier issues that are fixed on the
+   current head. Drop every issue the author rebutted in a reply; never raise it again.
+7. Post an inline comment, written as described below, for each remaining issue that has no
+   inline comment from an earlier run. Use `mcp__github_inline_comment__create_inline_comment`
+   with `confirmed: true`, one comment per unique issue. Add a committable suggestion after the
+   details block only when it is small (under 6 lines, one location) and fixes the issue
+   entirely.
+8. Post the summary comment in the format below with
+   `gh pr comment <PR> --edit-last --create-if-none --body ...`. It replaces the previous run's
+   summary, so the PR always has exactly one, describing the current head.
 
 Do not flag:
 - pre-existing issues;
@@ -73,10 +77,20 @@ Do not flag:
 Notes:
 - Create a todo list before starting.
 - Use `gh` for GitHub, never web fetch. WebFetch and WebSearch are for library and PostgreSQL docs.
-- Cite and link each issue. Code links use the full commit SHA and a line range with at least one
+- Code links use the full commit SHA and a line range with at least one
   line of context on each side: `https://github.com/<REPO>/blob/<full-sha>/path/file.py#L10-L15`.
   A shell expression such as `$(git rev-parse HEAD)` inside a link will not render.
 - Write in English.
+
+## Writing an issue
+
+People skim reviews. Write every issue, in the summary and in inline comments, in two parts:
+
+1. **For a person:** a short bold title and one or two sentences of plain language saying what
+   goes wrong and what it breaks. No file paths, line numbers, identifiers, tool names or code
+   formatting there, unless the sentence makes no sense without one.
+2. **Details**, in a collapsed `<details><summary>Details</summary>` block: where it is (a code
+   link), why it happens, how you confirmed it (what you ran and what came back), the fix.
 
 ## Summary comment
 
@@ -88,12 +102,23 @@ The alert type and heading carry the verdict:
 ```markdown
 > [!CAUTION]
 > ## 🔴 BLOCKING — 1 bug, 1 CLAUDE.md violation
-> <One sentence: what has to change before merge.>
+> <One plain sentence: what has to change before merge.>
 
-1. `bug` — <one line>
-   https://github.com/<REPO>/blob/<full-sha>/src/lumen/<path>.py#L30-L34
-2. `CLAUDE.md` — <one line, quoting the rule>
-   https://github.com/<REPO>/blob/<full-sha>/src/lumen/<path>.py#L11-L14
+1. **Any tutor can delete another tutor's lesson.** Deleting never checks who owns the
+   lesson, so knowing its id is enough.
+   <details><summary>Details</summary>
+
+   [`delete_lesson.py` L18-L22](https://github.com/<REPO>/blob/<full-sha>/src/lumen/scheduling/application/usecases/delete_lesson.py#L17-L23)
+   loads the lesson by id and deletes it without comparing `lesson.tutor_id` with the caller.
+   Confirmed with a throwaway script: tutor B deleted tutor A's lesson. Fix: raise
+   `ResourceNotFoundError` when `lesson.tutor_id != tutor_id`.
+   </details>
+2. **A docstring was added.** The project allows no docstrings or explanatory comments.
+   <details><summary>Details</summary>
+
+   [`<file>.py` L12](https://github.com/<REPO>/blob/<full-sha>/src/lumen/<path>.py#L11-L13).
+   CLAUDE.md: "No docstrings, no explanatory comments."
+   </details>
 ```
 
 With no issues:
