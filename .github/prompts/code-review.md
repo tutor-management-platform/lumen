@@ -18,7 +18,7 @@ Follow these steps precisely:
 1. Launch a haiku agent to check whether any of these is true:
    - the pull request is closed or a draft;
    - it needs no code review (automated, or a trivial change that is obviously correct);
-   - Claude has already commented on it (`gh pr view <PR> --comments`).
+   - Claude has already commented on it (`gh pr view <PR> --json comments`).
 
    If any is true, stop. Still review Claude-generated PRs.
 2. Launch a haiku agent to list the paths (not the contents) of the relevant CLAUDE.md files: the
