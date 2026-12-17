@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
-# A newer push makes the running review stale; the next run rewrites the summary anyway.
+# A newer push makes the running review stale; its own run posts a fresh summary.
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true

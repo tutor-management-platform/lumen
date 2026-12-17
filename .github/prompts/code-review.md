@@ -15,13 +15,13 @@ Review the pull request given by `REPO` and `PR NUMBER` at the top of this promp
 
 Follow these steps precisely:
 
-1. Launch a haiku agent to check whether the pull request is closed, a draft, or needs no code
-   review (automated, or a trivial change that is obviously correct). If so, stop. Still review
-   Claude-generated PRs.
+1. Launch a haiku agent to check whether the pull request is closed or a draft; if so, stop.
+   If it needs no code review (automated, or a trivial change that is obviously correct), skip
+   to step 8 and post the green summary. Still review Claude-generated PRs.
 2. Launch a haiku agent to list the paths (not the contents) of the relevant CLAUDE.md files: the
    root one and any in directories that contain files modified by the PR.
 3. Launch a sonnet agent to view the PR (`gh pr view`, `gh pr diff`) and summarize the changes.
-   It also collects what earlier runs left on this PR: the summary comment and inline comments
+   It also collects what earlier runs left on this PR: summary comments and inline comments
    (`gh pr view <PR> --json comments`, `gh api repos/<REPO>/pulls/<PR>/comments`), and the
    author's replies to them.
 4. Launch 4 agents in parallel to review the changes independently. Give each the PR title and
@@ -62,9 +62,8 @@ Follow these steps precisely:
    with `confirmed: true`, one comment per unique issue. Add a committable suggestion after the
    details block only when it is small (under 6 lines, one location) and fixes the issue
    entirely.
-8. Post the summary comment in the format below with
-   `gh pr comment <PR> --edit-last --create-if-none --body ...`. It replaces the previous run's
-   summary, so the PR always has exactly one, describing the current head.
+8. Post a new summary comment in the format below with `gh pr comment <PR> --body ...`, one per
+   run. It describes the current head; earlier summaries stay as history.
 
 Do not flag:
 - pre-existing issues;
