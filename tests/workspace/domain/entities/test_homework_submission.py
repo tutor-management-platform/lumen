@@ -67,3 +67,27 @@ def test_a_reviewed_submission_cannot_be_revised(submission):
 
     with pytest.raises(InvalidStateError):
         submission.revise()
+
+
+def test_a_review_records_the_grade_and_feedback(submission):
+    submission.submit("x = 4", None, DUE)
+
+    submission.review(9, "Neat work", DUE + timedelta(days=1))
+
+    assert submission.status is SubmissionStatus.REVIEWED
+    assert (submission.grade, submission.feedback) == (9, "Neat work")
+    assert submission.feedback_at == DUE + timedelta(days=1)
+
+
+def test_a_new_review_replaces_the_grade(submission):
+    submission.submit("x = 4", None, DUE)
+    submission.review(6, "Check line 2", DUE)
+
+    submission.review(8, None, DUE + timedelta(hours=1))
+
+    assert (submission.grade, submission.feedback) == (8, None)
+
+
+def test_a_draft_cannot_be_graded(submission):
+    with pytest.raises(InvalidStateError):
+        submission.review(7, None, DUE)

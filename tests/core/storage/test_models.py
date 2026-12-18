@@ -64,6 +64,9 @@ class TestContentDisposition:
             == "attachment; filename=\"notes.pdf\"; filename*=UTF-8''notes.pdf"
         )
 
+    def test_marks_an_inline_disposition_for_display_in_the_browser(self):
+        assert content_disposition("me.png", inline=True).startswith('inline; filename="me.png"')
+
     def test_percent_encodes_a_cyrillic_name(self):
         assert "filename*=UTF-8''%D0%BE%D1%82%D1%87" in content_disposition("отчёт.pdf")
 

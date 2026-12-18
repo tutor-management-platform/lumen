@@ -29,6 +29,22 @@ def google(stub: GoogleStub) -> GoogleClient:
     return GoogleClient(http_client, "client-id", "client-secret")
 
 
+class TestDownloadPhoto:
+    async def test_returns_the_bytes_and_their_content_type(self):
+        stub = GoogleStub(
+            httpx.Response(200, headers={"content-type": "image/png"}, content=b"png-bytes")
+        )
+
+        photo = await google(stub).download_photo("https://lh3.googleusercontent.com/ada")
+
+        assert photo == (b"png-bytes", "image/png")
+        assert str(stub.requests[0].url) == "https://lh3.googleusercontent.com/ada"
+
+    async def test_raises_when_google_refuses(self):
+        with pytest.raises(ExternalServiceError):
+            await google(GoogleStub(httpx.Response(404))).download_photo("https://lh3.test/a")
+
+
 class TestCreateMeetSpace:
     async def test_posts_an_empty_space_to_the_meet_api(self):
         stub = GoogleStub()
@@ -49,6 +65,76 @@ class TestCreateMeetSpace:
 
     async def test_returns_the_space(self):
         assert await google(GoogleStub()).create_meet_space(ACCESS_TOKEN) == SPACE
+
+
+CALENDAR_ID = "lumen@group.calendar.google.com"
+CALENDAR_URL = "https://www.googleapis.com/calendar/v3/calendars/lumen%40group.calendar.google.com"
+EVENTS_URL = f"{CALENDAR_URL}/events"
+EVENT = {"summary": "Past simple"}
+
+
+class TestInsertCalendar:
+    async def test_posts_the_calendar_with_its_time_zone(self):
+        stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
+
+        await google(stub).insert_calendar(ACCESS_TOKEN, "Lumen", "Europe/Warsaw")
+
+        request = stub.requests[0]
+        assert request.method == "POST"
+        assert str(request.url) == "https://www.googleapis.com/calendar/v3/calendars"
+        assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
+        assert json.loads(request.content) == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
+
+    async def test_returns_the_calendar(self):
+        stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
+
+        assert await google(stub).insert_calendar(ACCESS_TOKEN, "Lumen", "UTC") == {
+            "id": CALENDAR_ID
+        }
+
+
+class TestGetCalendar:
+    async def test_gets_the_escaped_calendar(self):
+        stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
+
+        await google(stub).get_calendar(ACCESS_TOKEN, CALENDAR_ID)
+
+        request = stub.requests[0]
+        assert request.method == "GET"
+        assert str(request.url) == CALENDAR_URL
+        assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
+
+
+class TestEvents:
+    async def test_inserts_into_the_escaped_calendar(self):
+        stub = GoogleStub(httpx.Response(200, json=EVENT))
+
+        await google(stub).insert_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
+
+        request = stub.requests[0]
+        assert request.method == "POST"
+        assert str(request.url) == EVENTS_URL
+        assert json.loads(request.content) == EVENT
+
+    async def test_patches_the_event(self):
+        stub = GoogleStub(httpx.Response(200, json=EVENT))
+
+        await google(stub).patch_event(ACCESS_TOKEN, CALENDAR_ID, "abc123", EVENT)
+
+        request = stub.requests[0]
+        assert request.method == "PATCH"
+        assert str(request.url) == f"{EVENTS_URL}/abc123"
+        assert json.loads(request.content) == EVENT
+
+    async def test_deletes_the_event(self):
+        stub = GoogleStub(httpx.Response(204))
+
+        await google(stub).delete_event(ACCESS_TOKEN, CALENDAR_ID, "abc123")
+
+        request = stub.requests[0]
+        assert request.method == "DELETE"
+        assert str(request.url) == f"{EVENTS_URL}/abc123"
+        assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
 
 
 class TestRefreshAccessToken:
@@ -181,6 +267,14 @@ class TestFailures:
             await google(stub).refresh_access_token(REFRESH_TOKEN)
 
         assert REFRESH_TOKEN not in str(caught.value)
+
+    async def test_carries_the_status_code(self):
+        stub = GoogleStub(httpx.Response(410, json={"error": {"message": "Resource deleted"}}))
+
+        with pytest.raises(ExternalServiceError) as caught:
+            await google(stub).patch_event(ACCESS_TOKEN, CALENDAR_ID, "abc123", EVENT)
+
+        assert caught.value.status_code == 410
 
     async def test_tells_a_rejected_grant_apart(self):
         stub = GoogleStub(

@@ -22,9 +22,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 
 @pytest.fixture
-async def rostered_student(client, student_account) -> str:
-    response = await client.post("/api/students", json={"studentId": student_account})
-    return response.json()["id"]
+async def rostered_student(student_account, student_credentials, enrol_student) -> str:
+    return (await enrol_student(student_credentials))["id"]
 
 
 @pytest.fixture
@@ -105,20 +104,23 @@ async def homework_of(client, headers, due: datetime | None = None) -> str:
     return response.json()["id"]
 
 
-async def enrol(client, homework_id: str, tutor, student) -> None:
+async def enrol(client, email_sender, homework_id: str, tutor, student) -> None:
     homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
     workspace_id = next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
-    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
-    roster = await client.post("/api/students", json={"studentId": student_id}, headers=tutor)
-    tutor_student_id = (
-        roster.json()["id"]
-        if roster.status_code == 201
-        else next(
+    me = (await client.get("/api/users/me", headers=student)).json()
+    invited = await client.post(
+        "/api/students/invitations", json={"email": me["email"]}, headers=tutor
+    )
+    if invited.status_code == 202:
+        token = email_sender.token_for(me["email"])
+        accepted = await client.post(f"/api/invitations/{token}/accept", headers=student)
+        tutor_student_id = accepted.json()["id"]
+    else:
+        tutor_student_id = next(
             item["id"]
             for item in (await client.get("/api/students", headers=tutor)).json()["content"]
-            if item["studentId"] == student_id
+            if item["studentId"] == me["id"]
         )
-    )
     response = await client.post(
         f"/api/workspaces/{workspace_id}/students",
         json={"tutorStudentId": tutor_student_id},

@@ -1,3 +1,6 @@
+from uuid import UUID
+
+
 class DomainError(Exception):
     pass
 
@@ -10,6 +13,12 @@ class ResourceNotFoundError(DomainError):
 class ResourceAlreadyExistsError(DomainError):
     def __init__(self, resource: str, identifier: object) -> None:
         super().__init__(f"{resource} already exists: {identifier}")
+
+
+class ResourceConflictError(DomainError):
+    def __init__(self, message: str, conflicting_id: UUID) -> None:
+        super().__init__(message)
+        self.conflicting_id = conflicting_id
 
 
 class InvalidInputError(DomainError):
@@ -33,7 +42,9 @@ class StorageUnavailableError(DomainError):
 
 
 class ExternalServiceError(DomainError):
-    pass
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class InvalidGrantError(ExternalServiceError):

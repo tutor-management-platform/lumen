@@ -9,6 +9,7 @@ from starlette.responses import RedirectResponse
 from lumen.core.errors import AuthenticationError
 from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.dto.oauth import OAuthUserInfo
+from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import OAuthAccountConflictError, RoleRequiredError
 from lumen.identity.domain.interfaces.security import TokenEncryptor
 from lumen.identity.presentation.api.dependencies import (
@@ -30,12 +31,20 @@ router = APIRouter()
 
 CALLBACK_ROUTE = "google_callback"
 SIGNUP_SESSION_KEY = "google_signup"
+SIGNUP_ROLE_SESSION_KEY = "google_signup_role"
 
 
 @router.get("/google")
 async def google_authorization(
-    request: Request, client: GoogleOAuthClientDep, settings: SettingsDep
+    request: Request,
+    client: GoogleOAuthClientDep,
+    settings: SettingsDep,
+    role: Role | None = None,
 ) -> RedirectResponse:
+    if role is None:
+        request.session.pop(SIGNUP_ROLE_SESSION_KEY, None)
+    else:
+        request.session[SIGNUP_ROLE_SESSION_KEY] = role.value
     redirect_uri = settings.oauth_redirect_uri or str(request.url_for(CALLBACK_ROUTE))
     try:
         return await client.start(request, redirect_uri)
@@ -54,9 +63,10 @@ async def google_callback(
     uow: UowDep,
     settings: SettingsDep,
 ) -> RedirectResponse:
+    role = request.session.pop(SIGNUP_ROLE_SESSION_KEY, None)
     try:
         info = await client.complete(request)
-        tokens = await use_case(info, None)
+        tokens = await use_case(info, Role(role) if role else None)
     except RoleRequiredError:
         request.session[SIGNUP_SESSION_KEY] = encryptor.encrypt(info.model_dump_json())
         return RedirectResponse(

@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
+from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
 from lumen.identity.application.integrations import Integration, IntegrationCatalog
 from lumen.identity.application.provider_token import ProviderTokenRevoker
 from lumen.identity.application.usecases.integrations import DisableIntegrationPermissionUseCase
@@ -20,9 +21,11 @@ def revoker() -> AsyncMock:
 
 
 @pytest.fixture
-def use_case(uow, oauth_connection_repo, catalog, revoker) -> DisableIntegrationPermissionUseCase:
+def use_case(
+    uow, oauth_connection_repo, catalog, revoker, outbox
+) -> DisableIntegrationPermissionUseCase:
     return DisableIntegrationPermissionUseCase(
-        uow, oauth_connection_repo, catalog, {GOOGLE: revoker}
+        uow, oauth_connection_repo, catalog, {GOOGLE: revoker}, outbox
     )
 
 
@@ -32,7 +35,7 @@ class TestLastPermission:
 
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_awaited_once_with("1//0e-refresh")
+        revoker.revoke_token.assert_awaited_once_with("1//0e-refresh")
 
     async def test_revokes_with_the_access_token_when_no_refresh_token_is_stored(
         self, use_case, connected, revoker, user
@@ -41,7 +44,7 @@ class TestLastPermission:
 
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_awaited_once_with("ya29.access")
+        revoker.revoke_token.assert_awaited_once_with("ya29.access")
 
     async def test_forgets_the_tokens_and_the_scope(
         self, use_case, connected, oauth_connection_repo, uow, user
@@ -77,7 +80,7 @@ class TestLastPermission:
         self, use_case, connected, revoker, uow, user, failure
     ):
         connection = connected()
-        revoker.revoke.side_effect = failure
+        revoker.revoke_token.side_effect = failure
 
         await use_case(user.id, GOOGLE, MEET)
 
@@ -88,7 +91,7 @@ class TestLastPermission:
         self, use_case, connected, revoker, user, caplog
     ):
         connected()
-        revoker.revoke.side_effect = ExternalServiceError("Google answered 503")
+        revoker.revoke_token.side_effect = ExternalServiceError("Google answered 503")
 
         await use_case(user.id, GOOGLE, MEET)
 
@@ -119,29 +122,42 @@ class TestOtherPermissionsStayOn:
 
         assert connection.scope == f"openid email profile {CALENDAR_SCOPE}"
         assert connection.refresh_token == "1//0e-refresh"
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
+
+
+class TestPermissionsChanged:
+    async def test_announces_the_disabled_permission(self, use_case, connected, outbox, user):
+        connected()
+
+        await use_case(user.id, GOOGLE, MEET)
+
+        outbox.enqueue.assert_awaited_once_with(
+            user.id, IntegrationPermissionsChanged(provider=GOOGLE)
+        )
 
 
 class TestNothingToDisable:
     async def test_does_nothing_without_a_connection(
-        self, use_case, oauth_connection_repo, revoker, uow, user
+        self, use_case, oauth_connection_repo, revoker, outbox, uow, user
     ):
         await use_case(user.id, GOOGLE, MEET)
 
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
     async def test_does_nothing_when_the_permission_is_already_off(
-        self, use_case, connected, oauth_connection_repo, revoker, user
+        self, use_case, connected, oauth_connection_repo, revoker, outbox, user
     ):
         connection = connected(scope="openid email profile")
 
         await use_case(user.id, GOOGLE, MEET)
 
         assert connection.refresh_token == "1//0e-refresh"
-        revoker.revoke.assert_not_awaited()
+        revoker.revoke_token.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
     async def test_acts_only_on_the_callers_own_connection(
         self, use_case, oauth_connection_repo, user

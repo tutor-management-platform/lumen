@@ -11,11 +11,6 @@ from lumen.student.domain.entities import MAX_NOTES_LENGTH
 from lumen.student.domain.enums import StudentStatus
 
 
-class AddStudentRequest(BaseSchema):
-    student_id: UserId | None = None
-    email: Email | None = None
-
-
 class UpdateStudentRequest(BaseSchema):
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
     custom_lesson_price: MoneyAmount | None = None

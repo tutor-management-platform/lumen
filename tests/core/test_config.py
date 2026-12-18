@@ -14,7 +14,12 @@ REQUIRED = [
     "SESSION_SECRET",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
+    "ZOOM_CLIENT_ID",
+    "ZOOM_CLIENT_SECRET",
     "OAUTH_TOKEN_ENCRYPTION_KEY",
+    "EMAIL_BACKEND",
+    "EMAIL_FROM",
+    "FRONTEND_URL",
 ]
 
 
@@ -150,9 +155,20 @@ class TestGoogleScopes:
         )
 
 
+class TestZoomScopes:
+    def test_reads_the_zoom_profile_on_connect_by_default(self, env):
+        assert Settings(_env_file=None).zoom_scope == "user:read:user"
+
+    def test_asks_to_create_meetings_by_default(self, env):
+        assert Settings(_env_file=None).zoom_meeting_scope == "meeting:write:meeting"
+
+
 class TestMeetRedirect:
-    def test_lands_on_the_local_settings_page_by_default(self, env):
-        assert Settings(_env_file=None).oauth_meet_redirect_url == "http://localhost:5173/settings"
+    def test_lands_on_the_local_integrations_settings_by_default(self, env):
+        assert (
+            Settings(_env_file=None).oauth_meet_redirect_url
+            == "http://localhost:5173/settings/integrations"
+        )
 
 
 class TestSignupRedirect:
@@ -161,3 +177,24 @@ class TestSignupRedirect:
             Settings(_env_file=None).oauth_signup_redirect_url
             == "http://localhost:5173/auth/choose-role"
         )
+
+
+class TestEmailSettings:
+    def test_sends_from_frankfurt_by_default(self, env):
+        assert Settings(_env_file=None).ses_region == "eu-central-1"
+
+    def test_reads_the_ses_backend_and_sender(self, env):
+        env.setenv("EMAIL_BACKEND", "ses")
+        env.setenv("EMAIL_FROM", "Lumen <no-reply@lumenapp.lol>")
+
+        settings = Settings(_env_file=None)
+
+        assert settings.email_backend == "ses"
+        assert settings.email_from == "Lumen <no-reply@lumenapp.lol>"
+
+    @pytest.mark.parametrize("backend", ["smtp", "SES"])
+    def test_an_unknown_backend_refuses_to_start(self, env, backend):
+        env.setenv("EMAIL_BACKEND", backend)
+
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)

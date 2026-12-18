@@ -28,6 +28,14 @@ class SqlAlchemyUserRepository(UserRepository):
         model = await self.session.get(UserModel, user_id)
         return user_mapper.to_domain(model) if model else None
 
+    async def get_for_update(self, user_id: UserId) -> User | None:
+        model = (
+            await self.session.execute(
+                select(UserModel).where(UserModel.id == user_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+        return user_mapper.to_domain(model) if model else None
+
     async def get_by_email(self, email: str) -> User | None:
         model = (
             await self.session.execute(
@@ -57,8 +65,10 @@ class SqlAlchemyUserRepository(UserRepository):
     async def delete(self, user_id: UserId) -> None:
         await self.session.execute(delete(UserModel).where(UserModel.id == user_id))
 
-    async def delete_deactivated_before(self, cutoff: datetime) -> int:
+    async def delete_deactivated_before(self, cutoff: datetime) -> list[str | None]:
         deleted = await self.session.execute(
-            delete(UserModel).where(UserModel.deactivated_at < cutoff).returning(UserModel.id)
+            delete(UserModel)
+            .where(UserModel.deactivated_at < cutoff)
+            .returning(UserModel.avatar_key)
         )
-        return len(deleted.scalars().all())
+        return list(deleted.scalars().all())

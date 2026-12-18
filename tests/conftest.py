@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
@@ -16,7 +17,9 @@ from testcontainers.community.redis import RedisContainer
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.email import EmailMessage, EmailSender
+from lumen.core.email.deps import get_email_sender
+from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
@@ -32,10 +35,16 @@ TEST_ENV = {
     "SESSION_SECRET": "session-secret-long-enough-for-signing",
     "GOOGLE_CLIENT_ID": "client-id",
     "GOOGLE_CLIENT_SECRET": "client-secret",
+    "ZOOM_CLIENT_ID": "zoom-client-id",
+    "ZOOM_CLIENT_SECRET": "zoom-client-secret",
     "OAUTH_TOKEN_ENCRYPTION_KEY": "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI=",
     "S3_ACCESS_KEY_ID": "test-access-key",
     "S3_SECRET_ACCESS_KEY": "test-secret-key",
     "S3_BUCKET": "lumen-test",
+    "EMAIL_BACKEND": "log",
+    "EMAIL_FROM": "Lumen <no-reply@localhost>",
+    "FRONTEND_URL": "http://localhost:5173",
+    "OUTBOX_RELAY_ENABLED": "false",
 }
 
 CONTAINER_FIXTURES = frozenset(
@@ -109,28 +118,37 @@ def database_env(postgres: PostgresContainer) -> dict[str, str]:
     )
 
 
+def run_alembic(
+    env: dict[str, str], *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "alembic", *args],
+        cwd=PROJECT_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check and result.returncode:
+        pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
+    return result
+
+
+@pytest.fixture(scope="session")
+def migrated_database(database_env: dict[str, str]) -> None:
+    run_alembic(database_env, "upgrade", "head")
+
+
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
-    def run(*args: str) -> subprocess.CompletedProcess[str]:
-        result = subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "alembic", *args],
-            cwd=PROJECT_ROOT,
-            env=database_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode:
-            pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
-        return result
+    def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return run_alembic(database_env, *args, check=check)
 
     return run
 
 
 @pytest.fixture
-async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
-    alembic("upgrade", "head")
-
+async def session(migrated_database, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
     url = sa.URL.create(
         drivername="postgresql+asyncpg",
         username=database_env["POSTGRES_USER"],
@@ -141,6 +159,8 @@ async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncS
     )
     engine = create_async_engine(url)
     try:
+        async with engine.begin() as connection:
+            await connection.execute(sa.text("TRUNCATE TABLE outbox"))
         async with AsyncSession(engine, expire_on_commit=False) as db_session:
             yield db_session
             await db_session.rollback()
@@ -192,9 +212,19 @@ class FakeFileStorage(FileStorage):
         )
 
     async def generate_presigned_download_url(
-        self, key: str, filename: str, expires_in: timedelta | None = None
+        self,
+        key: str,
+        filename: str,
+        expires_in: timedelta | None = None,
+        *,
+        inline: bool = False,
     ) -> str:
         return f"https://storage.test/{key}?signature=download"
+
+    async def put_object(self, prefix: str, filename: str, content_type: str, data: bytes) -> str:
+        key = build_key(prefix, filename)
+        self.stored[key] = ObjectInfo(key=key, size_bytes=len(data), content_type=content_type)
+        return key
 
     async def get_object_info(self, key: str) -> ObjectInfo:
         if key not in self.stored:
@@ -214,10 +244,72 @@ def file_storage() -> FakeFileStorage:
     return FakeFileStorage()
 
 
-@pytest.fixture
-def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis_client) -> FastAPI:
-    alembic("upgrade", "head")
+class FakeEmailSender(EmailSender):
+    def __init__(self) -> None:
+        self.messages: list[EmailMessage] = []
+        self.fail = False
 
+    async def send(self, message: EmailMessage) -> None:
+        if self.fail:
+            raise ExternalServiceError("MessageRejected")
+        self.messages.append(message)
+
+    def token_for(self, email: str) -> str:
+        for message in reversed(self.messages):
+            if message.to == email:
+                match = re.search(r"/invitations/([A-Za-z0-9_-]+)", message.text)
+                assert match is not None
+                return match.group(1)
+        raise AssertionError(f"no email was sent to {email}")
+
+
+@pytest.fixture
+def email_sender() -> FakeEmailSender:
+    return FakeEmailSender()
+
+
+@pytest.fixture
+def sign_in_elsewhere(client):
+    async def sign_in(credentials: dict[str, str]) -> dict[str, str]:
+        saved = httpx.Cookies(client.cookies)
+        response = await client.post(
+            "/api/auth/login", json=credentials, headers={"X-Forwarded-For": "203.0.113.99"}
+        )
+        assert response.status_code == 204
+        client.cookies = saved
+        return {"Authorization": f"Bearer {response.cookies['access_token']}"}
+
+    return sign_in
+
+
+@pytest.fixture
+def enrol_student(client, email_sender, sign_in_elsewhere):
+    async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> dict:
+        invited = await client.post(
+            "/api/students/invitations", json={"email": student["email"]}, headers=tutor_headers
+        )
+        assert invited.status_code == 202
+        token = email_sender.token_for(student["email"])
+        accepted = await client.post(
+            f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
+        )
+        assert accepted.status_code == 201
+        return accepted.json()
+
+    return run
+
+
+@pytest.fixture
+def app(
+    migrated_database,
+    database_env,
+    test_env,
+    monkeypatch,
+    file_storage,
+    email_sender,
+    redis,
+    redis_client,
+) -> FastAPI:
     for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     for key in DATABASE_KEYS:
@@ -227,12 +319,15 @@ def app(alembic, database_env, test_env, monkeypatch, file_storage, redis, redis
     _clear_caches()
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
+    app.dependency_overrides[get_email_sender] = lambda: email_sender
     return app
 
 
 @pytest.fixture
 async def client(app) -> AsyncIterator[httpx.AsyncClient]:
     try:
+        async with get_engine().begin() as connection:
+            await connection.execute(sa.text("TRUNCATE TABLE outbox"))
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as api_client:

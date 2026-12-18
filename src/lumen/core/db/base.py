@@ -25,6 +25,7 @@ ID_TYPES = (
     ids.MaterialId,
     ids.MaterialCategoryId,
     ids.PaymentId,
+    ids.StudentInvitationId,
 )
 
 

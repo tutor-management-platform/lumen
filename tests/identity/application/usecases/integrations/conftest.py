@@ -1,5 +1,8 @@
+from unittest.mock import AsyncMock
+
 import pytest
 
+from lumen.core.outbox import Outbox
 from lumen.identity.application.integrations import Integration, IntegrationCatalog
 from lumen.identity.domain.entities import OAuthConnection
 from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider
@@ -18,6 +21,11 @@ def catalog() -> IntegrationCatalog:
             )
         ]
     )
+
+
+@pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
 
 
 @pytest.fixture

@@ -4,8 +4,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lumen.core.errors import InvalidStateError
+from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.identity.domain.entities import User
+from lumen.identity.domain.entities.user import MAX_AVATAR_BYTES, avatar_mime_type
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import UserId
 
@@ -55,7 +56,6 @@ class TestUpdateProfile:
         user.update_profile(
             full_name="Ada King",
             phone="+48221234567",
-            photo_url="https://cdn.lumen.io/a.png",
             bio="Mathematician",
             timezone=ZoneInfo("UTC"),
             locale="pl",
@@ -68,19 +68,18 @@ class TestUpdateProfile:
 
     def test_clears_the_optional_fields(self):
         user = make_user()
-        user.update_profile("Ada", "+48221234567", "url", "bio", ZoneInfo("Europe/Warsaw"), "en")
+        user.update_profile("Ada", "+48221234567", "bio", ZoneInfo("Europe/Warsaw"), "en")
 
-        user.update_profile("Ada", None, None, None, ZoneInfo("Europe/Warsaw"), "en")
+        user.update_profile("Ada", None, None, ZoneInfo("Europe/Warsaw"), "en")
 
         assert user.phone is None
-        assert user.photo_url is None
         assert user.bio is None
 
     def test_touches_the_update_timestamp(self):
         user = make_user()
         user.updated_at = datetime.now(UTC) - timedelta(hours=1)
 
-        user.update_profile("Ada", None, None, None, ZoneInfo("Europe/Warsaw"), "en")
+        user.update_profile("Ada", None, None, ZoneInfo("Europe/Warsaw"), "en")
 
         assert user.updated_at > user.created_at
 
@@ -92,6 +91,49 @@ class TestChangePassword:
         user.change_password("new-hash")
 
         assert user.password_hash == "new-hash"
+
+    def test_keeps_the_token_version(self):
+        user = make_user()
+
+        user.change_password("new-hash")
+
+        assert user.token_version == 0
+
+
+class TestResetPassword:
+    def test_starts_at_token_version_zero(self):
+        assert make_user().token_version == 0
+
+    def test_replaces_the_hash(self):
+        user = make_user()
+
+        user.reset_password("new-hash")
+
+        assert user.password_hash == "new-hash"
+
+    def test_bumps_the_token_version_on_every_reset(self):
+        user = make_user()
+
+        user.reset_password("second-hash")
+        user.reset_password("third-hash")
+
+        assert user.token_version == 2
+
+    def test_touches_the_update_timestamp(self):
+        user = make_user()
+        before = datetime.now(UTC) - timedelta(hours=1)
+        user.updated_at = before
+
+        user.reset_password("new-hash")
+
+        assert user.updated_at > before
+
+    def test_sets_a_password_on_an_account_without_one(self):
+        user = make_user(password_hash=None)
+
+        user.reset_password("new-hash")
+
+        assert user.has_password
 
 
 class TestRecordLogin:
@@ -152,3 +194,26 @@ class TestEquality:
 
     def test_is_not_equal_to_another_type(self):
         assert make_user() != "not a user"
+
+
+class TestAvatarPrefix:
+    def test_keeps_avatars_under_the_users_id(self):
+        user = make_user()
+
+        assert user.avatar_prefix == f"avatars/{user.id}"
+
+
+class TestAvatarMimeType:
+    def test_normalises_case_and_parameters(self):
+        assert avatar_mime_type("Image/PNG; charset=binary", 1024) == "image/png"
+
+    def test_accepts_the_size_limit(self):
+        assert avatar_mime_type("image/jpeg", MAX_AVATAR_BYTES) == "image/jpeg"
+
+    @pytest.mark.parametrize(
+        ("content_type", "size_bytes"),
+        [("application/pdf", 1024), ("image/png", 0), ("image/png", MAX_AVATAR_BYTES + 1)],
+    )
+    def test_rejects_anything_but_a_small_image(self, content_type, size_bytes):
+        with pytest.raises(InvalidInputError):
+            avatar_mime_type(content_type, size_bytes)

@@ -9,7 +9,7 @@ handle payments and send notifications.
 
 - Python 3.13, FastAPI, Pydantic v2
 - SQLAlchemy 2.0 (async) + asyncpg, PostgreSQL 17
-- MinIO locally, AWS S3 in deployment — same client, reached through the instance role
+- AWS S3 for object storage (credentials in `.env` locally, instance role in deployment)
 - Alembic for migrations
 - uv for dependency management
 - pytest + Testcontainers for tests
@@ -19,28 +19,15 @@ handle payments and send notifications.
 ```bash
 uv sync                                  # install dependencies
 cp .env.example .env                     # fill in the values
-docker compose up -d postgres redis minio   # database on 5432, redis on 6379, storage on 9000
+docker compose up -d postgres redis   # database on 5432, redis on 6379
 uv run alembic upgrade head              # apply migrations
 uv run uvicorn lumen.main:create_app --factory --reload   # start the app
 ```
 
-The `minio` service comes up with the bucket already created — a companion `minio-init`
-container makes it and exits. The MinIO console is at http://localhost:9001 with the
-credentials from `.env`.
-
 ### Running the whole stack in Docker
 
-`docker compose up` runs the app alongside the database and storage. One extra step is
-needed for file downloads to work in a browser:
-
-```
-127.0.0.1 minio
-```
-
-Add that to `/etc/hosts`. Inside compose the app reaches storage as `minio:9000`, and the
-links it hands the browser are signed for that hostname — a signed URL is only valid for
-the host it was signed for, so the browser has to resolve the same name. `S3_ENDPOINT_URL`
-from `.env` is ignored in this mode — compose passes `http://minio:9000` to the app itself.
+`docker compose up` runs the app alongside Postgres and Redis. File uploads and downloads go
+directly to AWS S3 using the `S3_*` settings from `.env`.
 
 ### Google Meet links
 
@@ -73,7 +60,7 @@ revoker in `get_token_revokers`, and its callback URI registered with the provid
 The consent comes back through `GET /api/integrations/{provider}/callback`, separate from the
 login callback. Behind a proxy, pin it with `OAUTH_INTEGRATION_REDIRECT_URI`, a template with a
 `{provider}` placeholder. When the flow ends, the browser lands on `OAUTH_MEET_REDIRECT_URL`
-(the frontend settings page) with one of these query strings:
+(the Integrations section of the frontend settings) with one of these query strings:
 
 - `?connected=GOOGLE` when the consent succeeded;
 - `?error=cancelled`, `?error=account_conflict` or `?error=oauth_failed` when it did not.

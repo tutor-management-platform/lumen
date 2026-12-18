@@ -6,6 +6,7 @@ import pytest
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.enums import Role
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.meeting import Meeting, MeetingProvider
 from lumen.scheduling.domain.interfaces.repositories import (
     LessonAttendanceRepository,
@@ -28,6 +29,11 @@ def lesson_repo(lesson) -> AsyncMock:
     repo = AsyncMock(spec=LessonRepository)
     repo.get_by_id.return_value = lesson
     return repo
+
+
+@pytest.fixture
+def calendar_queue() -> AsyncMock:
+    return AsyncMock(spec=LessonCalendarQueue)
 
 
 @pytest.fixture
@@ -87,6 +93,6 @@ def get_google_access_token() -> AsyncMock:
 def meeting_provider() -> AsyncMock:
     provider = AsyncMock(spec=MeetingProvider)
     provider.create_meeting.return_value = Meeting(
-        space_name="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
+        meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
     )
     return provider

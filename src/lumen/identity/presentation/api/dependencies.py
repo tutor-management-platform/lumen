@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Request
@@ -7,29 +8,50 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.email import EmailRenderer
+from lumen.core.email.deps import EmailSenderDep
 from lumen.core.errors import AccessDeniedError, AuthenticationError
+from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
+from lumen.core.outbox.deps import OutboxDep
+from lumen.core.ratelimit.deps import get_client_ip
+from lumen.core.storage import PresignedUpload
+from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
+from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.application.dto.auth import (
     LoginCommand,
     RefreshTokenCommand,
     RegisterUserCommand,
+    RequestPasswordResetCommand,
+    ResetPasswordCommand,
     TokenPair,
+)
+from lumen.identity.application.dto.avatar import (
+    ConfirmAvatarUploadCommand,
+    ReserveAvatarUploadCommand,
 )
 from lumen.identity.application.dto.integration import IntegrationStatus
 from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.dto.user import ChangePasswordCommand, UpdateUserCommand
+from lumen.identity.application.dto.user import (
+    ChangePasswordCommand,
+    UpdateUserCommand,
+    UserProfile,
+)
 from lumen.identity.application.integrations import IntegrationCatalog
 from lumen.identity.application.provider_token import (
     ProviderTokenRefresher,
     ProviderTokenRevoker,
 )
+from lumen.identity.application.templates import TEMPLATES
 from lumen.identity.application.usecases.auth import (
-    GetGoogleAccessTokenUseCase,
+    GetProviderAccessTokenUseCase,
     LoginUserUseCase,
     OAuthLoginUseCase,
     RefreshTokenUseCase,
     RegisterUserUseCase,
+    RequestPasswordResetUseCase,
+    ResetPasswordUseCase,
 )
 from lumen.identity.application.usecases.integrations import (
     DisableIntegrationPermissionUseCase,
@@ -38,10 +60,14 @@ from lumen.identity.application.usecases.integrations import (
 )
 from lumen.identity.application.usecases.users import (
     ChangePasswordUseCase,
+    ConfirmAvatarUploadUseCase,
     DeactivateUserUseCase,
+    DeleteAvatarUseCase,
     GetCurrentUserUseCase,
     GetTutorProfileUseCase,
+    GetUserProfileUseCase,
     ReactivateUserUseCase,
+    ReserveAvatarUploadUseCase,
     UpdateUserUseCase,
 )
 from lumen.identity.domain.entities import TutorProfile, User
@@ -67,10 +93,10 @@ from lumen.identity.infrastructure.security import (
     AuthCookieManager,
     FernetTokenEncryptor,
     GoogleOAuthClient,
-    GoogleTokenRefresher,
-    GoogleTokenRevoker,
     OAuthConsentClient,
+    OAuthTokenRefresher,
     PyJWTService,
+    ZoomOAuthClient,
 )
 from lumen.shared.domain.ids import UserId
 
@@ -104,6 +130,10 @@ def get_google_oauth_client(request: Request) -> GoogleOAuthClient:
     return GoogleOAuthClient(request.app.state.oauth)
 
 
+def get_zoom_oauth_client(request: Request, zoom: ZoomClientDep) -> ZoomOAuthClient:
+    return ZoomOAuthClient(request.app.state.oauth, zoom)
+
+
 def get_password_hasher() -> PasswordHasher:
     return Argon2PasswordHasher()
 
@@ -113,6 +143,7 @@ def get_token_service(settings: SettingsDep) -> TokenService:
         secret=settings.jwt_secret.get_secret_value(),
         access_expiration=settings.access_token_expiration,
         refresh_expiration=settings.refresh_token_expiration,
+        password_reset_expiration=settings.password_reset_token_expiration,
     )
 
 
@@ -130,6 +161,7 @@ OAuthConnectionRepositoryDep = Annotated[
     OAuthConnectionRepository, Depends(get_oauth_connection_repository)
 ]
 GoogleOAuthClientDep = Annotated[GoogleOAuthClient, Depends(get_google_oauth_client)]
+ZoomOAuthClientDep = Annotated[ZoomOAuthClient, Depends(get_zoom_oauth_client)]
 PasswordHasherDep = Annotated[PasswordHasher, Depends(get_password_hasher)]
 TokenServiceDep = Annotated[TokenService, Depends(get_token_service)]
 CookieManagerDep = Annotated[AuthCookieManager, Depends(get_cookie_manager)]
@@ -170,6 +202,17 @@ def get_current_student_id(claims: CurrentClaims) -> UserId:
     if claims.role is not Role.STUDENT:
         raise AccessDeniedError("Student role required")
     return claims.user_id
+
+
+def user_rate_limit_key(request: Request) -> str:
+    try:
+        token = get_access_token(
+            request.headers.get("authorization"), request.cookies.get("access_token")
+        )
+        claims = get_token_service(get_settings()).decode_access_token(token)
+    except AuthenticationError:
+        return get_client_ip(request)
+    return f"user:{claims.user_id}"
 
 
 CurrentUserId = Annotated[UserId, Depends(get_current_user_id)]
@@ -225,9 +268,17 @@ def get_oauth_login_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
     tutor_profile_repo: TutorProfileRepositoryDep,
     token_service: TokenServiceDep,
+    storage: FileStorageDep,
+    google: GoogleClientDep,
 ) -> OAuthLoginUseCase:
     return OAuthLoginUseCase(
-        uow, user_repo, oauth_connection_repo, tutor_profile_repo, token_service
+        uow,
+        user_repo,
+        oauth_connection_repo,
+        tutor_profile_repo,
+        token_service,
+        storage,
+        google,
     )
 
 
@@ -238,9 +289,9 @@ OAuthLoginUseCaseDep = Annotated[
 
 
 def get_link_provider_account_use_case(
-    uow: UowDep, oauth_connection_repo: OAuthConnectionRepositoryDep
+    uow: UowDep, oauth_connection_repo: OAuthConnectionRepositoryDep, outbox: OutboxDep
 ) -> LinkProviderAccountUseCase:
-    return LinkProviderAccountUseCase(uow, oauth_connection_repo)
+    return LinkProviderAccountUseCase(uow, oauth_connection_repo, outbox)
 
 
 LinkProviderAccountUseCaseDep = Annotated[
@@ -258,6 +309,49 @@ def get_change_password_use_case(
 ChangePasswordUseCaseDep = Annotated[
     UseCase[[UserId, ChangePasswordCommand], None],
     Depends(get_change_password_use_case),
+]
+
+
+@lru_cache
+def get_email_renderer() -> EmailRenderer:
+    return EmailRenderer(TEMPLATES)
+
+
+def get_request_password_reset_use_case(
+    user_repo: UserRepositoryDep,
+    token_service: TokenServiceDep,
+    email_sender: EmailSenderDep,
+    email_renderer: Annotated[EmailRenderer, Depends(get_email_renderer)],
+    settings: SettingsDep,
+) -> RequestPasswordResetUseCase:
+    return RequestPasswordResetUseCase(
+        user_repo,
+        token_service,
+        email_sender,
+        email_renderer,
+        settings.frontend_url,
+        settings.password_reset_token_expiration,
+    )
+
+
+RequestPasswordResetUseCaseDep = Annotated[
+    UseCase[[RequestPasswordResetCommand], None],
+    Depends(get_request_password_reset_use_case),
+]
+
+
+def get_reset_password_use_case(
+    uow: UowDep,
+    user_repo: UserRepositoryDep,
+    password_hasher: PasswordHasherDep,
+    token_service: TokenServiceDep,
+) -> ResetPasswordUseCase:
+    return ResetPasswordUseCase(uow, user_repo, password_hasher, token_service)
+
+
+ResetPasswordUseCaseDep = Annotated[
+    UseCase[[ResetPasswordCommand], None],
+    Depends(get_reset_password_use_case),
 ]
 
 
@@ -283,13 +377,66 @@ TutorProfileUseCaseDep = Annotated[
 ]
 
 
-def get_update_user_use_case(uow: UowDep, user_repo: UserRepositoryDep) -> UpdateUserUseCase:
-    return UpdateUserUseCase(uow, user_repo)
+def get_user_profile_use_case(
+    get_current_user: CurrentUserUseCaseDep, storage: FileStorageDep
+) -> GetUserProfileUseCase:
+    return GetUserProfileUseCase(get_current_user, storage)
+
+
+UserProfileUseCaseDep = Annotated[
+    UseCase[[UserId], UserProfile],
+    Depends(get_user_profile_use_case),
+]
+
+
+def get_update_user_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep, get_user_profile: UserProfileUseCaseDep
+) -> UpdateUserUseCase:
+    return UpdateUserUseCase(uow, user_repo, get_user_profile)
 
 
 UpdateUserUseCaseDep = Annotated[
-    UseCase[[UserId, UpdateUserCommand], User],
+    UseCase[[UserId, UpdateUserCommand], UserProfile],
     Depends(get_update_user_use_case),
+]
+
+
+def get_reserve_avatar_upload_use_case(
+    user_repo: UserRepositoryDep, storage: FileStorageDep
+) -> ReserveAvatarUploadUseCase:
+    return ReserveAvatarUploadUseCase(user_repo, storage)
+
+
+ReserveAvatarUploadUseCaseDep = Annotated[
+    UseCase[[UserId, ReserveAvatarUploadCommand], PresignedUpload],
+    Depends(get_reserve_avatar_upload_use_case),
+]
+
+
+def get_confirm_avatar_upload_use_case(
+    uow: UowDep,
+    user_repo: UserRepositoryDep,
+    storage: FileStorageDep,
+    get_user_profile: UserProfileUseCaseDep,
+) -> ConfirmAvatarUploadUseCase:
+    return ConfirmAvatarUploadUseCase(uow, user_repo, storage, get_user_profile)
+
+
+ConfirmAvatarUploadUseCaseDep = Annotated[
+    UseCase[[UserId, ConfirmAvatarUploadCommand], UserProfile],
+    Depends(get_confirm_avatar_upload_use_case),
+]
+
+
+def get_delete_avatar_use_case(
+    uow: UowDep, user_repo: UserRepositoryDep, storage: FileStorageDep
+) -> DeleteAvatarUseCase:
+    return DeleteAvatarUseCase(uow, user_repo, storage)
+
+
+DeleteAvatarUseCaseDep = Annotated[
+    UseCase[[UserId], None],
+    Depends(get_delete_avatar_use_case),
 ]
 
 
@@ -317,20 +464,37 @@ ReactivateUserUseCaseDep = Annotated[
 ]
 
 
-def get_provider_token_refresher(google: GoogleClientDep) -> ProviderTokenRefresher:
-    return GoogleTokenRefresher(google)
+def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
+    return IntegrationCatalog.build_integration_catalog(settings)
 
 
-ProviderTokenRefresherDep = Annotated[ProviderTokenRefresher, Depends(get_provider_token_refresher)]
+IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]
+
+
+def get_token_refreshers(
+    google: GoogleClientDep, zoom: ZoomClientDep
+) -> Mapping[OAuthProvider, ProviderTokenRefresher]:
+    return {
+        OAuthProvider.GOOGLE: OAuthTokenRefresher(google),
+        OAuthProvider.ZOOM: OAuthTokenRefresher(zoom),
+    }
+
+
+TokenRefreshersDep = Annotated[
+    Mapping[OAuthProvider, ProviderTokenRefresher], Depends(get_token_refreshers)
+]
 
 
 def get_google_access_token_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
-    token_refresher: ProviderTokenRefresherDep,
-    settings: SettingsDep,
-) -> GetGoogleAccessTokenUseCase:
-    return GetGoogleAccessTokenUseCase(
-        oauth_connection_repo, token_refresher, settings.google_meet_scope
+    token_refreshers: TokenRefreshersDep,
+    catalog: IntegrationCatalogDep,
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
+        oauth_connection_repo,
+        token_refreshers[OAuthProvider.GOOGLE],
+        OAuthProvider.GOOGLE,
+        catalog.get(OAuthProvider.GOOGLE).scopes_of(IntegrationPermission.MEET),
     )
 
 
@@ -340,17 +504,42 @@ GetGoogleAccessTokenUseCaseDep = Annotated[
 ]
 
 
-def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
-    return IntegrationCatalog.build_integration_catalog(settings)
+def get_zoom_access_token_use_case(
+    oauth_connection_repo: OAuthConnectionRepositoryDep,
+    token_refreshers: TokenRefreshersDep,
+    catalog: IntegrationCatalogDep,
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
+        oauth_connection_repo,
+        token_refreshers[OAuthProvider.ZOOM],
+        OAuthProvider.ZOOM,
+        catalog.get(OAuthProvider.ZOOM).scopes_of(IntegrationPermission.ZOOM_MEETING),
+    )
 
 
-IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]
+GetZoomAccessTokenUseCaseDep = Annotated[
+    UseCase[[UserId], str | None],
+    Depends(get_zoom_access_token_use_case),
+]
+
+
+def get_google_calendar_token_use_case(
+    oauth_connection_repo: OAuthConnectionRepository,
+    google: GoogleClient,
+    catalog: IntegrationCatalog,
+) -> GetProviderAccessTokenUseCase:
+    return GetProviderAccessTokenUseCase(
+        oauth_connection_repo,
+        OAuthTokenRefresher(google),
+        OAuthProvider.GOOGLE,
+        catalog.get(OAuthProvider.GOOGLE).scopes_of(IntegrationPermission.CALENDAR),
+    )
 
 
 def get_consent_clients(
-    google: GoogleOAuthClientDep,
+    google: GoogleOAuthClientDep, zoom: ZoomOAuthClientDep
 ) -> Mapping[OAuthProvider, OAuthConsentClient]:
-    return {OAuthProvider.GOOGLE: google}
+    return {OAuthProvider.GOOGLE: google, OAuthProvider.ZOOM: zoom}
 
 
 ConsentClientsDep = Annotated[
@@ -358,8 +547,10 @@ ConsentClientsDep = Annotated[
 ]
 
 
-def get_token_revokers(google: GoogleClientDep) -> Mapping[OAuthProvider, ProviderTokenRevoker]:
-    return {OAuthProvider.GOOGLE: GoogleTokenRevoker(google)}
+def get_token_revokers(
+    google: GoogleClientDep, zoom: ZoomClientDep
+) -> Mapping[OAuthProvider, ProviderTokenRevoker]:
+    return {OAuthProvider.GOOGLE: google, OAuthProvider.ZOOM: zoom}
 
 
 TokenRevokersDep = Annotated[
@@ -384,8 +575,11 @@ def get_disable_integration_permission_use_case(
     oauth_connection_repo: OAuthConnectionRepositoryDep,
     catalog: IntegrationCatalogDep,
     token_revokers: TokenRevokersDep,
+    outbox: OutboxDep,
 ) -> DisableIntegrationPermissionUseCase:
-    return DisableIntegrationPermissionUseCase(uow, oauth_connection_repo, catalog, token_revokers)
+    return DisableIntegrationPermissionUseCase(
+        uow, oauth_connection_repo, catalog, token_revokers, outbox
+    )
 
 
 DisableIntegrationPermissionUseCaseDep = Annotated[

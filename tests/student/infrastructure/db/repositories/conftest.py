@@ -4,12 +4,20 @@ from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 from lumen.shared.domain.ids import UserId
-from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
+from lumen.student.infrastructure.db.repositories import (
+    SqlAlchemyStudentInvitationRepository,
+    SqlAlchemyTutorStudentRepository,
+)
 
 
 @pytest.fixture
 def roster(session) -> SqlAlchemyTutorStudentRepository:
     return SqlAlchemyTutorStudentRepository(session)
+
+
+@pytest.fixture
+def invitations(session) -> SqlAlchemyStudentInvitationRepository:
+    return SqlAlchemyStudentInvitationRepository(session)
 
 
 @pytest.fixture

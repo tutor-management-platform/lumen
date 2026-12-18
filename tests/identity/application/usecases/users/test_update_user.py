@@ -4,13 +4,19 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.application.dto.user import UpdateUserCommand
-from lumen.identity.application.usecases.users import UpdateUserUseCase
+from lumen.identity.application.usecases.users import (
+    GetCurrentUserUseCase,
+    GetUserProfileUseCase,
+    UpdateUserUseCase,
+)
 from lumen.identity.domain.enums import Role
 
 
 @pytest.fixture
-def use_case(uow, user_repo) -> UpdateUserUseCase:
-    return UpdateUserUseCase(uow, user_repo)
+def use_case(uow, user_repo, file_storage) -> UpdateUserUseCase:
+    return UpdateUserUseCase(
+        uow, user_repo, GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), file_storage)
+    )
 
 
 class TestUpdateUser:
@@ -18,7 +24,6 @@ class TestUpdateUser:
         command = UpdateUserCommand(
             full_name="Ada King",
             phone_number="+48221234567",
-            photo_url="https://cdn.lumen.io/ada.png",
             bio="Mathematician",
             timezone="America/New_York",
             locale="pl",
@@ -28,7 +33,6 @@ class TestUpdateUser:
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
-        assert updated.photo_url == "https://cdn.lumen.io/ada.png"
         assert updated.bio == "Mathematician"
         assert updated.timezone == ZoneInfo("America/New_York")
         assert updated.locale == "pl"
@@ -38,7 +42,6 @@ class TestUpdateUser:
         user.update_profile(
             full_name="Ada Lovelace",
             phone="+48221234567",
-            photo_url="https://cdn.lumen.io/ada.png",
             bio="Mathematician",
             timezone=ZoneInfo("Europe/Warsaw"),
             locale="en",
@@ -48,17 +51,31 @@ class TestUpdateUser:
 
         assert updated.full_name == "Ada King"
         assert updated.phone == "+48221234567"
-        assert updated.photo_url == "https://cdn.lumen.io/ada.png"
         assert updated.bio == "Mathematician"
         assert updated.timezone == ZoneInfo("Europe/Warsaw")
         assert updated.locale == "en"
 
+    async def test_clears_the_phone_and_bio_sent_as_null(self, use_case, user):
+        user.update_profile(
+            full_name="Ada Lovelace",
+            phone="+48221234567",
+            bio="Mathematician",
+            timezone=ZoneInfo("Europe/Warsaw"),
+            locale="en",
+        )
+
+        updated = await use_case(user.id, UpdateUserCommand(phone_number=None, bio=None))
+
+        assert updated.phone is None
+        assert updated.bio is None
+        assert updated.full_name == "Ada Lovelace"
+
     async def test_bumps_the_update_timestamp(self, use_case, user):
         before = user.updated_at
 
-        updated = await use_case(user.id, UpdateUserCommand(bio="Mathematician"))
+        await use_case(user.id, UpdateUserCommand(bio="Mathematician"))
 
-        assert updated.updated_at > before
+        assert user.updated_at > before
 
     async def test_leaves_the_email_and_role_alone(self, use_case, user):
         updated = await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
@@ -80,7 +97,6 @@ class TestUpdateUser:
             ("full_name", ""),
             ("full_name", "x" * 151),
             ("phone_number", "not-a-phone"),
-            ("photo_url", "x" * 2049),
             ("bio", "x" * 1001),
             ("timezone", "Mars/Olympus"),
             ("locale", "english!"),

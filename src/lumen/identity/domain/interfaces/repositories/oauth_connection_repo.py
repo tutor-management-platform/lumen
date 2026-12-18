@@ -20,5 +20,5 @@ class OAuthConnectionRepository(Protocol):
 
     @abstractmethod
     async def get_by_user_id(
-        self, user_id: UserId, provider: OAuthProvider
+        self, user_id: UserId, provider: OAuthProvider, *, for_update: bool = False
     ) -> OAuthConnection | None: ...

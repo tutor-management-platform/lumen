@@ -17,12 +17,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 from lumen.core.db.base import Base
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 
+LESSON_PERIOD = (
+    "tsrange(timezone('UTC', scheduled_start), "
+    "timezone('UTC', scheduled_start) + duration_minutes * interval '1 minute')"
+)
+
 
 class LessonModel(Base):
     __tablename__ = "lesson"
     __table_args__ = (
         CheckConstraint("status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED')", name="status"),
         CheckConstraint("duration_minutes > 0", name="duration_minutes"),
+        CheckConstraint("meeting_platform IN ('GOOGLE_MEET', 'ZOOM')", name="meeting_platform"),
         Index(None, "tutor_id", "scheduled_start"),
     )
 
@@ -34,7 +40,8 @@ class LessonModel(Base):
     title: Mapped[str | None] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
     meeting_url: Mapped[str | None] = mapped_column(Text)
-    google_meet_space: Mapped[str | None] = mapped_column(String(255))
+    meeting_platform: Mapped[str | None] = mapped_column(String(20))
+    meeting_id: Mapped[str | None] = mapped_column(String(255))
     scheduled_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     duration_minutes: Mapped[int] = mapped_column(Integer)
     price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))

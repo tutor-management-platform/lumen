@@ -7,6 +7,7 @@ from lumen.core.errors.exceptions import (
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
+    ResourceConflictError,
     ResourceNotFoundError,
     StorageUnavailableError,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "InvalidInputError",
     "InvalidStateError",
     "ResourceAlreadyExistsError",
+    "ResourceConflictError",
     "ResourceNotFoundError",
     "StorageUnavailableError",
     "register_exception_handlers",

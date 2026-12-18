@@ -1,7 +1,12 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import httpx
 import pytest
 from fastapi import Request
 
+from lumen import main
+from lumen.core.email import LogEmailSender, SesEmailSender
 from lumen.main import create_app
 
 
@@ -91,3 +96,45 @@ class TestProxyHeaders:
             response = await client.get("/ip", headers={"X-Forwarded-For": "203.0.113.7"})
 
         assert response.json() == "10.0.0.2"
+
+
+class TestEmailSender:
+    async def test_the_log_backend_keeps_mail_local(self, settings):
+        app = create_app(settings)
+
+        async with app.router.lifespan_context(app):
+            assert isinstance(app.state.email, LogEmailSender)
+
+    async def test_the_ses_backend_sends_through_ses(self, settings):
+        app = create_app(settings.model_copy(update={"email_backend": "ses"}))
+
+        async with app.router.lifespan_context(app):
+            assert isinstance(app.state.email, SesEmailSender)
+
+
+class TestOutboxRelay:
+    @pytest.fixture
+    def started(self, monkeypatch) -> list[set[str]]:
+        started: list[set[str]] = []
+
+        @asynccontextmanager
+        async def relaying(settings, handlers) -> AsyncIterator[None]:
+            started.append(set(handlers))
+            yield
+
+        monkeypatch.setattr(main, "relaying", relaying)
+        return started
+
+    async def test_runs_while_the_app_is_up(self, settings, started):
+        app = create_app(settings.model_copy(update={"outbox_relay_enabled": True}))
+
+        async with app.router.lifespan_context(app):
+            assert started == [
+                {"SyncLessonCalendar", "SetUpCalendar", "IntegrationPermissionsChanged"}
+            ]
+
+    async def test_stays_off_when_disabled(self, settings, started):
+        app = create_app(settings.model_copy(update={"outbox_relay_enabled": False}))
+
+        async with app.router.lifespan_context(app):
+            assert started == []

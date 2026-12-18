@@ -1,6 +1,7 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.usecase import UseCase
 from lumen.identity.domain.entities import TutorProfile
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.dto import CreateLessonCommand
 from lumen.scheduling.domain.entities import Lesson
 from lumen.scheduling.domain.interfaces.repositories import LessonRepository
@@ -13,11 +14,13 @@ class CreateLessonUseCase:
         self,
         uow: UnitOfWork,
         lesson_repo: LessonRepository,
+        calendar_queue: LessonCalendarQueue,
         get_workspace: UseCase[[UserId, WorkspaceId], Workspace],
         get_profile: UseCase[[UserId], TutorProfile | None],
     ) -> None:
         self.uow = uow
         self.lesson_repo = lesson_repo
+        self.calendar_queue = calendar_queue
         self.get_workspace = get_workspace
         self.get_profile = get_profile
 
@@ -37,12 +40,14 @@ class CreateLessonUseCase:
             title=command.title,
             description=command.description,
             meeting_url=meeting_url,
-            google_meet_space=command.google_meet_space if meeting_url else None,
+            meeting_platform=command.meeting_platform if meeting_url else None,
+            meeting_id=command.meeting_id if meeting_url else None,
             scheduled_start=command.scheduled_start,
             duration_minutes=command.duration_minutes,
             price=price,
         )
         await self.lesson_repo.create(lesson)
+        await self.calendar_queue.enqueue(tutor_id, lesson.id)
         await self.uow.commit()
 
         return lesson

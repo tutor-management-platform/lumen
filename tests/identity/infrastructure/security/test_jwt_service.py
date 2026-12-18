@@ -15,7 +15,7 @@ SECRET = "a-test-secret-that-is-long-enough-for-hs256"
 
 @pytest.fixture
 def tokens() -> PyJWTService:
-    return PyJWTService(SECRET, timedelta(minutes=15), timedelta(days=7))
+    return PyJWTService(SECRET, timedelta(minutes=15), timedelta(days=7), timedelta(minutes=15))
 
 
 @pytest.fixture
@@ -51,26 +51,106 @@ class TestAccessToken:
 
 
 class TestRefreshToken:
-    def test_carries_the_user_it_was_issued_for(self, tokens, user_id):
-        claims = decode(tokens.create_refresh_token(user_id))
+    def test_carries_the_user_and_the_token_version(self, tokens, user_id):
+        claims = decode(tokens.create_refresh_token(user_id, 3))
 
         assert claims["sub"] == str(user_id)
         assert claims["type"] == "refresh"
+        assert claims["ver"] == 3
 
-    def test_round_trips_the_user(self, tokens, user_id):
-        validated = tokens.decode_refresh_token(tokens.create_refresh_token(user_id))
+    def test_round_trips_the_user_and_the_token_version(self, tokens, user_id):
+        validated = tokens.decode_refresh_token(tokens.create_refresh_token(user_id, 3))
 
         assert validated.user_id == user_id
+        assert validated.token_version == 3
+
+    def test_reads_a_token_issued_without_a_version_as_version_zero(self, tokens, user_id):
+        legacy = jwt.encode(
+            {
+                "sub": str(user_id),
+                "type": "refresh",
+                "exp": datetime.now(UTC) + timedelta(days=7),
+            },
+            SECRET,
+            algorithm="HS256",
+        )
+
+        assert tokens.decode_refresh_token(legacy).token_version == 0
 
     def test_expires_after_the_configured_window(self, tokens, user_id):
-        claims = decode(tokens.create_refresh_token(user_id))
+        claims = decode(tokens.create_refresh_token(user_id, 0))
 
         assert claims["exp"] - claims["iat"] == timedelta(days=7).total_seconds()
 
 
+class TestPasswordResetToken:
+    def test_carries_the_user_and_the_token_version(self, tokens, user_id):
+        claims = decode(tokens.create_password_reset_token(user_id, 2))
+
+        assert claims["sub"] == str(user_id)
+        assert claims["type"] == "password_reset"
+        assert claims["ver"] == 2
+
+    def test_round_trips_the_user_and_the_token_version(self, tokens, user_id):
+        validated = tokens.decode_password_reset_token(
+            tokens.create_password_reset_token(user_id, 2)
+        )
+
+        assert validated.user_id == user_id
+        assert validated.token_version == 2
+
+    def test_expires_after_the_configured_window(self, user_id):
+        tokens = PyJWTService(
+            SECRET, timedelta(minutes=15), timedelta(days=7), timedelta(minutes=30)
+        )
+
+        claims = decode(tokens.create_password_reset_token(user_id, 0))
+
+        assert claims["exp"] - claims["iat"] == timedelta(minutes=30).total_seconds()
+
+    def test_rejects_an_expired_link(self, tokens, user_id):
+        expired = PyJWTService(
+            SECRET, timedelta(minutes=15), timedelta(days=7), timedelta(minutes=-1)
+        )
+
+        with pytest.raises(TokenExpiredError):
+            tokens.decode_password_reset_token(expired.create_password_reset_token(user_id, 0))
+
+    def test_rejects_a_token_without_a_version(self, tokens, user_id):
+        forged = jwt.encode(
+            {
+                "sub": str(user_id),
+                "type": "password_reset",
+                "exp": datetime.now(UTC) + timedelta(minutes=5),
+            },
+            SECRET,
+            algorithm="HS256",
+        )
+
+        with pytest.raises(AuthenticationError, match="Invalid token"):
+            tokens.decode_password_reset_token(forged)
+
+    def test_is_refused_as_an_access_or_refresh_token(self, tokens, user_id):
+        reset = tokens.create_password_reset_token(user_id, 0)
+
+        with pytest.raises(AuthenticationError, match="Invalid token type"):
+            tokens.decode_access_token(reset)
+        with pytest.raises(AuthenticationError, match="Invalid token type"):
+            tokens.decode_refresh_token(reset)
+
+    def test_refuses_access_and_refresh_tokens(self, tokens, user_id):
+        access = tokens.create_access_token(user_id, "tutor@lumen.io", Role.TUTOR)
+        refresh = tokens.create_refresh_token(user_id, 0)
+
+        with pytest.raises(AuthenticationError, match="Invalid token type"):
+            tokens.decode_password_reset_token(access)
+        with pytest.raises(AuthenticationError, match="Invalid token type"):
+            tokens.decode_password_reset_token(refresh)
+
+
 class TestValidation:
     def test_rejects_a_refresh_token_used_as_an_access_token(self, tokens, user_id):
-        refresh = tokens.create_refresh_token(user_id)
+        refresh = tokens.create_refresh_token(user_id, 0)
 
         with pytest.raises(AuthenticationError, match="Invalid token type"):
             tokens.decode_access_token(refresh)
@@ -83,7 +163,10 @@ class TestValidation:
 
     def test_rejects_a_token_signed_with_another_secret(self, tokens, user_id):
         forged = PyJWTService(
-            "another-secret-that-is-also-long-enough", timedelta(minutes=15), timedelta(days=7)
+            "another-secret-that-is-also-long-enough",
+            timedelta(minutes=15),
+            timedelta(days=7),
+            timedelta(minutes=15),
         )
 
         with pytest.raises(AuthenticationError):
@@ -98,15 +181,21 @@ class TestValidation:
             tokens.decode_access_token(unsigned)
 
     def test_rejects_an_expired_token(self, user_id):
-        expired = PyJWTService(SECRET, timedelta(minutes=-1), timedelta(days=7))
+        expired = PyJWTService(
+            SECRET, timedelta(minutes=-1), timedelta(days=7), timedelta(minutes=15)
+        )
 
         with pytest.raises(TokenExpiredError, match="expired"):
-            PyJWTService(SECRET, timedelta(minutes=15), timedelta(days=7)).decode_access_token(
+            PyJWTService(
+                SECRET, timedelta(minutes=15), timedelta(days=7), timedelta(minutes=15)
+            ).decode_access_token(
                 expired.create_access_token(user_id, "tutor@lumen.io", Role.TUTOR)
             )
 
     def test_tells_an_expired_token_apart_from_a_broken_one(self, tokens, user_id):
-        expired = PyJWTService(SECRET, timedelta(minutes=-1), timedelta(days=7))
+        expired = PyJWTService(
+            SECRET, timedelta(minutes=-1), timedelta(days=7), timedelta(minutes=15)
+        )
 
         with pytest.raises(AuthenticationError) as broken:
             tokens.decode_access_token("not.a.token")

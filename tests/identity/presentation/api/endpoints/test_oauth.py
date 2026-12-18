@@ -34,14 +34,6 @@ async def count_rows(table: str) -> int:
 
 
 @pytest.fixture
-async def google_account(google_returns, client) -> None:
-    google_returns()
-    await client.get("/api/auth/callback/google")
-    await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
-    client.cookies.clear()
-
-
-@pytest.fixture
 async def signup_started(google_returns, client) -> None:
     google_returns()
     await client.get("/api/auth/callback/google")
@@ -206,6 +198,46 @@ class TestCallbackWithoutAnAccount:
         assert "1//0e-refresh" not in session
 
 
+class TestSignupWithARole:
+    async def test_a_new_google_user_with_a_role_skips_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.status_code == 302
+        assert response.headers["location"] == FRONTEND
+        assert cookie_attributes(response, "access_token")["value"]
+        assert (await client.get("/api/users/me")).json()["role"] == "STUDENT"
+
+    async def test_an_existing_account_ignores_the_role(
+        self, offline_google, google_account, google_returns, client
+    ):
+        await client.get("/api/auth/google?role=STUDENT")
+        google_returns()
+
+        await client.get("/api/auth/callback/google")
+
+        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+
+    async def test_without_a_role_a_new_user_still_goes_to_the_picker(
+        self, offline_google, google_returns, client
+    ):
+        await client.get("/api/auth/google")
+        google_returns()
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == ROLE_PICKER
+
+    async def test_an_unknown_role_is_rejected(self, offline_google, client):
+        response = await client.get("/api/auth/google?role=ADMIN")
+
+        assert response.status_code == 400
+
+
 class TestPendingSignup:
     async def test_shows_the_google_profile(self, signup_started, client):
         response = await client.get("/api/auth/google/signup")
@@ -239,7 +271,7 @@ class TestCompletingTheSignup:
         assert me["role"] == role
         assert me["email"] == "ada@gmail.com"
         assert me["fullName"] == "Ada Lovelace"
-        assert me["photoUrl"] == "https://lh3.googleusercontent.com/ada"
+        assert me["photoUrl"].startswith("https://storage.test/avatars/")
 
     @pytest.mark.parametrize(("role", "profiles"), [("TUTOR", 1), ("STUDENT", 0)])
     async def test_gives_only_a_tutor_a_tutor_profile(self, signup_started, client, role, profiles):

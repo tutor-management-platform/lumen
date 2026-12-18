@@ -18,6 +18,7 @@ from lumen.material.presentation.api import (
 )
 from lumen.shared.domain.ids import (
     HomeworkId,
+    HomeworkSubmissionId,
     MaterialId,
     SubmissionAttachmentId,
     TutorStudentId,
@@ -28,7 +29,9 @@ from lumen.student.presentation.api import TutorStudentRepositoryDep
 from lumen.workspace.application.dto import (
     AddSubmissionAttachmentCommand,
     AttachToHomeworkCommand,
+    GradeSubmissionCommand,
     HomeworkAttachmentEntry,
+    HomeworkSubmissionEntry,
     ReserveUploadCommand,
     SubmissionView,
     SubmitHomeworkCommand,
@@ -77,13 +80,23 @@ from lumen.workspace.application.usecases.get_homework_attachments import (
 from lumen.workspace.application.usecases.get_homework_submission import (
     GetHomeworkSubmissionUseCase,
 )
+from lumen.workspace.application.usecases.get_homework_submissions import (
+    GetHomeworkSubmissionsUseCase,
+)
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
+from lumen.workspace.application.usecases.get_reviewable_attachment_download_url import (
+    GetReviewableAttachmentDownloadUrlUseCase,
+)
+from lumen.workspace.application.usecases.get_reviewable_submission import (
+    GetReviewableSubmissionUseCase,
+)
 from lumen.workspace.application.usecases.get_student_homework import GetStudentHomeworkUseCase
 from lumen.workspace.application.usecases.get_submission_attachment_download_url import (
     GetSubmissionAttachmentDownloadUrlUseCase,
 )
+from lumen.workspace.application.usecases.grade_submission import GradeSubmissionUseCase
 from lumen.workspace.application.usecases.open_submission import OpenSubmissionUseCase
 from lumen.workspace.application.usecases.remove_submission_attachment import (
     RemoveSubmissionAttachmentUseCase,
@@ -639,4 +652,64 @@ def get_reserve_submission_upload_use_case(
 ReserveSubmissionUploadUseCaseDep = Annotated[
     UseCase[[UserId, HomeworkId, ReserveUploadCommand], PresignedUpload],
     Depends(get_reserve_submission_upload_use_case),
+]
+
+
+def get_homework_submissions_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    membership_repo: MembershipRepositoryDep,
+    tutor_student_repo: TutorStudentRepositoryDep,
+    user_repo: UserRepositoryDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+) -> GetHomeworkSubmissionsUseCase:
+    return GetHomeworkSubmissionsUseCase(
+        submission_repo, membership_repo, tutor_student_repo, user_repo, get_owned_homework
+    )
+
+
+GetHomeworkSubmissionsUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId], list[HomeworkSubmissionEntry]],
+    Depends(get_homework_submissions_use_case),
+]
+
+
+def get_reviewable_submission_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+) -> GetReviewableSubmissionUseCase:
+    return GetReviewableSubmissionUseCase(submission_repo, get_owned_homework)
+
+
+GetReviewableSubmissionUseCaseDep = Annotated[
+    GetReviewableSubmissionUseCase, Depends(get_reviewable_submission_use_case)
+]
+
+
+def get_grade_submission_use_case(
+    uow: UowDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    get_reviewable_submission: GetReviewableSubmissionUseCaseDep,
+) -> GradeSubmissionUseCase:
+    return GradeSubmissionUseCase(uow, submission_repo, get_reviewable_submission)
+
+
+GradeSubmissionUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, HomeworkSubmissionId, GradeSubmissionCommand], SubmissionView],
+    Depends(get_grade_submission_use_case),
+]
+
+
+def get_reviewable_attachment_download_url_use_case(
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    storage: FileStorageDep,
+    get_reviewable_submission: GetReviewableSubmissionUseCaseDep,
+) -> GetReviewableAttachmentDownloadUrlUseCase:
+    return GetReviewableAttachmentDownloadUrlUseCase(
+        submission_repo, storage, get_reviewable_submission
+    )
+
+
+GetReviewableAttachmentDownloadUrlUseCaseDep = Annotated[
+    UseCase[[UserId, HomeworkId, HomeworkSubmissionId, SubmissionAttachmentId], str],
+    Depends(get_reviewable_attachment_download_url_use_case),
 ]

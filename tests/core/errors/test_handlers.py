@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 import httpx
 import pytest
@@ -13,9 +14,12 @@ from lumen.core.errors import (
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
+    ResourceConflictError,
     ResourceNotFoundError,
     register_exception_handlers,
 )
+
+CONFLICTING_ID = UUID("0195f3a0-0000-7000-8000-000000000001")
 
 
 class Body(BaseModel):
@@ -38,6 +42,7 @@ def build_app() -> FastAPI:
         errors = {
             "not-found": ResourceNotFoundError("User", "42"),
             "exists": ResourceAlreadyExistsError("User", "a@b.io"),
+            "conflict": ResourceConflictError("Lesson overlaps a lesson", CONFLICTING_ID),
             "input": InvalidInputError("Current password is incorrect"),
             "state": InvalidStateError("Cannot archive an archived workspace"),
             "denied": AccessDeniedError("Not your workspace"),
@@ -82,6 +87,7 @@ class TestStatusMapping:
         [
             ("not-found", 404),
             ("exists", 409),
+            ("conflict", 409),
             ("input", 400),
             ("state", 409),
             ("denied", 403),
@@ -113,6 +119,14 @@ class TestMessages:
             response = await client.get("/raise/exists")
 
         assert response.json()["message"] == "User already exists: a@b.io"
+
+    async def test_conflict_names_the_conflicting_resource(self, client):
+        async with client:
+            response = await client.get("/raise/conflict")
+
+        body = response.json()
+        assert body["message"] == "Lesson overlaps a lesson"
+        assert body["conflictingId"] == str(CONFLICTING_ID)
 
     async def test_integrity_error_does_not_leak_database_details(self, client):
         async with client:

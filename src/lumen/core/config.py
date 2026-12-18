@@ -1,6 +1,6 @@
 from datetime import timedelta
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cryptography.fernet import Fernet
 from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
+    password_reset_token_expiration: timedelta = timedelta(minutes=15)
 
     cookie_access_token_max_age: int = 900
     cookie_refresh_token_max_age: int = 604800
@@ -63,10 +64,16 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr
     google_scope: str = "openid email profile"
     google_meet_scope: str = "https://www.googleapis.com/auth/meetings.space.created"
+    google_calendar_scope: str = "https://www.googleapis.com/auth/calendar.app.created"
+    zoom_client_id: str
+    zoom_client_secret: SecretStr
+    zoom_scope: str = "user:read:user"
+    zoom_meeting_scope: str = "meeting:write:meeting"
+    outbox_relay_enabled: bool = True
     oauth_token_encryption_key: FernetKey
     oauth_frontend_redirect_url: str = "http://localhost:5173/auth/callback"
     oauth_signup_redirect_url: str = "http://localhost:5173/auth/choose-role"
-    oauth_meet_redirect_url: str = "http://localhost:5173/settings"
+    oauth_meet_redirect_url: str = "http://localhost:5173/settings/integrations"
     oauth_redirect_uri: str | None = None
     oauth_integration_redirect_uri: str | None = None
     oauth_state_max_age: int = 600
@@ -80,6 +87,11 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
     s3_presigned_url_max_age: timedelta = timedelta(minutes=15)
     s3_max_upload_bytes: int = 104_857_600
+
+    email_backend: Literal["log", "ses"]
+    email_from: str
+    frontend_url: str
+    ses_region: str = "eu-central-1"
 
     @property
     def database_url(self) -> URL:

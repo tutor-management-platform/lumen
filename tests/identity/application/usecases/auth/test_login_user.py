@@ -35,7 +35,7 @@ class TestLoginUser:
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id)
+        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
     async def test_records_the_login(self, use_case, command, user_repo, user):
         user_repo.get_by_email.return_value = user
