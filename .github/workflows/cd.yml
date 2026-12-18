@@ -19,9 +19,13 @@ jobs:
     name: CI
     uses: ./.github/workflows/ci.yml
 
+  config:
+    name: Config gate
+    uses: ./.github/workflows/config-gate.yml
+
   release:
     name: Push image
-    needs: verify
+    needs: [verify, config]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -63,9 +67,10 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       # deploy.sh lives on the host, rendered by ansible, and owns the release
-      # steps: pull, alembic upgrade head, compose up. The workflow only names
-      # the tag to release.
-      - name: Release through SSM
+      # steps: settings from Parameter Store, a check of them by the new image,
+      # pull, alembic upgrade head, compose up. SSM only carries the command, so
+      # a failure here is deploy.sh's; its output below names the step.
+      - name: Run deploy.sh on the host
         run: |
           set -euo pipefail
           command_id=$(aws ssm send-command \
@@ -77,7 +82,7 @@ jobs:
           echo "ssm command: $command_id"
 
           status=Pending
-          for _ in $(seq 1 60); do
+          for _ in $(seq 1 120); do
             status=$(aws ssm get-command-invocation \
               --command-id "$command_id" \
               --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
@@ -93,8 +98,13 @@ jobs:
             --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
             --query StandardOutputContent --output text
 
+          if [ "$status" = "InProgress" ] || [ "$status" = "Pending" ] || [ "$status" = "Delayed" ]; then
+            echo "::error::deploy.sh still running after 10 minutes; SSM command $command_id"
+            exit 1
+          fi
+
           if [ "$status" != "Success" ]; then
-            echo "::error::deploy finished with status $status"
+            echo "::error::deploy.sh finished with status $status"
             aws ssm get-command-invocation \
               --command-id "$command_id" \
               --instance-id "${{ vars.DEPLOY_INSTANCE_ID }}" \
