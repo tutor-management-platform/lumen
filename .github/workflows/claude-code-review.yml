@@ -105,6 +105,7 @@ jobs:
                   "Bash(uv run alembic:*)",
                   "Bash(uv run python:*)",
                   "Bash(uv run pytest:*)",
+                  "Bash(uv run ruff:*)",
                   "Bash(psql:*)",
                   "Read",
                   "Glob",

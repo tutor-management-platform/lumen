@@ -63,8 +63,10 @@ Follow these steps precisely:
 7. Post an inline comment, written as described below, for each remaining issue that has no
    inline comment from an earlier run. Use `mcp__github_inline_comment__create_inline_comment`
    with `confirmed: true`, one comment per unique issue. Add a committable suggestion after the
-   details block only when it is small (under 6 lines, one location) and fixes the issue
-   entirely.
+   details block only when it is small (under 6 lines, one location), fixes the issue entirely,
+   and leaves the file as CI expects it: apply it to the file, check with
+   `uv run ruff format --check <file>`, then restore the file. A deletion usually has to
+   take a neighbouring blank line with it.
 8. Post a new summary comment in the format below with `gh pr comment <PR> --body ...`, one per
    run. It describes the current head; earlier summaries stay as history.
 
