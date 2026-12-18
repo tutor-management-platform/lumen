@@ -655,10 +655,6 @@ ReserveSubmissionUploadUseCaseDep = Annotated[
 ]
 
 
-# --------------------------------------------------------------------------------
-# Homework Review Use Cases
-# --------------------------------------------------------------------------------
-
 
 def get_homework_submissions_use_case(
     submission_repo: HomeworkSubmissionRepositoryDep,
