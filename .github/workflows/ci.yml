@@ -6,6 +6,11 @@ on:
   # Called by cd.yml on main: the same checks gate the deploy without running
   # twice for one commit.
   workflow_call:
+    inputs:
+      build-image:
+        description: Build the image to prove it builds; cd.yml skips it because it builds and pushes the image itself
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -53,6 +58,8 @@ jobs:
 
   docker:
     name: Docker Build
+    # On pull requests inputs is empty, so the build runs.
+    if: inputs.build-image != false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

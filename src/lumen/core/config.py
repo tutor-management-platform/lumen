@@ -38,7 +38,7 @@ FernetKey = Annotated[SecretStr, AfterValidator(_fernet_key)]
 Unset = BeforeValidator(_blank_to_none)
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     postgres_db: str
@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    @property
+    def database_url(self) -> URL:
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+class Settings(DatabaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
@@ -94,17 +107,6 @@ class Settings(BaseSettings):
     email_from: str
     frontend_url: str
     ses_region: str = "eu-central-1"
-
-    @property
-    def database_url(self) -> URL:
-        return URL.create(
-            drivername="postgresql+asyncpg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
-            host=self.postgres_host,
-            port=self.postgres_port,
-            database=self.postgres_db,
-        )
 
 
 @lru_cache

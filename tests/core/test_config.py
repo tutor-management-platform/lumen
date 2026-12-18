@@ -4,7 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from lumen.core.config import Settings, main
+from lumen.core.config import DatabaseSettings, Settings, main
 
 REQUIRED = [
     "POSTGRES_DB",
@@ -240,3 +240,22 @@ class TestCommandLine:
         assert main(argv) == 2
 
         assert "usage" in capsys.readouterr().err
+
+
+class TestDatabaseSettings:
+    @pytest.fixture
+    def database_only(self, env, test_env):
+        for key in test_env:
+            if not key.startswith("POSTGRES_"):
+                env.delenv(key)
+        return env
+
+    def test_needs_only_the_postgres_settings(self, database_only):
+        url = DatabaseSettings(_env_file=None).database_url
+
+        assert url.database == "lumen"
+        assert url.username == "lumen"
+
+    def test_the_application_needs_more(self, database_only):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
