@@ -1,9 +1,11 @@
+import sys
+from collections.abc import Sequence
 from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated, Literal
 
 from cryptography.fernet import Fernet
-from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -108,3 +110,42 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def required_settings() -> list[str]:
+    return sorted(
+        name.upper() for name, field in Settings.model_fields.items() if field.is_required()
+    )
+
+
+def settings_problems() -> list[str]:
+    try:
+        Settings()
+    except ValidationError as error:
+        return [
+            f"{'.'.join(map(str, problem['loc'])).upper()}: {problem['msg']}"
+            for problem in error.errors()
+        ]
+    return []
+
+
+def _lines(items: list[str]) -> str:
+    return "".join(f"{item}\n" for item in items)
+
+
+def main(argv: Sequence[str]) -> int:
+    match list(argv):
+        case ["schema"]:
+            sys.stdout.write(_lines(required_settings()))
+            return 0
+        case ["check"]:
+            problems = settings_problems()
+            sys.stderr.write(_lines(problems))
+            return 1 if problems else 0
+        case _:
+            sys.stderr.write("usage: python -m lumen.core.config check|schema\n")
+            return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main(sys.argv[1:]))
