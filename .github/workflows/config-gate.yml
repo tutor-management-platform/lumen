@@ -1,0 +1,61 @@
+name: Config gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [dev]
+  # Called by cd.yml, so a release waits for it too.
+  workflow_call:
+
+permissions:
+  contents: read
+  id-token: write # exchanged for a role that can list parameter names, not read values
+
+concurrency:
+  group: config-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PARAMETER_PATH: /lumen/dev
+
+jobs:
+  parameters:
+    name: Settings in Parameter Store
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.CONFIG_CHECK_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # A setting the code requires but Parameter Store lacks fails here, before
+      # an image is built, instead of at alembic upgrade head on the host.
+      - name: Compare required settings with Parameter Store
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          required=$(uv run --no-sync python -m lumen.core.config schema | sort -u)
+          present=$(aws ssm describe-parameters \
+            --parameter-filters "Key=Path,Option=Recursive,Values=$PARAMETER_PATH" \
+            --query 'Parameters[].Name' --output text \
+            | tr '\t' '\n' | sed 's|.*/||' | sort -u)
+          missing=$(comm -23 <(echo "$required") <(echo "$present"))
+          if [ -n "$missing" ]; then
+            echo "::error::missing in $PARAMETER_PATH: $(echo "$missing" | paste -sd, - | sed 's/,/, /g')"
+            exit 1
+          fi
+          echo "all $(echo "$required" | wc -l | tr -d ' ') required settings are in $PARAMETER_PATH"

@@ -4,7 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from lumen.core.config import Settings
+from lumen.core.config import Settings, main
 
 REQUIRED = [
     "POSTGRES_DB",
@@ -17,6 +17,7 @@ REQUIRED = [
     "ZOOM_CLIENT_ID",
     "ZOOM_CLIENT_SECRET",
     "OAUTH_TOKEN_ENCRYPTION_KEY",
+    "S3_BUCKET",
     "EMAIL_BACKEND",
     "EMAIL_FROM",
     "FRONTEND_URL",
@@ -198,3 +199,44 @@ class TestEmailSettings:
 
         with pytest.raises(ValidationError):
             Settings(_env_file=None)
+
+
+class TestCommandLine:
+    @pytest.fixture(autouse=True)
+    def outside_the_repository(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+
+    def test_schema_lists_the_required_settings_sorted(self, capsys):
+        assert main(["schema"]) == 0
+
+        names = capsys.readouterr().out.splitlines()
+        assert names == sorted(REQUIRED)
+
+    def test_check_passes_a_complete_environment(self, env, capsys):
+        assert main(["check"]) == 0
+
+        assert capsys.readouterr().err == ""
+
+    def test_check_names_every_missing_setting(self, env, capsys):
+        env.delenv("ZOOM_CLIENT_ID")
+        env.delenv("EMAIL_FROM")
+
+        assert main(["check"]) == 1
+
+        problems = capsys.readouterr().err.splitlines()
+        assert problems == ["ZOOM_CLIENT_ID: Field required", "EMAIL_FROM: Field required"]
+
+    def test_check_never_prints_a_value(self, env, capsys):
+        env.setenv("JWT_SECRET", "too-short-to-be-a-secret")
+
+        assert main(["check"]) == 1
+
+        err = capsys.readouterr().err
+        assert err.startswith("JWT_SECRET: ")
+        assert "too-short-to-be-a-secret" not in err
+
+    @pytest.mark.parametrize("argv", [[], ["validate"], ["check", "extra"]])
+    def test_anything_else_prints_usage(self, argv, capsys):
+        assert main(argv) == 2
+
+        assert "usage" in capsys.readouterr().err
