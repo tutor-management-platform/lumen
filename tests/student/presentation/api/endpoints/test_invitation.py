@@ -15,6 +15,7 @@ async def pending(client) -> list[dict]:
 @pytest.fixture
 async def invited(client, student_account, email_sender) -> str:
     await invite(client)
+    await email_sender.deliver()
     return email_sender.token_for("john@lumen.io")
 
 
@@ -26,13 +27,18 @@ async def student_headers(
 
 
 class TestInvite:
-    async def test_inviting_answers_202_and_sends_one_email(
+    async def test_inviting_answers_202_and_queues_one_email(
         self, client, student_account, email_sender
     ):
         response = await invite(client)
 
         assert response.status_code == 202
         assert response.json()["email"] == "john@lumen.io"
+        assert response.json()["lastSentAt"] is None
+        assert email_sender.messages == []
+
+        await email_sender.deliver()
+
         assert [message.to for message in email_sender.messages] == ["john@lumen.io"]
         listed = await pending(client)
         assert len(listed) == 1
@@ -44,6 +50,7 @@ class TestInvite:
         self, client, signed_in, email_sender
     ):
         response = await invite(client, "nobody@lumen.io")
+        await email_sender.deliver()
 
         assert response.status_code == 202
         assert email_sender.messages[0].to == "nobody@lumen.io"
@@ -53,17 +60,51 @@ class TestInvite:
 
         assert response.status_code == 202
 
-    async def test_a_failed_send_still_answers_202_and_shows_as_failed(
+    async def test_a_failed_send_keeps_the_invitation_sending(
         self, client, student_account, email_sender
     ):
         email_sender.fail = True
 
         response = await invite(client)
+        await email_sender.deliver()
 
         assert response.status_code == 202
         listed = await pending(client)
-        assert listed[0]["sendFailedAt"] is not None
+        assert listed[0]["sendFailedAt"] is None
         assert listed[0]["lastSentAt"] is None
+
+    async def test_reinviting_while_the_email_is_on_its_way_conflicts(
+        self, client, student_account, email_sender
+    ):
+        await invite(client)
+
+        response = await invite(client)
+        await email_sender.deliver()
+
+        assert response.status_code == 409
+        assert "already on its way" in response.json()["message"]
+        assert len(email_sender.messages) == 1
+
+    async def test_reinviting_a_delivered_invitation_conflicts(self, client, invited):
+        assert (await invite(client)).status_code == 409
+
+    async def test_reinviting_an_expired_invitation_sends_a_new_link(
+        self, client, invited, email_sender, session
+    ):
+        await session.execute(
+            sa.text("UPDATE student_invitation SET expires_at = now() - interval '1 day'")
+        )
+        await session.commit()
+
+        response = await invite(client)
+
+        assert response.status_code == 202
+        assert response.json()["expired"] is False
+        assert (await client.get(f"/api/invitations/{invited}")).status_code == 404
+        await email_sender.deliver()
+        fresh = email_sender.token_for("john@lumen.io")
+        assert fresh != invited
+        assert (await client.get(f"/api/invitations/{fresh}")).status_code == 200
 
     async def test_a_student_already_in_the_roster_conflicts(
         self, client, invited, student_headers
@@ -98,32 +139,6 @@ class TestList:
 
         assert listed.json()["content"] == []
         assert revoked.status_code == 404
-
-
-class TestResend:
-    async def test_resend_within_a_minute_is_refused(self, client, invited):
-        invitation_id = (await pending(client))[0]["id"]
-
-        response = await client.post(f"/api/students/invitations/{invitation_id}/resend")
-
-        assert response.status_code == 409
-
-    async def test_resend_sends_a_new_link_and_the_old_one_stops_working(
-        self, client, invited, email_sender, session
-    ):
-        await session.execute(
-            sa.text("UPDATE student_invitation SET last_sent_at = now() - interval '2 minutes'")
-        )
-        await session.commit()
-        invitation_id = (await pending(client))[0]["id"]
-
-        response = await client.post(f"/api/students/invitations/{invitation_id}/resend")
-
-        assert response.status_code == 202
-        fresh = email_sender.token_for("john@lumen.io")
-        assert fresh != invited
-        assert (await client.get(f"/api/invitations/{invited}")).status_code == 404
-        assert (await client.get(f"/api/invitations/{fresh}")).status_code == 200
 
 
 class TestPreview:

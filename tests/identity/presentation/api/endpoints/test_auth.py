@@ -1,6 +1,9 @@
 import re
 
 import pytest
+import sqlalchemy as sa
+
+from lumen.core.db.session import get_engine
 
 
 def cookie_attributes(response, name: str) -> dict[str, str]:
@@ -195,7 +198,8 @@ class TestLogout:
         assert (await client.post("/api/auth/logout")).status_code == 204
 
 
-def reset_token(email_sender, email: str) -> str:
+async def reset_token(email_sender, email: str) -> str:
+    await email_sender.deliver()
     for message in reversed(email_sender.messages):
         if message.to == email:
             match = re.search(r"/reset-password/([A-Za-z0-9_.-]+)", message.text)
@@ -207,7 +211,7 @@ def reset_token(email_sender, email: str) -> str:
 @pytest.fixture
 async def reset_link(client, registered, email_sender) -> str:
     await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
-    return reset_token(email_sender, registered["email"])
+    return await reset_token(email_sender, registered["email"])
 
 
 class TestPasswordResetRequest:
@@ -231,6 +235,7 @@ class TestPasswordResetRequest:
 
     async def test_emails_a_link_to_the_reset_page(self, client, registered, email_sender):
         await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
+        await email_sender.deliver()
 
         [message] = email_sender.messages
         assert message.to == "ada@lumen.io"
@@ -239,11 +244,13 @@ class TestPasswordResetRequest:
 
     async def test_matches_the_email_in_any_case(self, client, registered, email_sender):
         await client.post("/api/auth/password-reset/request", json={"email": "ADA@Lumen.io"})
+        await email_sender.deliver()
 
         assert [message.to for message in email_sender.messages] == ["ada@lumen.io"]
 
     async def test_sends_nothing_for_an_unknown_email(self, client, email_sender):
         await client.post("/api/auth/password-reset/request", json={"email": "ghost@lumen.io"})
+        await email_sender.deliver()
 
         assert email_sender.messages == []
 
@@ -253,6 +260,7 @@ class TestPasswordResetRequest:
         response = await client.post(
             "/api/auth/password-reset/request", json={"email": signed_in["email"]}
         )
+        await email_sender.deliver()
 
         assert response.status_code == 202
         assert email_sender.messages == []
@@ -267,6 +275,26 @@ class TestPasswordResetRequest:
         )
 
         assert response.status_code == 202
+
+    async def test_a_second_request_before_delivery_sends_one_email(
+        self, client, registered, email_sender
+    ):
+        for _ in range(2):
+            await client.post(
+                "/api/auth/password-reset/request", json={"email": registered["email"]}
+            )
+
+        await email_sender.deliver()
+
+        assert [message.to for message in email_sender.messages] == ["ada@lumen.io"]
+
+    async def test_queues_no_token_and_no_body(self, client, registered):
+        await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
+
+        async with get_engine().begin() as connection:
+            payload = (await connection.execute(sa.text("SELECT payload::text FROM outbox"))).one()
+
+        assert payload == ("{}",)
 
     async def test_rejects_an_invalid_email(self, client):
         response = await client.post(
@@ -310,7 +338,9 @@ class TestPasswordResetConfirm:
 
     async def test_ends_the_sessions_opened_before_the_reset(self, client, signed_in, email_sender):
         await client.post("/api/auth/password-reset/request", json={"email": signed_in["email"]})
-        await self.confirm(client, reset_token(email_sender, signed_in["email"]), "n3w-password")
+        await self.confirm(
+            client, await reset_token(email_sender, signed_in["email"]), "n3w-password"
+        )
 
         response = await client.post("/api/auth/refresh")
 
@@ -347,7 +377,7 @@ class TestPasswordResetForGoogleAccount:
         response = await client.post(
             "/api/auth/password-reset/confirm",
             json={
-                "token": reset_token(email_sender, "ada@gmail.com"),
+                "token": await reset_token(email_sender, "ada@gmail.com"),
                 "newPassword": "n3w-password",
             },
         )
@@ -358,7 +388,7 @@ class TestPasswordResetForGoogleAccount:
     ):
         await client.post("/api/auth/password-reset/request", json={"email": "ada@gmail.com"})
 
-        assert reset_token(email_sender, "ada@gmail.com")
+        assert await reset_token(email_sender, "ada@gmail.com")
 
     async def test_adds_a_password_to_the_google_account(
         self, client, google_account, email_sender

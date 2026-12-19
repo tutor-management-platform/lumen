@@ -32,6 +32,10 @@ class RequestPasswordResetCommand(BaseModel):
     email: Email
 
 
+class SendPasswordResetEmail(BaseModel):
+    pass
+
+
 class ResetPasswordCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

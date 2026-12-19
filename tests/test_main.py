@@ -130,7 +130,13 @@ class TestOutboxRelay:
 
         async with app.router.lifespan_context(app):
             assert started == [
-                {"SyncLessonCalendar", "SetUpCalendar", "IntegrationPermissionsChanged"}
+                {
+                    "SyncLessonCalendar",
+                    "SetUpCalendar",
+                    "IntegrationPermissionsChanged",
+                    "SendInvitationEmail",
+                    "SendPasswordResetEmail",
+                }
             ]
 
     async def test_stays_off_when_disabled(self, settings, started):

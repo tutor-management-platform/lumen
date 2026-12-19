@@ -112,6 +112,7 @@ async def enrol(client, email_sender, homework_id: str, tutor, student) -> None:
         "/api/students/invitations", json={"email": me["email"]}, headers=tutor
     )
     if invited.status_code == 202:
+        await email_sender.deliver()
         token = email_sender.token_for(me["email"])
         accepted = await client.post(f"/api/invitations/{token}/accept", headers=student)
         tutor_student_id = accepted.json()["id"]

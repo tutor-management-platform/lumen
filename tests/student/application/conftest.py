@@ -5,6 +5,7 @@ import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
+from lumen.core.outbox import Outbox
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
@@ -62,6 +63,11 @@ def invitation_repo() -> AsyncMock:
     repo = AsyncMock(spec=StudentInvitationRepository)
     repo.get_pending.return_value = None
     return repo
+
+
+@pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
 
 
 @pytest.fixture

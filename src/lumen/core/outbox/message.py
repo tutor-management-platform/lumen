@@ -30,6 +30,10 @@ class OutboxMessage(BaseModel):
     next_attempt_at: AwareDatetime
     last_error: str | None
 
+    @property
+    def is_last_attempt(self) -> bool:
+        return self.attempts == MAX_ATTEMPTS - 1
+
     def fail(self, error: str) -> None:
         self.attempts += 1
         self.last_error = error

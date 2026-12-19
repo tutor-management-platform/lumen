@@ -3,10 +3,9 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.email.deps import EmailSenderDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
@@ -14,7 +13,6 @@ from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.student.application.dto import (
     InvitationPreview,
     InviteStudentCommand,
-    IssuedInvitation,
     StudentEntry,
     UpdateStudentCommand,
 )
@@ -28,9 +26,7 @@ from lumen.student.application.usecases import (
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
     InviteStudentUseCase,
-    ResendInvitationUseCase,
     RevokeInvitationUseCase,
-    SendInvitationEmailUseCase,
     UpdateStudentUseCase,
 )
 from lumen.student.domain.entities import StudentInvitation
@@ -46,7 +42,6 @@ from lumen.student.infrastructure.db.repositories import (
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 def get_tutor_student_repository(session: SessionDep) -> TutorStudentRepository:
@@ -133,43 +128,14 @@ def get_invite_student_use_case(
     invitation_repo: InvitationRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
-    settings: SettingsDep,
+    outbox: OutboxDep,
 ) -> InviteStudentUseCase:
-    return InviteStudentUseCase(
-        uow, invitation_repo, tutor_student_repo, user_repo, settings.frontend_url
-    )
+    return InviteStudentUseCase(uow, invitation_repo, tutor_student_repo, user_repo, outbox)
 
 
 InviteStudentUseCaseDep = Annotated[
-    UseCase[[UserId, InviteStudentCommand], IssuedInvitation],
+    UseCase[[UserId, InviteStudentCommand], StudentInvitation],
     Depends(get_invite_student_use_case),
-]
-
-
-def get_resend_invitation_use_case(
-    uow: UowDep,
-    invitation_repo: InvitationRepositoryDep,
-    user_repo: UserRepositoryDep,
-    settings: SettingsDep,
-) -> ResendInvitationUseCase:
-    return ResendInvitationUseCase(uow, invitation_repo, user_repo, settings.frontend_url)
-
-
-ResendInvitationUseCaseDep = Annotated[
-    UseCase[[UserId, StudentInvitationId], IssuedInvitation],
-    Depends(get_resend_invitation_use_case),
-]
-
-
-def get_send_invitation_email_use_case(
-    uow: UowDep, invitation_repo: InvitationRepositoryDep, email_sender: EmailSenderDep
-) -> SendInvitationEmailUseCase:
-    return SendInvitationEmailUseCase(uow, invitation_repo, email_sender)
-
-
-SendInvitationEmailUseCaseDep = Annotated[
-    UseCase[[IssuedInvitation], None],
-    Depends(get_send_invitation_email_use_case),
 ]
 
 
