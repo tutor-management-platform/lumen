@@ -1,9 +1,11 @@
+import sys
+from collections.abc import Sequence
 from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated, Literal
 
 from cryptography.fernet import Fernet
-from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -36,7 +38,7 @@ FernetKey = Annotated[SecretStr, AfterValidator(_fernet_key)]
 Unset = BeforeValidator(_blank_to_none)
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     postgres_db: str
@@ -45,6 +47,19 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    @property
+    def database_url(self) -> URL:
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+class Settings(DatabaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_expiration: timedelta = timedelta(minutes=15)
     refresh_token_expiration: timedelta = timedelta(days=7)
@@ -93,18 +108,46 @@ class Settings(BaseSettings):
     frontend_url: str
     ses_region: str = "eu-central-1"
 
-    @property
-    def database_url(self) -> URL:
-        return URL.create(
-            drivername="postgresql+asyncpg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
-            host=self.postgres_host,
-            port=self.postgres_port,
-            database=self.postgres_db,
-        )
-
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def required_settings() -> list[str]:
+    return sorted(
+        name.upper() for name, field in Settings.model_fields.items() if field.is_required()
+    )
+
+
+def settings_problems() -> list[str]:
+    try:
+        Settings()
+    except ValidationError as error:
+        return [
+            f"{'.'.join(map(str, problem['loc'])).upper()}: {problem['msg']}"
+            for problem in error.errors()
+        ]
+    return []
+
+
+def _lines(items: list[str]) -> str:
+    return "".join(f"{item}\n" for item in items)
+
+
+def main(argv: Sequence[str]) -> int:
+    match list(argv):
+        case ["schema"]:
+            sys.stdout.write(_lines(required_settings()))
+            return 0
+        case ["check"]:
+            problems = settings_problems()
+            sys.stderr.write(_lines(problems))
+            return 1 if problems else 0
+        case _:
+            sys.stderr.write("usage: python -m lumen.core.config check|schema\n")
+            return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main(sys.argv[1:]))

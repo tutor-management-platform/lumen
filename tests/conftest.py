@@ -143,8 +143,8 @@ def migrated_database(database_env: dict[str, str]) -> None:
 
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
-    def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return run_alembic(database_env, *args, check=check)
+    def run(*args: str, check: bool = True, **env: str) -> subprocess.CompletedProcess[str]:
+        return run_alembic(database_env | env, *args, check=check)
 
     return run
 

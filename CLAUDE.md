@@ -26,6 +26,8 @@ Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI o
 
 Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/api/schemas` and never leak into `application`.
 
+Tenant isolation: a use case that takes an id from the client loads the resource and checks it belongs to the caller — `if x is None or x.tutor_id != tutor_id: raise ResourceNotFoundError(...)`. A foreign id must be indistinguishable from a missing one.
+
 ## Tests
 
 `tests/` mirrors `src/lumen/` one-to-one — `src/lumen/workspace/application/usecases/x.py` → `tests/workspace/application/usecases/test_x.py`.
