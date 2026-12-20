@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
+from testcontainers.core.container import Reaper
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
@@ -88,13 +89,24 @@ def settings(monkeypatch) -> Settings:
 
 
 @pytest.fixture(scope="session")
-def postgres() -> Iterator[PostgresContainer]:
+def reaper() -> None:
+    for _ in range(2):
+        try:
+            Reaper.get_instance()
+            return
+        except ConnectionError:
+            Reaper.delete_instance()
+    Reaper.get_instance()
+
+
+@pytest.fixture(scope="session")
+def postgres(reaper) -> Iterator[PostgresContainer]:
     with PostgresContainer("postgres:17-alpine") as container:
         yield container
 
 
 @pytest.fixture(scope="session")
-def redis() -> Iterator[RedisContainer]:
+def redis(reaper) -> Iterator[RedisContainer]:
     with RedisContainer("redis:7-alpine") as container:
         yield container
 
@@ -192,8 +204,6 @@ DATABASE_KEYS = (
 
 def _clear_caches() -> None:
     get_settings.cache_clear()
-    get_engine.cache_clear()
-    get_session_factory.cache_clear()
 
 
 class FakeFileStorage(FileStorage):
@@ -357,10 +367,8 @@ async def client(app) -> AsyncIterator[httpx.AsyncClient]:
         ) as api_client:
             yield api_client
 
-        engine = get_engine()
-        async with engine.begin() as connection:
+        async with get_engine().begin() as connection:
             await connection.execute(sa.text('TRUNCATE TABLE "user" CASCADE'))
-        await engine.dispose()
     finally:
         _clear_caches()
 
