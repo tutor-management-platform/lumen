@@ -108,26 +108,21 @@ class TestChargesFor:
 
         assert [charge.tutor_student_id for charge in charges] == [other_student]
 
-    def test_skips_a_member_added_after_the_start(self, calculator, make_lesson, make_period):
-        assert (
-            calculator.charges([make_lesson()], [make_period(added_at=START + timedelta(hours=1))])
-            == []
-        )
-
-    def test_charges_a_member_added_exactly_at_the_start(
-        self, calculator, make_lesson, make_period
+    @pytest.mark.parametrize(
+        ("period", "charged"),
+        [
+            ({"added_at": START + timedelta(hours=1)}, False),
+            ({"added_at": START}, True),
+            ({"removed_at": START - timedelta(days=1)}, False),
+            ({"removed_at": START}, False),
+            ({"removed_at": START + timedelta(hours=2)}, True),
+        ],
+        ids=["added-after", "added-at", "removed-before", "removed-at", "removed-after"],
+    )
+    def test_charges_only_inside_the_membership(
+        self, calculator, make_lesson, make_period, period, charged
     ):
-        assert len(calculator.charges([make_lesson()], [make_period(added_at=START)])) == 1
-
-    def test_skips_a_member_removed_before_the_start(self, calculator, make_lesson, make_period):
-        removed = make_period(removed_at=START - timedelta(days=1))
-
-        assert calculator.charges([make_lesson()], [removed]) == []
-
-    def test_charges_a_member_removed_after_the_start(self, calculator, make_lesson, make_period):
-        removed = make_period(removed_at=START + timedelta(hours=2))
-
-        assert len(calculator.charges([make_lesson()], [removed])) == 1
+        assert bool(calculator.charges([make_lesson()], [make_period(**period)])) is charged
 
     def test_charges_a_readded_member_only_inside_their_periods(
         self, calculator, make_lesson, make_period
