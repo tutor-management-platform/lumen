@@ -50,9 +50,7 @@ TEST_ENV = {
     "OUTBOX_RELAY_ENABLED": "false",
 }
 
-CONTAINER_FIXTURES = frozenset(
-    {"postgres", "redis", "database_env", "alembic", "session", "client"}
-)
+CONTAINER_FIXTURES = frozenset({"postgres", "redis"})
 
 
 def pytest_collection_modifyitems(items):
