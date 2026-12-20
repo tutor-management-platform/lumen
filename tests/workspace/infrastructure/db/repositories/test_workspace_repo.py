@@ -25,27 +25,17 @@ async def stored_workspaces(workspaces, make_workspace):
 
 
 class TestSave:
-    async def test_round_trips_a_new_workspace(self, workspaces, workspace):
+    @pytest.mark.parametrize(
+        "fields",
+        [{"description": "Evening group", "lesson_price": PRICE}, {}],
+        ids=["filled", "empty"],
+    )
+    async def test_round_trips_every_field(self, workspaces, make_workspace, fields):
+        workspace = make_workspace(name="Physics", status=WorkspaceStatus.ARCHIVED, **fields)
+
         await workspaces.create(workspace)
 
-        assert await workspaces.get_by_id(workspace.id) == workspace
-
-    async def test_round_trips_every_field(self, workspaces, workspace):
-        workspace.update(name="Physics", description="Evening group", lesson_price=PRICE)
-        workspace.archive()
-
-        await workspaces.create(workspace)
-        loaded = await workspaces.get_by_id(workspace.id)
-
-        assert loaded.name == "Physics"
-        assert loaded.description == "Evening group"
-        assert loaded.lesson_price == PRICE
-        assert loaded.status is WorkspaceStatus.ARCHIVED
-
-    async def test_keeps_a_missing_price_empty(self, workspaces, workspace):
-        await workspaces.create(workspace)
-
-        assert (await workspaces.get_by_id(workspace.id)).lesson_price is None
+        assert (await workspaces.get_by_id(workspace.id)).model_dump() == workspace.model_dump()
 
     async def test_updates_an_existing_workspace_instead_of_inserting(
         self, workspaces, workspace, tutor_id

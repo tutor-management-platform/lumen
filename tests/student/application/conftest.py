@@ -31,7 +31,6 @@ def make_student():
             "full_name": "John Doe",
             "email": "john@lumen.io",
             "password_hash": "hashed",
-            "photo_url": None,
             "role": Role.STUDENT,
         }
         return User(**(defaults | overrides))

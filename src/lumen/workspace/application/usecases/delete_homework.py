@@ -26,11 +26,11 @@ class DeleteHomeworkUseCase:
     async def __call__(self, tutor_id: UserId, homework_id: HomeworkId) -> None:
         homework = await self.homework_repo.get_by_id(homework_id)
         if not homework:
-            raise ResourceNotFoundError("Homework not found", identifier=str(homework_id))
+            raise ResourceNotFoundError("Homework", homework_id)
 
         workspace = await self.workspace_repo.get_by_id(homework.workspace_id)
         if not workspace or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Homework not found", identifier=str(homework_id))
+            raise ResourceNotFoundError("Homework", homework_id)
 
         await self.homework_repo.delete(homework.id)
         await self.uow.commit()

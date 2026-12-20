@@ -39,28 +39,31 @@ def make_command(tutor_student_id):
 
 
 class TestRecordPayment:
-    async def test_stores_the_payment(
-        self, use_case, payment_repo, uow, tutor_id, tutor_student_id, make_command
+    async def test_stores_the_payment_for_the_tutors_own_student(
+        self, use_case, get_student, payment_repo, uow, tutor_id, tutor_student_id, make_command
     ):
         command = make_command(note="for November")
 
         payment = await use_case(tutor_id, command)
 
-        assert payment.tutor_id == tutor_id
-        assert payment.tutor_student_id == tutor_student_id
-        assert payment.amount == AMOUNT
-        assert payment.method is PaymentMethod.BANK_TRANSFER
-        assert payment.paid_on == command.paid_on
-        assert payment.note == "for November"
+        assert (
+            payment.tutor_id,
+            payment.tutor_student_id,
+            payment.amount,
+            payment.method,
+            payment.paid_on,
+            payment.note,
+        ) == (
+            tutor_id,
+            tutor_student_id,
+            AMOUNT,
+            PaymentMethod.BANK_TRANSFER,
+            command.paid_on,
+            "for November",
+        )
+        get_student.assert_awaited_once_with(tutor_id, tutor_student_id)
         payment_repo.create.assert_awaited_once_with(payment)
         uow.commit.assert_awaited_once()
-
-    async def test_checks_the_roster_entry_belongs_to_the_tutor(
-        self, use_case, get_student, tutor_id, tutor_student_id, make_command
-    ):
-        await use_case(tutor_id, make_command())
-
-        get_student.assert_awaited_once_with(tutor_id, tutor_student_id)
 
     async def test_rejects_another_tutors_student(
         self, use_case, get_student, payment_repo, uow, tutor_id, make_command

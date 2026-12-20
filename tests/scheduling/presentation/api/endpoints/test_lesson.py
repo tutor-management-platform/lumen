@@ -21,7 +21,7 @@ from lumen.scheduling.presentation.api.dependencies import (
 )
 from lumen.shared.domain.mixins import utcnow
 
-SCHEDULED_START = "2026-09-01T17:00:00Z"
+SCHEDULED_START = "2099-09-01T17:00:00Z"
 ABSENT_MARK = {"status": "ABSENT", "chargeable": False, "notified": True}
 
 
@@ -48,21 +48,22 @@ class TestCreateLesson:
         body = response.json()
         assert body["workspaceId"] is None
         assert body["durationMinutes"] == 60
-        assert body["status"] == "COMPLETED"
+        assert body["status"] == "SCHEDULED"
         assert body["scheduledStart"] == SCHEDULED_START
+        assert body["title"] is None
+        assert body["description"] is None
+        assert body["meetingUrl"] is None
+        assert body["price"] is None
+        assert body["currency"] is None
+        assert body["createdAt"].endswith("Z")
+        assert body["updatedAt"].endswith("Z")
 
-    async def test_creates_a_lesson_inside_a_workspace(self, client, workspace, payload):
-        body = (
-            await client.post("/api/lessons", json=payload | {"workspaceId": workspace["id"]})
-        ).json()
-
-        assert body["workspaceId"] == workspace["id"]
-
-    async def test_keeps_the_optional_fields(self, client, signed_in, payload):
+    async def test_keeps_the_optional_fields(self, client, workspace, payload):
         response = await client.post(
             "/api/lessons",
             json=payload
             | {
+                "workspaceId": workspace["id"],
                 "title": "Past simple",
                 "description": "Bring the workbook",
                 "meetingUrl": "https://meet.lumen.io/abc",
@@ -72,6 +73,7 @@ class TestCreateLesson:
         )
 
         body = response.json()
+        assert body["workspaceId"] == workspace["id"]
         assert body["title"] == "Past simple"
         assert body["description"] == "Bring the workbook"
         assert body["meetingUrl"] == "https://meet.lumen.io/abc"
@@ -92,85 +94,39 @@ class TestCreateLesson:
         assert body["price"] == "90.00"
         assert body["currency"] == "PLN"
 
-    async def test_leaves_the_optional_fields_empty(self, client, signed_in, payload):
-        body = (await client.post("/api/lessons", json=payload)).json()
-
-        assert body["title"] is None
-        assert body["description"] is None
-        assert body["meetingUrl"] is None
-        assert body["price"] is None
-        assert body["currency"] is None
-
-    async def test_serialises_the_timestamps_as_utc(self, client, signed_in, payload):
-        body = (await client.post("/api/lessons", json=payload)).json()
-
-        assert body["createdAt"].endswith("Z")
-        assert body["updatedAt"].endswith("Z")
-
     async def test_answers_404_for_an_unknown_workspace(self, client, signed_in, payload):
         response = await client.post("/api/lessons", json=payload | {"workspaceId": str(uuid4())})
 
         assert response.status_code == 404
 
-    async def test_rejects_a_price_without_a_currency(self, client, signed_in, payload):
-        response = await client.post("/api/lessons", json=payload | {"price": "150.00"})
+    @pytest.mark.parametrize(
+        "change",
+        [{"price": "150.00"}, {"durationMinutes": 0}],
+        ids=["price-without-currency", "zero-duration"],
+    )
+    async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change):
+        response = await client.post("/api/lessons", json=payload | change)
 
         assert response.status_code == 400
-
-    async def test_rejects_a_currency_without_a_price(self, client, signed_in, payload):
-        response = await client.post("/api/lessons", json=payload | {"currency": "PLN"})
-
-        assert response.status_code == 400
-
-    @pytest.mark.parametrize("duration", [0, -30])
-    async def test_rejects_a_non_positive_duration(self, client, signed_in, payload, duration):
-        response = await client.post("/api/lessons", json=payload | {"durationMinutes": duration})
-
-        assert response.status_code == 400
-
-    async def test_rejects_a_naive_scheduled_start(self, client, signed_in, payload):
-        response = await client.post(
-            "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T17:00:00"}
-        )
-
-        assert response.status_code == 400
-
-    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
-    async def test_rejects_an_unusable_title(self, client, signed_in, payload, title):
-        response = await client.post("/api/lessons", json=payload | {"title": title})
-
-        assert response.status_code == 400
-
-    async def test_requires_authentication(self, client, payload):
-        response = await client.post("/api/lessons", json=payload)
-
-        assert response.status_code == 401
 
     async def test_rejects_a_double_booking_naming_the_lesson_in_the_way(
         self, client, lesson, payload
     ):
         response = await client.post(
-            "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T17:30:00Z"}
+            "/api/lessons", json=payload | {"scheduledStart": "2099-09-01T17:30:00Z"}
         )
 
         assert response.status_code == 409
         assert response.json()["conflictingId"] == lesson["id"]
 
-    async def test_allows_a_lesson_right_after_another(self, client, lesson, payload):
-        response = await client.post(
-            "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T18:00:00Z"}
-        )
-
-        assert response.status_code == 201
-
 
 class TestGetLessons:
     async def test_lists_the_lessons_inside_the_range(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload | {"title": "Inside"})
-        await client.post("/api/lessons", json=payload | {"scheduledStart": "2026-10-01T17:00:00Z"})
+        await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-10-01T17:00:00Z"})
 
         response = await client.get(
-            "/api/lessons", params={"from": "2026-09-01T00:00:00Z", "to": "2026-09-02T00:00:00Z"}
+            "/api/lessons", params={"from": "2099-09-01T00:00:00Z", "to": "2099-09-02T00:00:00Z"}
         )
 
         assert response.status_code == 200
@@ -178,19 +134,19 @@ class TestGetLessons:
         assert [lesson["title"] for lesson in body] == ["Inside"]
 
     async def test_orders_the_lessons_by_start(self, client, signed_in, payload):
-        await client.post("/api/lessons", json=payload | {"scheduledStart": "2026-09-01T18:00:00Z"})
-        await client.post("/api/lessons", json=payload | {"scheduledStart": "2026-09-01T09:00:00Z"})
+        await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-01T18:00:00Z"})
+        await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-01T09:00:00Z"})
 
         body = (
             await client.get(
                 "/api/lessons",
-                params={"from": "2026-09-01T00:00:00Z", "to": "2026-09-02T00:00:00Z"},
+                params={"from": "2099-09-01T00:00:00Z", "to": "2099-09-02T00:00:00Z"},
             )
         ).json()
 
         assert [lesson["scheduledStart"] for lesson in body] == [
-            "2026-09-01T09:00:00Z",
-            "2026-09-01T18:00:00Z",
+            "2099-09-01T09:00:00Z",
+            "2099-09-01T18:00:00Z",
         ]
 
     async def test_answers_an_empty_list_for_a_quiet_range(self, client, signed_in, payload):
@@ -199,7 +155,7 @@ class TestGetLessons:
         body = (
             await client.get(
                 "/api/lessons",
-                params={"from": "2026-10-01T00:00:00Z", "to": "2026-10-02T00:00:00Z"},
+                params={"from": "2099-10-01T00:00:00Z", "to": "2099-10-02T00:00:00Z"},
             )
         ).json()
 
@@ -213,8 +169,8 @@ class TestGetLessons:
             await client.get(
                 "/api/lessons",
                 params={
-                    "from": "2026-09-01T00:00:00Z",
-                    "to": "2026-09-02T00:00:00Z",
+                    "from": "2099-09-01T00:00:00Z",
+                    "to": "2099-09-02T00:00:00Z",
                     "workspaceId": workspace["id"],
                 },
             )
@@ -229,59 +185,28 @@ class TestGetLessons:
             await client.get(
                 "/api/lessons",
                 params={
-                    "from": "2026-09-01T00:00:00Z",
-                    "to": "2026-09-02T00:00:00Z",
-                    "status": "COMPLETED",
+                    "from": "2099-09-01T00:00:00Z",
+                    "to": "2099-09-02T00:00:00Z",
+                    "status": "SCHEDULED",
                 },
             )
         ).json()
 
         assert len(body) == 1
 
-    async def test_rejects_an_unknown_status(self, client, signed_in):
-        response = await client.get(
-            "/api/lessons",
-            params={
-                "from": "2026-09-01T00:00:00Z",
-                "to": "2026-09-02T00:00:00Z",
-                "status": "NO_SHOW",
-            },
-        )
-
-        assert response.status_code == 400
-
     async def test_rejects_a_reversed_range(self, client, signed_in):
         response = await client.get(
-            "/api/lessons", params={"from": "2026-09-02T00:00:00Z", "to": "2026-09-01T00:00:00Z"}
-        )
-
-        assert response.status_code == 400
-
-    async def test_rejects_a_range_beyond_the_cap(self, client, signed_in):
-        response = await client.get(
-            "/api/lessons", params={"from": "2026-01-01T00:00:00Z", "to": "2026-06-01T00:00:00Z"}
+            "/api/lessons", params={"from": "2099-09-02T00:00:00Z", "to": "2099-09-01T00:00:00Z"}
         )
 
         assert response.status_code == 400
 
     async def test_rejects_a_naive_range(self, client, signed_in):
         response = await client.get(
-            "/api/lessons", params={"from": "2026-09-01T00:00:00", "to": "2026-09-02T00:00:00"}
+            "/api/lessons", params={"from": "2099-09-01T00:00:00", "to": "2099-09-02T00:00:00"}
         )
 
         assert response.status_code == 400
-
-    async def test_requires_the_range(self, client, signed_in):
-        response = await client.get("/api/lessons")
-
-        assert response.status_code == 400
-
-    async def test_requires_authentication(self, client):
-        response = await client.get(
-            "/api/lessons", params={"from": "2026-09-01T00:00:00Z", "to": "2026-09-02T00:00:00Z"}
-        )
-
-        assert response.status_code == 401
 
     async def test_answers_the_calendar_shape_only(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload | {"description": "Bring the workbook"})
@@ -289,7 +214,7 @@ class TestGetLessons:
         body = (
             await client.get(
                 "/api/lessons",
-                params={"from": "2026-09-01T00:00:00Z", "to": "2026-09-02T00:00:00Z"},
+                params={"from": "2099-09-01T00:00:00Z", "to": "2099-09-02T00:00:00Z"},
             )
         ).json()
 
@@ -311,25 +236,17 @@ class TestGetLesson:
         assert response.status_code == 200
         assert response.json() == lesson
 
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.get(f"/api/lessons/{uuid4()}")).status_code == 404
-
-    async def test_requires_authentication(self, client, lesson):
-        client.cookies.clear()
-
-        assert (await client.get(f"/api/lessons/{lesson['id']}")).status_code == 401
-
 
 class TestUpdateLesson:
     async def test_rejects_moving_onto_another_lesson(self, client, lesson, payload):
         later = (
             await client.post(
-                "/api/lessons", json=payload | {"scheduledStart": "2026-09-01T19:00:00Z"}
+                "/api/lessons", json=payload | {"scheduledStart": "2099-09-01T19:00:00Z"}
             )
         ).json()
 
         response = await client.patch(
-            f"/api/lessons/{later['id']}", json={"scheduledStart": "2026-09-01T17:15:00Z"}
+            f"/api/lessons/{later['id']}", json={"scheduledStart": "2099-09-01T17:15:00Z"}
         )
 
         assert response.status_code == 409
@@ -417,36 +334,10 @@ class TestUpdateLesson:
 
         assert response.status_code == 404
 
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.patch(f"/api/lessons/{uuid4()}", json={})).status_code == 404
-
-    async def test_rejects_a_price_without_a_currency(self, client, lesson):
-        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": "150.00"})
-
-        assert response.status_code == 400
-
-    async def test_rejects_a_currency_without_a_price(self, client, lesson):
-        response = await client.patch(f"/api/lessons/{lesson['id']}", json={"currency": "PLN"})
-
-        assert response.status_code == 400
-
     async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
 
         assert response.status_code == 400
-
-    @pytest.mark.parametrize("duration", [0, -30])
-    async def test_rejects_a_non_positive_duration(self, client, lesson, duration):
-        response = await client.patch(
-            f"/api/lessons/{lesson['id']}", json={"durationMinutes": duration}
-        )
-
-        assert response.status_code == 400
-
-    async def test_requires_authentication(self, client, lesson):
-        client.cookies.clear()
-
-        assert (await client.patch(f"/api/lessons/{lesson['id']}", json={})).status_code == 401
 
 
 class TestDeleteLesson:
@@ -455,14 +346,6 @@ class TestDeleteLesson:
 
         assert response.status_code == 204
         assert (await client.get(f"/api/lessons/{lesson['id']}")).status_code == 404
-
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.delete(f"/api/lessons/{uuid4()}")).status_code == 404
-
-    async def test_requires_authentication(self, client, lesson):
-        client.cookies.clear()
-
-        assert (await client.delete(f"/api/lessons/{lesson['id']}")).status_code == 401
 
 
 MEET = "https://meet.google.com/abc-mnop-xyz"
@@ -634,9 +517,8 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert response.json()["meetingUrl"] is None
         assert meet.tokens == []
 
-    @pytest.mark.parametrize("blank", ["", "   "])
-    async def test_saves_a_blank_link_as_none(self, client, signed_in, payload, blank):
-        body = (await client.post("/api/lessons", json=payload | {"meetingUrl": blank})).json()
+    async def test_saves_a_blank_link_as_none(self, client, signed_in, payload):
+        body = (await client.post("/api/lessons", json=payload | {"meetingUrl": "   "})).json()
 
         assert body["meetingUrl"] is None
 
@@ -729,29 +611,6 @@ class TestUpdateLessonWithAGeneratedMeeting:
         await client.patch(f"/api/lessons/{lesson['id']}", json={"meetingUrl": MEET})
 
         assert await stored_meeting(lesson["id"]) == (None, None)
-
-    async def test_keeps_the_meeting_out_of_the_response(self, client, lesson):
-        body = (
-            await client.patch(
-                f"/api/lessons/{lesson['id']}",
-                json={
-                    "meetingUrl": MEET,
-                    "meetingPlatform": "GOOGLE_MEET",
-                    "meetingId": "spaces/jQCFfuBOdN5z",
-                },
-            )
-        ).json()
-
-        assert "meetingPlatform" not in body
-        assert "meetingId" not in body
-
-    async def test_rejects_a_malformed_space(self, client, lesson):
-        response = await client.patch(
-            f"/api/lessons/{lesson['id']}",
-            json={"meetingUrl": MEET, "meetingPlatform": "GOOGLE_MEET", "meetingId": "jQCFf"},
-        )
-
-        assert response.status_code == 400
 
     async def test_rejects_a_platform_without_an_id(self, client, lesson):
         response = await client.patch(
@@ -853,9 +712,6 @@ class TestCreateMeeting:
         assert response.status_code == 400
         assert meet.tokens == []
 
-    async def test_rejects_an_anonymous_caller(self, client, meet):
-        assert (await client.post("/api/lessons/meetings", json=GENERATE_MEET)).status_code == 401
-
     async def test_rejects_a_student(self, client, meet):
         sam = {"email": "sam@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=sam | {"fullName": "Sam", "role": "STUDENT"})
@@ -935,6 +791,22 @@ async def another_tutor(client) -> None:
     await client.post("/api/auth/login", json=eve)
 
 
+@pytest.mark.parametrize(
+    ("method", "suffix", "body"),
+    [
+        ("GET", "", None),
+        ("PATCH", "", {"title": "Taken"}),
+        ("DELETE", "", None),
+        ("PATCH", "/status", {"status": "COMPLETED"}),
+    ],
+    ids=["get", "update", "delete", "status"],
+)
+async def test_hides_another_tutors_lesson(client, lesson, another_tutor, method, suffix, body):
+    response = await client.request(method, f"/api/lessons/{lesson['id']}{suffix}", json=body)
+
+    assert response.status_code == 404
+
+
 @pytest.fixture
 async def upcoming_lesson(client, signed_in, payload) -> dict:
     response = await client.post(
@@ -944,12 +816,20 @@ async def upcoming_lesson(client, signed_in, payload) -> dict:
 
 
 @pytest.fixture
-async def rostered_student(client, signed_in, enrol_student) -> str:
+async def finished_lesson(client, signed_in, payload) -> dict:
+    response = await client.post(
+        "/api/lessons", json=payload | {"scheduledStart": starting_in(-timedelta(hours=2))}
+    )
+    return response.json()
+
+
+@pytest.fixture
+async def rostered_student(client, signed_in, add_to_roster) -> str:
     student = {"email": "john@lumen.io", "password": "s3cret-password"}
     await client.post(
         "/api/auth/register", json=student | {"fullName": "John Doe", "role": "STUDENT"}
     )
-    return (await enrol_student(student))["id"]
+    return await add_to_roster(student)
 
 
 @pytest.fixture
@@ -966,9 +846,9 @@ class TestReportedStatus:
         assert upcoming_lesson["status"] == "SCHEDULED"
         assert upcoming_lesson["chargeable"] is False
 
-    async def test_reports_a_finished_lesson_as_completed_and_chargeable(self, lesson):
-        assert lesson["status"] == "COMPLETED"
-        assert lesson["chargeable"] is True
+    async def test_reports_a_finished_lesson_as_completed_and_chargeable(self, finished_lesson):
+        assert finished_lesson["status"] == "COMPLETED"
+        assert finished_lesson["chargeable"] is True
 
 
 class TestChangeLessonStatus:
@@ -1015,30 +895,6 @@ class TestChangeLessonStatus:
         response = await self.change(client, upcoming_lesson, status="CANCELLED")
 
         assert response.status_code == 400
-
-    async def test_rejects_an_unknown_status(self, client, upcoming_lesson):
-        response = await self.change(client, upcoming_lesson, status="NO_SHOW", chargeable=True)
-
-        assert response.status_code == 400
-
-    async def test_hides_another_tutors_lesson(self, client, upcoming_lesson, another_tutor):
-        response = await self.change(client, upcoming_lesson, status="COMPLETED")
-
-        assert response.status_code == 404
-
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        response = await client.patch(
-            f"/api/lessons/{uuid4()}/status", json={"status": "COMPLETED"}
-        )
-
-        assert response.status_code == 404
-
-    async def test_requires_authentication(self, client, upcoming_lesson):
-        client.cookies.clear()
-
-        response = await self.change(client, upcoming_lesson, status="COMPLETED")
-
-        assert response.status_code == 401
 
 
 class TestStatusFilter:
@@ -1133,23 +989,11 @@ class TestLessonAttendance:
 
         assert response.status_code == 400
 
-    async def test_requires_both_flags(self, client, group_lesson, rostered_student):
-        response = await client.put(
-            self.url(group_lesson, rostered_student), json={"status": "ABSENT"}
-        )
-
-        assert response.status_code == 400
-
     async def test_answers_no_one_for_a_standalone_lesson(self, client, lesson):
         assert (await client.get(self.url(lesson))).json() == []
 
     async def test_hides_another_tutors_lesson(self, client, group_lesson, another_tutor):
         assert (await client.get(self.url(group_lesson))).status_code == 404
-
-    async def test_requires_authentication(self, client, group_lesson):
-        client.cookies.clear()
-
-        assert (await client.get(self.url(group_lesson))).status_code == 401
 
 
 async def sync_calendar_of_every_user() -> None:

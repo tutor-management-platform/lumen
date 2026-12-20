@@ -58,7 +58,14 @@ def use_case(
 
 class TestGetBalances:
     async def test_balances_the_payments_against_the_charges(
-        self, use_case, payment_repo, tutor_id, tutor_student_id, other_student
+        self,
+        use_case,
+        payment_repo,
+        get_billable_lessons,
+        get_membership_history,
+        tutor_id,
+        tutor_student_id,
+        other_student,
     ):
         payment_repo.totals_by_student.return_value = [
             PaymentTotal(
@@ -75,12 +82,6 @@ class TestGetBalances:
             (other_student, Decimal("-90.00")),
             (tutor_student_id, Decimal("110.00")),
         ]
-
-    async def test_reads_every_source_for_the_tutor(
-        self, use_case, payment_repo, get_billable_lessons, get_membership_history, tutor_id
-    ):
-        await use_case(tutor_id)
-
         get_billable_lessons.assert_awaited_once_with(tutor_id)
         get_membership_history.assert_awaited_once_with(tutor_id)
         payment_repo.totals_by_student.assert_awaited_once_with(tutor_id)

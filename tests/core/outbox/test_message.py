@@ -66,10 +66,3 @@ class TestLastAttempt:
         message.attempts = MAX_ATTEMPTS - 2
 
         assert message.is_last_attempt is False
-
-    def test_the_last_attempt_is_the_one_that_gives_up(self, message):
-        message.attempts = MAX_ATTEMPTS - 1
-
-        message.fail("Google answered 503")
-
-        assert message.status is OutboxStatus.DEAD

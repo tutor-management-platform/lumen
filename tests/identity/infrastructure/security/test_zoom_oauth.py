@@ -7,6 +7,7 @@ from pydantic import SecretStr
 
 from lumen.core.errors import AuthenticationError
 from lumen.core.zoom import ZoomClient
+from lumen.identity.application.dto.oauth import OAuthUserInfo
 from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.security import ZoomOAuthClient, register_zoom
 
@@ -78,9 +79,6 @@ class TestRegistration:
 
 
 class TestStartConsent:
-    async def test_uses_the_zoom_registration(self, consent, oauth):
-        oauth.create_client.assert_called_once_with("zoom")
-
     async def test_asks_for_the_requested_scope_only(self, consent, authlib_client):
         request = Mock()
 
@@ -92,25 +90,19 @@ class TestStartConsent:
 
 
 class TestComplete:
-    async def test_reads_the_zoom_user_with_the_new_access_token(self, consent, zoom):
-        await consent.complete(Mock())
+    async def test_links_the_zoom_user_read_with_the_new_access_token(self, consent, zoom):
+        info = await consent.complete(Mock())
 
         zoom.get_me.assert_awaited_once_with("zoom-access")
-
-    async def test_links_the_zoom_user_id_and_email(self, consent):
-        info = await consent.complete(Mock())
-
-        assert info.provider is OAuthProvider.ZOOM
-        assert info.provider_user_id == "KDcuGIm1QgePTO8WbOqwIQ"
-        assert info.email == "ada@zoom.example"
-
-    async def test_carries_the_tokens_and_the_granted_scope(self, consent):
-        info = await consent.complete(Mock())
-
-        assert info.access_token == "zoom-access"
-        assert info.refresh_token == "zoom-refresh"
-        assert info.scope == "user:read:user meeting:write:meeting"
-        assert info.token_expires_at == datetime.fromtimestamp(1785000000, UTC)
+        assert info == OAuthUserInfo(
+            provider=OAuthProvider.ZOOM,
+            provider_user_id="KDcuGIm1QgePTO8WbOqwIQ",
+            email="ada@zoom.example",
+            access_token="zoom-access",
+            refresh_token="zoom-refresh",
+            token_expires_at=datetime.fromtimestamp(1785000000, UTC),
+            scope="user:read:user meeting:write:meeting",
+        )
 
     @pytest.mark.parametrize("missing", ["id", "email"])
     async def test_refuses_a_profile_without_an_id_or_email(self, consent, zoom, missing):

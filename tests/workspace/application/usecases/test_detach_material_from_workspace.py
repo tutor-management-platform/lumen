@@ -18,11 +18,6 @@ class TestDetachMaterialFromWorkspace:
 
         attachment_repo.delete.assert_awaited_once_with(workspace.id, material.id)
 
-    async def test_stays_quiet_for_a_material_that_was_never_attached(
-        self, use_case, workspace, tutor_id, material
-    ):
-        await use_case(tutor_id, workspace.id, material.id)
-
     async def test_detaches_from_an_archived_workspace(
         self, use_case, workspace_repo, attachment_repo, make_workspace, tutor_id, material
     ):
@@ -33,19 +28,13 @@ class TestDetachMaterialFromWorkspace:
 
         attachment_repo.delete.assert_awaited_once_with(archived.id, material.id)
 
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, workspace_repo, attachment_repo, workspace, tutor_id, material
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_a_workspace_that_is_missing_or_foreign(
+        self, use_case, workspace_repo, attachment_repo, workspace, other_tutor_id, material, owner
     ):
-        workspace_repo.get_by_id.return_value = None
+        if owner == "missing":
+            workspace_repo.get_by_id.return_value = None
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, workspace.id, material.id)
-
-        attachment_repo.delete.assert_not_awaited()
-
-    async def test_rejects_another_tutors_workspace(
-        self, use_case, attachment_repo, workspace, other_tutor_id, material
-    ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, material.id)
 

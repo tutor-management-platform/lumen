@@ -55,7 +55,7 @@ class TestChangePassword:
         with pytest.raises(ResourceNotFoundError):
             await use_case(user.id, command)
 
-    @pytest.mark.parametrize("new_password", ["short", "x" * 129])
+    @pytest.mark.parametrize("new_password", ["short", "x" * 129], ids=["too-short", "too-long"])
     def test_rejects_a_new_password_outside_the_allowed_length(self, new_password):
         with pytest.raises(ValueError, match="new_password"):
             ChangePasswordCommand(current_password="s3cret-password", new_password=new_password)

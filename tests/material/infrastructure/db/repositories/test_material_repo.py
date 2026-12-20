@@ -6,21 +6,12 @@ from lumen.shared.domain.ids import MaterialCategoryId, MaterialId
 
 
 class TestSave:
-    async def test_round_trips_a_material(self, materials, material):
-        await materials.create(material)
-
-        assert await materials.get_by_id(material.id) == material
-
     async def test_round_trips_every_field(self, materials, make_material, stored_category):
         material = make_material(description="Bring the workbook", category_id=stored_category.id)
 
         await materials.create(material)
-        loaded = await materials.get_by_id(material.id)
 
-        assert loaded.description == "Bring the workbook"
-        assert loaded.category_id == stored_category.id
-        assert loaded.file_size_bytes == 24_576
-        assert loaded.s3_object_key == "materials/ada/present-perfect.pdf"
+        assert (await materials.get_by_id(material.id)).model_dump() == material.model_dump()
 
     async def test_updates_an_existing_material_instead_of_inserting(
         self, materials, material, tutor_id

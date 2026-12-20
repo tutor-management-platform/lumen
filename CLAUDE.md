@@ -33,7 +33,7 @@ Tenant isolation: a use case that takes an id from the client loads the resource
 `tests/` mirrors `src/lumen/` one-to-one — `src/lumen/workspace/application/usecases/x.py` → `tests/workspace/application/usecases/test_x.py`.
 
 - domain/application: pure unit tests with fakes, no DB.
-- infrastructure/presentation: hit Postgres via Testcontainers. Any test touching the `postgres`, `database_env`, `alembic`, `session` or `client` fixtures is auto-marked `integration` (see `tests/conftest.py`).
+- infrastructure/presentation: hit Postgres via Testcontainers. Any test that depends, directly or through other fixtures, on the `postgres` or `redis` container is auto-marked `integration` (see `tests/conftest.py`).
 - `asyncio_mode = auto` — write `async def test_...` without decorators.
 
 ## Commands

@@ -51,26 +51,34 @@ async def test_sends_one_simple_utf8_message(settings):
     ]
 
 
-async def test_a_rejected_message_raises_with_the_ses_error_code(settings):
-    rejected = ClientError(
-        {"Error": {"Code": "MessageRejected", "Message": "Email address is not verified."}},
-        "SendEmail",
-    )
+@pytest.mark.parametrize(
+    ("error", "named"),
+    [
+        (
+            ClientError(
+                {
+                    "Error": {
+                        "Code": "MessageRejected",
+                        "Message": "Email address is not verified: bob@example.org",
+                    }
+                },
+                "SendEmail",
+            ),
+            "MessageRejected",
+        ),
+        (
+            EndpointConnectionError(endpoint_url="https://email.eu-central-1.amazonaws.com"),
+            "EndpointConnectionError",
+        ),
+        (TimeoutError(), "TimeoutError"),
+    ],
+    ids=["rejected", "connection-lost", "timeout"],
+)
+async def test_maps_a_failed_send_to_its_error_code_only(settings, error, named):
+    with pytest.raises(ExternalServiceError, match=named) as caught:
+        await send(SesClient(settings, FakeBotoClient(error)))
 
-    with pytest.raises(ExternalServiceError, match="MessageRejected"):
-        await send(SesClient(settings, FakeBotoClient(rejected)))
-
-
-async def test_a_lost_connection_raises_external_service_error(settings):
-    lost = EndpointConnectionError(endpoint_url="https://email.eu-central-1.amazonaws.com")
-
-    with pytest.raises(ExternalServiceError, match="EndpointConnectionError"):
-        await send(SesClient(settings, FakeBotoClient(lost)))
-
-
-async def test_a_timeout_raises_external_service_error(settings):
-    with pytest.raises(ExternalServiceError, match="TimeoutError"):
-        await send(SesClient(settings, FakeBotoClient(TimeoutError())))
+    assert "bob@example.org" not in "".join(traceback.format_exception(caught.value))
 
 
 async def test_opens_its_own_ses_v2_client_in_the_configured_region(settings):
@@ -92,20 +100,3 @@ async def test_uses_a_given_client_instead_of_opening_one(settings):
 async def test_refuses_to_send_before_it_is_opened(settings):
     with pytest.raises(RuntimeError):
         await send(SesClient(settings))
-
-
-async def test_the_raised_error_does_not_carry_the_ses_message(settings):
-    rejected = ClientError(
-        {
-            "Error": {
-                "Code": "MessageRejected",
-                "Message": "Email address is not verified: bob@example.org",
-            }
-        },
-        "SendEmail",
-    )
-
-    with pytest.raises(ExternalServiceError) as caught:
-        await send(SesClient(settings, FakeBotoClient(rejected)))
-
-    assert "bob@example.org" not in "".join(traceback.format_exception(caught.value))

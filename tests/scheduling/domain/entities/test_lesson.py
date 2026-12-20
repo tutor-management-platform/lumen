@@ -8,6 +8,8 @@ from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
 LESSON_END = datetime(2026, 9, 1, 18, 0, tzinfo=UTC)
 BEFORE_START = datetime(2026, 9, 1, 16, 0, tzinfo=UTC)
@@ -55,7 +57,7 @@ class TestUpdate:
         assert lesson.price == PRICE
 
     def test_bumps_the_update_timestamp(self, lesson, unchanged):
-        before = lesson.updated_at
+        before = lesson.updated_at = PAST
 
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
@@ -117,19 +119,28 @@ class TestUpdateWithAGeneratedMeeting:
 
 
 class TestAssignment:
-    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
-    def test_rejects_an_unusable_title(self, lesson, title):
-        with pytest.raises(ValueError, match="title"):
-            lesson.title = title
-
-    @pytest.mark.parametrize("duration", [0, -30])
-    def test_rejects_a_non_positive_duration(self, lesson, duration):
-        with pytest.raises(ValueError, match="duration_minutes"):
-            lesson.duration_minutes = duration
-
-    def test_rejects_a_naive_scheduled_start(self, lesson):
-        with pytest.raises(ValueError, match="scheduled_start"):
-            lesson.scheduled_start = MOVED_START.replace(tzinfo=None)
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("title", ""),
+            ("title", "   "),
+            ("title", "x" * 256),
+            ("duration_minutes", 0),
+            ("duration_minutes", -30),
+            ("scheduled_start", MOVED_START.replace(tzinfo=None)),
+        ],
+        ids=[
+            "title-empty",
+            "title-blank",
+            "title-too-long",
+            "duration-zero",
+            "duration-negative",
+            "start-naive",
+        ],
+    )
+    def test_rejects_an_invalid_field(self, lesson, field, value):
+        with pytest.raises(ValueError, match=field):
+            setattr(lesson, field, value)
 
 
 class TestScheduledEnd:
@@ -197,7 +208,7 @@ class TestChangeStatus:
         assert lesson.chargeable is False
 
     def test_bumps_the_update_timestamp(self, lesson):
-        before = lesson.updated_at
+        before = lesson.updated_at = PAST
 
         lesson.change_status(LessonStatus.COMPLETED)
 

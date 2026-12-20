@@ -1,69 +1,43 @@
 from datetime import UTC, datetime
-from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
-from lumen.shared.domain.ids import HomeworkId, WorkspaceId
-from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
-
-def test_homework_update():
-    homework = Homework(
-        id=HomeworkId(uuid4()),
-        workspace_id=WorkspaceId(uuid4()),
-        title="Original Title",
-        description="Original Desc",
-    )
-
-    new_due_date = datetime(2026, 12, 31, tzinfo=UTC)
-    homework.update(
-        title="New Title",
-        description=None,
-        due_date=new_due_date,
-        status=HomeworkStatus.IN_PROGRESS,
-    )
-
-    assert homework.title == "New Title"
-    assert homework.description == "Original Desc"
-    assert homework.due_date == new_due_date
-    assert homework.status == HomeworkStatus.IN_PROGRESS
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
-def test_homework_equality():
-    hw_id = HomeworkId(uuid4())
-    hw1 = Homework(
-        id=hw_id,
-        workspace_id=WorkspaceId(uuid4()),
-        title="Title",
-        description="Desc",
-    )
-    hw2 = Homework(
-        id=hw_id,
-        workspace_id=WorkspaceId(uuid4()),
-        title="Different",
-        description="Different",
-    )
-    hw3 = Homework(
-        id=HomeworkId(uuid4()),
-        workspace_id=WorkspaceId(uuid4()),
-        title="Title",
-        description="Desc",
-    )
+class TestUpdate:
+    def test_writes_the_fields_sent_and_keeps_the_ones_left_as_none(self, homework):
+        due_date = datetime(2026, 12, 31, tzinfo=UTC)
+        homework.updated_at = PAST
 
-    assert hw1 == hw2
-    assert hw1 != hw3
-    assert hw1 != "not a homework"
-    assert hash(hw1) == hash(hw2)
-    assert hash(hw1) != hash(hw3)
+        homework.update(
+            title="New Title",
+            description=None,
+            due_date=due_date,
+            status=HomeworkStatus.IN_PROGRESS,
+        )
+
+        assert (homework.title, homework.description, homework.due_date, homework.status) == (
+            "New Title",
+            "Solve equations",
+            due_date,
+            HomeworkStatus.IN_PROGRESS,
+        )
+        assert homework.updated_at > PAST
+
+    def test_rejects_a_due_date_without_a_timezone(self, homework):
+        with pytest.raises(ValidationError):
+            homework.update(None, None, datetime(2026, 12, 31, 18, 0), None)
 
 
-def test_rejects_a_due_date_without_a_timezone(make_homework):
-    with pytest.raises(ValidationError):
-        make_homework(due_date=datetime(2026, 12, 31, 18, 0))
+class TestEquality:
+    def test_compares_and_hashes_on_the_id_alone(self, homework, make_homework):
+        same_id = make_homework(id=homework.id, title="Different", description="Different")
+        other = make_homework()
 
-
-def test_an_update_rejects_a_due_date_without_a_timezone(homework):
-    with pytest.raises(ValidationError):
-        homework.update(None, None, datetime(2026, 12, 31, 18, 0), None)
+        assert (same_id, hash(same_id)) == (homework, hash(homework))
+        assert homework != other
+        assert homework != "not a homework"

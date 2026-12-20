@@ -39,9 +39,6 @@ class TestLink:
         assert link.url == "https://example.com/reading"
         assert link.name is None
 
-    def test_keeps_an_optional_label(self):
-        assert Attachment(**(LINK | {"name": "Reading"})).name == "Reading"
-
     def test_needs_a_url(self):
         with pytest.raises(ValidationError, match="A link needs a url"):
             Attachment(kind=AttachmentKind.LINK)

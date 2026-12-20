@@ -4,57 +4,10 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.material.domain.entities import Material
-from lumen.material.infrastructure.db.mappers import material_mapper
 from lumen.material.infrastructure.db.models import MaterialModel
 
 
-class TestPersistence:
-    async def test_round_trips_every_field(self, session, make_material, stored_category, tutor_id):
-        material = make_material(description="Unit 4", category_id=stored_category.id)
-        session.add(material)
-        await session.flush()
-
-        stored = await session.get(MaterialModel, material.id)
-
-        assert stored.tutor_id == tutor_id
-        assert stored.title == "Present perfect"
-        assert stored.description == "Unit 4"
-        assert stored.file_name == "present-perfect.pdf"
-        assert stored.mime_type == "application/pdf"
-        assert stored.file_size_bytes == 24_576
-        assert stored.s3_object_key == "tutors/ada/present-perfect.pdf"
-        assert stored.category_id == stored_category.id
-
-    async def test_stores_a_material_without_a_category(self, session, make_material):
-        material = make_material()
-        session.add(material)
-        await session.flush()
-
-        stored = await session.get(MaterialModel, material.id)
-
-        assert stored.category_id is None
-        assert stored.description is None
-
-    async def test_maps_to_the_domain_entity(self, session, make_material, tutor_id):
-        material = make_material()
-        session.add(material)
-        await session.flush()
-
-        entity = material_mapper.to_domain(material)
-
-        assert entity == Material(
-            id=material.id,
-            tutor_id=tutor_id,
-            title="Present perfect",
-            file_name="present-perfect.pdf",
-            mime_type="application/pdf",
-            file_size_bytes=24_576,
-            s3_object_key="tutors/ada/present-perfect.pdf",
-            created_at=material.created_at,
-            updated_at=material.updated_at,
-        )
-
+class TestTitle:
     async def test_allows_two_materials_with_the_same_title(self, session, make_material):
         session.add(make_material())
         session.add(make_material())

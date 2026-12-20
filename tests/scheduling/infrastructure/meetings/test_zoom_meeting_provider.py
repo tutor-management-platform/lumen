@@ -28,16 +28,12 @@ def provider(zoom) -> ZoomMeetingProvider:
 
 
 class TestCreateMeeting:
-    async def test_creates_a_meeting_as_the_tutor(self, provider, zoom):
-        await provider.create_meeting(ACCESS_TOKEN)
-
-        zoom.create_meeting.assert_awaited_once_with(ACCESS_TOKEN)
-
-    async def test_returns_the_join_link_and_the_meeting_id(self, provider):
+    async def test_returns_the_meeting_created_with_the_tutor_token(self, provider, zoom):
         meeting = await provider.create_meeting(ACCESS_TOKEN)
 
         assert meeting.meeting_id == "85746065432"
         assert meeting.url == JOIN_URL
+        zoom.create_meeting.assert_awaited_once_with(ACCESS_TOKEN)
 
 
 class TestFailures:
@@ -50,10 +46,4 @@ class TestFailures:
         zoom.create_meeting.return_value = meeting
 
         with pytest.raises(ExternalServiceError, match="no meeting link"):
-            await provider.create_meeting(ACCESS_TOKEN)
-
-    async def test_lets_a_zoom_failure_through(self, provider, zoom):
-        zoom.create_meeting.side_effect = ExternalServiceError("Zoom answered 429")
-
-        with pytest.raises(ExternalServiceError, match="Zoom answered 429"):
             await provider.create_meeting(ACCESS_TOKEN)

@@ -1,24 +1,19 @@
-from lumen.core.config import Settings
+from unittest.mock import MagicMock
 
-SETTINGS_BASE = {
-    "postgres_db": "lumen",
-    "postgres_user": "lumen",
-    "postgres_password": "s3cr3t",
-    "jwt_secret": "jwt-secret-long-enough-for-hs256-x",
-    "session_secret": "session-secret-long-enough-for-signing",
-    "google_client_id": "client-id",
-    "google_client_secret": "client-secret",
-    "zoom_client_id": "zoom-client-id",
-    "zoom_client_secret": "zoom-client-secret",
-    "oauth_token_encryption_key": "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI=",
-    "s3_access_key_id": "key",
-    "s3_secret_access_key": "secret",
-    "s3_bucket": "lumen",
-    "email_backend": "log",
-    "email_from": "Lumen <no-reply@localhost>",
-    "frontend_url": "http://localhost:5173",
-}
+import pytest
+from types_aiobotocore_s3 import S3Client
+
+from lumen.core.storage.service import ObjectStorage
 
 
-def build_settings(**overrides) -> Settings:
-    return Settings(_env_file=None, **(SETTINGS_BASE | overrides))
+@pytest.fixture
+def s3() -> MagicMock:
+    client = MagicMock(spec=S3Client)
+    client.generate_presigned_url.return_value = "https://storage.test/signed"
+    client.head_object.return_value = {"ContentLength": 3, "ContentType": "application/pdf"}
+    return client
+
+
+@pytest.fixture
+def storage(s3, settings) -> ObjectStorage:
+    return ObjectStorage(s3, settings)

@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -7,29 +6,20 @@ from pydantic import ValidationError
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.workspace.application.dto.homework import CreateHomeworkCommand, UpdateHomeworkCommand
 
-NAIVE = datetime(2026, 11, 1, 9, 0)
-AWARE = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
 
-
-def create(due_date: datetime) -> CreateHomeworkCommand:
+def create(title: str) -> CreateHomeworkCommand:
     return CreateHomeworkCommand(
-        workspace_id=WorkspaceId(uuid4()), title="Essay", description="Write it", due_date=due_date
+        workspace_id=WorkspaceId(uuid4()), title=title, description="Write it"
     )
 
 
-def test_create_rejects_a_naive_due_date():
-    with pytest.raises(ValidationError, match="timezone"):
-        create(NAIVE)
+@pytest.mark.parametrize("title", ["", "   ", "x" * 256], ids=["empty", "blank", "too-long"])
+def test_rejects_an_unusable_title(title):
+    with pytest.raises(ValidationError):
+        create(title)
+    with pytest.raises(ValidationError):
+        UpdateHomeworkCommand(title=title)
 
 
-def test_create_accepts_an_aware_due_date():
-    assert create(AWARE).due_date == AWARE
-
-
-def test_update_rejects_a_naive_due_date():
-    with pytest.raises(ValidationError, match="timezone"):
-        UpdateHomeworkCommand(due_date=NAIVE)
-
-
-def test_update_accepts_an_aware_due_date():
-    assert UpdateHomeworkCommand(due_date=AWARE).due_date == AWARE
+def test_trims_the_title():
+    assert create("  Essay ").title == "Essay"

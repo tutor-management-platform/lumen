@@ -30,75 +30,44 @@ def written(response: Response) -> dict[str, dict[str, str]]:
     return jar
 
 
-class TestSetAuthCookies:
-    def test_writes_both_tokens(self, cookies, tokens):
-        response = Response()
+def test_writes_both_tokens_as_http_only_lax_cookies_on_their_paths(cookies, tokens):
+    response = Response()
 
-        cookies.set_auth_cookies(response, tokens)
+    cookies.set_auth_cookies(response, tokens)
 
-        jar = written(response)
-        assert jar["access_token"]["value"] == "access-token"
-        assert jar["refresh_token"]["value"] == "refresh-token"
-
-    def test_confines_the_refresh_token_to_the_auth_routes(self, cookies, tokens):
-        response = Response()
-
-        cookies.set_auth_cookies(response, tokens)
-
-        jar = written(response)
-        assert jar["access_token"]["path"] == "/"
-        assert jar["refresh_token"]["path"] == "/api/auth"
-
-    def test_keeps_the_cookies_out_of_javascript(self, cookies, tokens):
-        response = Response()
-
-        cookies.set_auth_cookies(response, tokens)
-
-        for attributes in written(response).values():
-            assert "httponly" in attributes
-            assert attributes["samesite"] == "lax"
-
-    def test_carries_the_configured_lifetimes(self, cookies, tokens):
-        response = Response()
-
-        cookies.set_auth_cookies(response, tokens)
-
-        jar = written(response)
-        assert jar["access_token"]["max-age"] == "900"
-        assert jar["refresh_token"]["max-age"] == "604800"
-
-    def test_marks_the_cookies_secure_when_configured(self, tokens):
-        response = Response()
-
-        AuthCookieManager(900, 604800, secure=True).set_auth_cookies(response, tokens)
-
-        for attributes in written(response).values():
-            assert "secure" in attributes
-
-    def test_leaves_the_cookies_insecure_over_plain_http(self, cookies, tokens):
-        response = Response()
-
-        cookies.set_auth_cookies(response, tokens)
-
-        for attributes in written(response).values():
-            assert "secure" not in attributes
+    assert written(response) == {
+        "access_token": {
+            "value": "access-token",
+            "httponly": "",
+            "max-age": "900",
+            "path": "/",
+            "samesite": "lax",
+        },
+        "refresh_token": {
+            "value": "refresh-token",
+            "httponly": "",
+            "max-age": "604800",
+            "path": "/api/auth",
+            "samesite": "lax",
+        },
+    }
 
 
-class TestClearAuthCookies:
-    def test_expires_both_tokens(self, cookies):
-        response = Response()
+@pytest.mark.parametrize("secure", [True, False], ids=["https", "plain-http"])
+def test_marks_the_cookies_secure_only_when_configured(tokens, secure):
+    response = Response()
 
-        cookies.clear_auth_cookies(response)
+    AuthCookieManager(900, 604800, secure=secure).set_auth_cookies(response, tokens)
 
-        for attributes in written(response).values():
-            assert attributes["max-age"] == "0"
-            assert attributes["value"] == '""'
+    assert ["secure" in attributes for attributes in written(response).values()] == [secure] * 2
 
-    def test_clears_on_the_paths_it_wrote(self, cookies):
-        response = Response()
 
-        cookies.clear_auth_cookies(response)
+def test_clears_both_tokens_on_the_paths_it_wrote(cookies):
+    response = Response()
 
-        jar = written(response)
-        assert jar["access_token"]["path"] == "/"
-        assert jar["refresh_token"]["path"] == "/api/auth"
+    cookies.clear_auth_cookies(response)
+
+    assert {
+        name: (attributes["value"], attributes["max-age"], attributes["path"])
+        for name, attributes in written(response).items()
+    } == {"access_token": ('""', "0", "/"), "refresh_token": ('""', "0", "/api/auth")}

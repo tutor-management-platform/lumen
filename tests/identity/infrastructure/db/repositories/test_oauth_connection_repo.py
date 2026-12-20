@@ -51,36 +51,20 @@ def make_connection(stored_user):
 
 
 class TestSave:
-    async def test_round_trips_a_new_connection(self, connections, make_connection):
-        connection = make_connection()
-
-        await connections.create(connection)
-
-        assert await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
-
-    async def test_round_trips_every_field(self, connections, make_connection, stored_user):
-        connection = make_connection()
-
-        await connections.create(connection)
-        loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
-
-        assert loaded.id == connection.id
-        assert loaded.user_id == stored_user.id
-        assert loaded.provider is OAuthProvider.GOOGLE
-        assert loaded.provider_account_email == "tutor@gmail.com"
-        assert loaded.access_token == "access-token"
-        assert loaded.refresh_token == "refresh-token"
-        assert loaded.token_expires_at == connection.token_expires_at
-        assert loaded.scope == "openid email profile"
-
-    async def test_keeps_a_connection_without_tokens(self, connections, make_connection):
-        await connections.create(
-            make_connection(access_token=None, refresh_token=None, token_expires_at=None)
+    @pytest.mark.parametrize("with_tokens", [True, False], ids=["with-tokens", "without-tokens"])
+    async def test_round_trips_every_field(self, connections, make_connection, with_tokens):
+        connection = (
+            make_connection()
+            if with_tokens
+            else make_connection(access_token=None, refresh_token=None, token_expires_at=None)
         )
 
+        await connections.create(connection)
         loaded = await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
-        assert loaded.access_token is None
-        assert loaded.refresh_token is None
+
+        assert loaded.model_dump(exclude={"created_at", "updated_at"}) == connection.model_dump(
+            exclude={"created_at", "updated_at"}
+        )
 
     async def test_updates_the_same_google_account_instead_of_inserting(
         self, connections, make_connection, session
@@ -107,21 +91,11 @@ class TestSave:
 
 
 class TestEncryptionAtRest:
-    async def test_never_stores_the_access_token_in_the_clear(
-        self, connections, make_connection, session
-    ):
+    async def test_never_stores_a_token_in_the_clear(self, connections, make_connection, session):
         await connections.create(make_connection())
 
         stored = await stored_columns(session)
-        assert stored.access_token_encrypted != "access-token"
         assert "access-token" not in stored.access_token_encrypted
-
-    async def test_never_stores_the_refresh_token_in_the_clear(
-        self, connections, make_connection, session
-    ):
-        await connections.create(make_connection())
-
-        stored = await stored_columns(session)
         assert "refresh-token" not in stored.refresh_token_encrypted
 
     async def test_leaves_a_missing_token_null_rather_than_encrypting_nothing(
@@ -153,8 +127,6 @@ class TestQueries:
         found = await connections.get_by_user_id(stored_user.id, OAuthProvider.GOOGLE)
 
         assert found.provider_user_id == "google-sub-1"
-
-    async def test_returns_nothing_for_a_user_without_a_connection(self, connections):
         assert await connections.get_by_user_id(UserId(uuid4()), OAuthProvider.GOOGLE) is None
 
 

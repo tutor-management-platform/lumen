@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock
-
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
@@ -7,11 +5,6 @@ from lumen.workspace.application.usecases.attach_material_to_homework import (
     AttachMaterialToHomeworkUseCase,
 )
 from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
-
-
-@pytest.fixture
-def get_material(material) -> AsyncMock:
-    return AsyncMock(return_value=material)
 
 
 @pytest.fixture

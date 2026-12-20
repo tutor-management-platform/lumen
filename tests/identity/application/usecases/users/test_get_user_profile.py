@@ -16,18 +16,12 @@ class TestGetUserProfile:
     async def test_returns_the_profile_of_the_user(self, use_case, user):
         profile = await use_case(user.id)
 
-        assert profile.id == user.id
-        assert profile.email == user.email
-        assert profile.photo_url is None
-
-    async def test_says_the_user_has_a_password(self, use_case, user):
-        assert (await use_case(user.id)).has_password is True
-
-    async def test_says_a_google_only_user_has_no_password(self, use_case, user_repo, make_user):
-        google_user = make_user(password_hash=None)
-        user_repo.get_by_id.return_value = google_user
-
-        assert (await use_case(google_user.id)).has_password is False
+        assert (profile.id, profile.email, profile.photo_url, profile.has_password) == (
+            user.id,
+            user.email,
+            None,
+            True,
+        )
 
     async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
         user_repo.get_by_id.return_value = None
@@ -48,7 +42,9 @@ class TestGetUserProfile:
         )
 
     @pytest.mark.parametrize(
-        "error", [ResourceNotFoundError("File", "k"), StorageUnavailableError("down")]
+        "error",
+        [ResourceNotFoundError("File", "k"), StorageUnavailableError("down")],
+        ids=["file-missing", "storage-down"],
     )
     async def test_has_no_photo_when_the_link_cannot_be_signed(self, user_repo, user, error):
         storage = AsyncMock(spec=FileStorage)

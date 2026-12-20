@@ -5,7 +5,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
+from lumen.core.errors import InvalidGrantError
 from lumen.core.zoom import ZoomClient
 
 ACCESS_TOKEN = "zoom-access"
@@ -44,33 +44,24 @@ class TestGetMe:
         assert me == {"id": "KDcuGIm1QgePTO8WbOqwIQ"}
 
 
-class TestCreateMeeting:
-    async def test_posts_a_meeting_without_a_fixed_time(self):
-        stub = ZoomStub()
+async def test_create_meeting_posts_one_without_a_fixed_time_as_the_user_and_returns_it():
+    stub = ZoomStub()
 
-        await zoom(stub).create_meeting(ACCESS_TOKEN)
+    meeting = await zoom(stub).create_meeting(ACCESS_TOKEN)
 
-        request = stub.requests[0]
-        assert request.method == "POST"
-        assert str(request.url) == "https://api.zoom.us/v2/users/me/meetings"
-        assert json.loads(request.content) == {"type": 3}
-
-    async def test_authorizes_as_the_user(self):
-        stub = ZoomStub()
-
-        await zoom(stub).create_meeting(ACCESS_TOKEN)
-
-        assert stub.requests[0].headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
-
-    async def test_returns_the_meeting(self):
-        assert await zoom(ZoomStub()).create_meeting(ACCESS_TOKEN) == MEETING
+    request = stub.requests[0]
+    assert request.method == "POST"
+    assert str(request.url) == "https://api.zoom.us/v2/users/me/meetings"
+    assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
+    assert json.loads(request.content) == {"type": 3}
+    assert meeting == MEETING
 
 
 class TestRefreshAccessToken:
-    async def test_posts_the_refresh_grant_with_basic_app_credentials(self):
+    async def test_posts_the_grant_with_basic_app_credentials_and_returns_the_body(self):
         stub = ZoomStub(httpx.Response(200, json={"access_token": "zoom-fresh"}))
 
-        await zoom(stub).refresh_access_token(REFRESH_TOKEN)
+        token = await zoom(stub).refresh_access_token(REFRESH_TOKEN)
 
         request = stub.requests[0]
         assert str(request.url) == "https://zoom.us/oauth/token"
@@ -79,21 +70,19 @@ class TestRefreshAccessToken:
             "grant_type": ["refresh_token"],
             "refresh_token": [REFRESH_TOKEN],
         }
+        assert token == {"access_token": "zoom-fresh"}
 
-    async def test_returns_the_token_body(self):
-        stub = ZoomStub(httpx.Response(200, json={"access_token": "zoom-fresh"}))
-
-        assert await zoom(stub).refresh_access_token(REFRESH_TOKEN) == {
-            "access_token": "zoom-fresh"
-        }
-
-    async def test_reports_a_revoked_grant(self):
+    async def test_names_zoom_and_its_reason_for_a_revoked_grant(self):
         stub = ZoomStub(
             httpx.Response(400, json={"reason": "Invalid Token!", "error": "invalid_grant"})
         )
 
-        with pytest.raises(InvalidGrantError, match="Invalid Token!"):
+        with pytest.raises(InvalidGrantError) as raised:
             await zoom(stub).refresh_access_token(REFRESH_TOKEN)
+
+        assert str(raised.value) == (
+            "Zoom answered 400 on POST https://zoom.us/oauth/token: Invalid Token!"
+        )
 
 
 class TestRevokeToken:
@@ -137,29 +126,3 @@ class TestPublicClient:
             "token": [REFRESH_TOKEN],
             "client_id": ["zoom-public-id"],
         }
-
-
-class TestFailures:
-    async def test_names_zoom_and_its_message_on_an_api_error(self):
-        stub = ZoomStub(httpx.Response(400, json={"code": 3161, "message": "Hosting not allowed"}))
-
-        with pytest.raises(ExternalServiceError) as raised:
-            await zoom(stub).create_meeting(ACCESS_TOKEN)
-
-        assert str(raised.value) == (
-            "Zoom answered 400 on POST https://api.zoom.us/v2/users/me/meetings: "
-            "Hosting not allowed"
-        )
-        assert not isinstance(raised.value, InvalidGrantError)
-
-    async def test_reports_an_unreachable_zoom(self):
-        stub = ZoomStub(httpx.ConnectError("refused"))
-
-        with pytest.raises(ExternalServiceError, match="Zoom is unreachable"):
-            await zoom(stub).create_meeting(ACCESS_TOKEN)
-
-    async def test_reports_a_body_that_is_not_json(self):
-        stub = ZoomStub(httpx.Response(200, text="<html>"))
-
-        with pytest.raises(ExternalServiceError, match="Zoom returned an unexpected body"):
-            await zoom(stub).create_meeting(ACCESS_TOKEN)

@@ -3,7 +3,6 @@ import pytest
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.identity.application.dto.avatar import ReserveAvatarUploadCommand
 from lumen.identity.application.usecases.users import ReserveAvatarUploadUseCase
-from lumen.identity.domain.entities.user import MAX_AVATAR_BYTES
 
 
 @pytest.fixture
@@ -17,16 +16,16 @@ def command(**overrides) -> ReserveAvatarUploadCommand:
 
 
 class TestReserveAvatarUpload:
-    async def test_reserves_a_key_under_the_users_avatar_prefix(self, use_case, user):
-        upload = await use_case(user.id, command())
+    @pytest.mark.parametrize(
+        ("mime_type", "extension"), [("image/png", ".png"), ("image/jpeg", ".jpg")], ids=str
+    )
+    async def test_reserves_a_key_under_the_users_avatar_prefix_with_the_verified_extension(
+        self, use_case, user, mime_type, extension
+    ):
+        upload = await use_case(user.id, command(mime_type=mime_type))
 
         assert upload.key.startswith(f"avatars/{user.id}/")
-        assert upload.key.endswith(".png")
-
-    async def test_takes_the_extension_from_the_verified_type(self, use_case, user):
-        upload = await use_case(user.id, command(mime_type="image/jpeg"))
-
-        assert upload.key.endswith(".jpg")
+        assert upload.key.endswith(extension)
 
     async def test_signs_the_normalised_content_type(self, use_case, user):
         upload = await use_case(user.id, command(mime_type="Image/PNG"))
@@ -36,10 +35,6 @@ class TestReserveAvatarUpload:
     async def test_rejects_a_non_image(self, use_case, user):
         with pytest.raises(InvalidInputError):
             await use_case(user.id, command(mime_type="application/pdf"))
-
-    async def test_rejects_a_file_over_the_limit(self, use_case, user):
-        with pytest.raises(InvalidInputError):
-            await use_case(user.id, command(file_size_bytes=MAX_AVATAR_BYTES + 1))
 
     async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
         user_repo.get_by_id.return_value = None

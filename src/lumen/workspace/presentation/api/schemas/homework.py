@@ -10,14 +10,14 @@ from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 class CreateHomeworkRequest(BaseSchema):
     workspace_id: WorkspaceId
-    title: str = Field(max_length=255)
+    title: str = Field(min_length=1, max_length=255)
     description: str = Field(max_length=10000)
     due_date: UtcTimestamp | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 
 
 class UpdateHomeworkRequest(BaseSchema):
-    title: str | None = Field(default=None, max_length=255)
+    title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10000)
     due_date: UtcTimestamp | None = None
     status: HomeworkStatus | None = None

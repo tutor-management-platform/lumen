@@ -1,4 +1,4 @@
-from lumen.core.errors import AccessDeniedError
+from lumen.core.errors import AccessDeniedError, ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
@@ -29,7 +29,7 @@ class GetHomeworksUseCase:
             if workspace_id:
                 workspace = await self.workspace_repo.get_by_id(workspace_id)
                 if not workspace or workspace.tutor_id != claims.user_id:
-                    raise AccessDeniedError("Workspace not found or doesn't belong to the tutor")
+                    raise ResourceNotFoundError("Workspace", workspace_id)
                 workspace_ids = [workspace_id]
             else:
                 workspace_ids = await self.workspace_repo.get_workspace_ids_by_tutor(claims.user_id)

@@ -2,6 +2,13 @@ from datetime import datetime
 
 import pytest
 
+from lumen.core.db.session import get_session_factory
+from lumen.shared.domain.ids import UserId
+from lumen.student.domain.entities import TutorStudent
+from lumen.student.infrastructure.db.repositories.tutor_student_repo import (
+    SqlAlchemyTutorStudentRepository,
+)
+
 
 @pytest.fixture
 def student_credentials() -> dict[str, str]:
@@ -22,8 +29,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 
 @pytest.fixture
-async def rostered_student(student_account, student_credentials, enrol_student) -> str:
-    return (await enrol_student(student_credentials))["id"]
+async def rostered_student(student_account, student_credentials, add_to_roster) -> str:
+    return await add_to_roster(student_credentials)
 
 
 @pytest.fixture
@@ -104,24 +111,23 @@ async def homework_of(client, headers, due: datetime | None = None) -> str:
     return response.json()["id"]
 
 
-async def enrol(client, email_sender, homework_id: str, tutor, student) -> None:
+async def enrol(client, homework_id: str, tutor, student) -> None:
     homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
     workspace_id = next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
-    me = (await client.get("/api/users/me", headers=student)).json()
-    invited = await client.post(
-        "/api/students/invitations", json={"email": me["email"]}, headers=tutor
+    tutor_id = (await client.get("/api/users/me", headers=tutor)).json()["id"]
+    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
+    async with get_session_factory()() as session:
+        repo = SqlAlchemyTutorStudentRepository(session)
+        if not await repo.exists(tutor_id=UserId(tutor_id), student_id=UserId(student_id)):
+            await repo.create(
+                TutorStudent(tutor_id=UserId(tutor_id), student_id=UserId(student_id))
+            )
+            await session.commit()
+    tutor_student_id = next(
+        item["id"]
+        for item in (await client.get("/api/students", headers=tutor)).json()["content"]
+        if item["studentId"] == student_id
     )
-    if invited.status_code == 202:
-        await email_sender.deliver()
-        token = email_sender.token_for(me["email"])
-        accepted = await client.post(f"/api/invitations/{token}/accept", headers=student)
-        tutor_student_id = accepted.json()["id"]
-    else:
-        tutor_student_id = next(
-            item["id"]
-            for item in (await client.get("/api/students", headers=tutor)).json()["content"]
-            if item["studentId"] == me["id"]
-        )
     response = await client.post(
         f"/api/workspaces/{workspace_id}/students",
         json={"tutorStudentId": tutor_student_id},

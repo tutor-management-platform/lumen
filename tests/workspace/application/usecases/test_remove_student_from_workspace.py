@@ -13,7 +13,7 @@ def use_case(
 
 class TestRemoveStudentFromWorkspace:
     async def test_keeps_the_membership_as_removed(
-        self, use_case, membership_repo, membership, workspace, tutor_id, roster_entry
+        self, use_case, uow, membership_repo, membership, workspace, tutor_id, roster_entry
     ):
         membership_repo.get_active.return_value = membership
 
@@ -22,6 +22,7 @@ class TestRemoveStudentFromWorkspace:
         membership_repo.get_active.assert_awaited_once_with(workspace.id, roster_entry.id)
         assert membership.removed_at is not None
         membership_repo.update.assert_awaited_once_with(membership)
+        uow.commit.assert_awaited_once()
 
     async def test_rejects_a_student_without_an_active_membership(
         self, use_case, membership_repo, workspace, tutor_id, roster_entry
@@ -31,19 +32,20 @@ class TestRemoveStudentFromWorkspace:
 
         membership_repo.update.assert_not_awaited()
 
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, workspace_repo, membership_repo, workspace, tutor_id, roster_entry
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_a_workspace_that_is_missing_or_foreign(
+        self,
+        use_case,
+        workspace_repo,
+        membership_repo,
+        workspace,
+        other_tutor_id,
+        roster_entry,
+        owner,
     ):
-        workspace_repo.get_by_id.return_value = None
+        if owner == "missing":
+            workspace_repo.get_by_id.return_value = None
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, workspace.id, roster_entry.id)
-
-        membership_repo.update.assert_not_awaited()
-
-    async def test_rejects_another_tutors_workspace(
-        self, use_case, membership_repo, workspace, other_tutor_id, roster_entry
-    ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, roster_entry.id)
 

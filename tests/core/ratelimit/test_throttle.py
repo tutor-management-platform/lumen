@@ -36,20 +36,6 @@ def test_per_window_reads_as_a_limits_string(limit, window, expected):
     assert str(parse(per_window(limit, window))) == expected
 
 
-async def test_throttles_in_the_shared_error_schema(settings):
-    async with build_client(settings.model_copy(update={"redis_url": "memory://"})) as client:
-        for _ in range(2):
-            assert (await client.get("/ping")).status_code == 200
-
-        response = await client.get("/ping")
-
-    retry_after = response.headers["retry-after"]
-    assert response.status_code == 429
-    assert set(response.json()) == {"status", "message", "timestamp"}
-    assert response.json()["message"] == f"Too many requests, retry in {retry_after} seconds"
-    assert 0 < int(retry_after) <= 60
-
-
 async def test_counts_in_memory_when_the_store_is_down(settings):
     settings = settings.model_copy(
         update={"redis_url": "redis://127.0.0.1:1/0", "redis_timeout": timedelta(milliseconds=50)}

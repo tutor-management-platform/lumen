@@ -1,17 +1,7 @@
-from unittest.mock import AsyncMock
-
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.workspace.application.usecases.get_student_homework import GetStudentHomeworkUseCase
-from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
-
-
-@pytest.fixture
-def homework_repo(homework) -> AsyncMock:
-    repo = AsyncMock(spec=HomeworkRepository)
-    repo.get_by_id.return_value = homework
-    return repo
 
 
 @pytest.fixture
