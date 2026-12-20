@@ -13,14 +13,12 @@ class TestGetWorkspace:
     async def test_returns_the_workspace(self, use_case, workspace, tutor_id):
         assert await use_case(tutor_id, workspace.id) == workspace
 
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, workspace_repo, workspace, tutor_id
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_a_workspace_that_is_missing_or_foreign(
+        self, use_case, workspace_repo, workspace, other_tutor_id, owner
     ):
-        workspace_repo.get_by_id.return_value = None
+        if owner == "missing":
+            workspace_repo.get_by_id.return_value = None
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, workspace.id)
-
-    async def test_rejects_another_tutors_workspace(self, use_case, workspace, other_tutor_id):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id)

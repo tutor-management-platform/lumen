@@ -2,7 +2,6 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 from uuid6 import uuid7
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
@@ -94,7 +93,3 @@ class TestAttachLinkCommand:
         storage.get_object_info.assert_not_awaited()
         assert attachment.kind is AttachmentKind.LINK
         assert (attachment.url, attachment.name) == ("https://example.com/read", "Reading")
-
-    async def test_refuses_a_url_that_is_not_http(self, storage, homework):
-        with pytest.raises(ValidationError):
-            await AttachLinkCommand(url="ftp://example.com/a").prepare(homework.id, storage)

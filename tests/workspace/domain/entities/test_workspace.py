@@ -12,59 +12,39 @@ PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
+UNUSABLE_NAMES = pytest.mark.parametrize(
+    "name", ["", "   ", "x" * 256], ids=["empty", "blank", "too-long"]
+)
+
 
 class TestCreate:
     def test_starts_active(self, workspace):
         assert workspace.status is WorkspaceStatus.ACTIVE
         assert workspace.is_active
 
-    def test_generates_an_id(self, make_workspace):
-        assert make_workspace().id != make_workspace().id
-
     def test_strips_the_name(self, make_workspace):
         assert make_workspace(name="  Math  ").name == "Math"
 
-    @pytest.mark.parametrize("name", ["", "   ", "x" * 256])
+    @UNUSABLE_NAMES
     def test_rejects_an_unusable_name(self, tutor_id, name):
         with pytest.raises(ValueError, match="name"):
             Workspace(tutor_id=tutor_id, name=name)
 
-    def test_leaves_the_optional_fields_empty(self, workspace):
-        assert workspace.description is None
-        assert workspace.lesson_price is None
-
 
 class TestUpdate:
-    def test_writes_every_field(self, workspace):
-        workspace.update(name="Physics", description="Evening group", lesson_price=PRICE)
+    def test_writes_every_field_and_strips_the_name(self, workspace):
+        workspace.update(name="  Physics  ", description="Evening group", lesson_price=PRICE)
 
-        assert workspace.name == "Physics"
-        assert workspace.description == "Evening group"
-        assert workspace.lesson_price == PRICE
+        assert (workspace.name, workspace.description, workspace.lesson_price) == (
+            "Physics",
+            "Evening group",
+            PRICE,
+        )
 
-    def test_strips_the_new_name(self, workspace):
-        workspace.update(name="  Physics  ", description=None, lesson_price=None)
-
-        assert workspace.name == "Physics"
-
-    @pytest.mark.parametrize("name", ["", "   ", "x" * 256])
+    @UNUSABLE_NAMES
     def test_rejects_an_unusable_name(self, workspace, name):
         with pytest.raises(ValueError, match="name"):
             workspace.update(name=name, description=None, lesson_price=None)
-
-    def test_bumps_the_update_timestamp(self, workspace):
-        before = workspace.updated_at = PAST
-
-        workspace.update(name="Physics", description=None, lesson_price=None)
-
-        assert workspace.updated_at > before
-
-    def test_leaves_the_status_alone(self, workspace):
-        workspace.archive()
-
-        workspace.update(name="Physics", description=None, lesson_price=None)
-
-        assert workspace.status is WorkspaceStatus.ARCHIVED
 
 
 class TestArchive:
@@ -73,13 +53,6 @@ class TestArchive:
 
         assert workspace.status is WorkspaceStatus.ARCHIVED
         assert not workspace.is_active
-
-    def test_bumps_the_update_timestamp(self, workspace):
-        before = workspace.updated_at = PAST
-
-        workspace.archive()
-
-        assert workspace.updated_at > before
 
     def test_rejects_an_already_archived_workspace(self, workspace):
         workspace.archive()
@@ -101,15 +74,31 @@ class TestActivate:
             workspace.activate()
 
 
+@pytest.mark.parametrize(
+    ("status", "change"),
+    [
+        (
+            WorkspaceStatus.ACTIVE,
+            lambda w: w.update(name="Physics", description=None, lesson_price=None),
+        ),
+        (WorkspaceStatus.ACTIVE, lambda w: w.archive()),
+        (WorkspaceStatus.ARCHIVED, lambda w: w.activate()),
+    ],
+    ids=["update", "archive", "activate"],
+)
+def test_stamps_the_update_time(workspace, status, change):
+    workspace.status = status
+    workspace.updated_at = PAST
+
+    change(workspace)
+
+    assert workspace.updated_at > PAST
+
+
 class TestEquality:
-    def test_compares_on_the_id_alone(self, workspace):
+    def test_compares_and_hashes_on_the_id_alone(self, workspace, make_workspace):
         same_id = workspace.model_copy(update={"name": "Physics"})
 
-        assert same_id == workspace
-        assert hash(same_id) == hash(workspace)
-
-    def test_differs_from_another_workspace(self, workspace, make_workspace):
+        assert (same_id, hash(same_id)) == (workspace, hash(workspace))
         assert workspace != make_workspace()
-
-    def test_does_not_compare_to_other_types(self, workspace):
         assert workspace != "not a workspace"

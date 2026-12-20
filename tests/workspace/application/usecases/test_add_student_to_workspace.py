@@ -19,22 +19,18 @@ def use_case(
 
 
 class TestAddStudentToWorkspace:
-    async def test_stores_the_membership(
-        self, use_case, membership_repo, workspace, tutor_id, roster_entry
+    async def test_stores_and_commits_the_membership_and_returns_the_student(
+        self, use_case, uow, membership_repo, workspace, tutor_id, roster_entry
     ):
         result = await use_case(tutor_id, workspace.id, roster_entry.id)
 
-        assert result.membership.workspace_id == workspace.id
-        assert result.membership.tutor_student_id == roster_entry.id
+        assert (result.membership.workspace_id, result.membership.tutor_student_id) == (
+            workspace.id,
+            roster_entry.id,
+        )
+        assert (result.student.full_name, result.student.email) == ("John Doe", "john@lumen.io")
         membership_repo.create.assert_awaited_once_with(result.membership)
-
-    async def test_returns_the_student_alongside_the_membership(
-        self, use_case, workspace, tutor_id, roster_entry
-    ):
-        result = await use_case(tutor_id, workspace.id, roster_entry.id)
-
-        assert result.student.full_name == "John Doe"
-        assert result.student.email == "john@lumen.io"
+        uow.commit.assert_awaited_once()
 
     async def test_rejects_an_unknown_roster_entry(
         self, use_case, membership_repo, tutor_student_repo, workspace, tutor_id, roster_entry
@@ -84,19 +80,20 @@ class TestAddStudentToWorkspace:
 
         membership_repo.create.assert_not_awaited()
 
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, workspace_repo, membership_repo, workspace, tutor_id, roster_entry
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_a_workspace_that_is_missing_or_foreign(
+        self,
+        use_case,
+        workspace_repo,
+        membership_repo,
+        workspace,
+        other_tutor_id,
+        roster_entry,
+        owner,
     ):
-        workspace_repo.get_by_id.return_value = None
+        if owner == "missing":
+            workspace_repo.get_by_id.return_value = None
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, workspace.id, roster_entry.id)
-
-        membership_repo.create.assert_not_awaited()
-
-    async def test_rejects_another_tutors_workspace(
-        self, use_case, membership_repo, workspace, other_tutor_id, roster_entry
-    ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, workspace.id, roster_entry.id)
 

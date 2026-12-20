@@ -83,13 +83,16 @@ async def test_reports_a_student_without_a_submission(
 
 
 async def test_refuses_to_change_a_reviewed_submission(
-    use_case, submission_repo, storage, submission, file, homework, student_id
+    use_case, uow, submission_repo, storage, submission, file, homework, student_id
 ):
     submission.status = SubmissionStatus.REVIEWED
 
     with pytest.raises(InvalidStateError):
         await use_case(student_id, homework.id, file.id)
+
     storage.delete_object.assert_not_awaited()
+    submission_repo.delete_attachment.assert_not_awaited()
+    uow.commit.assert_not_awaited()
 
 
 async def test_a_removal_after_submitting_reopens_the_submission(
