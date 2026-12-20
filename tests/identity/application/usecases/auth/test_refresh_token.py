@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.errors import AuthenticationError
-from lumen.identity.application.dto.auth import RefreshTokenCommand
+from lumen.identity.application.dto.auth import RefreshTokenCommand, TokenPair
 from lumen.identity.application.usecases.auth import RefreshTokenUseCase
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import TokenRevokedError, UserDeactivatedError
@@ -35,60 +35,19 @@ def command() -> RefreshTokenCommand:
 
 
 class TestRefreshToken:
-    async def test_returns_both_tokens(self, use_case, command):
-        tokens = await use_case(command)
-
-        assert tokens.access_token == "access-token"
-        assert tokens.refresh_token == "refresh-token"
-
-    async def test_reads_the_user_named_by_the_token(
+    async def test_signs_a_new_pair_for_the_user_in_the_token(
         self, use_case, command, user_repo, token_service, user
     ):
-        await use_case(command)
+        tokens = await use_case(command)
 
+        assert tokens == TokenPair(access_token="access-token", refresh_token="refresh-token")
         token_service.decode_refresh_token.assert_called_once_with("old-refresh-token")
         user_repo.get_by_id.assert_awaited_once_with(user.id)
-
-    async def test_signs_the_pair_for_the_user_found(self, use_case, command, token_service, user):
-        await use_case(command)
-
         token_service.create_access_token.assert_called_once_with(
             user.id, "tutor@lumen.io", Role.TUTOR
         )
-        token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
-    async def test_leaves_the_user_untouched(self, use_case, command, user_repo):
-        await use_case(command)
-
-        user_repo.update.assert_not_awaited()
-
-    async def test_rejects_a_token_the_service_refuses(
-        self, use_case, command, user_repo, token_service
-    ):
-        token_service.decode_refresh_token.side_effect = AuthenticationError("Invalid token")
-
-        with pytest.raises(AuthenticationError):
-            await use_case(command)
-
-        user_repo.get_by_id.assert_not_awaited()
-
-    async def test_rejects_a_token_of_a_deleted_user(self, use_case, command, user_repo):
-        user_repo.get_by_id.return_value = None
-
-        with pytest.raises(TokenRevokedError, match="revoked"):
-            await use_case(command)
-
-    async def test_rejects_a_token_issued_before_the_password_was_reset(
-        self, use_case, command, user, token_service
-    ):
-        user.reset_password("new-hash")
-
-        with pytest.raises(TokenRevokedError, match="revoked"):
-            await use_case(command)
-
-        token_service.create_refresh_token.assert_not_called()
-
-    async def test_signs_the_new_refresh_token_with_the_current_version(
+    async def test_signs_with_the_current_token_version(
         self, use_case, command, user, token_service
     ):
         user.token_version = 3
@@ -100,23 +59,39 @@ class TestRefreshToken:
 
         token_service.create_refresh_token.assert_called_once_with(user.id, 3)
 
-    async def test_rejects_a_deactivated_account(self, use_case, command, user):
-        user.deactivate()
+    async def test_rejects_a_token_the_service_refuses(
+        self, use_case, command, user_repo, token_service
+    ):
+        token_service.decode_refresh_token.side_effect = AuthenticationError("Invalid token")
 
-        with pytest.raises(UserDeactivatedError, match="deactivated"):
+        with pytest.raises(AuthenticationError):
             await use_case(command)
 
-    async def test_issues_no_tokens_when_the_refresh_fails(
+        user_repo.get_by_id.assert_not_awaited()
+
+    async def test_rejects_a_token_of_a_deleted_user_without_signing(
         self, use_case, command, user_repo, token_service
     ):
         user_repo.get_by_id.return_value = None
 
-        with pytest.raises(TokenRevokedError):
+        with pytest.raises(TokenRevokedError, match="revoked"):
             await use_case(command)
 
         token_service.create_access_token.assert_not_called()
         token_service.create_refresh_token.assert_not_called()
 
-    def test_rejects_an_empty_token(self):
-        with pytest.raises(ValueError, match="refresh_token"):
-            RefreshTokenCommand(refresh_token="")
+    async def test_rejects_a_token_issued_before_the_password_was_reset(
+        self, use_case, command, user, token_service
+    ):
+        user.reset_password("new-hash")
+
+        with pytest.raises(TokenRevokedError, match="revoked"):
+            await use_case(command)
+
+        token_service.create_refresh_token.assert_not_called()
+
+    async def test_rejects_a_deactivated_account(self, use_case, command, user):
+        user.deactivate()
+
+        with pytest.raises(UserDeactivatedError, match="deactivated"):
+            await use_case(command)

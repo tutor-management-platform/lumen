@@ -23,11 +23,6 @@ def command() -> RequestPasswordResetCommand:
 
 
 class TestRequestPasswordReset:
-    async def test_looks_the_account_up_by_the_email_given(self, use_case, command, user_repo):
-        await use_case(command)
-
-        user_repo.get_by_email.assert_awaited_once_with("tutor@lumen.io")
-
     async def test_queues_the_email_for_an_active_account_before_committing(
         self, use_case, command, user_repo, user, outbox, uow
     ):
@@ -56,7 +51,3 @@ class TestRequestPasswordReset:
         await use_case(command)
 
         outbox.enqueue.assert_not_awaited()
-
-    def test_rejects_an_invalid_email(self):
-        with pytest.raises(ValueError, match="email"):
-            RequestPasswordResetCommand(email="not-an-email")

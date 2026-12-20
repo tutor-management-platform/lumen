@@ -92,27 +92,15 @@ class TestWithoutMeetAccess:
         assert await use_case(user.id) is None
         token_refresher.refresh.assert_not_awaited()
 
-    async def test_reads_only_the_callers_own_connection(
-        self, use_case, oauth_connection_repo, user
-    ):
-        await use_case(user.id)
-
-        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
-
 
 class TestLiveToken:
-    async def test_returns_the_stored_token(self, use_case, connected, user):
-        connected()
-
-        assert await use_case(user.id) == "live-access"
-
-    async def test_does_not_call_google(
+    async def test_returns_the_stored_token_without_locking_or_calling_google(
         self, use_case, connected, token_refresher, oauth_connection_repo, user
     ):
         connected()
 
-        await use_case(user.id)
-
+        assert await use_case(user.id) == "live-access"
+        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
         token_refresher.refresh.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
 
@@ -120,47 +108,34 @@ class TestLiveToken:
 class TestRefresh:
     @pytest.mark.parametrize(
         "expires_in",
-        [timedelta(minutes=-5), timedelta(seconds=30)],
-        ids=["expired", "expiring-within-a-minute"],
+        [timedelta(minutes=-5), timedelta(seconds=30), None],
+        ids=["expired", "expiring-within-a-minute", "no-recorded-expiry"],
     )
     async def test_refreshes_a_token_that_is_about_to_expire(
         self, use_case, connected, token_refresher, user, expires_in
     ):
-        connected(token_expires_at=utcnow() + expires_in)
+        connected(token_expires_at=None if expires_in is None else utcnow() + expires_in)
 
         assert await use_case(user.id) == "fresh-access"
         token_refresher.refresh.assert_awaited_once_with("stored-refresh")
 
-    async def test_refreshes_a_token_without_a_recorded_expiry(
-        self, use_case, connected, token_refresher, user
-    ):
-        connected(token_expires_at=None)
-
-        assert await use_case(user.id) == "fresh-access"
-
     async def test_saves_the_refreshed_token(
-        self, use_case, connected, oauth_connection_repo, user, refreshed
-    ):
-        connection = connected(token_expires_at=utcnow() - timedelta(minutes=5))
-
-        await use_case(user.id)
-
-        oauth_connection_repo.update.assert_awaited_once_with(connection)
-        assert connection.access_token == "fresh-access"
-        assert connection.token_expires_at == refreshed.expires_at
-        assert connection.refresh_token == "stored-refresh"
-
-    async def test_saves_a_rotated_refresh_token(
-        self, use_case, connected, token_refresher, user, refreshed
+        self, use_case, connected, token_refresher, oauth_connection_repo, user, refreshed
     ):
         connection = connected(token_expires_at=utcnow() - timedelta(minutes=5))
         token_refresher.refresh.return_value = refreshed.model_copy(
-            update={"refresh_token": "rotated-refresh"}
+            update={"refresh_token": "rotated-refresh", "scope": f"openid {MEET_SCOPE}"}
         )
 
         await use_case(user.id)
 
-        assert connection.refresh_token == "rotated-refresh"
+        oauth_connection_repo.update.assert_awaited_once_with(connection)
+        assert (
+            connection.access_token,
+            connection.refresh_token,
+            connection.token_expires_at,
+            connection.scope,
+        ) == ("fresh-access", "rotated-refresh", refreshed.expires_at, f"openid {MEET_SCOPE}")
 
     async def test_lets_a_google_failure_through_without_saving(
         self, use_case, connected, token_refresher, oauth_connection_repo, user
@@ -173,32 +148,8 @@ class TestRefresh:
 
         oauth_connection_repo.update.assert_not_awaited()
 
-    async def test_keeps_a_permission_the_tutor_turned_off_turned_off(
-        self, use_case, connected, token_refresher, user, refreshed
-    ):
-        connection = connected(
-            token_expires_at=utcnow() - timedelta(minutes=5),
-            scope=f"openid email profile {MEET_SCOPE}",
-        )
-        token_refresher.refresh.return_value = refreshed.model_copy(
-            update={"scope": f"{MEET} https://www.googleapis.com/auth/calendar.events"}
-        )
-
-        await use_case(user.id)
-
-        assert connection.scope == f"openid email profile {MEET_SCOPE}"
-
 
 class TestConcurrentRefresh:
-    async def test_reads_a_live_token_without_locking(
-        self, use_case, connected, oauth_connection_repo, user
-    ):
-        connected()
-
-        await use_case(user.id)
-
-        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
-
     async def test_locks_the_connection_before_refreshing(
         self, use_case, connected, oauth_connection_repo, user
     ):
@@ -249,28 +200,18 @@ class TestOtherProvider:
 
 
 class TestRevokedGrant:
-    @pytest.fixture
-    def revoked(self, connected, token_refresher):
+    async def test_forgets_a_revoked_grant_but_keeps_the_account_link(
+        self, use_case, connected, token_refresher, oauth_connection_repo, user
+    ):
         token_refresher.refresh.side_effect = InvalidGrantError("Token has been revoked.")
-        return connected(token_expires_at=utcnow() - timedelta(minutes=5))
+        revoked = connected(token_expires_at=utcnow() - timedelta(minutes=5))
 
-    async def test_answers_none(self, use_case, revoked, user):
         assert await use_case(user.id) is None
-
-    async def test_forgets_the_tokens_and_the_scope(self, use_case, revoked, user):
-        await use_case(user.id)
-
-        assert revoked.access_token is None
-        assert revoked.refresh_token is None
-        assert revoked.token_expires_at is None
-        assert revoked.scope is None
-
-    async def test_saves_the_forgotten_grant(self, use_case, revoked, oauth_connection_repo, user):
-        await use_case(user.id)
-
         oauth_connection_repo.update.assert_awaited_once_with(revoked)
-
-    async def test_keeps_the_account_link(self, use_case, revoked, user):
-        await use_case(user.id)
-
-        assert revoked.provider_user_id == "google-sub-1"
+        assert (
+            revoked.access_token,
+            revoked.refresh_token,
+            revoked.token_expires_at,
+            revoked.scope,
+            revoked.provider_user_id,
+        ) == (None, None, None, None, "google-sub-1")

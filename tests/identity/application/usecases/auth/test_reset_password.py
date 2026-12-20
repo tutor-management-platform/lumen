@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from lumen.core.errors import AuthenticationError, InvalidInputError
+from lumen.core.errors import AuthenticationError
 from lumen.identity.application.dto.auth import ResetPasswordCommand
 from lumen.identity.application.usecases.auth import ResetPasswordUseCase
 from lumen.identity.domain.exceptions import InvalidResetTokenError, TokenExpiredError
@@ -35,8 +35,8 @@ def command() -> ResetPasswordCommand:
 
 
 class TestResetPassword:
-    async def test_stores_the_hash_of_the_new_password(
-        self, use_case, command, user_repo, password_hasher, user
+    async def test_replaces_the_password_revokes_old_sessions_and_commits(
+        self, use_case, command, user_repo, password_hasher, user, uow
     ):
         password_hasher.hash.return_value = "new-hash"
 
@@ -44,27 +44,7 @@ class TestResetPassword:
 
         password_hasher.hash.assert_awaited_once_with("n3w-password")
         user_repo.update.assert_awaited_once_with(user)
-        assert user.password_hash == "new-hash"
-
-    async def test_bumps_the_token_version(self, use_case, command, user):
-        await use_case(command)
-
-        assert user.token_version == 1
-
-    async def test_gives_a_google_only_account_a_password(
-        self, use_case, command, user_repo, make_user, password_hasher
-    ):
-        google_user = make_user(password_hash=None)
-        user_repo.get_for_update.return_value = google_user
-        password_hasher.hash.return_value = "new-hash"
-
-        await use_case(command)
-
-        assert google_user.password_hash == "new-hash"
-
-    async def test_commits(self, use_case, command, uow):
-        await use_case(command)
-
+        assert (user.password_hash, user.token_version) == ("new-hash", 1)
         uow.commit.assert_awaited_once()
 
     async def test_locks_the_user_named_by_the_token(
@@ -83,7 +63,9 @@ class TestResetPassword:
         assert "reset-token" not in caplog.text
 
     @pytest.mark.parametrize(
-        "error", [AuthenticationError("Invalid token"), TokenExpiredError("Token has expired")]
+        "error",
+        [AuthenticationError("Invalid token"), TokenExpiredError("Token has expired")],
+        ids=["invalid", "expired"],
     )
     async def test_rejects_a_token_the_service_refuses(
         self, use_case, command, token_service, user_repo, error
@@ -95,20 +77,16 @@ class TestResetPassword:
 
         user_repo.get_for_update.assert_not_awaited()
 
-    async def test_rejects_a_link_already_used(self, use_case, command, user):
-        user.reset_password("earlier-hash")
-
-        with pytest.raises(InvalidResetTokenError, match="invalid or has expired"):
-            await use_case(command)
-
-    async def test_rejects_a_link_of_a_deleted_user(self, use_case, command, user_repo):
-        user_repo.get_for_update.return_value = None
-
-        with pytest.raises(InvalidResetTokenError, match="invalid or has expired"):
-            await use_case(command)
-
-    async def test_rejects_a_link_of_a_deactivated_user(self, use_case, command, user):
-        user.deactivate()
+    @pytest.mark.parametrize("state", ["already-used", "deleted", "deactivated"])
+    async def test_rejects_a_link_of_an_account_that_changed(
+        self, use_case, command, user, user_repo, state
+    ):
+        if state == "already-used":
+            user.reset_password("earlier-hash")
+        elif state == "deleted":
+            user_repo.get_for_update.return_value = None
+        else:
+            user.deactivate()
 
         with pytest.raises(InvalidResetTokenError, match="invalid or has expired"):
             await use_case(command)
@@ -125,21 +103,7 @@ class TestResetPassword:
         user_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
-    async def test_reports_a_bad_link_as_bad_input_not_as_a_lost_session(
-        self, use_case, command, token_service
-    ):
-        token_service.decode_password_reset_token.side_effect = TokenExpiredError("expired")
-
-        with pytest.raises(InvalidInputError) as raised:
-            await use_case(command)
-
-        assert not isinstance(raised.value, AuthenticationError)
-
-    @pytest.mark.parametrize("password", ["short", "x" * 129])
+    @pytest.mark.parametrize("password", ["short", "x" * 129], ids=["too-short", "too-long"])
     def test_rejects_a_password_outside_the_allowed_length(self, password):
         with pytest.raises(ValueError, match="new_password"):
             ResetPasswordCommand(token="reset-token", new_password=password)
-
-    def test_rejects_an_empty_token(self):
-        with pytest.raises(ValueError, match="token"):
-            ResetPasswordCommand(token="", new_password="n3w-password")

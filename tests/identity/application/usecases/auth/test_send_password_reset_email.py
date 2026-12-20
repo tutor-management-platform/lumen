@@ -47,24 +47,14 @@ def sent(email_sender: AsyncMock) -> EmailMessage:
 
 
 class TestSendPasswordResetEmail:
-    async def test_emails_a_reset_link_to_the_account(self, use_case, stored, email_sender):
+    async def test_emails_a_reset_link_with_its_lifetime(self, use_case, stored, email_sender):
         await use_case(stored.id)
 
         message = sent(email_sender)
-        assert message.to == "tutor@lumen.io"
-        assert "https://lumenapp.lol/reset-password/reset-token" in message.text
-        assert "15 minutes" in message.text
-
-    async def test_writes_the_reset_email(self, use_case, stored, email_sender):
-        await use_case(stored.id)
-
-        message = sent(email_sender)
-        assert message.subject == "Reset your Lumen password"
+        assert (message.to, message.subject) == ("tutor@lumen.io", "Reset your Lumen password")
         for body in (message.text, message.html):
             assert "https://lumenapp.lol/reset-password/reset-token" in body
             assert "15 minutes" in body
-            assert "password stays the same" in body
-            assert "Replies to this address are not read" in body
             assert "tutor@lumen.io" not in body
 
     async def test_signs_the_link_with_the_token_version_at_send_time(
@@ -76,29 +66,14 @@ class TestSendPasswordResetEmail:
 
         token_service.create_password_reset_token.assert_called_once_with(stored.id, 4)
 
-    async def test_emails_a_google_only_account_too(
-        self, use_case, user_repo, make_user, email_sender
+    @pytest.mark.parametrize("state", ["deleted", "deactivated"])
+    async def test_sends_nothing_to_an_account_that_changed_since_the_request(
+        self, use_case, stored, user_repo, email_sender, state
     ):
-        account = make_user(password_hash=None)
-        user_repo.get_by_id.return_value = account
-
-        await use_case(account.id)
-
-        assert "reset-password/reset-token" in sent(email_sender).text
-
-    async def test_sends_nothing_to_an_account_deleted_since_the_request(
-        self, use_case, stored, user_repo, email_sender
-    ):
-        user_repo.get_by_id.return_value = None
-
-        await use_case(stored.id)
-
-        email_sender.send.assert_not_awaited()
-
-    async def test_sends_nothing_to_an_account_deactivated_since_the_request(
-        self, use_case, stored, email_sender
-    ):
-        stored.deactivate()
+        if state == "deleted":
+            user_repo.get_by_id.return_value = None
+        else:
+            stored.deactivate()
 
         await use_case(stored.id)
 

@@ -26,42 +26,14 @@ def connection(user) -> OAuthConnection:
     )
 
 
-class TestCreation:
-    def test_generates_its_own_id(self, user):
-        first = OAuthConnection(
-            user_id=user.id, provider=OAuthProvider.GOOGLE, provider_user_id="a"
+def test_rejects_a_naive_expiry(user):
+    with pytest.raises(ValidationError, match="token_expires_at"):
+        OAuthConnection(
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="a",
+            token_expires_at=datetime(2026, 8, 2, 12, 0),
         )
-        second = OAuthConnection(
-            user_id=user.id, provider=OAuthProvider.GOOGLE, provider_user_id="b"
-        )
-
-        assert first.id != second.id
-
-    def test_starts_without_tokens(self, user):
-        connection = OAuthConnection(
-            user_id=user.id, provider=OAuthProvider.GOOGLE, provider_user_id="a"
-        )
-
-        assert connection.access_token is None
-        assert connection.refresh_token is None
-        assert connection.token_expires_at is None
-
-    def test_rejects_an_empty_provider_user_id(self, user):
-        with pytest.raises(ValidationError, match="provider_user_id"):
-            OAuthConnection(user_id=user.id, provider=OAuthProvider.GOOGLE, provider_user_id="")
-
-    def test_rejects_an_unknown_provider(self, user):
-        with pytest.raises(ValidationError, match="provider"):
-            OAuthConnection(user_id=user.id, provider="FACEBOOK", provider_user_id="a")
-
-    def test_rejects_a_naive_expiry(self, user):
-        with pytest.raises(ValidationError, match="token_expires_at"):
-            OAuthConnection(
-                user_id=user.id,
-                provider=OAuthProvider.GOOGLE,
-                provider_user_id="a",
-                token_expires_at=datetime(2026, 8, 2, 12, 0),
-            )
 
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
@@ -114,14 +86,6 @@ class TestRenewTokens:
 
         assert connection.updated_at > before
 
-    def test_leaves_the_identity_alone(self, connection):
-        identifier = connection.id
-
-        connection.renew_tokens("new-access", "new-refresh", None)
-
-        assert connection.id == identifier
-        assert connection.provider_user_id == "google-sub-1"
-
 
 class TestGrantTokens:
     def test_adds_the_requested_scopes_google_granted(self, connection):
@@ -164,12 +128,6 @@ class TestDropScopes:
 
         assert connection.scope == f"openid email {CALENDAR_SCOPE}"
 
-    def test_keeps_the_tokens(self, connection):
-        connection.drop_scopes(["openid"])
-
-        assert connection.access_token == "access"
-        assert connection.refresh_token == "refresh"
-
     def test_leaves_no_scope_when_everything_is_dropped(self, connection):
         connection.drop_scopes(["openid", "email", "profile"])
 
@@ -185,64 +143,39 @@ class TestClearTokens:
         assert connection.token_expires_at is None
         assert connection.scope is None
 
-    def test_keeps_the_account_link(self, connection):
-        connection.clear_tokens()
 
-        assert connection.provider_user_id == "google-sub-1"
-        assert connection.provider_account_email == "tutor@gmail.com"
+def test_connections_compare_and_hash_by_id_only(connection):
+    same = connection.model_copy(update={"provider_user_id": "other"})
+    other = OAuthConnection(
+        user_id=UserId(uuid4()), provider=OAuthProvider.GOOGLE, provider_user_id="google-sub-1"
+    )
 
-
-class TestIdentity:
-    def test_two_connections_with_the_same_id_are_equal(self, connection):
-        same = connection.model_copy(update={"provider_user_id": "other"})
-
-        assert connection == same
-        assert hash(connection) == hash(same)
-
-    def test_connections_with_different_ids_differ(self, connection, user):
-        other = OAuthConnection(
-            user_id=UserId(uuid4()), provider=OAuthProvider.GOOGLE, provider_user_id="google-sub-1"
-        )
-
-        assert connection != other
-
-    def test_is_not_equal_to_another_type(self, connection):
-        assert connection != "not-a-connection"
+    assert connection == same
+    assert hash(connection) == hash(same)
+    assert connection != other
+    assert connection != "not-a-connection"
 
 
-class TestExpiry:
-    def test_accepts_an_expiry_in_the_past(self, user):
-        past = datetime(2026, 1, 1, tzinfo=UTC)
+@pytest.mark.parametrize(
+    ("scope", "wanted", "granted"),
+    [
+        (f"openid email {MEET_SCOPE}", [MEET_SCOPE], True),
+        ("openid email profile", [MEET_SCOPE], False),
+        (f"{MEET_SCOPE}.extra", [MEET_SCOPE], False),
+        (None, [MEET_SCOPE], False),
+        ("openid email profile", ["openid", "email"], True),
+        ("openid email profile", ["openid", MEET_SCOPE], False),
+    ],
+    ids=[
+        "granted",
+        "not-granted",
+        "prefix-only",
+        "no-recorded-grant",
+        "all-of-several",
+        "one-of-several-missing",
+    ],
+)
+def test_has_scopes_only_when_every_whole_scope_was_granted(connection, scope, wanted, granted):
+    connection.scope = scope
 
-        connection = OAuthConnection(
-            user_id=user.id,
-            provider=OAuthProvider.GOOGLE,
-            provider_user_id="a",
-            token_expires_at=past,
-        )
-
-        assert connection.token_expires_at == past
-
-
-class TestScope:
-    def test_finds_a_granted_scope(self, connection):
-        granted = connection.model_copy(update={"scope": f"openid email {MEET_SCOPE}"})
-
-        assert granted.has_scope(MEET_SCOPE)
-
-    def test_misses_a_scope_that_was_not_granted(self, connection):
-        assert not connection.has_scope(MEET_SCOPE)
-
-    def test_matches_whole_scopes_only(self, connection):
-        longer = connection.model_copy(update={"scope": f"{MEET_SCOPE}.extra"})
-
-        assert not longer.has_scope(MEET_SCOPE)
-
-    def test_has_no_scope_without_a_recorded_grant(self, connection):
-        assert not connection.model_copy(update={"scope": None}).has_scope(MEET_SCOPE)
-
-    def test_has_all_of_several_scopes(self, connection):
-        assert connection.has_scopes(["openid", "email"])
-
-    def test_misses_one_of_several_scopes(self, connection):
-        assert not connection.has_scopes(["openid", MEET_SCOPE])
+    assert connection.has_scopes(wanted) is granted

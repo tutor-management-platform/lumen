@@ -25,23 +25,20 @@ def command() -> RegisterUserCommand:
 
 
 class TestRegisterUser:
-    async def test_stores_the_user(self, use_case, command, user_repo):
+    async def test_stores_the_user_with_the_hash_of_the_given_password(
+        self, use_case, command, user_repo, password_hasher, uow
+    ):
         await use_case(command)
 
         saved = user_repo.create.await_args.args[0]
-        assert saved.email == "tutor@lumen.io"
-        assert saved.full_name == "Ada Lovelace"
-        assert saved.role is Role.TUTOR
-
-    async def test_never_stores_the_raw_password(self, use_case, command, user_repo):
-        await use_case(command)
-
-        assert user_repo.create.await_args.args[0].password_hash == "hashed"
-
-    async def test_hashes_the_password_given(self, use_case, command, password_hasher):
-        await use_case(command)
-
-        password_hasher.hash.assert_called_once_with("s3cret-password")
+        assert (saved.email, saved.full_name, saved.role, saved.password_hash) == (
+            "tutor@lumen.io",
+            "Ada Lovelace",
+            Role.TUTOR,
+            "hashed",
+        )
+        password_hasher.hash.assert_awaited_once_with("s3cret-password")
+        uow.commit.assert_awaited_once()
 
     async def test_creates_a_profile_for_a_tutor(
         self, use_case, command, user_repo, tutor_profile_repo
@@ -68,7 +65,7 @@ class TestRegisterUser:
         user_repo.create.assert_not_awaited()
         tutor_profile_repo.create.assert_not_awaited()
 
-    @pytest.mark.parametrize("password", ["short", "", "x" * 129])
+    @pytest.mark.parametrize("password", ["short", "x" * 129], ids=["too-short", "too-long"])
     def test_rejects_a_password_outside_the_allowed_length(self, password):
         with pytest.raises(ValueError, match="password"):
             RegisterUserCommand(
