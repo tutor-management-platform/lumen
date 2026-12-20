@@ -38,6 +38,15 @@ class TestCreate:
             "status": "TODO",
         }
 
+    async def test_rejects_an_empty_title(self, client, tutor, workspace):
+        response = await client.post(
+            "/api/homeworks",
+            json={"workspaceId": workspace["id"], "title": "", "description": "Write it"},
+            headers=tutor,
+        )
+
+        assert response.status_code == 400
+
     async def test_answers_404_for_another_tutors_workspace(self, client, workspace, other_tutor):
         response = await client.post(
             "/api/homeworks",
