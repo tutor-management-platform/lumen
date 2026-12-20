@@ -22,6 +22,3 @@ class TestEmail:
 
     def test_normalises_case_and_surrounding_space(self):
         assert email.validate_python("  Tutor@Lumen.IO  ") == "tutor@lumen.io"
-
-    def test_addresses_differing_only_in_case_collapse_to_one(self):
-        assert email.validate_python("Tutor@Lumen.io") == email.validate_python("tutor@lumen.io")

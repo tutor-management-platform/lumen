@@ -297,12 +297,6 @@ class TestWorkspaceLink:
         assert (await lessons.get_by_id(lesson.id)).workspace_id is None
 
 
-@pytest.mark.parametrize("duration", [0, -30])
-def test_rejects_a_non_positive_duration(make_lesson, duration):
-    with pytest.raises(ValueError, match="duration_minutes"):
-        make_lesson(duration_minutes=duration)
-
-
 class TestListBillable:
     async def test_lists_the_priced_lessons_of_a_workspace_before_the_cutoff(
         self, lessons, make_lesson, workspace, tutor_id

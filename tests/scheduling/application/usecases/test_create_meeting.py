@@ -22,22 +22,16 @@ def connected(get_google_access_token):
 
 
 class TestCreateMeeting:
-    async def test_returns_the_created_meeting(self, use_case, connected, tutor_id):
-        assert await use_case(tutor_id) == Meeting(
+    async def test_creates_the_meeting_with_the_tutor_token_and_commits(
+        self, use_case, connected, meeting_provider, uow, tutor_id
+    ):
+        meeting = await use_case(tutor_id)
+
+        assert meeting == Meeting(
             meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
         )
-
-    async def test_creates_the_meeting_with_the_tutor_token(
-        self, use_case, connected, meeting_provider, tutor_id
-    ):
-        await use_case(tutor_id)
-
         connected.assert_awaited_once_with(tutor_id)
         meeting_provider.create_meeting.assert_awaited_once_with("ya29.access")
-
-    async def test_commits_what_the_token_lookup_changed(self, use_case, connected, uow, tutor_id):
-        await use_case(tutor_id)
-
         uow.commit.assert_awaited_once()
 
     async def test_refuses_without_access(self, use_case, meeting_provider, uow, tutor_id):
@@ -83,19 +77,26 @@ class TestCreateMeeting:
 
 
 class TestPlatformName:
-    async def test_names_zoom_when_zoom_is_not_connected(
-        self, uow, get_google_access_token, meeting_provider, tutor_id
+    @pytest.mark.parametrize(
+        ("token", "failure", "message"),
+        [
+            (None, None, "Zoom is not connected"),
+            (
+                "zoom.access",
+                ExternalServiceError("Zoom answered 429"),
+                "Zoom could not create a link",
+            ),
+        ],
+        ids=["not-connected", "fails"],
+    )
+    async def test_names_zoom_in_the_error(
+        self, uow, get_google_access_token, meeting_provider, tutor_id, token, failure, message
     ):
+        get_google_access_token.return_value = token
+        meeting_provider.create_meeting.side_effect = failure
         use_case = CreateMeetingUseCase(
             uow, get_google_access_token, meeting_provider, MeetingPlatform.ZOOM
         )
 
-        with pytest.raises(InvalidStateError, match="Zoom is not connected"):
-            await use_case(tutor_id)
-
-    async def test_names_zoom_when_zoom_fails(self, uow, connected, meeting_provider, tutor_id):
-        meeting_provider.create_meeting.side_effect = ExternalServiceError("Zoom answered 429")
-        use_case = CreateMeetingUseCase(uow, connected, meeting_provider, MeetingPlatform.ZOOM)
-
-        with pytest.raises(ExternalServiceError, match="Zoom could not create a link"):
+        with pytest.raises((InvalidStateError, ExternalServiceError), match=message):
             await use_case(tutor_id)

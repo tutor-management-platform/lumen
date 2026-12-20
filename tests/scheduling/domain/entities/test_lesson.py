@@ -119,19 +119,28 @@ class TestUpdateWithAGeneratedMeeting:
 
 
 class TestAssignment:
-    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
-    def test_rejects_an_unusable_title(self, lesson, title):
-        with pytest.raises(ValueError, match="title"):
-            lesson.title = title
-
-    @pytest.mark.parametrize("duration", [0, -30])
-    def test_rejects_a_non_positive_duration(self, lesson, duration):
-        with pytest.raises(ValueError, match="duration_minutes"):
-            lesson.duration_minutes = duration
-
-    def test_rejects_a_naive_scheduled_start(self, lesson):
-        with pytest.raises(ValueError, match="scheduled_start"):
-            lesson.scheduled_start = MOVED_START.replace(tzinfo=None)
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("title", ""),
+            ("title", "   "),
+            ("title", "x" * 256),
+            ("duration_minutes", 0),
+            ("duration_minutes", -30),
+            ("scheduled_start", MOVED_START.replace(tzinfo=None)),
+        ],
+        ids=[
+            "title-empty",
+            "title-blank",
+            "title-too-long",
+            "duration-zero",
+            "duration-negative",
+            "start-naive",
+        ],
+    )
+    def test_rejects_an_invalid_field(self, lesson, field, value):
+        with pytest.raises(ValueError, match=field):
+            setattr(lesson, field, value)
 
 
 class TestScheduledEnd:

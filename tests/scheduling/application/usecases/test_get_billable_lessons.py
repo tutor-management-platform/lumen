@@ -91,25 +91,19 @@ class TestGetBillableLessons:
 
         assert billable.excused == frozenset()
 
-    async def test_skips_a_lesson_still_running(
-        self, use_case, lesson_repo, make_past_lesson, tutor_id
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"scheduled_start": utcnow() - timedelta(minutes=10)},
+            {"status": LessonStatus.CANCELLED},
+            {"price": None},
+            {"workspace_id": None},
+        ],
+        ids=["running", "free-cancellation", "no-price", "no-workspace"],
+    )
+    async def test_skips_an_unbillable_lesson(
+        self, use_case, lesson_repo, make_past_lesson, tutor_id, overrides
     ):
-        lesson_repo.list_billable.return_value = [
-            make_past_lesson(days_ago=0, scheduled_start=utcnow() - timedelta(minutes=10))
-        ]
-
-        assert await use_case(tutor_id) == []
-
-    async def test_skips_a_free_cancellation(
-        self, use_case, lesson_repo, make_past_lesson, tutor_id
-    ):
-        lesson_repo.list_billable.return_value = [make_past_lesson(status=LessonStatus.CANCELLED)]
-
-        assert await use_case(tutor_id) == []
-
-    async def test_skips_a_lesson_without_a_price(
-        self, use_case, lesson_repo, make_past_lesson, tutor_id
-    ):
-        lesson_repo.list_billable.return_value = [make_past_lesson(price=None)]
+        lesson_repo.list_billable.return_value = [make_past_lesson(**overrides)]
 
         assert await use_case(tutor_id) == []
