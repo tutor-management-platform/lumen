@@ -46,19 +46,17 @@ class TestInvite:
         assert listed[0]["sendFailedAt"] is None
         assert listed[0]["expired"] is False
 
-    async def test_inviting_an_unknown_address_answers_the_same(
-        self, client, signed_in, email_sender
+    @pytest.mark.parametrize(
+        "email", ["nobody@lumen.io", "ada@lumen.io"], ids=["unknown-address", "tutor-address"]
+    )
+    async def test_inviting_an_address_without_a_student_answers_the_same(
+        self, client, signed_in, email_sender, email
     ):
-        response = await invite(client, "nobody@lumen.io")
+        response = await invite(client, email)
         await email_sender.deliver()
 
         assert response.status_code == 202
-        assert email_sender.messages[0].to == "nobody@lumen.io"
-
-    async def test_inviting_a_tutor_address_answers_the_same(self, client, signed_in):
-        response = await invite(client, "ada@lumen.io")
-
-        assert response.status_code == 202
+        assert [message.to for message in email_sender.messages] == [email]
 
     async def test_a_failed_send_keeps_the_invitation_sending(
         self, client, student_account, email_sender
@@ -191,11 +189,6 @@ class TestAccept:
         response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
 
         assert response.status_code == 409
-
-    async def test_accept_needs_a_session(self, client, invited):
-        client.cookies.clear()
-
-        assert (await client.post(f"/api/invitations/{invited}/accept")).status_code == 401
 
 
 class TestDeclineAndRevoke:

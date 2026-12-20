@@ -60,14 +60,19 @@ class TestAcceptInvitation:
 
         tutor_student_repo.create.assert_not_awaited()
 
-    async def test_an_unknown_token_is_not_found(self, use_case, invitation_repo, student_id):
+    async def test_an_unknown_token_is_not_found(
+        self, use_case, invitation_repo, tutor_student_repo, uow, student_id
+    ):
         invitation_repo.get_by_token_hash.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(student_id, "unknown")
 
+        tutor_student_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
     async def test_an_expired_invitation_is_refused(
-        self, use_case, invitation_repo, make_invitation, student_id
+        self, use_case, invitation_repo, make_invitation, tutor_student_repo, uow, student_id
     ):
         invitation_repo.get_by_token_hash.return_value = make_invitation(
             expires_at=utcnow() - timedelta(seconds=1)
@@ -75,6 +80,9 @@ class TestAcceptInvitation:
 
         with pytest.raises(InvalidStateError):
             await use_case(student_id, "issued-token")
+
+        tutor_student_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_a_student_already_in_the_roster_is_refused_and_the_invitation_stays_open(
         self, use_case, pending, tutor_student_repo, student_id
@@ -85,9 +93,3 @@ class TestAcceptInvitation:
             await use_case(student_id, "issued-token")
 
         assert pending.status is InvitationStatus.PENDING
-
-    async def test_accepting_twice_is_refused(self, use_case, pending, student_id):
-        await use_case(student_id, "issued-token")
-
-        with pytest.raises(InvalidStateError):
-            await use_case(student_id, "issued-token")

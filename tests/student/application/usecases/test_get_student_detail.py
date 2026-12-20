@@ -1,7 +1,6 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.application.usecases import GetStudentDetailUseCase
 
 
@@ -20,18 +19,17 @@ class TestGetStudentDetail:
     async def test_returns_the_entry_with_its_student(self, use_case, tutor_student, tutor_id):
         result = await use_case(tutor_id, tutor_student.id)
 
-        assert result.entry == tutor_student
-        assert result.student.full_name == "John Doe"
+        assert (result.entry, result.student.full_name) == (tutor_student, "John Doe")
 
-    async def test_rejects_an_unknown_entry(self, use_case, tutor_student_repo, tutor_id):
-        tutor_student_repo.get_by_id.return_value = None
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_entry_that_is_missing_or_foreign(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            tutor_student_repo.get_by_id.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, TutorStudentId(UserId(tutor_id)))
-
-    async def test_rejects_another_tutors_entry(self, use_case, tutor_student, other_tutor_id):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, tutor_student.id)
+            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
 
     async def test_rejects_an_entry_whose_user_is_gone(
         self, use_case, user_repo, tutor_student, tutor_id

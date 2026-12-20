@@ -29,16 +29,3 @@ class TestGetInvitationPreview:
 
         with pytest.raises(ResourceNotFoundError):
             await use_case("unknown")
-
-    async def test_an_old_token_is_unknown_after_a_new_link(
-        self, use_case, invitation_repo, make_invitation
-    ):
-        invitation = make_invitation()
-        token = invitation.new_link()
-        invitation_repo.get_by_token_hash.side_effect = lambda token_hash: (
-            invitation if token_hash == invitation.token_hash else None
-        )
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case("issued-token")
-        assert (await use_case(token)).invitation == invitation

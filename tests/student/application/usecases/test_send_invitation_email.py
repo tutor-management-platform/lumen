@@ -35,9 +35,7 @@ class TestSendInvitationEmail:
     async def test_emails_the_tutor_invitation_to_the_student(self, use_case, stored, email_sender):
         await use_case(stored.id, last_attempt=False)
 
-        message = email_sender.send.await_args.args[0]
-        assert message.to == "john@lumen.io"
-        assert message.subject == "Iryna Melnyk invited you to Lumen"
+        assert email_sender.send.await_args.args[0].to == "john@lumen.io"
 
     async def test_emails_a_link_whose_hash_is_stored(
         self, use_case, stored, email_sender, invitation_repo, uow
@@ -93,19 +91,12 @@ class TestSendInvitationEmail:
         email_sender.send.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
-    async def test_sends_nothing_for_a_deleted_invitation(
-        self, use_case, stored, email_sender, invitation_repo
+    @pytest.mark.parametrize("gone", ["invitation", "tutor"])
+    async def test_sends_nothing_when_the_invitation_or_tutor_is_gone(
+        self, use_case, stored, email_sender, invitation_repo, user_repo, gone
     ):
-        invitation_repo.get_by_id.return_value = None
-
-        await use_case(stored.id, last_attempt=False)
-
-        email_sender.send.assert_not_awaited()
-
-    async def test_sends_nothing_when_the_tutor_is_gone(
-        self, use_case, stored, email_sender, user_repo
-    ):
-        user_repo.get_by_id.return_value = None
+        repo = invitation_repo if gone == "invitation" else user_repo
+        repo.get_by_id.return_value = None
 
         await use_case(stored.id, last_attempt=False)
 

@@ -47,11 +47,13 @@ class TestInviteStudent:
         assert invitation.send_failed_at is None
         assert invitation.token_hash != hash_token("issued-token")
 
-    @pytest.mark.parametrize("delivery", [{}, {"last_sent_at": utcnow()}], ids=["queued", "sent"])
+    @pytest.mark.parametrize("sent", [False, True], ids=["queued", "sent"])
     async def test_reinviting_while_the_email_is_on_its_way_conflicts(
-        self, use_case, invitation_repo, outbox, uow, make_invitation, tutor_id, delivery
+        self, use_case, invitation_repo, outbox, uow, make_invitation, tutor_id, sent
     ):
-        invitation_repo.get_pending.return_value = make_invitation(**delivery)
+        invitation_repo.get_pending.return_value = make_invitation(
+            last_sent_at=utcnow() if sent else None
+        )
 
         with pytest.raises(InvalidStateError, match="already on its way"):
             await use_case(tutor_id, InviteStudentCommand(email="john@lumen.io"))
@@ -59,19 +61,11 @@ class TestInviteStudent:
         outbox.enqueue.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
-    async def test_an_unknown_address_is_invited_all_the_same(
-        self, use_case, user_repo, invitation_repo, tutor_id
+    @pytest.mark.parametrize("account", ["none", "tutor"])
+    async def test_invites_an_address_without_a_student_account_all_the_same(
+        self, use_case, user_repo, tutor_user, invitation_repo, tutor_id, account
     ):
-        user_repo.get_by_email.return_value = None
-
-        await use_case(tutor_id, InviteStudentCommand(email="nobody@lumen.io"))
-
-        invitation_repo.create.assert_awaited_once()
-
-    async def test_a_tutor_address_is_invited_all_the_same(
-        self, use_case, user_repo, tutor_user, invitation_repo, tutor_id
-    ):
-        user_repo.get_by_email.return_value = tutor_user
+        user_repo.get_by_email.return_value = None if account == "none" else tutor_user
 
         await use_case(tutor_id, InviteStudentCommand(email="iryna@lumen.io"))
 
