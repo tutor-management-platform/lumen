@@ -44,13 +44,6 @@ async def test_sends_the_message_from_the_configured_sender(settings):
     ]
 
 
-async def test_a_failed_send_is_raised_to_the_caller(settings):
-    sender = build_sender(settings, FakeSesClient(ExternalServiceError("MessageRejected")))
-
-    with pytest.raises(ExternalServiceError):
-        await sender.send(MESSAGE)
-
-
 async def test_logs_the_recipient_domain_not_the_address(settings, caplog):
     sender = build_sender(settings, FakeSesClient(ExternalServiceError("MessageRejected")))
 

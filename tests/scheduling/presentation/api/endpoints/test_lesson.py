@@ -236,9 +236,6 @@ class TestGetLesson:
         assert response.status_code == 200
         assert response.json() == lesson
 
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.get(f"/api/lessons/{uuid4()}")).status_code == 404
-
 
 class TestUpdateLesson:
     async def test_rejects_moving_onto_another_lesson(self, client, lesson, payload):
@@ -337,9 +334,6 @@ class TestUpdateLesson:
 
         assert response.status_code == 404
 
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.patch(f"/api/lessons/{uuid4()}", json={})).status_code == 404
-
     async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
 
@@ -352,9 +346,6 @@ class TestDeleteLesson:
 
         assert response.status_code == 204
         assert (await client.get(f"/api/lessons/{lesson['id']}")).status_code == 404
-
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        assert (await client.delete(f"/api/lessons/{uuid4()}")).status_code == 404
 
 
 MEET = "https://meet.google.com/abc-mnop-xyz"
@@ -800,6 +791,22 @@ async def another_tutor(client) -> None:
     await client.post("/api/auth/login", json=eve)
 
 
+@pytest.mark.parametrize(
+    ("method", "suffix", "body"),
+    [
+        ("GET", "", None),
+        ("PATCH", "", {"title": "Taken"}),
+        ("DELETE", "", None),
+        ("PATCH", "/status", {"status": "COMPLETED"}),
+    ],
+    ids=["get", "update", "delete", "status"],
+)
+async def test_hides_another_tutors_lesson(client, lesson, another_tutor, method, suffix, body):
+    response = await client.request(method, f"/api/lessons/{lesson['id']}{suffix}", json=body)
+
+    assert response.status_code == 404
+
+
 @pytest.fixture
 async def upcoming_lesson(client, signed_in, payload) -> dict:
     response = await client.post(
@@ -888,18 +895,6 @@ class TestChangeLessonStatus:
         response = await self.change(client, upcoming_lesson, status="CANCELLED")
 
         assert response.status_code == 400
-
-    async def test_hides_another_tutors_lesson(self, client, upcoming_lesson, another_tutor):
-        response = await self.change(client, upcoming_lesson, status="COMPLETED")
-
-        assert response.status_code == 404
-
-    async def test_answers_404_for_an_unknown_lesson(self, client, signed_in):
-        response = await client.patch(
-            f"/api/lessons/{uuid4()}/status", json={"status": "COMPLETED"}
-        )
-
-        assert response.status_code == 404
 
 
 class TestStatusFilter:

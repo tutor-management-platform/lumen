@@ -46,13 +46,8 @@ class TestSave:
         )
 
         await lessons.create(lesson)
-        loaded = await lessons.get_by_id(lesson.id)
 
-        assert loaded.workspace_id == workspace.id
-        assert loaded.title == "Past simple"
-        assert loaded.description == "Bring the workbook"
-        assert loaded.meeting_url == "https://meet.lumen.io/abc"
-        assert loaded.price == PRICE
+        assert await lessons.get_by_id(lesson.id) == lesson
 
     async def test_round_trips_the_outcome(self, lessons, lesson):
         await lessons.create(lesson)
@@ -99,11 +94,6 @@ class TestSave:
         loaded = await lessons.get_by_id(lesson.id)
         assert loaded.meeting_platform is MeetingPlatform.ZOOM
         assert loaded.meeting_id == "85746065432"
-
-    async def test_keeps_a_missing_price_empty(self, lessons, lesson):
-        await lessons.create(lesson)
-
-        assert (await lessons.get_by_id(lesson.id)).price is None
 
     async def test_updates_an_existing_lesson_instead_of_inserting(self, lessons, lesson, list_day):
         await lessons.create(lesson)

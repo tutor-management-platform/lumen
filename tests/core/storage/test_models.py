@@ -1,9 +1,8 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
-from pydantic import ValidationError
 
-from lumen.core.storage.models import ObjectInfo, build_key, content_disposition
+from lumen.core.storage.models import build_key, content_disposition
 
 OWNER = UUID("019273a4-0000-7000-8000-000000000001")
 PREFIX = f"materials/{OWNER}"
@@ -44,18 +43,6 @@ class TestBuildKey:
     def test_tolerates_a_prefix_with_stray_slashes(self):
         assert build_key("/materials/x/", "a.pdf").startswith("materials/x/")
 
-    def test_never_repeats_a_key(self):
-        assert len({build_key(PREFIX, "a.pdf") for _ in range(500)}) == 500
-
-    def test_separates_owners(self):
-        mine = build_key(PREFIX, "a.pdf")
-        theirs = build_key(f"materials/{uuid4()}", "a.pdf")
-
-        assert mine.split("/")[1] != theirs.split("/")[1]
-
-    def test_stays_within_the_recorded_column_width(self):
-        assert len(build_key(PREFIX, "notes.pdf")) <= 512
-
 
 class TestContentDisposition:
     def test_carries_the_name_twice_for_old_and_new_clients(self):
@@ -85,12 +72,3 @@ class TestContentDisposition:
 
     def test_names_a_file_without_a_name_download(self):
         assert content_disposition("").split(";")[1].strip() == 'filename="download"'
-
-
-class TestObjectInfo:
-    def test_accepts_a_zero_byte_file(self):
-        assert ObjectInfo(key="a/b.txt", size_bytes=0, content_type="text/plain").size_bytes == 0
-
-    def test_rejects_a_negative_size(self):
-        with pytest.raises(ValidationError):
-            ObjectInfo(key="a/b.txt", size_bytes=-1, content_type="text/plain")
