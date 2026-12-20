@@ -6,6 +6,8 @@ import pytest
 
 from lumen.identity.infrastructure.security import Argon2PasswordHasher, password_hasher
 
+pytestmark = pytest.mark.asyncio(loop_scope="function")
+
 
 @pytest.fixture(autouse=True)
 def production_cost(monkeypatch):
