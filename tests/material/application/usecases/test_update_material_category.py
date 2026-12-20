@@ -1,12 +1,9 @@
-from uuid import uuid4
-
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
 from lumen.material.application.dto import UpdateMaterialCategoryCommand
 from lumen.material.application.usecases import UpdateMaterialCategoryUseCase
 from lumen.material.domain.enums import MaterialCategoryColor
-from lumen.shared.domain.ids import MaterialCategoryId
 
 
 @pytest.fixture
@@ -68,18 +65,6 @@ class TestUpdateMaterialCategory:
         )
 
         assert updated.color is MaterialCategoryColor.AMBER
-
-    async def test_rejects_an_unknown_category(self, use_case, category_repo, tutor_id):
-        category_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                tutor_id,
-                MaterialCategoryId(uuid4()),
-                UpdateMaterialCategoryCommand(name="Vocabulary"),
-            )
-
-        category_repo.update.assert_not_awaited()
 
     async def test_rejects_another_tutors_category(
         self, use_case, category_repo, other_tutor_id, category

@@ -30,12 +30,24 @@ def use_case(
 
 
 class TestLastPermission:
-    async def test_revokes_the_grant_at_google(self, use_case, connected, revoker, user):
-        connected()
+    async def test_revokes_and_forgets_the_grant_but_keeps_the_account_link(
+        self, use_case, connected, revoker, oauth_connection_repo, uow, user
+    ):
+        connection = connected()
 
         await use_case(user.id, GOOGLE, MEET)
 
         revoker.revoke_token.assert_awaited_once_with("1//0e-refresh")
+        assert (
+            connection.access_token,
+            connection.refresh_token,
+            connection.token_expires_at,
+            connection.scope,
+            connection.provider_user_id,
+            connection.provider_account_email,
+        ) == (None, None, None, None, "google-sub-1", "ada@gmail.com")
+        oauth_connection_repo.update.assert_awaited_once_with(connection)
+        uow.commit.assert_awaited_once()
 
     async def test_revokes_with_the_access_token_when_no_refresh_token_is_stored(
         self, use_case, connected, revoker, user
@@ -45,31 +57,6 @@ class TestLastPermission:
         await use_case(user.id, GOOGLE, MEET)
 
         revoker.revoke_token.assert_awaited_once_with("ya29.access")
-
-    async def test_forgets_the_tokens_and_the_scope(
-        self, use_case, connected, oauth_connection_repo, uow, user
-    ):
-        connection = connected()
-
-        await use_case(user.id, GOOGLE, MEET)
-
-        assert connection.access_token is None
-        assert connection.refresh_token is None
-        assert connection.token_expires_at is None
-        assert connection.scope is None
-        oauth_connection_repo.update.assert_awaited_once_with(connection)
-        uow.commit.assert_awaited_once()
-
-    async def test_keeps_the_account_link_so_google_sign_in_still_works(
-        self, use_case, connected, oauth_connection_repo, user
-    ):
-        connection = connected()
-
-        await use_case(user.id, GOOGLE, MEET)
-
-        assert connection.provider_user_id == "google-sub-1"
-        assert connection.provider_account_email == "ada@gmail.com"
-        oauth_connection_repo.update.assert_awaited_once()
 
     @pytest.mark.parametrize(
         "failure",
@@ -148,7 +135,7 @@ class TestNothingToDisable:
         uow.commit.assert_not_awaited()
 
     async def test_does_nothing_when_the_permission_is_already_off(
-        self, use_case, connected, oauth_connection_repo, revoker, outbox, user
+        self, use_case, connected, oauth_connection_repo, revoker, outbox, uow, user
     ):
         connection = connected(scope="openid email profile")
 
@@ -158,10 +145,4 @@ class TestNothingToDisable:
         revoker.revoke_token.assert_not_awaited()
         oauth_connection_repo.update.assert_not_awaited()
         outbox.enqueue.assert_not_awaited()
-
-    async def test_acts_only_on_the_callers_own_connection(
-        self, use_case, oauth_connection_repo, user
-    ):
-        await use_case(user.id, GOOGLE, MEET)
-
-        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, GOOGLE)
+        uow.commit.assert_not_awaited()

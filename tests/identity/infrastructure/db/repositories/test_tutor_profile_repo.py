@@ -1,32 +1,30 @@
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
+
 from lumen.identity.domain.entities import TutorProfile
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Money
 
 
 class TestTutorProfileRepository:
-    async def test_round_trips_a_profile_without_a_price(self, users, profiles, make_stored_user):
+    @pytest.mark.parametrize(
+        "price",
+        [None, Money(amount=Decimal("150.00"), currency="EUR")],
+        ids=["no-price", "priced"],
+    )
+    async def test_round_trips_the_price_and_its_currency(
+        self, users, profiles, make_stored_user, price
+    ):
         user = make_stored_user()
         await users.create(user)
         profile = TutorProfile(user_id=user.id)
+        profile.update_pricing(price)
 
         await profiles.create(profile)
 
-        assert (await profiles.get_by_user_id(user.id)).default_lesson_price is None
-
-    async def test_round_trips_the_price_and_its_currency(self, users, profiles, make_stored_user):
-        user = make_stored_user()
-        await users.create(user)
-        profile = TutorProfile(user_id=user.id)
-        profile.update_pricing(Money(amount=Decimal("150.00"), currency="EUR"))
-
-        await profiles.create(profile)
-
-        assert (await profiles.get_by_user_id(user.id)).default_lesson_price == Money(
-            amount=Decimal("150.00"), currency="EUR"
-        )
+        assert (await profiles.get_by_user_id(user.id)).default_lesson_price == price
 
     async def test_updates_an_existing_profile(self, users, profiles, make_stored_user):
         user = make_stored_user()

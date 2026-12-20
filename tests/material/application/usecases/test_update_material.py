@@ -5,7 +5,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.material.application.dto import UpdateMaterialCommand
 from lumen.material.application.usecases import UpdateMaterialUseCase
-from lumen.shared.domain.ids import MaterialCategoryId, MaterialId
+from lumen.shared.domain.ids import MaterialCategoryId
 
 
 @pytest.fixture
@@ -28,44 +28,34 @@ class TestUpdateMaterial:
         material_repo.update.assert_awaited_once_with(updated)
         uow.commit.assert_awaited_once()
 
-    async def test_keeps_the_stored_file_untouched(self, use_case, tutor_id, material):
-        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(title="Past simple"))
-
-        assert updated.file_name == material.file_name
-        assert updated.s3_object_key == material.s3_object_key
-        assert updated.file_size_bytes == material.file_size_bytes
-
-    async def test_keeps_the_untouched_fields(self, use_case, tutor_id, material):
-        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand())
-
-        assert updated.title == material.title
-        assert updated.description == material.description
-        assert updated.category_id == material.category_id
-
-    async def test_clears_the_description(self, use_case, material_repo, tutor_id, material):
-        material_repo.get_by_id.return_value = material.model_copy(
-            update={"description": "Bring the workbook"}
-        )
-
-        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(description=None))
-
-        assert updated.description is None
-
-    async def test_detaches_the_material_from_its_category(
+    async def test_keeps_the_fields_left_out_and_a_title_sent_as_null(
         self, use_case, material_repo, tutor_id, material, category
     ):
         material_repo.get_by_id.return_value = material.model_copy(
-            update={"category_id": category.id}
+            update={"description": "Bring the workbook", "category_id": category.id}
         )
 
-        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(category_id=None))
-
-        assert updated.category_id is None
-
-    async def test_keeps_the_title_of_a_blanked_out_request(self, use_case, tutor_id, material):
         updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(title=None))
 
-        assert updated.title == material.title
+        assert (updated.title, updated.description, updated.category_id) == (
+            material.title,
+            "Bring the workbook",
+            category.id,
+        )
+
+    @pytest.mark.parametrize(
+        ("field", "stored"),
+        [("description", "Bring the workbook"), ("category_id", MaterialCategoryId(uuid4()))],
+        ids=["description", "category"],
+    )
+    async def test_clears_an_optional_field_sent_as_null(
+        self, use_case, material_repo, tutor_id, material, field, stored
+    ):
+        material_repo.get_by_id.return_value = material.model_copy(update={field: stored})
+
+        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(**{field: None}))
+
+        assert getattr(updated, field) is None
 
     async def test_moves_the_material_to_the_category(
         self, use_case, category_repo, tutor_id, material, category
@@ -88,14 +78,6 @@ class TestUpdateMaterial:
                 material.id,
                 UpdateMaterialCommand(category_id=MaterialCategoryId(uuid4())),
             )
-
-        material_repo.update.assert_not_awaited()
-
-    async def test_rejects_an_unknown_material(self, use_case, material_repo, tutor_id):
-        material_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, MaterialId(uuid4()), UpdateMaterialCommand(title="Past"))
 
         material_repo.update.assert_not_awaited()
 

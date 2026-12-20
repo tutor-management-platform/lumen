@@ -54,3 +54,15 @@ class TestFail:
             message.fail("Google answered 503")
 
         assert message.status is OutboxStatus.DEAD
+
+
+class TestLastAttempt:
+    def test_the_attempt_before_giving_up_is_the_last(self, message):
+        message.attempts = MAX_ATTEMPTS - 1
+
+        assert message.is_last_attempt is True
+
+    def test_an_earlier_attempt_is_not_the_last(self, message):
+        message.attempts = MAX_ATTEMPTS - 2
+
+        assert message.is_last_attempt is False

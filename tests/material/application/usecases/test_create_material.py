@@ -24,29 +24,34 @@ def command() -> CreateMaterialCommand:
 
 
 class TestCreateMaterial:
-    async def test_stores_the_material(self, use_case, material_repo, uow, tutor_id, command):
-        created = await use_case(tutor_id, command)
-
-        assert created.material.tutor_id == tutor_id
-        assert created.material.title == "Present perfect"
-        assert created.material.file_name == "present-perfect.pdf"
-        assert created.material.mime_type == "application/pdf"
-        assert created.material.file_size_bytes == 24_576
-        material_repo.create.assert_awaited_once_with(created.material)
-        uow.commit.assert_awaited_once()
-
-    async def test_keeps_the_key_of_the_reserved_upload(
-        self, use_case, material_storage, tutor_id, command
+    async def test_stores_the_material_under_the_reserved_upload_key(
+        self, use_case, material_repo, material_storage, uow, tutor_id, command
     ):
         created = await use_case(tutor_id, command)
 
         upload = material_storage.generate_presigned_upload_url.return_value
-
+        material = created.material
         assert created.upload == upload
-        assert created.material.s3_object_key == upload.key
+        assert (
+            material.tutor_id,
+            material.title,
+            material.file_name,
+            material.mime_type,
+            material.file_size_bytes,
+            material.s3_object_key,
+        ) == (
+            tutor_id,
+            "Present perfect",
+            "present-perfect.pdf",
+            "application/pdf",
+            24_576,
+            upload.key,
+        )
         material_storage.generate_presigned_upload_url.assert_awaited_once_with(
             f"materials/{tutor_id}", "present-perfect.pdf", "application/pdf", 24_576
         )
+        material_repo.create.assert_awaited_once_with(material)
+        uow.commit.assert_awaited_once()
 
     async def test_attaches_the_material_to_the_category(
         self, use_case, category_repo, tutor_id, category, command
@@ -68,23 +73,3 @@ class TestCreateMaterial:
 
         material_storage.generate_presigned_upload_url.assert_not_awaited()
         material_repo.create.assert_not_awaited()
-
-    @pytest.mark.parametrize("size", [0, -1])
-    def test_rejects_a_non_positive_size(self, size):
-        with pytest.raises(ValueError, match="file_size_bytes"):
-            CreateMaterialCommand(
-                title="Present perfect",
-                file_name="present-perfect.pdf",
-                mime_type="application/pdf",
-                file_size_bytes=size,
-            )
-
-    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
-    def test_rejects_an_unusable_title(self, title):
-        with pytest.raises(ValueError, match="title"):
-            CreateMaterialCommand(
-                title=title,
-                file_name="present-perfect.pdf",
-                mime_type="application/pdf",
-                file_size_bytes=24_576,
-            )

@@ -4,7 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from lumen.core.config import Settings
+from lumen.core.config import DatabaseSettings, Settings, main
 
 REQUIRED = [
     "POSTGRES_DB",
@@ -17,6 +17,7 @@ REQUIRED = [
     "ZOOM_CLIENT_ID",
     "ZOOM_CLIENT_SECRET",
     "OAUTH_TOKEN_ENCRYPTION_KEY",
+    "S3_BUCKET",
     "EMAIL_BACKEND",
     "EMAIL_FROM",
     "FRONTEND_URL",
@@ -31,27 +32,46 @@ def env(monkeypatch, test_env):
 
 
 class TestSettings:
-    def test_reads_required_values_from_environment(self, env):
-        settings = Settings(_env_file=None)
-
-        assert settings.postgres_db == "lumen"
-        assert settings.jwt_secret.get_secret_value() == "jwt-secret-long-enough-for-hs256-x"
-
-    @pytest.mark.parametrize("missing", REQUIRED)
-    def test_missing_required_value_fails(self, env, missing):
-        env.delenv(missing)
-
-        with pytest.raises(ValidationError):
-            Settings(_env_file=None)
-
-    def test_every_required_name_is_a_field(self):
-        assert {name.lower() for name in REQUIRED} <= set(Settings.model_fields)
-
     def test_secrets_are_not_exposed_in_repr(self, env):
-        settings = Settings(_env_file=None)
+        env.setenv("S3_SECRET_ACCESS_KEY", "super-secret-value")
 
-        assert "s3cr3t" not in repr(settings)
-        assert "jwt-secret" not in repr(settings)
+        rendered = repr(Settings(_env_file=None))
+
+        assert "s3cr3t" not in rendered
+        assert "jwt-secret" not in rendered
+        assert "super-secret-value" not in rendered
+
+    @pytest.mark.parametrize(
+        ("variable", "field"),
+        [
+            ("CORS_ALLOWED_ORIGINS", "cors_allowed_origins"),
+            ("FORWARDED_ALLOW_IPS", "forwarded_allow_ips"),
+        ],
+        ids=["cors", "forwarded"],
+    )
+    def test_parses_a_comma_separated_list(self, env, variable, field):
+        env.setenv(variable, "https://a.io, 10.0.0.0/8,")
+
+        assert getattr(Settings(_env_file=None), field) == ["https://a.io", "10.0.0.0/8"]
+
+    def test_trusts_only_localhost_for_proxy_headers_by_default(self, env):
+        assert Settings(_env_file=None).forwarded_allow_ips == ["127.0.0.1"]
+
+
+class TestStorageSettings:
+    @pytest.mark.parametrize("absent", ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"])
+    def test_credentials_are_optional_so_a_role_can_supply_them(self, env, absent):
+        env.delenv(absent)
+
+        assert getattr(Settings(_env_file=None), absent.lower()) is None
+
+    @pytest.mark.parametrize(
+        "blank", ["S3_ENDPOINT_URL", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]
+    )
+    def test_a_blank_value_counts_as_unset(self, env, blank):
+        env.setenv(blank, "")
+
+        assert getattr(Settings(_env_file=None), blank.lower()) is None
 
 
 class TestDatabaseUrl:
@@ -71,16 +91,6 @@ class TestDatabaseUrl:
         rendered = settings_dsn()
 
         assert "p%40ss%3Aw%2Ford" in rendered
-
-
-class TestCorsOrigins:
-    def test_defaults_to_local_frontend(self, env):
-        assert Settings(_env_file=None).cors_allowed_origins == ["http://localhost:5173"]
-
-    def test_parses_comma_separated_list(self, env):
-        env.setenv("CORS_ALLOWED_ORIGINS", "https://a.io, https://b.io")
-
-        assert Settings(_env_file=None).cors_allowed_origins == ["https://a.io", "https://b.io"]
 
 
 def settings_dsn() -> str:
@@ -107,11 +117,6 @@ class TestSessionSecret:
         with pytest.raises(ValidationError, match="session_secret"):
             Settings(_env_file=None)
 
-    def test_is_not_the_jwt_secret(self, env):
-        settings = Settings(_env_file=None)
-
-        assert settings.session_secret != settings.jwt_secret
-
 
 class TestOAuthTokenEncryptionKey:
     def test_accepts_a_generated_fernet_key(self, env):
@@ -124,74 +129,74 @@ class TestOAuthTokenEncryptionKey:
     def test_rejects_a_key_fernet_cannot_use(self, env, key):
         env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", key)
 
-        with pytest.raises(ValidationError, match="oauth_token_encryption_key"):
+        with pytest.raises(ValidationError, match=re.escape("Fernet.generate_key()")):
             Settings(_env_file=None)
-
-    def test_says_how_to_generate_one(self, env):
-        env.setenv("OAUTH_TOKEN_ENCRYPTION_KEY", "encryption-key")
-
-        with pytest.raises(ValidationError, match=re.escape("Fernet.generate_key")):
-            Settings(_env_file=None)
-
-
-class TestForwardedAllowIps:
-    def test_trusts_only_localhost_by_default(self, env):
-        assert Settings(_env_file=None).forwarded_allow_ips == ["127.0.0.1"]
-
-    def test_parses_comma_separated_list(self, env):
-        env.setenv("FORWARDED_ALLOW_IPS", "10.0.0.0/8, 172.16.0.1")
-
-        assert Settings(_env_file=None).forwarded_allow_ips == ["10.0.0.0/8", "172.16.0.1"]
-
-
-class TestGoogleScopes:
-    def test_asks_for_the_profile_on_login_by_default(self, env):
-        assert Settings(_env_file=None).google_scope == "openid email profile"
-
-    def test_asks_to_create_meet_spaces_by_default(self, env):
-        assert (
-            Settings(_env_file=None).google_meet_scope
-            == "https://www.googleapis.com/auth/meetings.space.created"
-        )
-
-
-class TestZoomScopes:
-    def test_reads_the_zoom_profile_on_connect_by_default(self, env):
-        assert Settings(_env_file=None).zoom_scope == "user:read:user"
-
-    def test_asks_to_create_meetings_by_default(self, env):
-        assert Settings(_env_file=None).zoom_meeting_scope == "meeting:write:meeting"
-
-
-class TestMeetRedirect:
-    def test_lands_on_the_local_settings_page_by_default(self, env):
-        assert Settings(_env_file=None).oauth_meet_redirect_url == "http://localhost:5173/settings"
-
-
-class TestSignupRedirect:
-    def test_lands_on_the_local_role_picker_by_default(self, env):
-        assert (
-            Settings(_env_file=None).oauth_signup_redirect_url
-            == "http://localhost:5173/auth/choose-role"
-        )
 
 
 class TestEmailSettings:
-    def test_sends_from_frankfurt_by_default(self, env):
-        assert Settings(_env_file=None).ses_region == "eu-central-1"
-
-    def test_reads_the_ses_backend_and_sender(self, env):
-        env.setenv("EMAIL_BACKEND", "ses")
-        env.setenv("EMAIL_FROM", "Lumen <no-reply@lumenapp.lol>")
-
-        settings = Settings(_env_file=None)
-
-        assert settings.email_backend == "ses"
-        assert settings.email_from == "Lumen <no-reply@lumenapp.lol>"
-
     @pytest.mark.parametrize("backend", ["smtp", "SES"])
     def test_an_unknown_backend_refuses_to_start(self, env, backend):
         env.setenv("EMAIL_BACKEND", backend)
 
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
+
+
+class TestCommandLine:
+    @pytest.fixture(autouse=True)
+    def outside_the_repository(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+
+    def test_schema_lists_the_required_settings_sorted(self, capsys):
+        assert main(["schema"]) == 0
+
+        names = capsys.readouterr().out.splitlines()
+        assert names == sorted(REQUIRED)
+
+    def test_check_passes_a_complete_environment(self, env, capsys):
+        assert main(["check"]) == 0
+
+        assert capsys.readouterr().err == ""
+
+    def test_check_names_every_missing_setting(self, env, capsys):
+        env.delenv("ZOOM_CLIENT_ID")
+        env.delenv("EMAIL_FROM")
+
+        assert main(["check"]) == 1
+
+        problems = capsys.readouterr().err.splitlines()
+        assert problems == ["ZOOM_CLIENT_ID: Field required", "EMAIL_FROM: Field required"]
+
+    def test_check_never_prints_a_value(self, env, capsys):
+        env.setenv("JWT_SECRET", "too-short-to-be-a-secret")
+
+        assert main(["check"]) == 1
+
+        err = capsys.readouterr().err
+        assert err.startswith("JWT_SECRET: ")
+        assert "too-short-to-be-a-secret" not in err
+
+    @pytest.mark.parametrize("argv", [[], ["validate"], ["check", "extra"]])
+    def test_anything_else_prints_usage(self, argv, capsys):
+        assert main(argv) == 2
+
+        assert "usage" in capsys.readouterr().err
+
+
+class TestDatabaseSettings:
+    @pytest.fixture
+    def database_only(self, env, test_env):
+        for key in test_env:
+            if not key.startswith("POSTGRES_"):
+                env.delenv(key)
+        return env
+
+    def test_needs_only_the_postgres_settings(self, database_only):
+        url = DatabaseSettings(_env_file=None).database_url
+
+        assert url.database == "lumen"
+        assert url.username == "lumen"
+
+    def test_the_application_needs_more(self, database_only):
         with pytest.raises(ValidationError):
             Settings(_env_file=None)

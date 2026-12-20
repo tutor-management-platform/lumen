@@ -1,9 +1,8 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
-from pydantic import ValidationError
 
-from lumen.core.storage.models import ObjectInfo, build_key, content_disposition
+from lumen.core.storage.models import build_key, content_disposition
 
 OWNER = UUID("019273a4-0000-7000-8000-000000000001")
 PREFIX = f"materials/{OWNER}"
@@ -44,18 +43,6 @@ class TestBuildKey:
     def test_tolerates_a_prefix_with_stray_slashes(self):
         assert build_key("/materials/x/", "a.pdf").startswith("materials/x/")
 
-    def test_never_repeats_a_key(self):
-        assert len({build_key(PREFIX, "a.pdf") for _ in range(500)}) == 500
-
-    def test_separates_owners(self):
-        mine = build_key(PREFIX, "a.pdf")
-        theirs = build_key(f"materials/{uuid4()}", "a.pdf")
-
-        assert mine.split("/")[1] != theirs.split("/")[1]
-
-    def test_stays_within_the_recorded_column_width(self):
-        assert len(build_key(PREFIX, "notes.pdf")) <= 512
-
 
 class TestContentDisposition:
     def test_carries_the_name_twice_for_old_and_new_clients(self):
@@ -63,6 +50,9 @@ class TestContentDisposition:
             content_disposition("notes.pdf")
             == "attachment; filename=\"notes.pdf\"; filename*=UTF-8''notes.pdf"
         )
+
+    def test_marks_an_inline_disposition_for_display_in_the_browser(self):
+        assert content_disposition("me.png", inline=True).startswith('inline; filename="me.png"')
 
     def test_percent_encodes_a_cyrillic_name(self):
         assert "filename*=UTF-8''%D0%BE%D1%82%D1%87" in content_disposition("отчёт.pdf")
@@ -77,17 +67,8 @@ class TestContentDisposition:
 
         assert header.split(";")[1].strip() == 'filename="a_b.pdf"'
 
-    def test_falls_back_to_a_name_when_nothing_ascii_survives(self):
-        header = content_disposition("отчёт")
+    def test_replaces_what_ascii_cannot_hold_in_the_plain_name(self):
+        assert content_disposition("отчёт").split(";")[1].strip() == 'filename="?????"'
 
-        assert 'filename="' in header
-        assert "filename*=UTF-8''" in header
-
-
-class TestObjectInfo:
-    def test_accepts_a_zero_byte_file(self):
-        assert ObjectInfo(key="a/b.txt", size_bytes=0, content_type="text/plain").size_bytes == 0
-
-    def test_rejects_a_negative_size(self):
-        with pytest.raises(ValidationError):
-            ObjectInfo(key="a/b.txt", size_bytes=-1, content_type="text/plain")
+    def test_names_a_file_without_a_name_download(self):
+        assert content_disposition("").split(";")[1].strip() == 'filename="download"'

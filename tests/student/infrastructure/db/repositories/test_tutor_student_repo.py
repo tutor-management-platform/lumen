@@ -36,31 +36,16 @@ async def stored_roster(roster, make_entry, stored_users):
 
 
 class TestSave:
-    async def test_round_trips_a_new_entry(self, roster, make_entry):
+    @pytest.mark.parametrize("filled", [True, False], ids=["every-field", "price-empty"])
+    async def test_round_trips_an_entry(self, roster, make_entry, filled):
         entry = make_entry()
+        if filled:
+            entry.update(notes="Prefers evenings", custom_lesson_price=PRICE)
+            entry.archive()
 
         await roster.create(entry)
 
-        assert await roster.get_by_id(entry.id) == entry
-
-    async def test_round_trips_every_field(self, roster, make_entry):
-        entry = make_entry()
-        entry.update(notes="Prefers evenings", custom_lesson_price=PRICE)
-        entry.archive()
-
-        await roster.create(entry)
-        loaded = await roster.get_by_id(entry.id)
-
-        assert loaded.notes == "Prefers evenings"
-        assert loaded.custom_lesson_price == PRICE
-        assert loaded.status is StudentStatus.ARCHIVED
-
-    async def test_keeps_a_missing_price_empty(self, roster, make_entry):
-        entry = make_entry()
-
-        await roster.create(entry)
-
-        assert (await roster.get_by_id(entry.id)).custom_lesson_price is None
+        assert (await roster.get_by_id(entry.id)).model_dump() == entry.model_dump()
 
     async def test_updates_an_existing_entry_instead_of_inserting(
         self, roster, make_entry, tutor_id
@@ -124,14 +109,13 @@ class TestListByTutor:
 
 class TestCountByTutor:
     async def test_counts_the_matching_rows(self, roster, make_entry, tutor_id):
+        empty = await roster.count_by_tutor(tutor_id, None)
         await roster.create(make_entry())
 
+        assert empty == 0
         assert await roster.count_by_tutor(tutor_id, None) == 1
         assert await roster.count_by_tutor(tutor_id, StudentStatus.ACTIVE) == 1
         assert await roster.count_by_tutor(tutor_id, StudentStatus.ARCHIVED) == 0
-
-    async def test_counts_zero_for_an_empty_roster(self, roster, tutor_id):
-        assert await roster.count_by_tutor(tutor_id, None) == 0
 
     async def test_ignores_the_paging_window(self, roster, stored_roster, tutor_id):
         assert await roster.count_by_tutor(tutor_id, None) == 3

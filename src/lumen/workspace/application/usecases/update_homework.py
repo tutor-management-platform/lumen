@@ -22,11 +22,11 @@ class UpdateHomeworkUseCase:
     ) -> None:
         homework = await self.homework_repo.get_by_id(homework_id)
         if not homework:
-            raise ResourceNotFoundError("Homework not found", identifier=str(homework_id))
+            raise ResourceNotFoundError("Homework", homework_id)
 
         workspace = await self.workspace_repo.get_by_id(homework.workspace_id)
         if not workspace or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Homework not found", identifier=str(homework_id))
+            raise ResourceNotFoundError("Homework", homework_id)
 
         homework.update(
             title=command.title,

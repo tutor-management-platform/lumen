@@ -20,11 +20,6 @@ def use_case(lesson_repo) -> GetLessonsUseCase:
 
 
 class TestGetLessons:
-    async def test_asks_the_repository_for_the_range(self, use_case, lesson_repo, tutor_id):
-        await use_case(tutor_id, START, END)
-
-        lesson_repo.list_in_range.assert_awaited_once_with(tutor_id, START, END, None, None)
-
     async def test_passes_the_filters_through(self, use_case, lesson_repo, tutor_id):
         workspace_id = WorkspaceId(uuid4())
 
@@ -39,15 +34,12 @@ class TestGetLessons:
 
         lesson_repo.list_in_range.assert_awaited_once()
 
-    async def test_rejects_a_reversed_range(self, use_case, lesson_repo, tutor_id):
+    @pytest.mark.parametrize("end", [START - timedelta(days=1), START], ids=["reversed", "empty"])
+    async def test_rejects_a_range_that_does_not_move_forward(
+        self, use_case, lesson_repo, tutor_id, end
+    ):
         with pytest.raises(InvalidInputError):
-            await use_case(tutor_id, END, START)
-
-        lesson_repo.list_in_range.assert_not_awaited()
-
-    async def test_rejects_an_empty_range(self, use_case, lesson_repo, tutor_id):
-        with pytest.raises(InvalidInputError):
-            await use_case(tutor_id, START, START)
+            await use_case(tutor_id, START, end)
 
         lesson_repo.list_in_range.assert_not_awaited()
 

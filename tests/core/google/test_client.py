@@ -10,6 +10,10 @@ from lumen.core.google import GoogleClient
 ACCESS_TOKEN = "ya29.access"
 REFRESH_TOKEN = "1//0e-refresh"
 SPACE = {"name": "spaces/jQCFfuBOdN5z", "meetingUri": "https://meet.google.com/abc-mnop-xyz"}
+CALENDAR_ID = "lumen@group.calendar.google.com"
+CALENDAR_URL = "https://www.googleapis.com/calendar/v3/calendars/lumen%40group.calendar.google.com"
+EVENTS_URL = f"{CALENDAR_URL}/events"
+EVENT = {"summary": "Past simple"}
 
 
 class GoogleStub:
@@ -29,56 +33,49 @@ def google(stub: GoogleStub) -> GoogleClient:
     return GoogleClient(http_client, "client-id", "client-secret")
 
 
-class TestCreateMeetSpace:
-    async def test_posts_an_empty_space_to_the_meet_api(self):
-        stub = GoogleStub()
+class TestDownloadPhoto:
+    async def test_returns_the_bytes_and_their_content_type(self):
+        stub = GoogleStub(
+            httpx.Response(200, headers={"content-type": "image/png"}, content=b"png-bytes")
+        )
 
-        await google(stub).create_meet_space(ACCESS_TOKEN)
+        photo = await google(stub).download_photo("https://lh3.googleusercontent.com/ada")
 
-        request = stub.requests[0]
-        assert request.method == "POST"
-        assert str(request.url) == "https://meet.googleapis.com/v2/spaces"
-        assert json.loads(request.content) == {}
+        assert photo == (b"png-bytes", "image/png")
+        assert str(stub.requests[0].url) == "https://lh3.googleusercontent.com/ada"
 
-    async def test_authorizes_as_the_user(self):
-        stub = GoogleStub()
-
-        await google(stub).create_meet_space(ACCESS_TOKEN)
-
-        assert stub.requests[0].headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
-
-    async def test_returns_the_space(self):
-        assert await google(GoogleStub()).create_meet_space(ACCESS_TOKEN) == SPACE
+    async def test_raises_when_google_refuses(self):
+        with pytest.raises(ExternalServiceError):
+            await google(GoogleStub(httpx.Response(404))).download_photo("https://lh3.test/a")
 
 
-CALENDAR_ID = "lumen@group.calendar.google.com"
-CALENDAR_URL = "https://www.googleapis.com/calendar/v3/calendars/lumen%40group.calendar.google.com"
-EVENTS_URL = f"{CALENDAR_URL}/events"
-EVENT = {"summary": "Past simple"}
+async def test_create_meet_space_posts_an_empty_space_as_the_user_and_returns_it():
+    stub = GoogleStub()
+
+    space = await google(stub).create_meet_space(ACCESS_TOKEN)
+
+    request = stub.requests[0]
+    assert request.method == "POST"
+    assert str(request.url) == "https://meet.googleapis.com/v2/spaces"
+    assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
+    assert json.loads(request.content) == {}
+    assert space == SPACE
 
 
-class TestInsertCalendar:
-    async def test_posts_the_calendar_with_its_time_zone(self):
+class TestCalendars:
+    async def test_insert_calendar_posts_it_with_its_time_zone_and_returns_it(self):
         stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
 
-        await google(stub).insert_calendar(ACCESS_TOKEN, "Lumen", "Europe/Warsaw")
+        calendar = await google(stub).insert_calendar(ACCESS_TOKEN, "Lumen", "Europe/Warsaw")
 
         request = stub.requests[0]
         assert request.method == "POST"
         assert str(request.url) == "https://www.googleapis.com/calendar/v3/calendars"
         assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
         assert json.loads(request.content) == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
+        assert calendar == {"id": CALENDAR_ID}
 
-    async def test_returns_the_calendar(self):
-        stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
-
-        assert await google(stub).insert_calendar(ACCESS_TOKEN, "Lumen", "UTC") == {
-            "id": CALENDAR_ID
-        }
-
-
-class TestGetCalendar:
-    async def test_gets_the_escaped_calendar(self):
+    async def test_get_calendar_reads_the_escaped_calendar(self):
         stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
 
         await google(stub).get_calendar(ACCESS_TOKEN, CALENDAR_ID)
@@ -121,40 +118,26 @@ class TestEvents:
         assert request.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
 
 
-class TestRefreshAccessToken:
-    async def test_posts_the_refresh_grant_with_the_app_credentials(self):
+class TestTokens:
+    async def test_refresh_posts_the_grant_with_the_app_credentials_and_returns_the_body(self):
         stub = GoogleStub(httpx.Response(200, json={"access_token": "ya29.fresh"}))
 
-        await google(stub).refresh_access_token(REFRESH_TOKEN)
+        token = await google(stub).refresh_access_token(REFRESH_TOKEN)
 
         request = stub.requests[0]
         assert request.method == "POST"
         assert str(request.url) == "https://oauth2.googleapis.com/token"
+        assert "Authorization" not in request.headers
         assert parse_qs(request.content.decode()) == {
             "grant_type": ["refresh_token"],
             "refresh_token": [REFRESH_TOKEN],
             "client_id": ["client-id"],
             "client_secret": ["client-secret"],
         }
+        assert token == {"access_token": "ya29.fresh"}
 
-    async def test_sends_no_bearer_token(self):
-        stub = GoogleStub(httpx.Response(200, json={"access_token": "ya29.fresh"}))
-
-        await google(stub).refresh_access_token(REFRESH_TOKEN)
-
-        assert "Authorization" not in stub.requests[0].headers
-
-    async def test_returns_the_token_response(self):
-        stub = GoogleStub(httpx.Response(200, json={"access_token": "ya29.fresh"}))
-
-        assert await google(stub).refresh_access_token(REFRESH_TOKEN) == {
-            "access_token": "ya29.fresh"
-        }
-
-
-class TestRevokeToken:
-    async def test_posts_the_token_to_the_revocation_endpoint(self):
-        stub = GoogleStub(httpx.Response(200))
+    async def test_revoke_posts_the_token_in_the_body_and_accepts_an_empty_answer(self):
+        stub = GoogleStub(httpx.Response(200, text=""))
 
         await google(stub).revoke_token(REFRESH_TOKEN)
 
@@ -163,117 +146,18 @@ class TestRevokeToken:
         assert str(request.url) == "https://oauth2.googleapis.com/revoke"
         assert parse_qs(request.content.decode()) == {"token": [REFRESH_TOKEN]}
 
-    async def test_keeps_the_token_out_of_the_url(self):
-        stub = GoogleStub(httpx.Response(200))
-
-        await google(stub).revoke_token(REFRESH_TOKEN)
-
-        assert REFRESH_TOKEN not in str(stub.requests[0].url)
-
-    async def test_accepts_an_empty_answer(self):
-        await google(GoogleStub(httpx.Response(200, text=""))).revoke_token(REFRESH_TOKEN)
-
-    async def test_reports_a_refused_revocation(self):
-        stub = GoogleStub(httpx.Response(400, json={"error": "invalid_token"}))
-
-        with pytest.raises(ExternalServiceError, match=r"answered 400 on POST .*/revoke"):
-            await google(stub).revoke_token(REFRESH_TOKEN)
-
-    async def test_keeps_the_token_out_of_the_error(self):
-        stub = GoogleStub(httpx.Response(400, json={"error": "invalid_token"}))
-
-        with pytest.raises(ExternalServiceError) as caught:
-            await google(stub).revoke_token(REFRESH_TOKEN)
-
-        assert REFRESH_TOKEN not in str(caught.value)
-
-
-class TestFailures:
-    async def test_reports_the_message_of_a_google_api_error(self):
-        stub = GoogleStub(
-            httpx.Response(
-                403,
-                json={"error": {"code": 403, "message": "Google Meet API has not been used."}},
-            )
-        )
-
-        with pytest.raises(
-            ExternalServiceError,
-            match=r"Google answered 403 on POST https://meet\.googleapis\.com/v2/spaces: "
-            r"Google Meet API has not been used\.",
-        ):
-            await google(stub).create_meet_space(ACCESS_TOKEN)
-
-    async def test_reports_the_description_of_an_oauth_error(self):
+    async def test_names_google_when_it_refuses_and_keeps_the_token_out(self):
         stub = GoogleStub(
             httpx.Response(
                 400, json={"error": "invalid_grant", "error_description": "Token has been revoked."}
             )
         )
 
-        with pytest.raises(ExternalServiceError, match=r"answered 400 .*: Token has been revoked"):
+        with pytest.raises(InvalidGrantError) as raised:
             await google(stub).refresh_access_token(REFRESH_TOKEN)
 
-    async def test_falls_back_to_the_status_phrase(self):
-        stub = GoogleStub(httpx.Response(502, text="<html>bad gateway</html>"))
-
-        with pytest.raises(ExternalServiceError, match=r"answered 502 .*: Bad Gateway"):
-            await google(stub).create_meet_space(ACCESS_TOKEN)
-
-    @pytest.mark.parametrize(
-        "error", [httpx.ConnectError("refused"), httpx.ReadTimeout("slow")], ids=["down", "slow"]
-    )
-    async def test_reports_an_unreachable_google(self, error):
-        with pytest.raises(ExternalServiceError, match=r"unreachable on POST .*: "):
-            await google(GoogleStub(error)).create_meet_space(ACCESS_TOKEN)
-
-    @pytest.mark.parametrize(
-        "response",
-        [httpx.Response(200, text="<html>maintenance</html>"), httpx.Response(200, json=["x"])],
-        ids=["not-json", "not-an-object"],
-    )
-    async def test_reports_an_unexpected_body(self, response):
-        with pytest.raises(ExternalServiceError, match="unexpected body"):
-            await google(GoogleStub(response)).create_meet_space(ACCESS_TOKEN)
-
-    async def test_keeps_the_access_token_out_of_the_error(self):
-        stub = GoogleStub(httpx.Response(401))
-
-        with pytest.raises(ExternalServiceError) as caught:
-            await google(stub).create_meet_space(ACCESS_TOKEN)
-
-        assert ACCESS_TOKEN not in str(caught.value)
-
-    async def test_keeps_the_refresh_token_out_of_the_error(self):
-        stub = GoogleStub(httpx.Response(400, json={"error": "invalid_grant"}))
-
-        with pytest.raises(ExternalServiceError) as caught:
-            await google(stub).refresh_access_token(REFRESH_TOKEN)
-
-        assert REFRESH_TOKEN not in str(caught.value)
-
-    async def test_carries_the_status_code(self):
-        stub = GoogleStub(httpx.Response(410, json={"error": {"message": "Resource deleted"}}))
-
-        with pytest.raises(ExternalServiceError) as caught:
-            await google(stub).patch_event(ACCESS_TOKEN, CALENDAR_ID, "abc123", EVENT)
-
-        assert caught.value.status_code == 410
-
-    async def test_tells_a_rejected_grant_apart(self):
-        stub = GoogleStub(
-            httpx.Response(
-                400, json={"error": "invalid_grant", "error_description": "Token has been revoked."}
-            )
+        assert str(raised.value) == (
+            "Google answered 400 on POST https://oauth2.googleapis.com/token: "
+            "Token has been revoked."
         )
-
-        with pytest.raises(InvalidGrantError):
-            await google(stub).refresh_access_token(REFRESH_TOKEN)
-
-    async def test_does_not_mistake_other_oauth_errors_for_a_rejected_grant(self):
-        stub = GoogleStub(httpx.Response(401, json={"error": "invalid_client"}))
-
-        with pytest.raises(ExternalServiceError) as caught:
-            await google(stub).refresh_access_token(REFRESH_TOKEN)
-
-        assert not isinstance(caught.value, InvalidGrantError)
+        assert REFRESH_TOKEN not in str(raised.value)

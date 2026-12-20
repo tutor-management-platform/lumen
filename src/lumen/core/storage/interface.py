@@ -18,7 +18,17 @@ class FileStorage(Protocol):
 
     @abstractmethod
     async def generate_presigned_download_url(
-        self, key: str, filename: str, expires_in: timedelta | None = None
+        self,
+        key: str,
+        filename: str,
+        expires_in: timedelta | None = None,
+        *,
+        inline: bool = False,
+    ) -> str: ...
+
+    @abstractmethod
+    async def put_object(
+        self, prefix: str, filename: str, content_type: str, data: bytes
     ) -> str: ...
 
     @abstractmethod

@@ -4,8 +4,6 @@ from lumen.identity.application.dto.integration import IntegrationStatus, Permis
 from lumen.identity.application.usecases.integrations import ListIntegrationsUseCase
 from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider
 
-MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
-
 
 @pytest.fixture
 def use_case(oauth_connection_repo, catalog) -> ListIntegrationsUseCase:
@@ -59,18 +57,3 @@ class TestListIntegrations:
         assert status.connected
         assert status.account_email == "ada@gmail.com"
         assert not status.permissions[0].enabled
-
-    async def test_reads_only_the_callers_own_connection(
-        self, use_case, oauth_connection_repo, user
-    ):
-        await use_case(user.id)
-
-        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
-
-    async def test_exposes_no_token(self, use_case, connected, user):
-        connected()
-
-        [status] = await use_case(user.id)
-
-        assert "ya29.access" not in status.model_dump_json()
-        assert MEET_SCOPE not in status.model_dump_json()

@@ -14,16 +14,25 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
+from testcontainers.core.container import Reaper
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.email import EmailMessage, EmailSender
-from lumen.core.email.deps import get_email_sender
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
+from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
+from lumen.identity.infrastructure.security import password_hasher
+from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
+from lumen.shared.domain.ids import UserId
+from lumen.student.domain.entities import TutorStudent
+from lumen.student.infrastructure.db.repositories.tutor_student_repo import (
+    SqlAlchemyTutorStudentRepository,
+)
+from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,15 +56,23 @@ TEST_ENV = {
     "OUTBOX_RELAY_ENABLED": "false",
 }
 
-CONTAINER_FIXTURES = frozenset(
-    {"postgres", "redis", "database_env", "alembic", "session", "client"}
-)
+CONTAINER_FIXTURES = frozenset({"postgres", "redis"})
 
 
 def pytest_collection_modifyitems(items):
     for item in items:
         if CONTAINER_FIXTURES & set(getattr(item, "fixturenames", ())):
             item.add_marker("integration")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def cheap_password_hashing() -> Iterator[None]:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(password_hasher, "MEMORY_COST", 8)
+        patch.setattr(password_hasher, "TIME_COST", 1)
+        password_hasher._dummy_hash.cache_clear()
+        yield
+    password_hasher._dummy_hash.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -77,13 +94,24 @@ def settings(monkeypatch) -> Settings:
 
 
 @pytest.fixture(scope="session")
-def postgres() -> Iterator[PostgresContainer]:
+def reaper() -> None:
+    for _ in range(2):
+        try:
+            Reaper.get_instance()
+            return
+        except ConnectionError:
+            Reaper.delete_instance()
+    Reaper.get_instance()
+
+
+@pytest.fixture(scope="session")
+def postgres(reaper) -> Iterator[PostgresContainer]:
     with PostgresContainer("postgres:17-alpine") as container:
         yield container
 
 
 @pytest.fixture(scope="session")
-def redis() -> Iterator[RedisContainer]:
+def redis(reaper) -> Iterator[RedisContainer]:
     with RedisContainer("redis:7-alpine") as container:
         yield container
 
@@ -118,28 +146,37 @@ def database_env(postgres: PostgresContainer) -> dict[str, str]:
     )
 
 
+def run_alembic(
+    env: dict[str, str], *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "alembic", *args],
+        cwd=PROJECT_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check and result.returncode:
+        pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
+    return result
+
+
+@pytest.fixture(scope="session")
+def migrated_database(database_env: dict[str, str]) -> None:
+    run_alembic(database_env, "upgrade", "head")
+
+
 @pytest.fixture
 def alembic(database_env: dict[str, str]):
-    def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        result = subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "alembic", *args],
-            cwd=PROJECT_ROOT,
-            env=database_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if check and result.returncode:
-            pytest.fail(f"alembic {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
-        return result
+    def run(*args: str, check: bool = True, **env: str) -> subprocess.CompletedProcess[str]:
+        return run_alembic(database_env | env, *args, check=check)
 
     return run
 
 
 @pytest.fixture
-async def session(alembic, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
-    alembic("upgrade", "head")
-
+async def session(migrated_database, database_env: dict[str, str]) -> AsyncIterator[AsyncSession]:
     url = sa.URL.create(
         drivername="postgresql+asyncpg",
         username=database_env["POSTGRES_USER"],
@@ -172,8 +209,6 @@ DATABASE_KEYS = (
 
 def _clear_caches() -> None:
     get_settings.cache_clear()
-    get_engine.cache_clear()
-    get_session_factory.cache_clear()
 
 
 class FakeFileStorage(FileStorage):
@@ -203,9 +238,19 @@ class FakeFileStorage(FileStorage):
         )
 
     async def generate_presigned_download_url(
-        self, key: str, filename: str, expires_in: timedelta | None = None
+        self,
+        key: str,
+        filename: str,
+        expires_in: timedelta | None = None,
+        *,
+        inline: bool = False,
     ) -> str:
         return f"https://storage.test/{key}?signature=download"
+
+    async def put_object(self, prefix: str, filename: str, content_type: str, data: bytes) -> str:
+        key = build_key(prefix, filename)
+        self.stored[key] = ObjectInfo(key=key, size_bytes=len(data), content_type=content_type)
+        return key
 
     async def get_object_info(self, key: str) -> ObjectInfo:
         if key not in self.stored:
@@ -229,11 +274,16 @@ class FakeEmailSender(EmailSender):
     def __init__(self) -> None:
         self.messages: list[EmailMessage] = []
         self.fail = False
+        self.relay: OutboxRelay | None = None
 
     async def send(self, message: EmailMessage) -> None:
         if self.fail:
             raise ExternalServiceError("MessageRejected")
         self.messages.append(message)
+
+    async def deliver(self) -> None:
+        assert self.relay is not None
+        await self.relay()
 
     def token_for(self, email: str) -> str:
         for message in reversed(self.messages):
@@ -270,6 +320,7 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
             "/api/students/invitations", json={"email": student["email"]}, headers=tutor_headers
         )
         assert invited.status_code == 202
+        await email_sender.deliver()
         token = email_sender.token_for(student["email"])
         accepted = await client.post(
             f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
@@ -281,11 +332,33 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
 
 
 @pytest.fixture
-def app(
-    alembic, database_env, test_env, monkeypatch, file_storage, email_sender, redis, redis_client
-) -> FastAPI:
-    alembic("upgrade", "head")
+def add_to_roster(client):
+    async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> str:
+        tutor_id = (await client.get("/api/users/me", headers=tutor_headers)).json()["id"]
+        async with get_session_factory()() as session:
+            student_id = await session.scalar(
+                sa.text('SELECT id FROM "user" WHERE email = :email'),
+                {"email": student["email"]},
+            )
+            entry = TutorStudent(tutor_id=UserId(tutor_id), student_id=UserId(student_id))
+            await SqlAlchemyTutorStudentRepository(session).create(entry)
+            await session.commit()
+        return str(entry.id)
 
+    return run
+
+
+@pytest.fixture
+def app(
+    migrated_database,
+    database_env,
+    test_env,
+    monkeypatch,
+    file_storage,
+    email_sender,
+    redis,
+    redis_client,
+) -> FastAPI:
     for key, value in test_env.items():
         monkeypatch.setenv(key, value)
     for key in DATABASE_KEYS:
@@ -295,7 +368,14 @@ def app(
     _clear_caches()
     app = create_app()
     app.dependency_overrides[get_file_storage] = lambda: file_storage
-    app.dependency_overrides[get_email_sender] = lambda: email_sender
+    email_sender.relay = OutboxRelay(
+        get_session_factory(),
+        {
+            **student_outbox_handlers(email_sender, get_settings()),
+            **identity_outbox_handlers(email_sender, get_settings()),
+        },
+        timedelta(minutes=5),
+    )
     return app
 
 
@@ -309,10 +389,8 @@ async def client(app) -> AsyncIterator[httpx.AsyncClient]:
         ) as api_client:
             yield api_client
 
-        engine = get_engine()
-        async with engine.begin() as connection:
+        async with get_engine().begin() as connection:
             await connection.execute(sa.text('TRUNCATE TABLE "user" CASCADE'))
-        await engine.dispose()
     finally:
         _clear_caches()
 

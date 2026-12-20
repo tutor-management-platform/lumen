@@ -30,13 +30,16 @@ def client_for(settings) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
-async def test_allows_the_configured_requests_per_window(settings):
+async def test_throttles_with_retry_after_in_the_error_shape(settings):
     async with client_for(settings) as client:
         statuses = [(await client.get("/limited")).status_code for _ in range(3)]
         response = await client.get("/limited")
 
+    retry_after = response.headers["retry-after"]
     assert statuses == [200, 200, 429]
-    assert 0 < int(response.headers["retry-after"]) <= 60
+    assert set(response.json()) == {"status", "message", "timestamp"}
+    assert response.json()["message"] == f"Too many requests, retry in {retry_after} seconds"
+    assert 0 < int(retry_after) <= 60
 
 
 async def test_counts_each_key_separately(settings):

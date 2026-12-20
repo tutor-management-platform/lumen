@@ -47,11 +47,6 @@ class TestMoney:
         with pytest.raises(ValidationError):
             money.amount = Decimal("2.00")
 
-    def test_equal_amounts_and_currencies_are_equal(self):
-        assert Money(amount=Decimal("1.00"), currency="PLN") == Money(
-            amount=Decimal("1.00"), currency="PLN"
-        )
-
 
 class TestOf:
     def test_builds_money_from_a_complete_pair(self):

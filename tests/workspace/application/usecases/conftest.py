@@ -16,6 +16,7 @@ from lumen.workspace.domain.interfaces.repositories import (
     HomeworkMaterialRepository,
     HomeworkSubmissionRepository,
 )
+from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
 
 
 def presigned(prefix: str, filename: str, *_args) -> PresignedUpload:
@@ -34,6 +35,13 @@ def storage() -> AsyncMock:
     storage.generate_presigned_download_url.return_value = "https://storage.test/download"
     storage.list_object_keys.return_value = []
     return storage
+
+
+@pytest.fixture
+def homework_repo(homework) -> AsyncMock:
+    repo = AsyncMock(spec=HomeworkRepository)
+    repo.get_by_id.return_value = homework
+    return repo
 
 
 @pytest.fixture

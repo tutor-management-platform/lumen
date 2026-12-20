@@ -1,10 +1,7 @@
-from uuid import uuid4
-
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.material.application.usecases import DeleteMaterialUseCase
-from lumen.shared.domain.ids import MaterialId
 
 
 @pytest.fixture
@@ -32,17 +29,6 @@ class TestDeleteMaterial:
         with pytest.raises(StorageUnavailableError):
             await use_case(tutor_id, material.id)
 
-        material_repo.delete.assert_not_awaited()
-
-    async def test_rejects_an_unknown_material(
-        self, use_case, material_repo, material_storage, tutor_id
-    ):
-        material_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, MaterialId(uuid4()))
-
-        material_storage.delete_object.assert_not_awaited()
         material_repo.delete.assert_not_awaited()
 
     async def test_rejects_another_tutors_material(

@@ -33,13 +33,20 @@ def command() -> CreateLessonCommand:
 
 
 class TestCreateLesson:
-    async def test_stores_a_scheduled_lesson(self, use_case, lesson_repo, uow, tutor_id, command):
+    async def test_stores_a_plain_scheduled_lesson(
+        self, use_case, lesson_repo, uow, tutor_id, command
+    ):
         created = await use_case(tutor_id, command)
 
         assert created.tutor_id == tutor_id
         assert created.scheduled_start == SCHEDULED_START
         assert created.duration_minutes == 60
         assert created.status is LessonStatus.SCHEDULED
+        assert created.workspace_id is None
+        assert created.price is None
+        assert created.meeting_url is None
+        assert created.meeting_platform is None
+        assert created.meeting_id is None
         lesson_repo.create.assert_awaited_once_with(created)
         uow.commit.assert_awaited_once()
 
@@ -50,92 +57,62 @@ class TestCreateLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, created.id)
 
-    async def test_leaves_a_standalone_lesson_unattached(self, use_case, tutor_id, command):
-        created = await use_case(tutor_id, command)
-
-        assert created.workspace_id is None
-        assert created.price is None
-
-    async def test_attaches_the_lesson_to_the_workspace(
-        self, use_case, tutor_id, workspace, command
-    ):
-        created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
-        )
-
-        assert created.workspace_id == workspace.id
-
-    async def test_keeps_the_optional_fields(self, use_case, tutor_id, command):
+    async def test_keeps_the_optional_fields(self, use_case, tutor_id, workspace, command):
         created = await use_case(
             tutor_id,
             command.model_copy(
                 update={
+                    "workspace_id": workspace.id,
                     "title": "Past simple",
                     "description": "Bring the workbook",
                     "meeting_url": "https://meet.lumen.io/abc",
-                    "price": PRICE,
                 }
             ),
         )
 
+        assert created.workspace_id == workspace.id
         assert created.title == "Past simple"
         assert created.description == "Bring the workbook"
         assert created.meeting_url == "https://meet.lumen.io/abc"
-        assert created.price == PRICE
 
-    async def test_falls_back_to_the_workspace_price(
-        self, use_case, tutor_id, workspace, workspace_repo, command
+    @pytest.mark.parametrize(
+        ("explicit", "workspace_price", "default_price", "expected", "asks_the_profile"),
+        [
+            (PRICE, None, DEFAULT_PRICE, PRICE, False),
+            (PRICE, WORKSPACE_PRICE, DEFAULT_PRICE, PRICE, False),
+            (None, WORKSPACE_PRICE, DEFAULT_PRICE, WORKSPACE_PRICE, False),
+            (None, None, DEFAULT_PRICE, DEFAULT_PRICE, True),
+            (None, None, None, None, True),
+        ],
+        ids=["explicit", "explicit-over-workspace", "workspace", "profile", "none"],
+    )
+    async def test_picks_the_lesson_price(
+        self,
+        use_case,
+        get_profile,
+        workspace_repo,
+        workspace,
+        tutor_id,
+        command,
+        explicit,
+        workspace_price,
+        default_price,
+        expected,
+        asks_the_profile,
     ):
         workspace_repo.get_by_id.return_value = workspace.model_copy(
-            update={"lesson_price": WORKSPACE_PRICE}
+            update={"lesson_price": workspace_price}
         )
-
-        created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
-        )
-
-        assert created.price == WORKSPACE_PRICE
-
-    async def test_prefers_an_explicit_price_over_the_workspace_one(
-        self, use_case, tutor_id, workspace, workspace_repo, command
-    ):
-        workspace_repo.get_by_id.return_value = workspace.model_copy(
-            update={"lesson_price": WORKSPACE_PRICE}
-        )
-
-        created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id, "price": PRICE})
-        )
-
-        assert created.price == PRICE
-
-    async def test_falls_back_to_the_default_price(
-        self, use_case, get_profile, tutor_id, workspace, command
-    ):
         get_profile.return_value = TutorProfile(
-            user_id=tutor_id, default_lesson_price=DEFAULT_PRICE
+            user_id=tutor_id, default_lesson_price=default_price
         )
 
         created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
+            tutor_id, command.model_copy(update={"workspace_id": workspace.id, "price": explicit})
         )
 
-        assert created.price == DEFAULT_PRICE
-        get_profile.assert_awaited_once_with(tutor_id)
-
-    async def test_prefers_the_workspace_price_over_the_default(
-        self, use_case, get_profile, workspace_repo, workspace, tutor_id, command
-    ):
-        workspace_repo.get_by_id.return_value = workspace.model_copy(
-            update={"lesson_price": WORKSPACE_PRICE}
-        )
-
-        created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id})
-        )
-
-        assert created.price == WORKSPACE_PRICE
-        get_profile.assert_not_awaited()
+        assert created.price == expected
+        assert get_profile.await_count == asks_the_profile
 
     async def test_leaves_the_price_empty_without_a_profile(
         self, use_case, get_profile, tutor_id, command
@@ -164,21 +141,9 @@ class TestCreateLesson:
 
         lesson_repo.create.assert_not_awaited()
 
-    @pytest.mark.parametrize("duration", [0, -30])
-    def test_rejects_a_non_positive_duration(self, duration):
+    def test_refuses_a_lesson_the_entity_would_refuse(self):
         with pytest.raises(ValueError, match="duration_minutes"):
-            CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=duration)
-
-    def test_rejects_a_naive_scheduled_start(self):
-        with pytest.raises(ValueError, match="scheduled_start"):
-            CreateLessonCommand(
-                scheduled_start=SCHEDULED_START.replace(tzinfo=None), duration_minutes=60
-            )
-
-    @pytest.mark.parametrize("title", ["", "   ", "x" * 256])
-    def test_rejects_an_unusable_title(self, title):
-        with pytest.raises(ValueError, match="title"):
-            CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=60, title=title)
+            CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=0)
 
 
 MEET = "https://meet.google.com/abc-mnop-xyz"
@@ -186,13 +151,6 @@ ZOOM = "https://us05web.zoom.us/j/85746065432?pwd=abc"
 
 
 class TestMeetingLink:
-    async def test_leaves_a_lesson_without_a_link_unlinked(self, use_case, tutor_id, command):
-        created = await use_case(tutor_id, command)
-
-        assert created.meeting_url is None
-        assert created.meeting_platform is None
-        assert created.meeting_id is None
-
     @pytest.mark.parametrize("blank", ["", "   "])
     async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, blank):
         created = await use_case(

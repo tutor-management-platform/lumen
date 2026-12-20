@@ -83,7 +83,7 @@ async def test_looks_the_students_up_in_one_call(
     await use_case(tutor_id, homework.id)
 
     tutor_student_repo.get_by_ids.assert_awaited_once_with([roster_entry.id])
-    user_repo.get_by_ids.assert_awaited_once()
+    user_repo.get_by_ids.assert_awaited_once_with([roster_entry.student_id])
 
 
 async def test_skips_the_lookups_for_an_empty_workspace(

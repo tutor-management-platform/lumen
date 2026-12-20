@@ -29,10 +29,7 @@ def connection(user) -> OAuthConnection:
 
 
 class TestScopes:
-    def test_names_the_scopes_of_a_permission(self, google):
-        assert google.scopes_of(IntegrationPermission.MEET) == (MEET_SCOPE,)
-
-    def test_refuses_a_permission_the_provider_does_not_offer(self, user):
+    def test_refuses_a_permission_the_provider_does_not_offer(self):
         bare = Integration(
             provider=OAuthProvider.GOOGLE, sign_in_scopes=("openid",), permissions={}
         )
@@ -55,24 +52,20 @@ class TestScopes:
 
 
 class TestEnabled:
-    def test_a_granted_permission_is_enabled(self, google, connection):
-        assert google.is_enabled(connection, IntegrationPermission.MEET)
+    @pytest.mark.parametrize(
+        ("state", "enabled"),
+        [("granted", [IntegrationPermission.MEET]), ("scope-dropped", []), ("no-connection", [])],
+        ids=["granted", "scope-dropped", "no-connection"],
+    )
+    def test_lists_the_permissions_whose_scopes_are_granted(
+        self, google, connection, state, enabled
+    ):
+        if state == "scope-dropped":
+            connection.drop_scopes([MEET_SCOPE])
 
-    def test_a_permission_without_its_scope_is_disabled(self, google, connection):
-        connection.drop_scopes([MEET_SCOPE])
-
-        assert not google.is_enabled(connection, IntegrationPermission.MEET)
-
-    def test_nothing_is_enabled_without_a_connection(self, google):
-        assert not google.is_enabled(None, IntegrationPermission.MEET)
-
-    def test_lists_the_enabled_permissions(self, google, connection):
-        assert google.enabled_permissions(connection) == [IntegrationPermission.MEET]
-
-    def test_lists_nothing_after_the_tokens_are_forgotten(self, google, connection):
-        connection.clear_tokens()
-
-        assert google.enabled_permissions(connection) == []
+        assert google.enabled_permissions(None if state == "no-connection" else connection) == (
+            enabled
+        )
 
 
 class TestCatalog:
@@ -83,47 +76,25 @@ class TestCatalog:
         with pytest.raises(ResourceNotFoundError):
             IntegrationCatalog([]).get(OAuthProvider.GOOGLE)
 
-    def test_iterates_in_the_order_given(self, google):
-        assert list(IntegrationCatalog([google])) == [google]
+    def test_builds_google_then_zoom_from_the_settings(self, settings):
+        catalog = IntegrationCatalog.build_integration_catalog(settings)
 
-
-class TestBuildIntegrationCatalog:
-    def test_google_signs_in_with_the_login_scopes(self, settings):
-        google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
-
-        assert google.sign_in_scopes == tuple(settings.google_scope.split())
-
-    def test_meet_asks_for_the_configured_scope(self, settings):
-        google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
-
-        assert google.scopes_of(IntegrationPermission.MEET) == (settings.google_meet_scope,)
-
-    def test_calendar_asks_for_the_configured_scope(self, settings):
-        google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
-
-        assert google.scopes_of(IntegrationPermission.CALENDAR) == (settings.google_calendar_scope,)
-
-    def test_google_offers_meet_and_calendar(self, settings):
-        google = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.GOOGLE)
-
-        assert list(google.permissions) == [
+        assert list(catalog) == [
+            Integration(
+                provider=OAuthProvider.GOOGLE,
+                sign_in_scopes=tuple(settings.google_scope.split()),
+                permissions={
+                    IntegrationPermission.MEET: (settings.google_meet_scope,),
+                    IntegrationPermission.CALENDAR: (settings.google_calendar_scope,),
+                },
+            ),
+            Integration(
+                provider=OAuthProvider.ZOOM,
+                sign_in_scopes=("user:read:user",),
+                permissions={IntegrationPermission.ZOOM_MEETING: (settings.zoom_meeting_scope,)},
+            ),
+        ]
+        assert list(catalog.get(OAuthProvider.GOOGLE).permissions) == [
             IntegrationPermission.MEET,
             IntegrationPermission.CALENDAR,
         ]
-
-    def test_zoom_reads_the_profile_when_connecting(self, settings):
-        zoom = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.ZOOM)
-
-        assert zoom.sign_in_scopes == ("user:read:user",)
-
-    def test_zoom_offers_only_meetings_with_the_configured_scope(self, settings):
-        zoom = IntegrationCatalog.build_integration_catalog(settings).get(OAuthProvider.ZOOM)
-
-        assert dict(zoom.permissions) == {
-            IntegrationPermission.ZOOM_MEETING: (settings.zoom_meeting_scope,)
-        }
-
-    def test_lists_google_before_zoom(self, settings):
-        catalog = IntegrationCatalog.build_integration_catalog(settings)
-
-        assert [item.provider for item in catalog] == [OAuthProvider.GOOGLE, OAuthProvider.ZOOM]

@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Query, Request, status
+from fastapi import APIRouter, Query, Request, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.ratelimit.decorators import limit
@@ -15,9 +15,7 @@ from lumen.student.presentation.api.dependencies import (
     InvitationPreviewUseCaseDep,
     InvitationsUseCaseDep,
     InviteStudentUseCaseDep,
-    ResendInvitationUseCaseDep,
     RevokeInvitationUseCaseDep,
-    SendInvitationEmailUseCaseDep,
 )
 from lumen.student.presentation.api.schemas import (
     InvitationPreviewResponse,
@@ -37,12 +35,8 @@ async def invite_student(
     body: InviteStudentRequest,
     tutor_id: CurrentTutorId,
     use_case: InviteStudentUseCaseDep,
-    send_email: SendInvitationEmailUseCaseDep,
-    background_tasks: BackgroundTasks,
 ) -> InvitationResponse:
-    issued = await use_case(tutor_id, body.to_command())
-    background_tasks.add_task(send_email, issued)
-    return InvitationResponse.of(issued.invitation)
+    return InvitationResponse.of(await use_case(tutor_id, body.to_command()))
 
 
 @tutor_router.get("")
@@ -58,21 +52,6 @@ async def get_invitations(
         page_request,
         page.total_elements,
     )
-
-
-@tutor_router.post("/{invitation_id}/resend", status_code=status.HTTP_202_ACCEPTED)
-@limit(requests=30, window=timedelta(hours=1), key=user_rate_limit_key)
-async def resend_invitation(
-    request: Request,
-    invitation_id: StudentInvitationId,
-    tutor_id: CurrentTutorId,
-    use_case: ResendInvitationUseCaseDep,
-    send_email: SendInvitationEmailUseCaseDep,
-    background_tasks: BackgroundTasks,
-) -> InvitationResponse:
-    issued = await use_case(tutor_id, invitation_id)
-    background_tasks.add_task(send_email, issued)
-    return InvitationResponse.of(issued.invitation)
 
 
 @tutor_router.delete("/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)

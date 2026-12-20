@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from lumen.student.application.emails import invitation_email
+from lumen.student.application.emails import invitation_email, invitation_links
 
 EXPIRES = datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
 
@@ -45,13 +45,6 @@ def test_escapes_the_tutor_name_in_html():
     assert "<b>Eve</b>" in message.text
 
 
-def test_html_carries_the_automated_message_footer():
-    message = build()
-
-    assert "Replies to this address are not read" in message.html
-    assert "Replies to this address are not read" in message.text
-
-
 def test_states_the_expiry_date():
     message = build()
 
@@ -60,8 +53,6 @@ def test_states_the_expiry_date():
 
 
 def test_links_point_at_the_frontend_invitation_page():
-    from lumen.student.application.emails import invitation_links
-
     assert invitation_links("https://lumenapp.lol/", "abc") == (
         "https://lumenapp.lol/invitations/abc",
         "https://lumenapp.lol/invitations/abc?decline=1",

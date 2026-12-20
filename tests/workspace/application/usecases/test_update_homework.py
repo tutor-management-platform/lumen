@@ -1,96 +1,52 @@
-from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from datetime import UTC, datetime
 
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
 from lumen.workspace.application.dto.homework import UpdateHomeworkCommand
 from lumen.workspace.application.usecases.update_homework import UpdateHomeworkUseCase
+from lumen.workspace.domain.enums.homework_status import HomeworkStatus
 
 
 @pytest.fixture
-def uow():
-    return AsyncMock()
-
-
-@pytest.fixture
-def homework_repo():
-    return AsyncMock()
-
-
-@pytest.fixture
-def workspace_repo():
-    return AsyncMock()
-
-
-@pytest.fixture
-def use_case(homework_repo, workspace_repo, uow):
+def use_case(homework_repo, workspace_repo, uow) -> UpdateHomeworkUseCase:
     return UpdateHomeworkUseCase(homework_repo, workspace_repo, uow)
 
 
-async def test_update_homework_success(use_case, homework_repo, workspace_repo, uow):
-    tutor_id = UserId(uuid4())
-    homework_id = HomeworkId(uuid4())
-    workspace_id = WorkspaceId(uuid4())
+class TestUpdateHomework:
+    async def test_changes_only_the_given_fields(
+        self, use_case, homework_repo, uow, homework, tutor_id
+    ):
+        due = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
-    homework_mock = MagicMock()
-    homework_mock.workspace_id = workspace_id
-    homework_repo.get_by_id.return_value = homework_mock
+        await use_case(
+            tutor_id,
+            homework.id,
+            UpdateHomeworkCommand(
+                title="Irregular verbs", due_date=due, status=HomeworkStatus.COMPLETED
+            ),
+        )
 
-    workspace_mock = MagicMock()
-    workspace_mock.tutor_id = tutor_id
-    workspace_repo.get_by_id.return_value = workspace_mock
+        assert (homework.title, homework.description, homework.due_date, homework.status) == (
+            "Irregular verbs",
+            "Solve equations",
+            due,
+            HomeworkStatus.COMPLETED,
+        )
+        homework_repo.update.assert_awaited_once_with(homework)
+        uow.commit.assert_awaited_once()
 
-    command = UpdateHomeworkCommand(
-        title="Updated title",
-        description=None,
-        due_date=None,
-        status=None,
-    )
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_a_homework_the_tutor_does_not_own(
+        self, use_case, homework_repo, uow, homework, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            homework_repo.get_by_id.return_value = None
+        caller = tutor_id if owner == "missing" else other_tutor_id
 
-    await use_case(tutor_id, homework_id, command)
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(caller, homework.id, UpdateHomeworkCommand(title="Irregular verbs"))
 
-    homework_repo.get_by_id.assert_called_once_with(homework_id)
-    workspace_repo.get_by_id.assert_called_once_with(workspace_id)
-    homework_mock.update.assert_called_once_with(
-        title="Updated title",
-        description=None,
-        due_date=None,
-        status=None,
-    )
-    homework_repo.update.assert_called_once_with(homework_mock)
-    uow.commit.assert_called_once()
-
-
-async def test_update_homework_not_found(use_case, homework_repo):
-    tutor_id = UserId(uuid4())
-    homework_id = HomeworkId(uuid4())
-
-    homework_repo.get_by_id.return_value = None
-
-    command = UpdateHomeworkCommand()
-
-    with pytest.raises(ResourceNotFoundError) as exc:
-        await use_case(tutor_id, homework_id, command)
-
-    assert "Homework" in str(exc.value)
-
-
-async def test_update_homework_wrong_owner(use_case, homework_repo, workspace_repo):
-    tutor_id = UserId(uuid4())
-    homework_id = HomeworkId(uuid4())
-    workspace_id = WorkspaceId(uuid4())
-
-    homework_mock = MagicMock()
-    homework_mock.workspace_id = workspace_id
-    homework_repo.get_by_id.return_value = homework_mock
-
-    workspace_mock = MagicMock()
-    workspace_mock.tutor_id = UserId(uuid4())
-    workspace_repo.get_by_id.return_value = workspace_mock
-
-    command = UpdateHomeworkCommand()
-
-    with pytest.raises(ResourceNotFoundError):
-        await use_case(tutor_id, homework_id, command)
+        assert homework.title == "Math Homework"
+        homework_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()

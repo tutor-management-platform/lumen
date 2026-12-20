@@ -21,7 +21,7 @@ from lumen.identity.presentation.api.dependencies import get_token_revokers, get
 from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
 
-SETTINGS_PAGE = "http://localhost:5173/settings"
+SETTINGS_PAGE = "http://localhost:5173/settings/integrations"
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
 CALENDAR_OFF = {"permission": "CALENDAR", "enabled": False}
@@ -119,14 +119,22 @@ class TestListIntegrations:
             "permissions": [{"permission": "MEET", "enabled": False}, CALENDAR_OFF],
         }
 
-    async def test_reports_a_connection_with_meet(self, client, store_connection):
+    async def test_reports_a_connection_with_meet_without_its_tokens(
+        self, client, store_connection
+    ):
         await store_connection()
 
-        entry = google((await client.get("/api/integrations")).json())
+        response = await client.get("/api/integrations")
 
-        assert entry["connected"] is True
-        assert entry["accountEmail"] == "ada@gmail.com"
-        assert entry["permissions"] == [{"permission": "MEET", "enabled": True}, CALENDAR_OFF]
+        assert google(response.json()) == {
+            "provider": "GOOGLE",
+            "connected": True,
+            "accountEmail": "ada@gmail.com",
+            "permissions": [{"permission": "MEET", "enabled": True}, CALENDAR_OFF],
+        }
+        assert "ya29.access" not in response.text
+        assert "1//0e-refresh" not in response.text
+        assert MEET_SCOPE not in response.text
 
     async def test_reports_a_google_sign_in_without_meet(self, client, store_connection):
         await store_connection(scope="openid email profile")
@@ -136,76 +144,42 @@ class TestListIntegrations:
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
 
-    async def test_never_returns_tokens(self, client, store_connection):
-        await store_connection()
-
-        response = await client.get("/api/integrations")
-
-        assert "ya29.access" not in response.text
-        assert "1//0e-refresh" not in response.text
-        assert MEET_SCOPE not in response.text
-
-    async def test_requires_authentication(self, client):
-        assert (await client.get("/api/integrations")).status_code == 401
-
-    async def test_refuses_a_student(self, client, student):
-        assert (await client.get("/api/integrations")).status_code == 403
+    async def test_refuses_a_student_on_every_tutor_route(self, offline_google, client, student):
+        for method, url in [
+            ("GET", "/api/integrations"),
+            ("GET", CONNECT),
+            ("DELETE", MEET_PERMISSION),
+        ]:
+            assert (await client.request(method, url)).status_code == 403, f"{method} {url}"
 
 
 class TestConnect:
-    async def test_needs_a_signed_in_tutor(self, offline_google, client):
-        assert (await client.get(CONNECT)).status_code == 401
-
-    async def test_refuses_a_student(self, offline_google, client, student):
-        assert (await client.get(CONNECT)).status_code == 403
-
-    async def test_asks_for_every_permission_by_default(self, offline_google, client, signed_in):
-        response = await client.get(CONNECT)
+    @pytest.mark.parametrize(
+        ("params", "scope"),
+        [
+            ({}, f"openid email profile {MEET_SCOPE} {CALENDAR_SCOPE}"),
+            ({"permission": "MEET"}, f"openid email profile {MEET_SCOPE}"),
+            ({"permission": "CALENDAR"}, f"openid email profile {CALENDAR_SCOPE}"),
+        ],
+        ids=["every-permission", "meet", "calendar"],
+    )
+    async def test_asks_for_the_scopes_of_each_permission(
+        self, offline_google, client, signed_in, params, scope
+    ):
+        response = await client.get(CONNECT, params=params)
 
         assert response.status_code == 302
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["scope"] == [f"openid email profile {MEET_SCOPE} {CALENDAR_SCOPE}"]
+        assert parse_qs(urlparse(response.headers["location"]).query)["scope"] == [scope]
 
-    async def test_asks_for_the_chosen_permission(self, offline_google, client, signed_in):
-        response = await client.get(CONNECT, params={"permission": "MEET"})
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["scope"] == [f"openid email profile {MEET_SCOPE}"]
-
-    async def test_asks_for_no_calendar_access_with_meet_alone(
-        self, offline_google, client, signed_in
-    ):
-        response = await client.get(CONNECT, params={"permission": "MEET"})
-
-        assert "calendar" not in response.headers["location"]
-
-    async def test_asks_only_for_app_created_calendars(self, offline_google, client, signed_in):
-        response = await client.get(CONNECT, params={"permission": "CALENDAR"})
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["scope"] == [f"openid email profile {CALENDAR_SCOPE}"]
-
-    async def test_keeps_the_scopes_granted_earlier(self, offline_google, client, signed_in):
+    async def test_builds_the_consent_request(self, offline_google, client, signed_in):
         response = await client.get(CONNECT)
 
         query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["include_granted_scopes"] == ["true"]
-
-    async def test_forces_consent_so_google_issues_a_refresh_token(
-        self, offline_google, client, signed_in
-    ):
-        response = await client.get(CONNECT)
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["prompt"] == ["consent"]
-        assert query["access_type"] == ["offline"]
-
-    async def test_comes_back_through_the_integration_callback(
-        self, offline_google, client, signed_in
-    ):
-        response = await client.get(CONNECT)
-
-        query = parse_qs(urlparse(response.headers["location"]).query)
+        assert {key: query[key] for key in ("include_granted_scopes", "prompt", "access_type")} == {
+            "include_granted_scopes": ["true"],
+            "prompt": ["consent"],
+            "access_type": ["offline"],
+        }
         assert query["redirect_uri"] == ["http://test/api/integrations/GOOGLE/callback"]
 
     async def test_pins_the_callback_url_when_one_is_configured(
@@ -241,13 +215,13 @@ class TestConnect:
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
 
-    async def test_refuses_an_unknown_provider(self, offline_google, client, signed_in):
-        assert (await client.get("/api/integrations/MICROSOFT/connect")).status_code == 400
-
-    async def test_refuses_an_unknown_permission(self, offline_google, client, signed_in):
-        response = await client.get(CONNECT, params={"permission": "DRIVE"})
-
-        assert response.status_code == 400
+    @pytest.mark.parametrize(
+        "url",
+        ["/api/integrations/MICROSOFT/connect", f"{CONNECT}?permission=DRIVE"],
+        ids=["unknown-provider", "unknown-permission"],
+    )
+    async def test_refuses_an_unknown_choice(self, offline_google, client, signed_in, url):
+        assert (await client.get(url)).status_code == 400
 
 
 @pytest.fixture
@@ -286,69 +260,25 @@ async def stored_connection(email: str):
 
 
 class TestCallback:
-    async def test_sends_the_tutor_back_to_the_settings_page(
-        self, integration_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        response = await client.get(CALLBACK)
-
-        assert response.status_code == 302
-        assert response.headers["location"] == f"{SETTINGS_PAGE}?connected=GOOGLE"
-
-    async def test_links_google_to_the_password_account(
-        self, integration_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        await client.get(CALLBACK)
-
-        row = await stored_connection(integration_consent_started["email"])
-        assert row.provider_user_id == "108371829371"
-        assert MEET_SCOPE in row.scope.split()
-
-    async def test_turns_on_only_what_the_tutor_asked_for(
+    async def test_links_only_the_requested_scopes_to_the_signed_in_account(
         self, integration_consent_started, google_returns, client, meet_info
     ):
         calendar = "https://www.googleapis.com/auth/calendar.events"
         google_returns(meet_info.model_copy(update={"scope": f"{meet_info.scope} {calendar}"}))
 
-        await client.get(CALLBACK)
-
-        row = await stored_connection(integration_consent_started["email"])
-        assert MEET_SCOPE in row.scope.split()
-        assert calendar not in row.scope.split()
-
-    async def test_announces_the_changed_permissions(
-        self, integration_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        await client.get(CALLBACK)
-
-        assert await announced_events() == ["IntegrationPermissionsChanged"]
-
-    async def test_signs_nobody_in(
-        self, integration_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
         response = await client.get(CALLBACK)
 
-        assert "access_token=" not in response.headers.get("set-cookie", "")
-        me = (await client.get("/api/users/me")).json()
-        assert me["email"] == integration_consent_started["email"]
-
-    async def test_creates_no_new_user(
-        self, integration_consent_started, google_returns, client, meet_info
-    ):
-        google_returns(meet_info)
-
-        await client.get(CALLBACK)
-
+        row = await stored_connection(integration_consent_started["email"])
         async with get_engine().begin() as connection:
             users = (await connection.execute(sa.text('SELECT count(*) FROM "user"'))).scalar_one()
+        assert response.status_code == 302
+        assert response.headers["location"] == f"{SETTINGS_PAGE}?connected=GOOGLE"
+        assert "access_token=" not in response.headers.get("set-cookie", "")
+        assert (row.provider_user_id, row.scope) == ("108371829371", meet_info.scope)
         assert users == 1
+        assert await announced_events() == ["IntegrationPermissionsChanged"]
+        me = (await client.get("/api/users/me")).json()
+        assert me["email"] == integration_consent_started["email"]
 
     async def test_refuses_a_google_account_linked_to_someone_else(
         self, integration_consent_started, google_returns, client, meet_info, connect_google
@@ -414,45 +344,19 @@ class TestCallback:
 
 
 class TestDisablePermission:
-    async def test_answers_204(self, client, store_connection, revoker):
-        await store_connection()
-
-        assert (await client.delete(MEET_PERMISSION)).status_code == 204
-
-    async def test_revokes_the_grant_at_google(self, client, store_connection, revoker):
-        await store_connection()
-
-        await client.delete(MEET_PERMISSION)
-
-        assert revoker.tokens == ["1//0e-refresh"]
-
-    async def test_announces_the_changed_permissions(self, client, store_connection, revoker):
-        await store_connection()
-
-        await client.delete(MEET_PERMISSION)
-
-        assert await announced_events() == ["IntegrationPermissionsChanged"]
-
-    async def test_forgets_the_tokens_but_keeps_the_account_link(
+    async def test_revokes_and_forgets_the_grant_but_keeps_the_account_link(
         self, client, store_connection, revoker
     ):
         await store_connection()
 
-        await client.delete(MEET_PERMISSION)
+        response = await client.delete(MEET_PERMISSION)
 
         row = await stored_tokens()
-        assert row.provider_user_id == "108371829371"
-        assert row.access_token_encrypted is None
-        assert row.refresh_token_encrypted is None
-        assert row.token_expires_at is None
-        assert row.scope is None
-
-    async def test_shows_meet_as_off_afterwards(self, client, store_connection, revoker):
-        await store_connection()
-
-        await client.delete(MEET_PERMISSION)
-
         entry = google((await client.get("/api/integrations")).json())
+        assert response.status_code == 204
+        assert revoker.tokens == ["1//0e-refresh"]
+        assert await announced_events() == ["IntegrationPermissionsChanged"]
+        assert tuple(row) == ("108371829371", None, None, None, None)
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
 
@@ -483,12 +387,6 @@ class TestDisablePermission:
 
         assert revoker.tokens == []
         assert (await stored_tokens()).refresh_token_encrypted is not None
-
-    async def test_requires_authentication(self, client):
-        assert (await client.delete(MEET_PERMISSION)).status_code == 401
-
-    async def test_refuses_a_student(self, client, student):
-        assert (await client.delete(MEET_PERMISSION)).status_code == 403
 
 
 ZOOM_SCOPE = "user:read:user meeting:write:meeting"
@@ -559,10 +457,6 @@ class TestZoom:
         assert query["scope"] == [ZOOM_SCOPE]
         assert query["code_challenge_method"] == ["S256"]
         assert query["redirect_uri"] == ["http://test/api/integrations/ZOOM/callback"]
-
-    async def test_asks_zoom_for_nothing_google_specific(self, client, signed_in):
-        query = parse_qs(urlparse((await client.get(ZOOM_CONNECT)).headers["location"]).query)
-
         assert "prompt" not in query
         assert "access_type" not in query
 

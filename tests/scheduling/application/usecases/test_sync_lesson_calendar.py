@@ -168,22 +168,14 @@ class TestSummary:
 
 
 class TestRemoval:
-    async def test_deletes_the_event_of_a_deleted_lesson(
-        self, sync, lesson_repo, calendar_provider, calendar_sync_repo, lesson
+    @pytest.mark.parametrize("gone", ["deleted", "cancelled"])
+    async def test_deletes_the_event_of_a_lesson_that_will_not_happen(
+        self, sync, lesson_repo, calendar_provider, calendar_sync_repo, lesson, gone
     ):
-        lesson_repo.get_by_id.return_value = None
-
-        await sync()
-
-        calendar_provider.delete_event.assert_awaited_once_with(
-            ACCESS_TOKEN, CALENDAR_ID, lesson.id.hex
-        )
-        calendar_sync_repo.delete_event.assert_awaited_once_with(lesson.id)
-
-    async def test_deletes_the_event_of_a_cancelled_lesson(
-        self, sync, calendar_provider, calendar_sync_repo, lesson
-    ):
-        lesson.change_status(LessonStatus.CANCELLED)
+        if gone == "deleted":
+            lesson_repo.get_by_id.return_value = None
+        else:
+            lesson.change_status(LessonStatus.CANCELLED)
 
         await sync()
 

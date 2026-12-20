@@ -32,10 +32,12 @@ class TestGetPayments:
         payment_repo.list_by_tutor.assert_awaited_once_with(tutor_id, payment_filter, 10, 10)
         payment_repo.count_by_tutor.assert_awaited_once_with(tutor_id, payment_filter)
 
-    async def test_accepts_a_single_day(self, use_case, tutor_id):
-        day = date(2026, 11, 5)
+    async def test_accepts_a_single_day(self, use_case, payment_repo, tutor_id):
+        day = PaymentFilter(start=date(2026, 11, 5), end=date(2026, 11, 5))
 
-        await use_case(tutor_id, PaymentFilter(start=day, end=day), PageRequest())
+        await use_case(tutor_id, day, PageRequest())
+
+        payment_repo.list_by_tutor.assert_awaited_once()
 
     async def test_rejects_an_inverted_range(self, use_case, payment_repo, tutor_id):
         inverted = PaymentFilter(start=date(2026, 11, 30), end=date(2026, 11, 1))

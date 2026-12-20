@@ -1,4 +1,3 @@
-import hashlib
 from datetime import timedelta
 from uuid import uuid4
 
@@ -30,29 +29,29 @@ def invitation(make_invitation) -> StudentInvitation:
 
 
 class TestTokens:
-    def test_hash_token_is_the_sha256_hexdigest(self):
-        assert hash_token("abc") == hashlib.sha256(b"abc").hexdigest()
-
-    def test_issue_keeps_only_the_hash_of_the_token_it_hands_out(self):
-        invitation, token = StudentInvitation.issue(UserId(uuid4()), "anna@example.com")
-
-        assert invitation.token_hash == hash_token(token)
-        assert len(token) >= 43
-
-    def test_every_issue_hands_out_a_different_token(self):
+    def test_every_issue_stores_a_different_hash(self):
         tutor_id = UserId(uuid4())
 
         assert (
-            StudentInvitation.issue(tutor_id, "anna@example.com")[1]
-            != StudentInvitation.issue(tutor_id, "anna@example.com")[1]
+            StudentInvitation.issue(tutor_id, "anna@example.com").token_hash
+            != StudentInvitation.issue(tutor_id, "anna@example.com").token_hash
         )
+
+    def test_new_link_retires_the_previous_token_and_keeps_only_the_new_hash(self, invitation):
+        first = invitation.new_link()
+
+        second = invitation.new_link()
+
+        assert second != first
+        assert len(second) >= 43
+        assert invitation.token_hash == hash_token(second)
 
 
 class TestCreate:
     def test_issue_opens_a_pending_invitation_for_the_tutor(self):
         tutor_id = UserId(uuid4())
 
-        invitation, _ = StudentInvitation.issue(tutor_id, "Anna@Example.com")
+        invitation = StudentInvitation.issue(tutor_id, "Anna@Example.com")
 
         assert invitation.tutor_id == tutor_id
         assert invitation.email == "anna@example.com"
@@ -81,6 +80,7 @@ class TestAnswer:
             ("decline", InvitationStatus.DECLINED),
             ("revoke", InvitationStatus.REVOKED),
         ],
+        ids=["accept", "decline", "revoke"],
     )
     def test_an_answer_closes_the_invitation(self, invitation, answer, status):
         getattr(invitation, answer)()
@@ -110,60 +110,54 @@ class TestAnswer:
         assert invitation.status is InvitationStatus.REVOKED
 
 
-class TestReissue:
-    def test_reissue_replaces_the_token_and_restarts_the_clock(self, make_invitation):
-        invitation = make_invitation(expires_at=utcnow() + timedelta(days=1))
+class TestRenew:
+    @pytest.mark.parametrize(
+        "sent_ago",
+        [None, timedelta(0), timedelta(days=1)],
+        ids=["queued", "just-sent", "sent-yesterday"],
+    )
+    def test_an_invitation_on_its_way_cannot_be_renewed(self, make_invitation, sent_ago):
+        invitation = make_invitation(last_sent_at=None if sent_ago is None else utcnow() - sent_ago)
 
-        token = invitation.reissue()
+        with pytest.raises(InvalidStateError, match="already on its way"):
+            invitation.renew()
 
-        assert invitation.token_hash == hash_token(token)
+    def test_a_failed_invitation_is_renewed_with_a_fresh_hash(self, make_invitation):
+        invitation = make_invitation(
+            send_failed_at=utcnow(), expires_at=utcnow() + timedelta(days=1)
+        )
+
+        invitation.renew()
+
+        assert invitation.token_hash != hash_token("first-token")
+        assert invitation.send_failed_at is None
+        assert invitation.last_sent_at is None
         assert invitation.expires_at - utcnow() > timedelta(days=6, hours=23)
 
-    def test_reissue_hands_out_a_fresh_token_every_time(self, make_invitation):
-        invitation = make_invitation(last_sent_at=None)
+    def test_an_expired_invitation_is_reopened(self, make_invitation):
+        invitation = make_invitation(
+            last_sent_at=utcnow() - timedelta(days=8), expires_at=utcnow() - timedelta(days=1)
+        )
 
-        assert invitation.reissue() != invitation.reissue()
-
-    def test_reissue_is_refused_within_a_minute_of_the_last_send(self, invitation):
-        invitation.mark_sent()
-
-        with pytest.raises(InvalidStateError):
-            invitation.reissue()
-
-    def test_reissue_is_allowed_a_minute_after_the_last_send(self, make_invitation):
-        invitation = make_invitation(last_sent_at=utcnow() - timedelta(seconds=61))
-
-        token = invitation.reissue()
-
-        assert invitation.token_hash == hash_token(token)
-
-    def test_an_expired_invitation_can_be_reissued(self, make_invitation):
-        invitation = make_invitation(expires_at=utcnow() - timedelta(days=1))
-
-        invitation.reissue()
+        invitation.renew()
 
         assert invitation.is_open
+        assert invitation.token_hash != hash_token("first-token")
+        assert invitation.last_sent_at is None
 
-    def test_reissue_is_refused_once_answered(self, invitation):
+    def test_an_answered_invitation_cannot_be_renewed(self, make_invitation):
+        invitation = make_invitation(send_failed_at=utcnow())
         invitation.decline()
 
-        with pytest.raises(InvalidStateError):
-            invitation.reissue()
+        with pytest.raises(InvalidStateError, match="no longer open"):
+            invitation.renew()
 
 
-class TestDelivery:
-    def test_mark_sent_records_the_time(self, invitation):
-        invitation.mark_sent()
+def test_a_successful_send_clears_an_earlier_failure(invitation):
+    invitation.mark_send_failed()
+    failed_at = invitation.send_failed_at
 
-        assert invitation.last_sent_at is not None
+    invitation.mark_sent()
 
-    def test_mark_sent_clears_a_previous_failure(self, invitation):
-        invitation.mark_send_failed()
-        invitation.mark_sent()
-
-        assert invitation.send_failed_at is None
-
-    def test_mark_send_failed_records_the_time(self, invitation):
-        invitation.mark_send_failed()
-
-        assert invitation.send_failed_at is not None
+    assert failed_at is not None
+    assert (invitation.send_failed_at, invitation.last_sent_at is not None) == (None, True)

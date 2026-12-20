@@ -24,13 +24,19 @@ class TestRevokeInvitation:
         invitation_repo.update.assert_awaited_once_with(invitation)
         uow.commit.assert_awaited_once()
 
-    async def test_another_tutors_invitation_is_not_found(
-        self, use_case, invitation_repo, make_invitation, tutor_id
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_invitation_that_is_missing_or_foreign(
+        self, use_case, invitation_repo, make_invitation, uow, tutor_id, owner
     ):
-        invitation_repo.get_by_id.return_value = make_invitation(tutor_id=UserId(uuid4()))
+        invitation_repo.get_by_id.return_value = (
+            None if owner == "missing" else make_invitation(tutor_id=UserId(uuid4()))
+        )
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, uuid4())
+
+        invitation_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_an_answered_invitation_cannot_be_revoked(
         self, use_case, invitation_repo, make_invitation, tutor_id

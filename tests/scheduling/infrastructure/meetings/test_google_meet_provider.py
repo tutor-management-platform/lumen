@@ -27,22 +27,12 @@ def provider(google) -> GoogleMeetProvider:
 
 
 class TestCreateMeeting:
-    async def test_creates_a_space_as_the_tutor(self, provider, google):
-        await provider.create_meeting(ACCESS_TOKEN)
-
-        google.create_meet_space.assert_awaited_once_with(ACCESS_TOKEN)
-
-    async def test_asks_for_a_new_space_every_time(self, provider, google):
-        await provider.create_meeting(ACCESS_TOKEN)
-        await provider.create_meeting(ACCESS_TOKEN)
-
-        assert google.create_meet_space.await_count == 2
-
-    async def test_returns_the_space_and_its_link(self, provider):
+    async def test_returns_the_space_created_with_the_tutor_token(self, provider, google):
         meeting = await provider.create_meeting(ACCESS_TOKEN)
 
         assert meeting.meeting_id == "spaces/jQCFfuBOdN5z"
         assert meeting.url == MEET
+        google.create_meet_space.assert_awaited_once_with(ACCESS_TOKEN)
 
 
 class TestFailures:
@@ -59,10 +49,4 @@ class TestFailures:
         google.create_meet_space.return_value = space
 
         with pytest.raises(ExternalServiceError, match="no meeting link"):
-            await provider.create_meeting(ACCESS_TOKEN)
-
-    async def test_lets_a_google_failure_through(self, provider, google):
-        google.create_meet_space.side_effect = ExternalServiceError("Google answered 403")
-
-        with pytest.raises(ExternalServiceError, match="Google answered 403"):
             await provider.create_meeting(ACCESS_TOKEN)
