@@ -221,14 +221,6 @@ class TestSubmit:
 
         assert (await client.get(url(homework), headers=student)).json()["answer"] == "mine"
 
-    async def test_a_student_outside_the_workspace_cannot_submit(
-        self, client, homework, other_student
-    ):
-        assert (await submit(client, homework, other_student, "x")).status_code == 404
-
-    async def test_tutors_cannot_submit(self, client, homework, tutor):
-        assert (await submit(client, homework, tutor, "x")).status_code == 403
-
 
 class TestScoping:
     async def test_tutors_are_refused(self, client, homework, tutor):
@@ -236,15 +228,17 @@ class TestScoping:
         assert (
             await client.post(url(homework, "/attachments"), json=LINK, headers=tutor)
         ).status_code == 403
+        assert (await submit(client, homework, tutor, "x")).status_code == 403
 
-    async def test_a_student_outside_the_workspace_cannot_start_a_submission(
+    async def test_a_student_outside_the_workspace_can_neither_start_nor_submit(
         self, client, homework, other_student
     ):
-        response = await client.post(
+        started = await client.post(
             url(homework, "/attachments/uploads"), json=UPLOAD, headers=other_student
         )
+        submitted = await submit(client, homework, other_student, "x")
 
-        assert response.status_code == 404
+        assert (started.status_code, submitted.status_code) == (404, 404)
 
     async def test_a_student_of_another_workspace_of_the_tutor_cannot_reach_it(
         self, client, tutor, student, other_student

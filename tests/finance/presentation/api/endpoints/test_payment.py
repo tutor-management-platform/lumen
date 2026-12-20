@@ -1,6 +1,6 @@
 from datetime import timedelta
-
-import pytest
+from unittest.mock import ANY
+from uuid import uuid4
 
 from lumen.shared.domain.mixins import utcnow
 
@@ -11,57 +11,77 @@ async def record(client, payload, **overrides) -> dict:
     return response.json()
 
 
-class TestRecordPayment:
-    async def test_records_a_payment(self, client, payload, roster_entry):
-        body = await record(client, payload, note="for November")
+class TestAccess:
+    async def test_hides_the_payments_from_another_tutor(
+        self, client, signed_in, payload, other_tutor
+    ):
+        payment = await record(client, payload)
+        await client.post("/api/auth/login", json=other_tutor)
 
-        assert body["tutorStudentId"] == roster_entry
-        assert body["amount"] == "200.00"
-        assert body["currency"] == "PLN"
-        assert body["method"] == "CASH"
-        assert body["paidOn"] == "2026-11-05"
-        assert body["note"] == "for November"
+        recorded = await client.post("/api/payments", json=payload)
+        listed = (await client.get("/api/payments")).json()["content"]
+        deleted = await client.delete(f"/api/payments/{payment['id']}")
+
+        assert (recorded.status_code, listed, deleted.status_code) == (404, [], 404)
+        await client.post("/api/auth/login", json=signed_in)
+        assert [item["id"] for item in (await client.get("/api/payments")).json()["content"]] == [
+            payment["id"]
+        ]
+
+    async def test_is_tutor_only(self, client, payload, student_credentials):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        codes = [
+            (await client.post("/api/payments", json=payload)).status_code,
+            (await client.get("/api/payments")).status_code,
+            (await client.delete(f"/api/payments/{uuid4()}")).status_code,
+        ]
+
+        assert codes == [403, 403, 403]
+
+
+class TestRecordPayment:
+    async def test_records_a_payment_and_stores_an_empty_note_as_none(
+        self, client, payload, roster_entry
+    ):
+        body = await record(client, payload, note="for November")
+        without_note = await record(client, payload, note="")
+
+        assert body == {
+            "id": ANY,
+            "tutorStudentId": roster_entry,
+            "amount": "200.00",
+            "currency": "PLN",
+            "method": "CASH",
+            "paidOn": "2026-11-05",
+            "note": "for November",
+            "createdAt": ANY,
+        }
         assert body["createdAt"].endswith("Z")
+        assert without_note["note"] is None
 
     async def test_records_a_payment_for_an_archived_student(self, client, payload, roster_entry):
         await client.patch(f"/api/students/{roster_entry}/archive")
 
         await record(client, payload)
 
-    async def test_stores_an_empty_note_as_none(self, client, payload):
-        assert (await record(client, payload, note=""))["note"] is None
-
-    @pytest.mark.parametrize("amount", ["0", "-5.00", "1.001"])
-    async def test_rejects_an_unusable_amount(self, client, payload, amount):
-        response = await client.post("/api/payments", json=payload | {"amount": amount})
-
-        assert response.status_code == 400
-
-    async def test_rejects_an_unknown_method(self, client, payload):
-        response = await client.post("/api/payments", json=payload | {"method": "BLIK"})
-
-        assert response.status_code == 400
-
-    async def test_rejects_a_future_date(self, client, payload):
+    async def test_rejects_an_invalid_payment(self, client, payload):
         future = (utcnow() + timedelta(days=2)).date().isoformat()
+        invalid = {
+            "zero-amount": {"amount": "0"},
+            "negative-amount": {"amount": "-5.00"},
+            "fractional-cent": {"amount": "1.001"},
+            "unknown-method": {"method": "BLIK"},
+            "future-date": {"paidOn": future},
+        }
 
-        response = await client.post("/api/payments", json=payload | {"paidOn": future})
+        codes = {
+            case: (await client.post("/api/payments", json=payload | body)).status_code
+            for case, body in invalid.items()
+        }
 
-        assert response.status_code == 400
-
-    async def test_answers_404_for_another_tutors_student(self, client, payload, other_tutor):
-        await client.post("/api/auth/login", json=other_tutor)
-
-        response = await client.post("/api/payments", json=payload)
-
-        assert response.status_code == 404
-
-    async def test_is_tutor_only(self, client, payload, student_credentials):
-        await client.post("/api/auth/login", json=student_credentials)
-
-        response = await client.post("/api/payments", json=payload)
-
-        assert response.status_code == 403
+        assert codes == dict.fromkeys(invalid, 400)
+        assert (await client.get("/api/payments")).json()["totalElements"] == 0
 
 
 class TestGetPayments:
@@ -100,12 +120,6 @@ class TestGetPayments:
 
         assert response.status_code == 400
 
-    async def test_hides_the_payments_of_another_tutor(self, client, payload, other_tutor):
-        await record(client, payload)
-        await client.post("/api/auth/login", json=other_tutor)
-
-        assert (await client.get("/api/payments")).json()["content"] == []
-
 
 class TestDeletePayment:
     async def test_removes_the_payment(self, client, payload):
@@ -115,11 +129,3 @@ class TestDeletePayment:
 
         assert response.status_code == 204
         assert (await client.get("/api/payments")).json()["content"] == []
-
-    async def test_answers_404_for_another_tutors_payment(self, client, payload, other_tutor):
-        payment = await record(client, payload)
-        await client.post("/api/auth/login", json=other_tutor)
-
-        response = await client.delete(f"/api/payments/{payment['id']}")
-
-        assert response.status_code == 404

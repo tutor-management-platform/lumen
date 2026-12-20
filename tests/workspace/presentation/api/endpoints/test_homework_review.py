@@ -77,9 +77,12 @@ class TestList:
         assert response.status_code == 404
 
     async def test_rejects_a_student_caller(self, client, homework, student):
-        response = await client.get(review_url(homework), headers=student)
+        submitted = await hand_in(client, homework, student)
 
-        assert response.status_code == 403
+        listed = await client.get(review_url(homework), headers=student)
+        graded = await grade(client, homework, submitted["id"], student, {"grade": 10})
+
+        assert (listed.status_code, graded.status_code) == (403, 403)
 
 
 class TestOpen:
@@ -173,13 +176,15 @@ class TestGrade:
 
         assert response.status_code == 409
 
-    @pytest.mark.parametrize("value", [0, 11])
-    async def test_rejects_a_grade_off_the_scale(self, client, homework, tutor, student, value):
+    async def test_rejects_a_grade_off_the_scale(self, client, homework, tutor, student):
         submitted = await hand_in(client, homework, student)
 
-        response = await grade(client, homework, submitted["id"], tutor, {"grade": value})
+        codes = [
+            (await grade(client, homework, submitted["id"], tutor, {"grade": value})).status_code
+            for value in (0, 11)
+        ]
 
-        assert response.status_code == 400
+        assert codes == [400, 400]
 
     async def test_cannot_grade_a_draft(self, client, homework, tutor, student):
         await client.post(own_url(homework, "/attachments"), json=LINK, headers=student)
@@ -195,10 +200,3 @@ class TestGrade:
         response = await grade(client, homework, submitted["id"], other_tutor, {"grade": 7})
 
         assert response.status_code == 404
-
-    async def test_a_student_cannot_grade(self, client, homework, student):
-        submitted = await hand_in(client, homework, student)
-
-        response = await grade(client, homework, submitted["id"], student, {"grade": 10})
-
-        assert response.status_code == 403
