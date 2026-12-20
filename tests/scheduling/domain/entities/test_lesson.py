@@ -8,6 +8,8 @@ from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
 LESSON_END = datetime(2026, 9, 1, 18, 0, tzinfo=UTC)
 BEFORE_START = datetime(2026, 9, 1, 16, 0, tzinfo=UTC)
@@ -55,7 +57,7 @@ class TestUpdate:
         assert lesson.price == PRICE
 
     def test_bumps_the_update_timestamp(self, lesson, unchanged):
-        before = lesson.updated_at
+        before = lesson.updated_at = PAST
 
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
@@ -197,7 +199,7 @@ class TestChangeStatus:
         assert lesson.chargeable is False
 
     def test_bumps_the_update_timestamp(self, lesson):
-        before = lesson.updated_at
+        before = lesson.updated_at = PAST
 
         lesson.change_status(LessonStatus.COMPLETED)
 

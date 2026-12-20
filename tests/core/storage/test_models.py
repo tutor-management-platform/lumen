@@ -80,11 +80,11 @@ class TestContentDisposition:
 
         assert header.split(";")[1].strip() == 'filename="a_b.pdf"'
 
-    def test_falls_back_to_a_name_when_nothing_ascii_survives(self):
-        header = content_disposition("отчёт")
+    def test_replaces_what_ascii_cannot_hold_in_the_plain_name(self):
+        assert content_disposition("отчёт").split(";")[1].strip() == 'filename="?????"'
 
-        assert 'filename="' in header
-        assert "filename*=UTF-8''" in header
+    def test_names_a_file_without_a_name_download(self):
+        assert content_disposition("").split(";")[1].strip() == 'filename="download"'
 
 
 class TestObjectInfo:

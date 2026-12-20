@@ -11,6 +11,8 @@ from lumen.scheduling.domain.entities import Lesson, MeetingPlatform
 from lumen.shared.domain.ids import LessonId
 from lumen.shared.domain.value_objects import Money
 
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
@@ -102,7 +104,7 @@ class TestUpdateLesson:
         assert updated.duration_minutes == 60
 
     async def test_bumps_the_update_timestamp(self, use_case, tutor_id, lesson):
-        before = lesson.updated_at
+        before = lesson.updated_at = PAST
 
         updated = await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
 

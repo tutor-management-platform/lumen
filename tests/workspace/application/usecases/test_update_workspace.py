@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -7,6 +8,8 @@ from lumen.shared.domain.value_objects import Money
 from lumen.workspace.application.dto import UpdateWorkspaceCommand
 from lumen.workspace.application.usecases import UpdateWorkspaceUseCase
 from lumen.workspace.domain.enums import WorkspaceStatus
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
@@ -39,7 +42,7 @@ class TestUpdateWorkspace:
         assert updated.lesson_price == PRICE
 
     async def test_bumps_the_update_timestamp(self, use_case, workspace, tutor_id):
-        before = workspace.updated_at
+        before = workspace.updated_at = PAST
 
         updated = await use_case(
             tutor_id, workspace.id, UpdateWorkspaceCommand(description="Evening group")

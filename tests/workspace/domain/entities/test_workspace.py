@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -6,6 +7,8 @@ from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.domain.enums import WorkspaceStatus
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
@@ -50,7 +53,7 @@ class TestUpdate:
             workspace.update(name=name, description=None, lesson_price=None)
 
     def test_bumps_the_update_timestamp(self, workspace):
-        before = workspace.updated_at
+        before = workspace.updated_at = PAST
 
         workspace.update(name="Physics", description=None, lesson_price=None)
 
@@ -72,7 +75,7 @@ class TestArchive:
         assert not workspace.is_active
 
     def test_bumps_the_update_timestamp(self, workspace):
-        before = workspace.updated_at
+        before = workspace.updated_at = PAST
 
         workspace.archive()
 

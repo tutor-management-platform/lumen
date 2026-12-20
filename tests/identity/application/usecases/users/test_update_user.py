@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -10,6 +11,8 @@ from lumen.identity.application.usecases.users import (
     UpdateUserUseCase,
 )
 from lumen.identity.domain.enums import Role
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -71,7 +74,7 @@ class TestUpdateUser:
         assert updated.full_name == "Ada Lovelace"
 
     async def test_bumps_the_update_timestamp(self, use_case, user):
-        before = user.updated_at
+        before = user.updated_at = PAST
 
         await use_case(user.id, UpdateUserCommand(bio="Mathematician"))
 

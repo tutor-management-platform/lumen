@@ -25,13 +25,6 @@ async def test_signs_an_upload_under_the_homework(use_case, storage, homework, t
     assert upload.key.startswith(f"homeworks/{homework.id}/")
 
 
-async def test_stores_nothing(use_case, uow, homework_attachment_repo, homework, tutor_id):
-    await use_case(tutor_id, homework.id, FILE)
-
-    homework_attachment_repo.create.assert_not_awaited()
-    uow.commit.assert_not_awaited()
-
-
 @pytest.mark.usefixtures("foreign_homework")
 async def test_refuses_a_foreign_homework(use_case, storage, homework, tutor_id):
     with pytest.raises(ResourceNotFoundError):

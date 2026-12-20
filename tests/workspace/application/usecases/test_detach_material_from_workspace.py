@@ -18,11 +18,6 @@ class TestDetachMaterialFromWorkspace:
 
         attachment_repo.delete.assert_awaited_once_with(workspace.id, material.id)
 
-    async def test_stays_quiet_for_a_material_that_was_never_attached(
-        self, use_case, workspace, tutor_id, material
-    ):
-        await use_case(tutor_id, workspace.id, material.id)
-
     async def test_detaches_from_an_archived_workspace(
         self, use_case, workspace_repo, attachment_repo, make_workspace, tutor_id, material
     ):

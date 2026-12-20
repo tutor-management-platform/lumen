@@ -9,6 +9,8 @@ from lumen.identity.domain.enums import OAuthProvider
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
 
 @pytest.fixture
 def connection(user) -> OAuthConnection:
@@ -106,7 +108,7 @@ class TestRenewTokens:
         assert connection.scope is None
 
     def test_bumps_the_update_timestamp(self, connection):
-        before = connection.updated_at
+        before = connection.updated_at = PAST
 
         connection.renew_tokens("new-access", None, None)
 

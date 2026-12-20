@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -6,6 +7,8 @@ from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.value_objects import Money
 from lumen.student.domain.entities import TutorStudent
 from lumen.student.domain.enums import StudentStatus
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -44,7 +47,7 @@ class TestUpdate:
         assert tutor_student.custom_lesson_price is None
 
     def test_bumps_the_update_timestamp(self, tutor_student):
-        before = tutor_student.updated_at
+        before = tutor_student.updated_at = PAST
 
         tutor_student.update(notes="Prefers evenings", custom_lesson_price=None)
 
@@ -59,7 +62,7 @@ class TestArchive:
         assert not tutor_student.is_active
 
     def test_bumps_the_update_timestamp(self, tutor_student):
-        before = tutor_student.updated_at
+        before = tutor_student.updated_at = PAST
 
         tutor_student.archive()
 

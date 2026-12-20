@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -6,6 +7,8 @@ from pydantic import ValidationError
 from lumen.material.domain.entities import MaterialCategory
 from lumen.material.domain.enums import MaterialCategoryColor
 from lumen.shared.domain.ids import UserId
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -89,7 +92,7 @@ class TestUpdate:
 
     def test_marks_the_category_as_touched(self, tutor_id):
         category = MaterialCategory(tutor_id=tutor_id, name="Grammar")
-        before = category.updated_at
+        before = category.updated_at = PAST
 
         category.update(name="Vocabulary", color=MaterialCategoryColor.PINK)
 
