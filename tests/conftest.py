@@ -27,6 +27,11 @@ from lumen.core.storage.models import build_key
 from lumen.identity.infrastructure.security import password_hasher
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
+from lumen.shared.domain.ids import UserId
+from lumen.student.domain.entities import TutorStudent
+from lumen.student.infrastructure.db.repositories.tutor_student_repo import (
+    SqlAlchemyTutorStudentRepository,
+)
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -322,6 +327,23 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
         )
         assert accepted.status_code == 201
         return accepted.json()
+
+    return run
+
+
+@pytest.fixture
+def add_to_roster(client):
+    async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> str:
+        tutor_id = (await client.get("/api/users/me", headers=tutor_headers)).json()["id"]
+        async with get_session_factory()() as session:
+            student_id = await session.scalar(
+                sa.text('SELECT id FROM "user" WHERE email = :email'),
+                {"email": student["email"]},
+            )
+            entry = TutorStudent(tutor_id=UserId(tutor_id), student_id=UserId(student_id))
+            await SqlAlchemyTutorStudentRepository(session).create(entry)
+            await session.commit()
+        return str(entry.id)
 
     return run
 

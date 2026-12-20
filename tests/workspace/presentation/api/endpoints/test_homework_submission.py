@@ -15,9 +15,9 @@ async def other_student(client) -> dict[str, str]:
 
 
 @pytest.fixture
-async def homework(client, tutor, student, email_sender) -> str:
+async def homework(client, tutor, student) -> str:
     homework_id = await homework_of(client, tutor)
-    await enrol(client, email_sender, homework_id, tutor, student)
+    await enrol(client, homework_id, tutor, student)
     return homework_id
 
 
@@ -155,9 +155,9 @@ class TestAttachments:
 
 
 class TestSubmit:
-    async def test_an_answer_alone_is_accepted_on_time(self, client, tutor, student, email_sender):
+    async def test_an_answer_alone_is_accepted_on_time(self, client, tutor, student):
         homework = await homework_of(client, tutor, due=datetime.now(UTC) + timedelta(days=1))
-        await enrol(client, email_sender, homework, tutor, student)
+        await enrol(client, homework, tutor, student)
 
         response = await submit(client, homework, student, "x = 4")
 
@@ -167,10 +167,10 @@ class TestSubmit:
         assert body["submittedAt"] is not None
 
     async def test_after_the_due_date_it_is_recorded_as_late(
-        self, client, tutor, student, file_storage, email_sender
+        self, client, tutor, student, file_storage
     ):
         homework = await homework_of(client, tutor, due=datetime.now(UTC) - timedelta(hours=1))
-        await enrol(client, email_sender, homework, tutor, student)
+        await enrol(client, homework, tutor, student)
         await upload(client, homework, student, file_storage)
 
         response = await submit(client, homework, student)
@@ -212,9 +212,9 @@ class TestSubmit:
         assert (body["status"], body["submittedAt"]) == ("DRAFT", None)
 
     async def test_a_classmate_cannot_submit_for_the_student(
-        self, client, homework, tutor, student, other_student, email_sender
+        self, client, homework, tutor, student, other_student
     ):
-        await enrol(client, email_sender, homework, tutor, other_student)
+        await enrol(client, homework, tutor, other_student)
         await submit(client, homework, student, "mine")
 
         await submit(client, homework, other_student, "theirs")
@@ -247,11 +247,11 @@ class TestScoping:
         assert response.status_code == 404
 
     async def test_a_student_of_another_workspace_of_the_tutor_cannot_reach_it(
-        self, client, tutor, student, other_student, email_sender
+        self, client, tutor, student, other_student
     ):
         homework = await homework_of(client, tutor)
-        await enrol(client, email_sender, homework, tutor, student)
-        await enrol(client, email_sender, await homework_of(client, tutor), tutor, other_student)
+        await enrol(client, homework, tutor, student)
+        await enrol(client, await homework_of(client, tutor), tutor, other_student)
 
         response = await client.post(
             url(homework, "/attachments"), json=LINK, headers=other_student
@@ -260,9 +260,9 @@ class TestScoping:
         assert response.status_code == 404
 
     async def test_classmates_never_see_each_others_submission(
-        self, client, homework, tutor, student, other_student, file_storage, email_sender
+        self, client, homework, tutor, student, other_student, file_storage
     ):
-        await enrol(client, email_sender, homework, tutor, other_student)
+        await enrol(client, homework, tutor, other_student)
         attachment_id = (await upload(client, homework, student, file_storage))["id"]
 
         theirs = await client.get(url(homework), headers=other_student)
@@ -280,9 +280,9 @@ class TestScoping:
         assert [item["id"] for item in own["attachments"]] == [attachment_id]
 
     async def test_a_classmates_own_submission_stays_separate(
-        self, client, homework, tutor, student, other_student, file_storage, email_sender
+        self, client, homework, tutor, student, other_student, file_storage
     ):
-        await enrol(client, email_sender, homework, tutor, other_student)
+        await enrol(client, homework, tutor, other_student)
         await upload(client, homework, student, file_storage)
         await add(client, homework, other_student, LINK)
 

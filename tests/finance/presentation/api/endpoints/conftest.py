@@ -26,8 +26,8 @@ async def student_account(client, signed_in, student_credentials) -> str:
 
 
 @pytest.fixture
-async def roster_entry(student_account, student_credentials, enrol_student) -> str:
-    return (await enrol_student(student_credentials))["id"]
+async def roster_entry(student_account, student_credentials, add_to_roster) -> str:
+    return await add_to_roster(student_credentials)
 
 
 @pytest.fixture
