@@ -27,4 +27,4 @@ class Balance(BaseModel):
 
     @property
     def balance(self) -> Decimal:
-        return self.paid - self.charged
+        return self.charged - self.paid
