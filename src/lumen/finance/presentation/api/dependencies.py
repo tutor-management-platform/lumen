@@ -20,7 +20,7 @@ from lumen.finance.domain.interfaces.repositories import PaymentRepository
 from lumen.finance.domain.services import BalanceCalculator
 from lumen.finance.domain.value_objects import Balance, MonthlyFigure, PaymentFilter
 from lumen.finance.infrastructure.db.repositories import SqlAlchemyPaymentRepository
-from lumen.identity.presentation.api import CurrentUserUseCaseDep
+from lumen.identity.presentation.api import CurrentUserUseCaseDep, UserRepositoryDep
 from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.student.presentation.api import StudentDetailUseCaseDep
@@ -41,9 +41,9 @@ def get_record_payment_use_case(
     uow: UowDep,
     payment_repo: PaymentRepositoryDep,
     get_student: StudentDetailUseCaseDep,
-    get_user: CurrentUserUseCaseDep,
+    user_repo: UserRepositoryDep,
 ) -> RecordPaymentUseCase:
-    return RecordPaymentUseCase(uow, payment_repo, get_student, get_user)
+    return RecordPaymentUseCase(uow, payment_repo, get_student, user_repo)
 
 
 RecordPaymentUseCaseDep = Annotated[

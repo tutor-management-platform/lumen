@@ -20,8 +20,15 @@ def get_student() -> AsyncMock:
 
 
 @pytest.fixture
-def use_case(uow, payment_repo, get_student, get_user) -> RecordPaymentUseCase:
-    return RecordPaymentUseCase(uow, payment_repo, get_student, get_user)
+def user_repo(tutor) -> AsyncMock:
+    repo = AsyncMock()
+    repo.get_by_id.return_value = tutor
+    return repo
+
+
+@pytest.fixture
+def use_case(uow, payment_repo, get_student, user_repo) -> RecordPaymentUseCase:
+    return RecordPaymentUseCase(uow, payment_repo, get_student, user_repo)
 
 
 @pytest.fixture
@@ -75,6 +82,16 @@ class TestRecordPayment:
 
         payment_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
+
+    async def test_rejects_an_unknown_tutor(
+        self, use_case, user_repo, payment_repo, tutor_id, make_command
+    ):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id, make_command())
+
+        payment_repo.create.assert_not_awaited()
 
     async def test_accepts_today(self, use_case, tutor, tutor_id, make_command):
         today = utcnow().astimezone(tutor.timezone).date()

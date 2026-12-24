@@ -27,5 +27,4 @@ class Balance(BaseModel):
 
     @property
     def balance(self) -> Decimal:
-        """Positive when the student has prepaid, negative when the student owes money."""
         return self.paid - self.charged
