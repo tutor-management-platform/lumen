@@ -51,7 +51,7 @@ from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCale
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
-from lumen.workspace.presentation.api import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
+from lumen.workspace.presentation import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

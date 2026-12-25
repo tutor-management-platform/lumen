@@ -16,7 +16,7 @@ from lumen.finance.domain.balance import (
 from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 START = datetime(2026, 11, 3, 17, 0, tzinfo=UTC)
 PLN = Money(amount=Decimal("90.00"), currency="PLN")

@@ -27,10 +27,8 @@ from lumen.scheduling.presentation.dependencies import (
     get_lesson_repository,
 )
 from lumen.shared.domain.ids import LessonId, UserId
-from lumen.workspace.presentation.api.dependencies import (
-    get_workspace_repository,
-    get_workspace_use_case,
-)
+from lumen.workspace.presentation.dependencies.adapters import get_workspace_repository
+from lumen.workspace.presentation.dependencies.workspace import get_workspace_use_case
 
 
 def get_calendar_provider(google: GoogleClient) -> CalendarProvider:

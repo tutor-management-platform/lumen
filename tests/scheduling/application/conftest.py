@@ -10,10 +10,10 @@ from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
 from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
-from lumen.workspace.application.dto import WorkspaceMember
-from lumen.workspace.application.usecases import GetWorkspaceUseCase
-from lumen.workspace.domain.entities import WorkspaceMembership
-from lumen.workspace.domain.interfaces.repositories import WorkspaceRepository
+from lumen.workspace.application.members import WorkspaceMember
+from lumen.workspace.application.workspaces import GetWorkspaceUseCase
+from lumen.workspace.domain.ports import WorkspaceRepository
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
 @pytest.fixture

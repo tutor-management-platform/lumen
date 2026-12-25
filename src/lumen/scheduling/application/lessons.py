@@ -11,7 +11,7 @@ from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import Workspace
+from lumen.workspace.domain.workspace import Workspace
 
 MAX_RANGE = timedelta(days=62)
 

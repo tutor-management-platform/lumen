@@ -5,7 +5,7 @@ from lumen.identity.domain.entities import User
 from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
 class GetBalancesUseCase:

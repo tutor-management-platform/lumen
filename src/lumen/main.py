@@ -28,7 +28,7 @@ from lumen.scheduling.presentation import router as scheduling_router
 from lumen.scheduling.presentation.outbox import outbox_handlers as scheduling_outbox_handlers
 from lumen.student.presentation import router as student_router
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
-from lumen.workspace.presentation.api import router as workspace_router
+from lumen.workspace.presentation import router as workspace_router
 
 API_PREFIX = "/api"
 OAUTH_SESSION_COOKIE = "oauth_state"

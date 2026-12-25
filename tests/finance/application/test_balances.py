@@ -11,7 +11,7 @@ from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 START = datetime(2026, 11, 3, 17, 0, tzinfo=UTC)
 WORKSPACE_ID = WorkspaceId(uuid4())
