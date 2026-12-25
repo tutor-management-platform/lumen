@@ -303,12 +303,17 @@ class TestCallback:
     async def test_refuses_a_second_google_account(
         self, integration_consent_started, google_returns, client, meet_info, connect_google
     ):
-        await connect_google(integration_consent_started["email"], "another-google-account")
+        """GIVEN a tutor with a Google account connected
+        WHEN the tutor connects another Google account in the settings
+        THEN the page shows the account conflict and the first account stays connected"""
+        email = integration_consent_started["email"]
+        await connect_google(email, "another-google-account")
         google_returns(meet_info)
 
         response = await client.get(CALLBACK)
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=account_conflict"
+        assert (await stored_connection(email)).provider_user_id == "another-google-account"
 
     async def test_tells_the_settings_page_the_tutor_declined(
         self, integration_consent_started, google_returns, client
