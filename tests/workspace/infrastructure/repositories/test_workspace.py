@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -8,9 +9,12 @@ from sqlalchemy.exc import IntegrityError
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.workspace import WorkspaceMaterial, WorkspaceMembership, WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
+START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 @pytest.fixture
@@ -23,6 +27,14 @@ async def stored_workspaces(workspaces, make_workspace):
         await workspaces.create(workspace)
         built.append(workspace)
     return built
+
+
+@pytest.fixture
+async def simultaneous_workspaces(workspaces, make_workspace):
+    built = sorted((make_workspace(created_at=START) for _ in range(5)), key=lambda item: item.id)
+    for workspace in built:
+        await workspaces.create(workspace)
+    return built[::-1]
 
 
 @pytest.fixture
@@ -103,7 +115,7 @@ class TestSaveWorkspace:
         await workspaces.update(workspace)
 
         assert (await workspaces.get_for_tutor(tutor_id, workspace.id)).name == "Physics"
-        assert await workspaces.count_by_ids([workspace.id], None) == 1
+        assert (await workspaces.list_for_tutor(tutor_id, None, FIRST_PAGE)).total == 1
 
 
 class TestGetForTutor:
@@ -191,53 +203,129 @@ class TestGetForStudent:
         assert str(hidden.value) == f"Workspace not found: {stored_workspace.id}"
 
 
-class TestListByIds:
-    async def test_returns_only_the_given_workspaces(self, workspaces, stored_workspaces):
-        wanted = [stored_workspaces[1].id, stored_workspaces[2].id]
+class TestListForTutor:
+    async def test_leaves_out_the_workspaces_of_another_tutor(
+        self, workspaces, make_workspace, stored_workspaces, tutor_id, other_tutor_id
+    ):
+        foreign = make_workspace(tutor_id=other_tutor_id, name="Physics")
+        await workspaces.create(foreign)
 
-        listed = await workspaces.list_by_ids(wanted, None, 20, 0)
+        own = await workspaces.list_for_tutor(tutor_id, None, FIRST_PAGE)
+        others = await workspaces.list_for_tutor(other_tutor_id, None, FIRST_PAGE)
 
-        assert {item.id for item in listed} == set(wanted)
+        assert (set(own.items), own.total) == (set(stored_workspaces), 3)
+        assert others == Page(items=[foreign], total=1)
 
-    async def test_filters_by_status(self, workspaces, stored_workspaces):
-        ids = [item.id for item in stored_workspaces]
+    async def test_filters_by_status(self, workspaces, stored_workspaces, tutor_id):
+        archived, *active = stored_workspaces
 
-        active = await workspaces.list_by_ids(ids, WorkspaceStatus.ACTIVE, 20, 0)
-        archived = await workspaces.list_by_ids(ids, WorkspaceStatus.ARCHIVED, 20, 0)
+        found = [
+            await workspaces.list_for_tutor(tutor_id, status, FIRST_PAGE)
+            for status in (WorkspaceStatus.ACTIVE, WorkspaceStatus.ARCHIVED)
+        ]
 
-        assert len(active) == 2
-        assert [item.id for item in archived] == [stored_workspaces[0].id]
+        assert (set(found[0].items), found[0].total) == (set(active), 2)
+        assert found[1] == Page(items=[archived], total=1)
 
-    async def test_orders_by_newest_first(self, workspaces, stored_workspaces):
-        listed = await workspaces.list_by_ids([item.id for item in stored_workspaces], None, 20, 0)
+    async def test_orders_by_newest_first(self, workspaces, make_workspace, tutor_id):
+        middle, oldest, newest = (
+            make_workspace(created_at=START + timedelta(days=day)) for day in (1, 0, 2)
+        )
+        for workspace in (middle, oldest, newest):
+            await workspaces.create(workspace)
 
-        assert [item.created_at for item in listed] == sorted(
-            (item.created_at for item in listed), reverse=True
+        page = await workspaces.list_for_tutor(tutor_id, None, FIRST_PAGE)
+
+        assert page.items == [newest, middle, oldest]
+
+    async def test_pages_through_workspaces_created_at_the_same_moment(
+        self, workspaces, simultaneous_workspaces, tutor_id
+    ):
+        pages = [
+            await workspaces.list_for_tutor(tutor_id, None, PageRequest(page=number, size=2))
+            for number in range(3)
+        ]
+
+        assert [item for page in pages for item in page.items] == simultaneous_workspaces
+        assert [page.total for page in pages] == [5, 5, 5]
+
+
+class TestListForStudent:
+    @pytest.fixture
+    def join(self, memberships, roster_entry):
+        async def run(workspace, entry=roster_entry) -> WorkspaceMembership:
+            membership = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=entry.id)
+            await memberships.create(membership)
+            return membership
+
+        return run
+
+    async def test_lists_only_the_workspaces_the_student_is_in_now(
+        self,
+        workspaces,
+        memberships,
+        join,
+        stored_workspaces,
+        roster_entry,
+        other_roster_entry,
+    ):
+        attended, left, never_joined = stored_workspaces
+        await join(attended)
+        membership = await join(left)
+        membership.remove()
+        await memberships.update(membership)
+        await join(never_joined, other_roster_entry)
+
+        assert await workspaces.list_for_student([roster_entry.id], None, FIRST_PAGE) == Page(
+            items=[attended], total=1
         )
 
-    async def test_applies_the_limit_and_offset(self, workspaces, stored_workspaces):
-        ids = [item.id for item in stored_workspaces]
+    async def test_lists_a_workspace_once_for_several_links(
+        self, workspaces, join, stored_workspace, roster_entry, other_roster_entry
+    ):
+        await join(stored_workspace)
+        await join(stored_workspace, other_roster_entry)
 
-        page = await workspaces.list_by_ids(ids, None, 2, 0)
-        rest = await workspaces.list_by_ids(ids, None, 2, 2)
+        page = await workspaces.list_for_student(
+            [roster_entry.id, other_roster_entry.id], None, FIRST_PAGE
+        )
 
-        assert len(page) == 2
-        assert len(rest) == 1
-        assert {item.id for item in page + rest} == set(ids)
+        assert page == Page(items=[stored_workspace], total=1)
 
-    async def test_returns_nothing_for_no_ids(self, workspaces, stored_workspaces):
-        assert await workspaces.list_by_ids([], None, 20, 0) == []
+    async def test_filters_by_status(self, workspaces, join, stored_workspaces, roster_entry):
+        for workspace in stored_workspaces:
+            await join(workspace)
+        archived, *active = stored_workspaces
 
+        found = [
+            await workspaces.list_for_student([roster_entry.id], status, FIRST_PAGE)
+            for status in (WorkspaceStatus.ACTIVE, WorkspaceStatus.ARCHIVED)
+        ]
 
-class TestCountByIds:
-    async def test_counts_only_the_given_workspaces(self, workspaces, stored_workspaces):
-        ids = [item.id for item in stored_workspaces]
+        assert (set(found[0].items), found[0].total) == (set(active), 2)
+        assert found[1] == Page(items=[archived], total=1)
 
-        assert await workspaces.count_by_ids(ids[1:], None) == 2
-        assert await workspaces.count_by_ids(ids, WorkspaceStatus.ARCHIVED) == 1
+    async def test_gives_a_student_without_links_an_empty_page(
+        self, workspaces, join, stored_workspace
+    ):
+        await join(stored_workspace)
 
-    async def test_counts_zero_for_no_ids(self, workspaces, stored_workspaces):
-        assert await workspaces.count_by_ids([], None) == 0
+        assert await workspaces.list_for_student([], None, FIRST_PAGE) == Page(items=[], total=0)
+
+    async def test_pages_through_workspaces_created_at_the_same_moment(
+        self, workspaces, join, simultaneous_workspaces, roster_entry
+    ):
+        for workspace in simultaneous_workspaces:
+            await join(workspace)
+
+        pages = [
+            await workspaces.list_for_student(
+                [roster_entry.id], None, PageRequest(page=number, size=2)
+            )
+            for number in range(3)
+        ]
+
+        assert [item for page in pages for item in page.items] == simultaneous_workspaces
 
 
 class TestWorkspaceCascade:
@@ -252,56 +340,6 @@ class TestWorkspaceCascade:
 
         with pytest.raises(ResourceNotFoundError):
             await workspaces.get_for_tutor(tutor_id, workspace.id)
-
-
-class TestGetWorkspaceIdsByMembers:
-    @pytest.fixture
-    async def membership(self, memberships, stored_workspace, roster_entry):
-        membership = WorkspaceMembership(
-            workspace_id=stored_workspace.id, tutor_student_id=roster_entry.id
-        )
-        await memberships.create(membership)
-        return membership
-
-    async def test_finds_the_workspace_of_a_member(
-        self, workspaces, membership, stored_workspace, roster_entry
-    ):
-        assert await workspaces.get_workspace_ids_by_members([roster_entry.id]) == [
-            stored_workspace.id
-        ]
-
-    async def test_lists_a_workspace_once_for_several_members(
-        self,
-        workspaces,
-        memberships,
-        membership,
-        stored_workspace,
-        roster_entry,
-        other_roster_entry,
-    ):
-        await memberships.create(
-            WorkspaceMembership(
-                workspace_id=stored_workspace.id, tutor_student_id=other_roster_entry.id
-            )
-        )
-
-        assert await workspaces.get_workspace_ids_by_members(
-            [roster_entry.id, other_roster_entry.id]
-        ) == [stored_workspace.id]
-
-    async def test_forgets_a_removed_member(
-        self, workspaces, memberships, membership, roster_entry
-    ):
-        membership.remove()
-        await memberships.update(membership)
-
-        assert await workspaces.get_workspace_ids_by_members([roster_entry.id]) == []
-
-    async def test_ignores_another_member(self, workspaces, membership, other_roster_entry):
-        assert await workspaces.get_workspace_ids_by_members([other_roster_entry.id]) == []
-
-    async def test_returns_nothing_for_no_members(self, workspaces, membership):
-        assert await workspaces.get_workspace_ids_by_members([]) == []
 
 
 class TestSaveMembership:
@@ -405,14 +443,14 @@ class TestHistory:
             await memberships.create(make_membership())
 
 
-class TestListByTutor:
+class TestMembershipHistory:
     async def test_includes_removed_memberships(
         self, memberships, make_membership, removed_membership, tutor_id
     ):
         again = make_membership()
         await memberships.create(again)
 
-        assert await memberships.list_by_tutor(tutor_id) == [removed_membership, again]
+        assert await memberships.list_for_tutor(tutor_id) == [removed_membership, again]
 
     async def test_skips_the_workspaces_of_another_tutor(
         self, memberships, workspaces, make_workspace, roster_entry, other_tutor_id, tutor_id
@@ -423,7 +461,7 @@ class TestListByTutor:
             WorkspaceMembership(workspace_id=foreign.id, tutor_student_id=roster_entry.id)
         )
 
-        assert await memberships.list_by_tutor(tutor_id) == []
+        assert await memberships.list_for_tutor(tutor_id) == []
 
 
 class TestMembershipCascade:
@@ -467,14 +505,16 @@ class TestCreate:
 
         await attachments.create(attachment)
 
-        assert await attachments.list_by_workspace(stored_workspace.id, 10, 0) == [attachment]
+        assert (await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)).items == [
+            attachment
+        ]
 
     async def test_preserves_the_attach_time(self, attachments, make_attachment, stored_workspace):
         attachment = make_attachment()
 
         await attachments.create(attachment)
 
-        stored = (await attachments.list_by_workspace(stored_workspace.id, 10, 0))[0]
+        stored = (await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)).items[0]
         assert stored.attached_at == attachment.attached_at
 
 
@@ -503,41 +543,46 @@ class TestListByWorkspace:
     async def test_returns_the_newest_attachment_first(
         self, attachments, make_attachment, stored_workspace, other_stored_material
     ):
-        older = make_attachment()
-        newer = make_attachment(material_id=other_stored_material.id)
-        await attachments.create(older)
+        newer = make_attachment(attached_at=START + timedelta(days=1))
+        older = make_attachment(material_id=other_stored_material.id, attached_at=START)
         await attachments.create(newer)
+        await attachments.create(older)
 
-        listed = await attachments.list_by_workspace(stored_workspace.id, 10, 0)
+        listed = await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)
 
-        assert [item.attached_at for item in listed] == sorted(
-            (item.attached_at for item in listed), reverse=True
+        assert listed == Page(items=[newer, older], total=2)
+
+    async def test_leaves_out_the_materials_of_another_workspace(
+        self, attachments, workspaces, make_workspace, make_attachment, stored_workspace
+    ):
+        other = make_workspace(name="Physics")
+        await workspaces.create(other)
+        await attachments.create(make_attachment(workspace_id=other.id))
+
+        assert await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE) == Page(
+            items=[], total=0
         )
 
-    @pytest.mark.parametrize(("limit", "offset", "expected"), [(1, 0, 1), (1, 1, 1), (10, 2, 0)])
-    async def test_pages_through_the_attachments(
-        self,
-        attachments,
-        make_attachment,
-        stored_workspace,
-        other_stored_material,
-        limit,
-        offset,
-        expected,
+    async def test_pages_through_materials_attached_at_the_same_moment(
+        self, attachments, make_attachment, materials, make_material, stored_workspace
     ):
-        await attachments.create(make_attachment())
-        await attachments.create(make_attachment(material_id=other_stored_material.id))
+        stored = [make_material(title=f"Unit {index}") for index in range(5)]
+        for material in stored:
+            await materials.create(material)
+        for material_id in sorted(material.id for material in stored):
+            await attachments.create(make_attachment(material_id=material_id, attached_at=START))
 
-        listed = await attachments.list_by_workspace(stored_workspace.id, limit, offset)
+        pages = [
+            await attachments.list_by_workspace(
+                stored_workspace.id, PageRequest(page=number, size=2)
+            )
+            for number in range(3)
+        ]
 
-        assert len(listed) == expected
-        assert await attachments.count_by_workspace(stored_workspace.id) == 2
-
-    async def test_returns_nothing_for_a_workspace_without_materials(
-        self, attachments, stored_workspace
-    ):
-        assert await attachments.list_by_workspace(stored_workspace.id, 10, 0) == []
-        assert await attachments.count_by_workspace(stored_workspace.id) == 0
+        assert [item.material_id for page in pages for item in page.items] == sorted(
+            (material.id for material in stored), reverse=True
+        )
+        assert [page.total for page in pages] == [5, 5, 5]
 
 
 class TestDelete:
@@ -548,7 +593,7 @@ class TestDelete:
 
         await attachments.delete(stored_workspace.id, stored_material.id)
 
-        assert await attachments.list_by_workspace(stored_workspace.id, 10, 0) == []
+        assert (await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)).items == []
 
     async def test_stays_quiet_for_an_unknown_attachment(self, attachments, stored_workspace):
         await attachments.delete(stored_workspace.id, MaterialId(uuid4()))
@@ -566,8 +611,8 @@ class TestDelete:
 
         await attachments.delete(stored_workspace.id, stored_material.id)
 
-        listed = await attachments.list_by_workspace(stored_workspace.id, 10, 0)
-        assert [item.material_id for item in listed] == [other_stored_material.id]
+        listed = await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)
+        assert [item.material_id for item in listed.items] == [other_stored_material.id]
 
 
 class TestMaterialCascade:
@@ -578,7 +623,7 @@ class TestMaterialCascade:
 
         await materials.delete(stored_material.id)
 
-        assert await attachments.list_by_workspace(stored_workspace.id, 10, 0) == []
+        assert (await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)).items == []
 
     async def test_drops_the_row_with_the_workspace(
         self, attachments, make_attachment, session, stored_workspace
@@ -589,4 +634,4 @@ class TestMaterialCascade:
             sa.text("DELETE FROM workspace WHERE id = :id"), {"id": stored_workspace.id}
         )
 
-        assert await attachments.list_by_workspace(stored_workspace.id, 10, 0) == []
+        assert (await attachments.list_by_workspace(stored_workspace.id, FIRST_PAGE)).items == []

@@ -1,15 +1,16 @@
+from typing import assert_never
+
 from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import WorkspaceMembershipRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import Workspace, WorkspaceName, WorkspaceStatus
@@ -98,22 +99,6 @@ class GetWorkspaceUseCase:
         return await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
 
-class GetAccessibleWorkspaceIdsUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.get_tutor_student_ids = get_tutor_student_ids
-
-    async def __call__(self, claims: AccessClaims) -> list[WorkspaceId]:
-        if claims.role is Role.TUTOR:
-            return await self.workspace_repo.get_workspace_ids_by_tutor(claims.user_id)
-        tutor_student_ids = await self.get_tutor_student_ids(claims.user_id)
-        return await self.workspace_repo.get_workspace_ids_by_members(tutor_student_ids)
-
-
 class GetStudentWorkspaceUseCase:
     def __init__(
         self,
@@ -166,22 +151,22 @@ class GetWorkspacesUseCase:
     def __init__(
         self,
         workspace_repo: WorkspaceRepository,
-        get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase,
+        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
     ) -> None:
         self.workspace_repo = workspace_repo
-        self.get_accessible_workspace_ids = get_accessible_workspace_ids
+        self.get_tutor_student_ids = get_tutor_student_ids
 
     async def __call__(
-        self, claims: AccessClaims, status: WorkspaceStatus | None, page_request: PageRequest
-    ) -> PageResponse[Workspace]:
-        ids = await self.get_accessible_workspace_ids(claims)
-        if not ids:
-            return PageResponse.of([], page_request, 0)
-        total = await self.workspace_repo.count_by_ids(ids, status)
-        workspaces = await self.workspace_repo.list_by_ids(
-            ids, status, page_request.limit, page_request.offset
-        )
-        return PageResponse.of(workspaces, page_request, total)
+        self, claims: AccessClaims, status: WorkspaceStatus | None, page: PageRequest
+    ) -> Page[Workspace]:
+        match claims.role:
+            case Role.TUTOR:
+                return await self.workspace_repo.list_for_tutor(claims.user_id, status, page)
+            case Role.STUDENT:
+                ids = await self.get_tutor_student_ids(claims.user_id)
+                return await self.workspace_repo.list_for_student(ids, status, page)
+            case _:
+                assert_never(claims.role)
 
 
 class ArchiveWorkspaceUseCase:

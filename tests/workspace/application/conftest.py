@@ -11,6 +11,7 @@ from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role, User
 from lumen.shared.domain.ids import TutorStudentId
+from lumen.shared.pagination import Page
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.homework import HomeworkAccess, StudentHomework
 from lumen.workspace.domain.ports import (
@@ -52,8 +53,7 @@ def membership_repo() -> AsyncMock:
 def attachment_repo() -> AsyncMock:
     repo = AsyncMock(spec=WorkspaceMaterialRepository)
     repo.exists.return_value = False
-    repo.list_by_workspace.return_value = []
-    repo.count_by_workspace.return_value = 0
+    repo.list_by_workspace.return_value = Page(items=[], total=0)
     return repo
 
 
@@ -159,6 +159,16 @@ def get_owned_homework(homework) -> AsyncMock:
 @pytest.fixture
 def tutor_claims(tutor_id) -> AccessClaims:
     return AccessClaims(user_id=tutor_id, role=Role.TUTOR)
+
+
+@pytest.fixture
+def student_claims(student_id) -> AccessClaims:
+    return AccessClaims(user_id=student_id, role=Role.STUDENT)
+
+
+@pytest.fixture
+def get_tutor_student_ids(roster_entry) -> AsyncMock:
+    return AsyncMock(return_value=[roster_entry.id])
 
 
 @pytest.fixture

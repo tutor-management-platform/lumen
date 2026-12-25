@@ -2,14 +2,13 @@ from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError
-from lumen.core.schemas.pagination import PageResponse
 from lumen.material.application.materials import (
     GetMaterialsByIdsUseCase,
     GetMaterialUseCase,
     MaterialSummary,
 )
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.ports import WorkspaceMaterialRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import WorkspaceMaterial
 
@@ -86,29 +85,25 @@ class GetWorkspaceMaterialsUseCase:
         self.get_materials_by_ids = get_materials_by_ids
 
     async def __call__(
-        self, tutor_id: UserId, workspace_id: WorkspaceId, page_request: PageRequest
-    ) -> PageResponse[WorkspaceMaterialEntry]:
+        self, tutor_id: UserId, workspace_id: WorkspaceId, page: PageRequest
+    ) -> Page[WorkspaceMaterialEntry]:
         await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
-        total = await self.attachment_repo.count_by_workspace(workspace_id)
-        attachments = await self.attachment_repo.list_by_workspace(
-            workspace_id, page_request.limit, page_request.offset
-        )
+        attachments = await self.attachment_repo.list_by_workspace(workspace_id, page)
         materials = await self.get_materials_by_ids(
-            tutor_id, [attachment.material_id for attachment in attachments]
+            tutor_id, [attachment.material_id for attachment in attachments.items]
         )
         attached_at_by_id = {
-            attachment.material_id: attachment.attached_at for attachment in attachments
+            attachment.material_id: attachment.attached_at for attachment in attachments.items
         }
 
-        return PageResponse.of(
-            [
+        return Page(
+            items=[
                 WorkspaceMaterialEntry(
                     material=MaterialSummary.of(material),
                     attached_at=attached_at_by_id[material.id],
                 )
                 for material in materials
             ],
-            page_request,
-            total,
+            total=attachments.total,
         )

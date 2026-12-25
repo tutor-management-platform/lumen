@@ -1,12 +1,14 @@
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, delete, func, insert, select, update
+from sqlalchemy import Select, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.pagination import fetch_page
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.ports import (
     WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,
@@ -55,13 +57,6 @@ membership_mapper = BaseMapper(WorkspaceMembership, WorkspaceMembershipModel)
 workspace_material_mapper = BaseMapper(WorkspaceMaterial, WorkspaceMaterialModel)
 
 
-def _filters(ids: list[WorkspaceId], status: WorkspaceStatus | None) -> list[ColumnElement[bool]]:
-    filters: list[ColumnElement[bool]] = [WorkspaceModel.id.in_(ids)]
-    if status is not None:
-        filters.append(WorkspaceModel.status == status.value)
-    return filters
-
-
 def attended_workspaces(tutor_student_ids: list[TutorStudentId]) -> Select[tuple[WorkspaceId]]:
     return select(WorkspaceMembershipModel.workspace_id).where(
         WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
@@ -107,54 +102,28 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
             raise ResourceNotFoundError("Workspace", workspace_id)
         return workspace_mapper.to_domain(model)
 
-    async def list_by_ids(
-        self, ids: list[WorkspaceId], status: WorkspaceStatus | None, limit: int, offset: int
-    ) -> list[Workspace]:
-        if not ids:
-            return []
-        models = (
-            (
-                await self.session.execute(
-                    select(WorkspaceModel)
-                    .where(*_filters(ids, status))
-                    .order_by(WorkspaceModel.created_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
-            )
-            .scalars()
-            .all()
+    async def list_for_tutor(
+        self, tutor_id: UserId, status: WorkspaceStatus | None, page: PageRequest
+    ) -> Page[Workspace]:
+        query = select(WorkspaceModel).where(WorkspaceModel.tutor_id == tutor_id)
+        if status is not None:
+            query = query.where(WorkspaceModel.status == status.value)
+        query = query.order_by(WorkspaceModel.created_at.desc(), WorkspaceModel.id.desc())
+        return await fetch_page(self.session, query, page, workspace_mapper.to_domain)
+
+    async def list_for_student(
+        self,
+        tutor_student_ids: list[TutorStudentId],
+        status: WorkspaceStatus | None,
+        page: PageRequest,
+    ) -> Page[Workspace]:
+        query = select(WorkspaceModel).where(
+            WorkspaceModel.id.in_(attended_workspaces(tutor_student_ids))
         )
-        return [workspace_mapper.to_domain(model) for model in models]
-
-    async def count_by_ids(self, ids: list[WorkspaceId], status: WorkspaceStatus | None) -> int:
-        if not ids:
-            return 0
-        return (
-            await self.session.execute(
-                select(func.count()).select_from(WorkspaceModel).where(*_filters(ids, status))
-            )
-        ).scalar_one()
-
-    async def get_workspace_ids_by_tutor(self, tutor_id: UserId) -> list[WorkspaceId]:
-        ids = (
-            (
-                await self.session.execute(
-                    select(WorkspaceModel.id).where(WorkspaceModel.tutor_id == tutor_id)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return [WorkspaceId(id) for id in ids]
-
-    async def get_workspace_ids_by_members(
-        self, tutor_student_ids: list[TutorStudentId]
-    ) -> list[WorkspaceId]:
-        if not tutor_student_ids:
-            return []
-        ids = await self.session.scalars(attended_workspaces(tutor_student_ids).distinct())
-        return [WorkspaceId(id) for id in ids]
+        if status is not None:
+            query = query.where(WorkspaceModel.status == status.value)
+        query = query.order_by(WorkspaceModel.created_at.desc(), WorkspaceModel.id.desc())
+        return await fetch_page(self.session, query, page, workspace_mapper.to_domain)
 
 
 class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
@@ -205,7 +174,7 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         )
         return [membership_mapper.to_domain(model) for model in models]
 
-    async def list_by_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]:
+    async def list_for_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]:
         models = (
             (
                 await self.session.execute(
@@ -244,31 +213,16 @@ class SqlAlchemyWorkspaceMaterialRepository(WorkspaceMaterialRepository):
         return found is not None
 
     async def list_by_workspace(
-        self, workspace_id: WorkspaceId, limit: int, offset: int
-    ) -> list[WorkspaceMaterial]:
-        models = (
-            (
-                await self.session.execute(
-                    select(WorkspaceMaterialModel)
-                    .where(WorkspaceMaterialModel.workspace_id == workspace_id)
-                    .order_by(WorkspaceMaterialModel.attached_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
+        self, workspace_id: WorkspaceId, page: PageRequest
+    ) -> Page[WorkspaceMaterial]:
+        query = (
+            select(WorkspaceMaterialModel)
+            .where(WorkspaceMaterialModel.workspace_id == workspace_id)
+            .order_by(
+                WorkspaceMaterialModel.attached_at.desc(), WorkspaceMaterialModel.material_id.desc()
             )
-            .scalars()
-            .all()
         )
-        return [workspace_material_mapper.to_domain(model) for model in models]
-
-    async def count_by_workspace(self, workspace_id: WorkspaceId) -> int:
-        return (
-            await self.session.execute(
-                select(func.count())
-                .select_from(WorkspaceMaterialModel)
-                .where(WorkspaceMaterialModel.workspace_id == workspace_id)
-            )
-        ).scalar_one()
+        return await fetch_page(self.session, query, page, workspace_material_mapper.to_domain)
 
     async def delete(self, workspace_id: WorkspaceId, material_id: MaterialId) -> None:
         await self.session.execute(

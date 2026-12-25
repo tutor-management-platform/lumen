@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from lumen.core.errors import ResourceNotFoundError
 from lumen.material.infrastructure.models import MaterialModel
 from lumen.shared.domain.ids import HomeworkId
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership
@@ -20,6 +20,7 @@ from lumen.workspace.infrastructure.repositories.homework import (
 )
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 class TestHomeworkRepository:
@@ -85,37 +86,6 @@ class TestHomeworkRepository:
 
         assert str(foreign.value) == f"Homework not found: {homework.id}"
         assert str(missing.value) == f"Homework not found: {unknown}"
-
-    async def test_pages_the_homework_of_the_given_workspaces_by_due_date(
-        self, homework_repo, make_homework, make_workspace, workspaces, stored_workspace
-    ):
-        other_workspace = make_workspace(name="Physics")
-        await workspaces.create(other_workspace)
-        undated = make_homework(workspace_id=stored_workspace.id, due_date=None)
-        later = make_homework(
-            workspace_id=stored_workspace.id, due_date=datetime(2026, 3, 1, tzinfo=UTC)
-        )
-        sooner = make_homework(
-            workspace_id=stored_workspace.id,
-            due_date=datetime(2026, 2, 1, tzinfo=UTC),
-            status=HomeworkStatus.COMPLETED,
-        )
-        elsewhere = make_homework(workspace_id=other_workspace.id)
-        for homework in (undated, later, sooner, elsewhere):
-            await homework_repo.save(homework)
-
-        everything = await homework_repo.get_all(
-            [stored_workspace.id], None, PageRequest(page=0, size=2)
-        )
-        completed = await homework_repo.get_all(
-            [stored_workspace.id], HomeworkStatus.COMPLETED, PageRequest(page=0, size=10)
-        )
-
-        assert ([h.id for h in everything.content], everything.total_elements) == (
-            [sooner.id, later.id],
-            3,
-        )
-        assert [h.id for h in completed.content] == [sooner.id]
 
 
 class TestGetForStudent:
@@ -222,6 +192,146 @@ class TestGetForStudent:
 
         assert str(hidden.value) == f"Homework not found: {stored_homework.id}"
         assert found.tutor_student_id == roster_entry.id
+
+
+class TestLists:
+    @pytest.fixture
+    def homework_repo(self, session):
+        return SQLAlchemyHomeworkRepository(session)
+
+    @pytest.fixture
+    async def math(self, workspaces, make_workspace) -> Workspace:
+        workspace = make_workspace()
+        await workspaces.create(workspace)
+        return workspace
+
+    @pytest.fixture
+    async def physics(self, workspaces, make_workspace) -> Workspace:
+        workspace = make_workspace(name="Physics")
+        await workspaces.create(workspace)
+        return workspace
+
+    @pytest.fixture
+    async def foreign(self, workspaces, make_workspace, other_tutor_id) -> Workspace:
+        workspace = make_workspace(name="Chemistry", tutor_id=other_tutor_id)
+        await workspaces.create(workspace)
+        return workspace
+
+    @pytest.fixture
+    def save(self, homework_repo, make_homework):
+        async def run(workspace: Workspace, **overrides) -> Homework:
+            homework = make_homework(workspace_id=workspace.id, **overrides)
+            await homework_repo.save(homework)
+            return homework
+
+        return run
+
+    @pytest.fixture
+    def join(self, memberships):
+        async def run(workspace: Workspace, entry) -> WorkspaceMembership:
+            membership = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=entry.id)
+            await memberships.create(membership)
+            return membership
+
+        return run
+
+    async def test_gives_a_tutor_the_homework_of_their_workspaces_by_due_date(
+        self, homework_repo, save, math, physics, foreign, tutor_id
+    ):
+        undated = await save(math, due_date=None)
+        later = await save(math, due_date=START + timedelta(days=1))
+        sooner = await save(physics, due_date=START)
+        await save(foreign, due_date=START)
+
+        listed = await homework_repo.list_for_tutor(tutor_id, None, None, FIRST_PAGE)
+
+        assert listed == Page(items=[sooner, later, undated], total=3)
+
+    async def test_filters_the_homework_of_a_tutor(
+        self, homework_repo, save, math, physics, foreign, tutor_id
+    ):
+        done = await save(math, due_date=START, status=HomeworkStatus.COMPLETED)
+        to_do = await save(math, due_date=START + timedelta(days=1))
+        await save(physics, status=HomeworkStatus.COMPLETED)
+        await save(foreign)
+
+        in_math = await homework_repo.list_for_tutor(tutor_id, math.id, None, FIRST_PAGE)
+        done_in_math = await homework_repo.list_for_tutor(
+            tutor_id, math.id, HomeworkStatus.COMPLETED, FIRST_PAGE
+        )
+        in_foreign = await homework_repo.list_for_tutor(tutor_id, foreign.id, None, FIRST_PAGE)
+
+        assert in_math == Page(items=[done, to_do], total=2)
+        assert done_in_math == Page(items=[done], total=1)
+        assert in_foreign == Page(items=[], total=0)
+
+    async def test_gives_a_student_the_homework_of_the_workspaces_they_are_in_now(
+        self,
+        homework_repo,
+        memberships,
+        workspaces,
+        make_workspace,
+        save,
+        join,
+        math,
+        physics,
+        roster_entry,
+        other_roster_entry,
+    ):
+        never_joined = make_workspace(name="Biology")
+        await workspaces.create(never_joined)
+        attended = await save(math)
+        await save(physics)
+        await save(never_joined)
+        await join(math, roster_entry)
+        left = await join(physics, roster_entry)
+        left.remove()
+        await memberships.update(left)
+        await join(never_joined, other_roster_entry)
+        ids = [roster_entry.id]
+
+        everything = await homework_repo.list_for_student(ids, None, None, FIRST_PAGE)
+        in_left = await homework_repo.list_for_student(ids, physics.id, None, FIRST_PAGE)
+        without_links = await homework_repo.list_for_student([], None, None, FIRST_PAGE)
+
+        assert everything == Page(items=[attended], total=1)
+        assert in_left == Page(items=[], total=0)
+        assert without_links == Page(items=[], total=0)
+
+    async def test_filters_the_homework_of_a_student(
+        self, homework_repo, save, join, math, physics, roster_entry
+    ):
+        done = await save(math, due_date=START, status=HomeworkStatus.COMPLETED)
+        to_do = await save(math, due_date=START + timedelta(days=1))
+        await save(physics, status=HomeworkStatus.COMPLETED)
+        await join(math, roster_entry)
+        await join(physics, roster_entry)
+        ids = [roster_entry.id]
+
+        in_math = await homework_repo.list_for_student(ids, math.id, None, FIRST_PAGE)
+        done_in_math = await homework_repo.list_for_student(
+            ids, math.id, HomeworkStatus.COMPLETED, FIRST_PAGE
+        )
+
+        assert in_math == Page(items=[done, to_do], total=2)
+        assert done_in_math == Page(items=[done], total=1)
+
+    async def test_pages_through_homework_due_at_the_same_moment_or_never(
+        self, homework_repo, save, join, math, tutor_id, roster_entry
+    ):
+        await join(math, roster_entry)
+        ids = sorted((HomeworkId(uuid4()) for _ in range(6)), reverse=True)
+        undated = [await save(math, id=id, due_date=None) for id in ids[:3]]
+        dated = [await save(math, id=id, due_date=START) for id in ids[3:]]
+        expected = dated[::-1] + undated[::-1]
+
+        for number in range(3):
+            page = PageRequest(page=number, size=2)
+            window = expected[page.offset : page.offset + page.limit]
+            for_tutor = await homework_repo.list_for_tutor(tutor_id, None, None, page)
+            for_student = await homework_repo.list_for_student([roster_entry.id], None, None, page)
+            assert for_tutor == Page(items=window, total=6)
+            assert for_student == Page(items=window, total=6)
 
 
 @pytest.fixture

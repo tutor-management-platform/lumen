@@ -200,6 +200,14 @@ class TestGetWorkspaces:
             {"id": workspace["id"], "name": "Math", "description": None, "status": "ACTIVE"}
         ]
 
+    async def test_pages_from_the_newest_workspace(self, client, workspace):
+        await client.post("/api/workspaces", json={"name": "Physics"})
+
+        body = (await client.get("/api/workspaces", params={"page": 1, "size": 1})).json()
+
+        assert [item["id"] for item in body.pop("content")] == [workspace["id"]]
+        assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
+
     async def test_filters_by_status_in_any_casing(self, client, workspace):
         totals = [
             (await client.get("/api/workspaces", params={"status": value})).json()["totalElements"]
@@ -450,6 +458,25 @@ class TestMaterials:
         assert body["attachedAt"].endswith("Z")
         listed = (await client.get(path)).json()
         assert (listed["totalElements"], listed["content"]) == (1, [body])
+
+    async def test_pages_from_the_material_attached_last(self, client, workspace_with_material):
+        path = f"/api/workspaces/{workspace_with_material['id']}/materials"
+        first = (await client.get(path)).json()["content"][0]["id"]
+        created = await client.post(
+            "/api/materials",
+            json={
+                "title": "Past simple",
+                "fileName": "past-simple.pdf",
+                "mimeType": "application/pdf",
+                "fileSizeBytes": 24_576,
+            },
+        )
+        await client.post(path, json={"materialId": created.json()["material"]["id"]})
+
+        body = (await client.get(path, params={"page": 1, "size": 1})).json()
+
+        assert [item["id"] for item in body.pop("content")] == [first]
+        assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
     async def test_answers_404_for_an_unknown_material(self, client, workspace):
         response = await client.post(

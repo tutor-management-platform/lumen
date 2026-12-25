@@ -137,4 +137,4 @@ class GetMembershipHistoryUseCase:
         self.membership_repo = membership_repo
 
     async def __call__(self, tutor_id: UserId) -> list[WorkspaceMembership]:
-        return await self.membership_repo.list_by_tutor(tutor_id)
+        return await self.membership_repo.list_for_tutor(tutor_id)

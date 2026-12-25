@@ -57,9 +57,9 @@ async def get_workspaces(
 ) -> PageResponse[WorkspaceSummaryResponse]:
     page = await use_case(claims, status_filter, page_request)
     return PageResponse.of(
-        [WorkspaceSummaryResponse.model_validate(item) for item in page.content],
+        [WorkspaceSummaryResponse.model_validate(item) for item in page.items],
         page_request,
-        page.total_elements,
+        page.total,
     )
 
 
@@ -166,9 +166,9 @@ async def get_workspace_materials(
 ) -> PageResponse[WorkspaceMaterialResponse]:
     page = await use_case(tutor_id, workspace_id, page_request)
     return PageResponse.of(
-        [WorkspaceMaterialResponse.of(entry) for entry in page.content],
+        [WorkspaceMaterialResponse.of(entry) for entry in page.items],
         page_request,
-        page.total_elements,
+        page.total,
     )
 
 

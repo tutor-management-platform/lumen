@@ -250,7 +250,7 @@ class TestGetMembershipHistory:
     ):
         removed = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
         removed.remove()
-        membership_repo.list_by_tutor.return_value = [removed]
+        membership_repo.list_for_tutor.return_value = [removed]
 
         assert await use_case(tutor_id) == [removed]
-        membership_repo.list_by_tutor.assert_awaited_once_with(tutor_id)
+        membership_repo.list_for_tutor.assert_awaited_once_with(tutor_id)

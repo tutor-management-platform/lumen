@@ -1,22 +1,18 @@
 from decimal import Decimal
-from unittest.mock import AsyncMock
-from uuid import uuid4
 
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import TutorStudentId, UserId
+from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.workspaces import (
     ActivateWorkspaceUseCase,
     ArchiveWorkspaceUseCase,
     CreateWorkspaceCommand,
     CreateWorkspaceUseCase,
-    GetAccessibleWorkspaceIdsUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -27,6 +23,7 @@ from lumen.workspace.application.workspaces import (
 from lumen.workspace.domain.workspace import WorkspaceMembership, WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
+PAGE = PageRequest(page=2, size=5)
 
 
 class TestCreateWorkspace:
@@ -119,72 +116,41 @@ class TestGetWorkspace:
 
 class TestGetWorkspaces:
     @pytest.fixture
-    def get_accessible_workspace_ids(self, workspace) -> AsyncMock:
-        return AsyncMock(return_value=[workspace.id])
+    def use_case(self, workspace_repo, get_tutor_student_ids) -> GetWorkspacesUseCase:
+        return GetWorkspacesUseCase(workspace_repo, get_tutor_student_ids)
 
-    @pytest.fixture
-    def use_case(self, workspace_repo, get_accessible_workspace_ids) -> GetWorkspacesUseCase:
-        return GetWorkspacesUseCase(workspace_repo, get_accessible_workspace_ids)
-
-    @pytest.fixture
-    def page(self) -> PageRequest:
-        return PageRequest(page=0, size=20)
-
-    async def test_pages_through_the_accessible_workspaces(
-        self, use_case, workspace_repo, workspace, tutor_claims, page
+    async def test_gives_a_tutor_a_page_of_their_own_workspaces(
+        self, use_case, workspace_repo, get_tutor_student_ids, workspace, tutor_claims, tutor_id
     ):
-        workspace_repo.list_by_ids.return_value = [workspace]
-        workspace_repo.count_by_ids.return_value = 1
+        page = Page(items=[workspace], total=11)
+        workspace_repo.list_for_tutor.return_value = page
 
-        result = await use_case(tutor_claims, None, page)
-
-        assert result.content == [workspace]
-        assert result.total_elements == 1
-        workspace_repo.list_by_ids.assert_awaited_once_with([workspace.id], None, 20, 0)
-
-    async def test_reports_the_page_geometry(self, use_case, workspace_repo, tutor_claims, page):
-        workspace_repo.list_by_ids.return_value = []
-        workspace_repo.count_by_ids.return_value = 42
-
-        result = await use_case(tutor_claims, None, page)
-
-        assert result.total_elements == 42
-        assert result.total_pages == 3
-
-    async def test_passes_the_status_filter(
-        self, use_case, workspace_repo, workspace, tutor_claims, page
-    ):
-        workspace_repo.list_by_ids.return_value = []
-        workspace_repo.count_by_ids.return_value = 0
-
-        await use_case(tutor_claims, WorkspaceStatus.ARCHIVED, page)
-
-        workspace_repo.count_by_ids.assert_awaited_once_with(
-            [workspace.id], WorkspaceStatus.ARCHIVED
+        assert await use_case(tutor_claims, WorkspaceStatus.ARCHIVED, PAGE) == page
+        workspace_repo.list_for_tutor.assert_awaited_once_with(
+            tutor_id, WorkspaceStatus.ARCHIVED, PAGE
         )
-        workspace_repo.list_by_ids.assert_awaited_once_with(
-            [workspace.id], WorkspaceStatus.ARCHIVED, 20, 0
-        )
+        workspace_repo.list_for_student.assert_not_awaited()
+        get_tutor_student_ids.assert_not_awaited()
 
-    async def test_passes_the_page_window(self, use_case, workspace_repo, workspace, tutor_claims):
-        workspace_repo.list_by_ids.return_value = []
-        workspace_repo.count_by_ids.return_value = 0
-
-        await use_case(tutor_claims, None, PageRequest(page=2, size=5))
-
-        workspace_repo.list_by_ids.assert_awaited_once_with([workspace.id], None, 5, 10)
-
-    async def test_answers_an_empty_page_without_reading_workspaces(
-        self, use_case, workspace_repo, get_accessible_workspace_ids, tutor_claims, page
+    async def test_gives_a_student_a_page_of_the_workspaces_they_attend(
+        self,
+        use_case,
+        workspace_repo,
+        get_tutor_student_ids,
+        workspace,
+        roster_entry,
+        student_claims,
+        student_id,
     ):
-        get_accessible_workspace_ids.return_value = []
+        page = Page(items=[workspace], total=11)
+        workspace_repo.list_for_student.return_value = page
 
-        result = await use_case(tutor_claims, None, page)
-
-        assert result.content == []
-        assert result.total_elements == 0
-        workspace_repo.count_by_ids.assert_not_awaited()
-        workspace_repo.list_by_ids.assert_not_awaited()
+        assert await use_case(student_claims, WorkspaceStatus.ARCHIVED, PAGE) == page
+        get_tutor_student_ids.assert_awaited_once_with(student_id)
+        workspace_repo.list_for_student.assert_awaited_once_with(
+            [roster_entry.id], WorkspaceStatus.ARCHIVED, PAGE
+        )
+        workspace_repo.list_for_tutor.assert_not_awaited()
 
 
 class TestArchiveWorkspace:
@@ -264,62 +230,7 @@ class TestActivateWorkspace:
         uow.commit.assert_not_awaited()
 
 
-class TestGetAccessibleWorkspaceIds:
-    @pytest.fixture
-    def get_tutor_student_ids(self) -> AsyncMock:
-        return AsyncMock(return_value=[])
-
-    @pytest.fixture
-    def use_case(self, workspace_repo, get_tutor_student_ids) -> GetAccessibleWorkspaceIdsUseCase:
-        return GetAccessibleWorkspaceIdsUseCase(workspace_repo, get_tutor_student_ids)
-
-    @pytest.fixture
-    def student_claims(self, student_id) -> AccessClaims:
-        return AccessClaims(user_id=student_id, role=Role.STUDENT)
-
-    async def test_gives_a_tutor_their_own_workspaces(
-        self, use_case, workspace_repo, get_tutor_student_ids, tutor_claims, workspace, tutor_id
-    ):
-        workspace_repo.get_workspace_ids_by_tutor.return_value = [workspace.id]
-
-        assert await use_case(tutor_claims) == [workspace.id]
-        workspace_repo.get_workspace_ids_by_tutor.assert_awaited_once_with(tutor_id)
-        get_tutor_student_ids.assert_not_awaited()
-
-    async def test_gives_a_member_student_the_workspaces_of_their_roster_entries(
-        self, use_case, workspace_repo, get_tutor_student_ids, student_claims, workspace, student_id
-    ):
-        entry_id = TutorStudentId(uuid4())
-        get_tutor_student_ids.return_value = [entry_id]
-        workspace_repo.get_workspace_ids_by_members.return_value = [workspace.id]
-
-        assert await use_case(student_claims) == [workspace.id]
-        get_tutor_student_ids.assert_awaited_once_with(student_id)
-        workspace_repo.get_workspace_ids_by_members.assert_awaited_once_with([entry_id])
-        workspace_repo.get_workspace_ids_by_tutor.assert_not_awaited()
-
-    async def test_gives_a_student_outside_every_workspace_nothing(
-        self, use_case, workspace_repo, get_tutor_student_ids, student_claims
-    ):
-        get_tutor_student_ids.return_value = [TutorStudentId(uuid4())]
-        workspace_repo.get_workspace_ids_by_members.return_value = []
-
-        assert await use_case(student_claims) == []
-
-    async def test_gives_a_student_without_active_roster_entries_nothing(
-        self, use_case, workspace_repo, get_tutor_student_ids, student_claims
-    ):
-        workspace_repo.get_workspace_ids_by_members.return_value = []
-
-        assert await use_case(student_claims) == []
-        workspace_repo.get_workspace_ids_by_members.assert_awaited_once_with([])
-
-
 class TestGetStudentWorkspace:
-    @pytest.fixture
-    def get_tutor_student_ids(self, roster_entry) -> AsyncMock:
-        return AsyncMock(return_value=[roster_entry.id])
-
     @pytest.fixture
     def tutor_user(self, make_student, tutor_id):
         return make_student(

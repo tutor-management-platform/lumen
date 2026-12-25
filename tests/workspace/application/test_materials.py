@@ -1,13 +1,15 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.application.materials import (
     AttachMaterialToWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,
     GetWorkspaceMaterialsUseCase,
 )
 from lumen.workspace.domain.workspace import WorkspaceMaterial, WorkspaceStatus
+
+PAGE = PageRequest(page=0, size=20)
 
 
 class TestAttachMaterialToWorkspace:
@@ -124,16 +126,15 @@ class TestGetWorkspaceMaterials:
         material,
     ):
         attachment = WorkspaceMaterial(workspace_id=workspace.id, material_id=material.id)
-        attachment_repo.list_by_workspace.return_value = [attachment]
-        attachment_repo.count_by_workspace.return_value = 1
+        attachment_repo.list_by_workspace.return_value = Page(items=[attachment], total=11)
         get_materials_by_ids.return_value = [material]
 
-        page = await use_case(tutor_id, workspace.id, PageRequest(page=0, size=20))
+        page = await use_case(tutor_id, workspace.id, PAGE)
 
-        assert [entry.material.id for entry in page.content] == [material.id]
-        assert [entry.attached_at for entry in page.content] == [attachment.attached_at]
-        assert page.total_elements == 1
-        attachment_repo.list_by_workspace.assert_awaited_once_with(workspace.id, 20, 0)
+        assert [entry.material.id for entry in page.items] == [material.id]
+        assert [entry.attached_at for entry in page.items] == [attachment.attached_at]
+        assert page.total == 11
+        attachment_repo.list_by_workspace.assert_awaited_once_with(workspace.id, PAGE)
         get_materials_by_ids.assert_awaited_once_with(tutor_id, [material.id])
 
     async def test_keeps_the_order_the_material_lookup_returns(
@@ -147,23 +148,25 @@ class TestGetWorkspaceMaterials:
     ):
         older = make_material(title="Older")
         newer = make_material(title="Newer")
-        attachment_repo.list_by_workspace.return_value = [
-            WorkspaceMaterial(workspace_id=workspace.id, material_id=newer.id),
-            WorkspaceMaterial(workspace_id=workspace.id, material_id=older.id),
-        ]
-        attachment_repo.count_by_workspace.return_value = 2
+        attachment_repo.list_by_workspace.return_value = Page(
+            items=[
+                WorkspaceMaterial(workspace_id=workspace.id, material_id=newer.id),
+                WorkspaceMaterial(workspace_id=workspace.id, material_id=older.id),
+            ],
+            total=2,
+        )
         get_materials_by_ids.return_value = [newer, older]
 
-        page = await use_case(tutor_id, workspace.id, PageRequest(page=0, size=20))
+        page = await use_case(tutor_id, workspace.id, PAGE)
 
-        assert [entry.material.title for entry in page.content] == ["Newer", "Older"]
+        assert [entry.material.title for entry in page.items] == ["Newer", "Older"]
 
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, workspace_repo, attachment_repo, workspace, tutor_id
     ):
         with pytest.raises(ResourceNotFoundError, match="Workspace"):
-            await use_case(tutor_id, workspace.id, PageRequest(page=0, size=20))
+            await use_case(tutor_id, workspace.id, PAGE)
 
         workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         attachment_repo.list_by_workspace.assert_not_awaited()

@@ -70,7 +70,6 @@ from lumen.workspace.presentation.dependencies.adapters import (
     UowDep,
     WorkspaceRepositoryDep,
 )
-from lumen.workspace.presentation.dependencies.workspace import GetAccessibleWorkspaceIdsUseCaseDep
 
 
 def get_create_homework_use_case(
@@ -104,9 +103,10 @@ DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_h
 
 def get_get_homeworks_use_case(
     homework_repo: HomeworkRepositoryDep,
-    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+    workspace_repo: WorkspaceRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetHomeworksUseCase:
-    return GetHomeworksUseCase(homework_repo, get_accessible_workspace_ids)
+    return GetHomeworksUseCase(homework_repo, workspace_repo, get_tutor_student_ids)
 
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]

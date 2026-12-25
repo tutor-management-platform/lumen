@@ -4,15 +4,13 @@ from typing import assert_never
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
-from lumen.core.schemas.pagination import PageResponse
+from lumen.core.errors import StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId, WorkspaceId
-from lumen.shared.pagination import PageRequest
-from lumen.workspace.application.workspaces import GetAccessibleWorkspaceIdsUseCase
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.homework import (
     Homework,
     HomeworkAccess,
@@ -125,10 +123,12 @@ class GetHomeworksUseCase:
     def __init__(
         self,
         homework_repo: HomeworkRepository,
-        get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase,
+        workspace_repo: WorkspaceRepository,
+        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
     ) -> None:
         self.homework_repo = homework_repo
-        self.get_accessible_workspace_ids = get_accessible_workspace_ids
+        self.workspace_repo = workspace_repo
+        self.get_tutor_student_ids = get_tutor_student_ids
 
     async def __call__(
         self,
@@ -136,16 +136,21 @@ class GetHomeworksUseCase:
         workspace_id: WorkspaceId | None,
         status: HomeworkStatus | None,
         page: PageRequest,
-    ) -> PageResponse[Homework]:
-        workspace_ids = await self.get_accessible_workspace_ids(claims)
-        if workspace_id is not None:
-            if workspace_id not in workspace_ids:
-                raise ResourceNotFoundError("Workspace", workspace_id)
-            workspace_ids = [workspace_id]
-
-        if not workspace_ids:
-            return PageResponse.of([], page, 0)
-        return await self.homework_repo.get_all(workspace_ids, status, page)
+    ) -> Page[Homework]:
+        match claims.role:
+            case Role.TUTOR:
+                if workspace_id is not None:
+                    await self.workspace_repo.get_for_tutor(claims.user_id, workspace_id)
+                return await self.homework_repo.list_for_tutor(
+                    claims.user_id, workspace_id, status, page
+                )
+            case Role.STUDENT:
+                ids = await self.get_tutor_student_ids(claims.user_id)
+                if workspace_id is not None:
+                    await self.workspace_repo.get_for_student(ids, workspace_id)
+                return await self.homework_repo.list_for_student(ids, workspace_id, status, page)
+            case _:
+                assert_never(claims.role)
 
 
 class GetOwnedHomeworkUseCase:

@@ -94,6 +94,29 @@ class TestHomework:
             )
             assert response.status_code == 404
 
+        async def test_shows_a_student_the_homework_of_the_workspaces_they_attend(
+            self, client, tutor, student, homework
+        ):
+            await homework_of(client, tutor)
+            assert await titles(client, student) == []
+
+            await enrol(client, homework["id"], tutor, student)
+
+            assert await titles(client, student) == [("Past simple", "TODO")]
+            assert await titles(client, student, f"?workspaceId={homework['workspaceId']}") == [
+                ("Past simple", "TODO")
+            ]
+            assert await titles(client, student, "?status=COMPLETED") == []
+
+        async def test_pages_in_due_date_order(self, client, tutor, homework):
+            later = await homework_of(client, tutor, due=datetime(2026, 12, 1, tzinfo=UTC))
+
+            response = await client.get("/api/homeworks?page=1&size=1", headers=tutor)
+
+            body = response.json()
+            assert [item["id"] for item in body.pop("content")] == [later]
+            assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
+
     class TestUpdate:
         async def test_changes_the_title_and_status(self, client, tutor, homework):
             response = await client.patch(
