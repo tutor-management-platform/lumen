@@ -1,0 +1,1062 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from ..conftest import bearer, enrol, homework_of
+
+WORKSHEET_UPLOAD = {
+    "fileName": "worksheet.pdf",
+    "mimeType": "application/pdf",
+    "fileSizeBytes": 2_048,
+}
+READING_LINK = {"kind": "LINK", "url": "https://example.com/reading", "name": "Reading"}
+MATERIAL = {
+    "title": "Present perfect",
+    "fileName": "present-perfect.pdf",
+    "mimeType": "application/pdf",
+    "fileSizeBytes": 24_576,
+}
+ANSWER_UPLOAD = {"fileName": "answer.pdf", "mimeType": "application/pdf", "fileSizeBytes": 2_048}
+ANSWER_LINK = {"kind": "LINK", "url": "https://docs.example.com/answer", "name": "My answer"}
+
+
+async def titles(client, headers, query: str = "") -> list[tuple[str, str]]:
+    response = await client.get(f"/api/homeworks{query}", headers=headers)
+    assert response.status_code == 200
+    return [(item["title"], item["status"]) for item in response.json()["content"]]
+
+
+class TestHomework:
+    @pytest.fixture
+    async def workspace(self, client, tutor) -> dict:
+        response = await client.post("/api/workspaces", json={"name": "Math"}, headers=tutor)
+        return response.json()
+
+    @pytest.fixture
+    async def homework(self, client, tutor, workspace) -> dict:
+        response = await client.post(
+            "/api/homeworks",
+            json={
+                "workspaceId": workspace["id"],
+                "title": "Past simple",
+                "description": "Exercises 1-5",
+                "dueDate": "2026-11-20T18:00:00Z",
+            },
+            headers=tutor,
+        )
+        assert response.status_code == 201
+        return response.json()
+
+    class TestCreate:
+        async def test_creates_a_homework_to_do(self, homework, workspace):
+            assert {k: homework[k] for k in ("workspaceId", "title", "description", "status")} == {
+                "workspaceId": workspace["id"],
+                "title": "Past simple",
+                "description": "Exercises 1-5",
+                "status": "TODO",
+            }
+
+        async def test_rejects_an_empty_title(self, client, tutor, workspace):
+            response = await client.post(
+                "/api/homeworks",
+                json={"workspaceId": workspace["id"], "title": "", "description": "Write it"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 400
+
+        async def test_answers_404_for_another_tutors_workspace(
+            self, client, workspace, other_tutor
+        ):
+            response = await client.post(
+                "/api/homeworks",
+                json={"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"},
+                headers=other_tutor,
+            )
+
+            assert response.status_code == 404
+
+    class TestList:
+        async def test_lists_the_homework_of_every_and_of_one_workspace(
+            self, client, tutor, homework
+        ):
+            assert await titles(client, tutor) == [("Past simple", "TODO")]
+            assert await titles(client, tutor, f"?workspaceId={homework['workspaceId']}") == [
+                ("Past simple", "TODO")
+            ]
+
+        async def test_hides_the_homework_from_another_tutor(self, client, homework, other_tutor):
+            assert await titles(client, other_tutor) == []
+            response = await client.get(
+                f"/api/homeworks?workspaceId={homework['workspaceId']}", headers=other_tutor
+            )
+            assert response.status_code == 404
+
+    class TestUpdate:
+        async def test_changes_the_title_and_status(self, client, tutor, homework):
+            response = await client.patch(
+                f"/api/homeworks/{homework['id']}",
+                json={"title": "Irregular verbs", "status": "COMPLETED"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 204
+            assert await titles(client, tutor) == [("Irregular verbs", "COMPLETED")]
+
+        async def test_answers_404_for_another_tutors_homework(self, client, homework, other_tutor):
+            response = await client.patch(
+                f"/api/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor
+            )
+
+            assert response.status_code == 404
+
+    class TestDelete:
+        async def test_deletes_the_homework(self, client, tutor, homework):
+            response = await client.delete(f"/api/homeworks/{homework['id']}", headers=tutor)
+
+            assert response.status_code == 204
+            assert await titles(client, tutor) == []
+
+        async def test_answers_404_for_another_tutors_homework(
+            self, client, tutor, homework, other_tutor
+        ):
+            response = await client.delete(f"/api/homeworks/{homework['id']}", headers=other_tutor)
+
+            assert response.status_code == 404
+            assert await titles(client, tutor) == [("Past simple", "TODO")]
+
+
+async def material_of(client, headers) -> str:
+    return (await client.post("/api/materials", json=MATERIAL, headers=headers)).json()["material"][
+        "id"
+    ]
+
+
+def attachments_url(homework_id: str, tail: str = "attachments") -> str:
+    return f"/api/homeworks/{homework_id}/{tail}"
+
+
+async def reserve_worksheet(client, homework_id: str, headers) -> dict:
+    response = await client.post(
+        attachments_url(homework_id, "attachments/uploads"), json=WORKSHEET_UPLOAD, headers=headers
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+async def attach_file(client, homework_id: str, headers, file_storage) -> dict:
+    upload = await reserve_worksheet(client, homework_id, headers)
+    file_storage.finish_upload(upload["key"])
+    response = await client.post(
+        attachments_url(homework_id),
+        json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+class TestHomeworkAttachments:
+    @pytest.fixture
+    async def homework(self, client, tutor) -> str:
+        return await homework_of(client, tutor)
+
+    @pytest.fixture
+    async def material(self, client, tutor) -> str:
+        return await material_of(client, tutor)
+
+    class TestUpload:
+        async def test_reserves_an_upload_without_storing_anything(self, client, homework, tutor):
+            upload = await reserve_worksheet(client, homework, tutor)
+
+            assert upload["key"].startswith(f"homeworks/{homework}/")
+            assert upload["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+            assert upload["requiredHeaders"]["Content-Type"] == "application/pdf"
+            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+
+        async def test_attaches_the_file_once_it_is_uploaded(
+            self, client, homework, tutor, file_storage
+        ):
+            attachment = await attach_file(client, homework, tutor, file_storage)
+
+            assert attachment["kind"] == "FILE"
+            assert attachment["source"] == "UPLOAD"
+            assert attachment["name"] == "worksheet.pdf"
+            assert (attachment["mimeType"], attachment["fileSizeBytes"]) == (
+                "application/pdf",
+                2_048,
+            )
+            assert "url" not in attachment
+            assert [
+                item["id"]
+                for item in (await client.get(attachments_url(homework), headers=tutor)).json()
+            ] == [attachment["id"]]
+
+        async def test_waits_for_the_upload_to_finish(self, client, homework, tutor):
+            upload = await reserve_worksheet(client, homework, tutor)
+
+            response = await client.post(
+                attachments_url(homework),
+                json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 409
+            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+
+        async def test_refuses_a_key_of_another_homework(
+            self, client, homework, tutor, file_storage
+        ):
+            other = await homework_of(client, tutor)
+            upload = await reserve_worksheet(client, other, tutor)
+            file_storage.finish_upload(upload["key"])
+
+            response = await client.post(
+                attachments_url(homework),
+                json={"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 400
+
+        async def test_attaches_one_upload_once(self, client, homework, tutor, file_storage):
+            upload = await reserve_worksheet(client, homework, tutor)
+            file_storage.finish_upload(upload["key"])
+            body = {"kind": "FILE", "key": upload["key"], "fileName": "worksheet.pdf"}
+
+            first = await client.post(attachments_url(homework), json=body, headers=tutor)
+            again = await client.post(attachments_url(homework), json=body, headers=tutor)
+
+            assert (first.status_code, again.status_code) == (201, 409)
+
+    class TestAttach:
+        async def test_attaches_a_link_right_away(self, client, homework, tutor):
+            response = await client.post(
+                attachments_url(homework), json=READING_LINK, headers=tutor
+            )
+
+            assert response.status_code == 201
+            body = response.json()
+            assert set(body) == {"id", "kind", "source", "name", "attachedAt", "url"}
+            assert body["url"] == "https://example.com/reading"
+            assert body["name"] == "Reading"
+
+        @pytest.mark.parametrize(
+            "payload",
+            [
+                {"kind": "LINK", "url": "ftp://example.com/a"},
+                {"kind": "LINK", "url": "https://example.com/" + "a" * 2048},
+                {"kind": "LINK"},
+                {"kind": "FILE", "fileName": "a.pdf"},
+                {"kind": "FILE", "key": "homeworks/x/y.pdf"},
+                {"kind": "NOTE", "url": "https://example.com"},
+            ],
+        )
+        async def test_rejects_an_invalid_payload(self, client, homework, tutor, payload):
+            response = await client.post(attachments_url(homework), json=payload, headers=tutor)
+
+            assert response.status_code == 400
+
+        async def test_attaches_a_library_material_once(self, client, homework, material, tutor):
+            first = await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+            again = await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+
+            assert first.status_code == 201
+            assert first.json()["source"] == "LIBRARY"
+            assert first.json()["name"] == "Present perfect"
+            assert again.status_code == 409
+
+    class TestList:
+        async def test_merges_uploads_and_library_items_in_attach_order(
+            self, client, homework, material, tutor, file_storage
+        ):
+            await client.post(attachments_url(homework), json=READING_LINK, headers=tutor)
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+            await attach_file(client, homework, tutor, file_storage)
+
+            response = await client.get(attachments_url(homework), headers=tutor)
+
+            assert response.status_code == 200
+            assert [(item["kind"], item["source"]) for item in response.json()] == [
+                ("LINK", "UPLOAD"),
+                ("FILE", "LIBRARY"),
+                ("FILE", "UPLOAD"),
+            ]
+
+    class TestDownload:
+        async def test_signs_a_one_off_file(self, client, homework, tutor, file_storage):
+            attachment = await attach_file(client, homework, tutor, file_storage)
+
+            response = await client.get(
+                f"{attachments_url(homework)}/{attachment['id']}/download-url", headers=tutor
+            )
+
+            assert response.status_code == 200
+            assert response.json()["url"].startswith("https://storage.test/")
+
+        async def test_signs_a_library_material(self, client, homework, material, tutor):
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+
+            response = await client.get(
+                f"{attachments_url(homework)}/{material}/download-url", headers=tutor
+            )
+
+            assert response.status_code == 200
+
+        async def test_has_nothing_to_download_for_a_link(self, client, homework, tutor):
+            link = (
+                await client.post(attachments_url(homework), json=READING_LINK, headers=tutor)
+            ).json()
+
+            response = await client.get(
+                f"{attachments_url(homework)}/{link['id']}/download-url", headers=tutor
+            )
+
+            assert response.status_code == 400
+
+    class TestDetach:
+        async def test_removes_a_one_off_file_and_its_object(
+            self, client, homework, tutor, file_storage
+        ):
+            attachment = await attach_file(client, homework, tutor, file_storage)
+
+            response = await client.delete(
+                f"{attachments_url(homework)}/{attachment['id']}", headers=tutor
+            )
+
+            assert response.status_code == 204
+            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert file_storage.deleted == list(file_storage.reserved)
+
+        async def test_unlinks_a_library_material_and_keeps_it(
+            self, client, homework, material, tutor, file_storage
+        ):
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+
+            response = await client.delete(f"{attachments_url(homework)}/{material}", headers=tutor)
+
+            assert response.status_code == 204
+            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert (
+                await client.get(f"/api/materials/{material}", headers=tutor)
+            ).status_code == 200
+            assert file_storage.deleted == []
+
+        async def test_is_idempotent(self, client, homework, material, tutor):
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+
+            first = await client.delete(f"{attachments_url(homework)}/{material}", headers=tutor)
+            second = await client.delete(f"{attachments_url(homework)}/{material}", headers=tutor)
+
+            assert (first.status_code, second.status_code) == (204, 204)
+
+    class TestDeleteHomework:
+        async def test_removes_the_attachments_and_their_objects(
+            self, client, homework, material, tutor, file_storage
+        ):
+            await attach_file(client, homework, tutor, file_storage)
+            stray = await reserve_worksheet(client, homework, tutor)
+            file_storage.finish_upload(stray["key"])
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+
+            response = await client.delete(f"/api/homeworks/{homework}", headers=tutor)
+
+            assert response.status_code == 204
+            assert sorted(file_storage.deleted) == sorted(
+                key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")
+            )
+            assert (
+                await client.get(f"/api/materials/{material}", headers=tutor)
+            ).status_code == 200
+
+    class TestScoping:
+        async def test_another_tutor_cannot_see_the_homework(self, client, homework, other_tutor):
+            requests = [
+                client.get(attachments_url(homework), headers=other_tutor),
+                client.post(attachments_url(homework), json=READING_LINK, headers=other_tutor),
+                client.post(
+                    attachments_url(homework, "attachments/uploads"),
+                    json=WORKSHEET_UPLOAD,
+                    headers=other_tutor,
+                ),
+            ]
+            for request in requests:
+                assert (await request).status_code == 404
+
+        async def test_another_tutor_cannot_detach_or_download(
+            self, client, homework, tutor, other_tutor, file_storage
+        ):
+            attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+
+            download = await client.get(
+                f"{attachments_url(homework)}/{attachment_id}/download-url", headers=other_tutor
+            )
+            detach = await client.delete(
+                f"{attachments_url(homework)}/{attachment_id}", headers=other_tutor
+            )
+
+            assert (download.status_code, detach.status_code) == (404, 404)
+            assert file_storage.deleted == []
+            assert len((await client.get(attachments_url(homework), headers=tutor)).json()) == 1
+
+        async def test_cannot_attach_another_tutors_material(
+            self, client, homework, tutor, other_tutor
+        ):
+            foreign = await material_of(client, other_tutor)
+
+            response = await client.post(
+                attachments_url(homework, "materials"), json={"materialId": foreign}, headers=tutor
+            )
+
+            assert response.status_code == 404
+
+        async def test_cannot_download_another_tutors_material_by_its_id(
+            self, client, homework, tutor, other_tutor
+        ):
+            foreign = await material_of(client, other_tutor)
+
+            response = await client.get(
+                f"{attachments_url(homework)}/{foreign}/download-url", headers=tutor
+            )
+
+            assert response.status_code == 404
+
+        async def test_a_student_outside_the_workspace_cannot_see_the_attachments(
+            self, client, homework, tutor, student, file_storage
+        ):
+            attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+
+            listing = await client.get(attachments_url(homework), headers=student)
+            download = await client.get(
+                f"{attachments_url(homework)}/{attachment_id}/download-url", headers=student
+            )
+
+            assert (listing.status_code, download.status_code) == (404, 404)
+
+        async def test_students_cannot_change_the_attachments(
+            self, client, homework, tutor, student
+        ):
+            await enrol(client, homework, tutor, student)
+
+            assert (
+                await client.post(attachments_url(homework), json=READING_LINK, headers=student)
+            ).status_code == 403
+            assert (
+                await client.post(
+                    attachments_url(homework, "attachments/uploads"),
+                    json=WORKSHEET_UPLOAD,
+                    headers=student,
+                )
+            ).status_code == 403
+
+    class TestStudentReading:
+        async def test_a_member_lists_the_same_attachments_as_the_tutor(
+            self, client, homework, material, tutor, student, file_storage
+        ):
+            await attach_file(client, homework, tutor, file_storage)
+            await client.post(attachments_url(homework), json=READING_LINK, headers=tutor)
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+            await enrol(client, homework, tutor, student)
+
+            listing = await client.get(attachments_url(homework), headers=student)
+
+            assert listing.status_code == 200
+            assert (
+                listing.json()
+                == (await client.get(attachments_url(homework), headers=tutor)).json()
+            )
+            assert [item["source"] for item in listing.json()] == ["UPLOAD", "UPLOAD", "LIBRARY"]
+
+        async def test_a_member_downloads_a_file_and_a_library_material(
+            self, client, homework, material, tutor, student, file_storage
+        ):
+            attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+            await client.post(
+                attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
+            )
+            await enrol(client, homework, tutor, student)
+
+            upload = await client.get(
+                f"{attachments_url(homework)}/{attachment_id}/download-url", headers=student
+            )
+            library = await client.get(
+                f"{attachments_url(homework)}/{material}/download-url", headers=student
+            )
+
+            assert (upload.status_code, library.status_code) == (200, 200)
+            assert upload.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+
+        async def test_a_member_of_another_workspace_of_the_tutor_cannot_see_them(
+            self, client, homework, tutor, student, file_storage
+        ):
+            attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
+            await enrol(client, await homework_of(client, tutor), tutor, student)
+
+            listing = await client.get(attachments_url(homework), headers=student)
+            download = await client.get(
+                f"{attachments_url(homework)}/{attachment_id}/download-url", headers=student
+            )
+
+            assert (listing.status_code, download.status_code) == (404, 404)
+
+
+def own_url(homework_id: str, tail: str = "") -> str:
+    return f"/api/homeworks/{homework_id}/submission{tail}"
+
+
+async def submit(client, homework_id: str, headers, answer: str | None = None):
+    return await client.post(
+        own_url(homework_id, "/submit"), json={"answer": answer}, headers=headers
+    )
+
+
+async def add(client, homework_id: str, headers, body: dict) -> dict:
+    response = await client.post(own_url(homework_id, "/attachments"), json=body, headers=headers)
+    assert response.status_code == 201
+    return response.json()
+
+
+async def reserve_answer(client, homework_id: str, headers) -> dict:
+    response = await client.post(
+        own_url(homework_id, "/attachments/uploads"), json=ANSWER_UPLOAD, headers=headers
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+async def upload(client, homework_id: str, headers, file_storage) -> dict:
+    key = (await reserve_answer(client, homework_id, headers))["key"]
+    file_storage.finish_upload(key)
+    return await add(
+        client, homework_id, headers, {"kind": "FILE", "key": key, "fileName": "answer.pdf"}
+    )
+
+
+async def workspace_of(client, homework_id: str, tutor) -> str:
+    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+    return next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
+
+
+class TestHomeworkSubmission:
+    @pytest.fixture
+    async def other_student(self, client) -> dict[str, str]:
+        return await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+
+    @pytest.fixture
+    async def homework(self, client, tutor, student) -> str:
+        homework_id = await homework_of(client, tutor)
+        await enrol(client, homework_id, tutor, student)
+        return homework_id
+
+    class TestAttachments:
+        async def test_a_file_is_reserved_under_the_submission_and_attached_once_uploaded(
+            self, client, homework, student, file_storage
+        ):
+            reserved = await reserve_answer(client, homework, student)
+            submission = (await client.get(own_url(homework), headers=student)).json()
+            assert reserved["key"].startswith(
+                f"homeworks/{homework}/submissions/{submission['id']}/"
+            )
+            assert reserved["key"].endswith(".pdf")
+            assert submission["attachments"] == []
+
+            file_storage.finish_upload(reserved["key"])
+            attachment = await add(
+                client,
+                homework,
+                student,
+                {"kind": "FILE", "key": reserved["key"], "fileName": "a.pdf"},
+            )
+
+            assert (attachment["kind"], attachment["name"]) == ("FILE", "a.pdf")
+            assert attachment["fileSizeBytes"] == 2_048
+            submission = (await client.get(own_url(homework), headers=student)).json()
+            assert submission["status"] == "DRAFT"
+            assert submission["attachments"] == [attachment]
+
+        async def test_a_file_that_is_not_uploaded_leaves_no_attachment(
+            self, client, homework, student
+        ):
+            key = (await reserve_answer(client, homework, student))["key"]
+
+            response = await client.post(
+                own_url(homework, "/attachments"),
+                json={"kind": "FILE", "key": key, "fileName": "answer.pdf"},
+                headers=student,
+            )
+
+            assert response.status_code == 409
+            assert (await client.get(own_url(homework), headers=student)).json()[
+                "attachments"
+            ] == []
+
+        async def test_a_link_needs_no_upload(self, client, homework, student):
+            attachment = await add(client, homework, student, ANSWER_LINK)
+
+            assert attachment["url"] == ANSWER_LINK["url"]
+
+        async def test_files_and_links_share_one_submission(
+            self, client, homework, student, file_storage
+        ):
+            await upload(client, homework, student, file_storage)
+            await add(client, homework, student, ANSWER_LINK)
+
+            submission = (await client.get(own_url(homework), headers=student)).json()
+            assert [item["kind"] for item in submission["attachments"]] == ["FILE", "LINK"]
+
+        async def test_parallel_first_attachments_open_one_submission(
+            self, client, homework, student
+        ):
+            responses = await asyncio.gather(
+                *(
+                    client.post(
+                        own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student
+                    )
+                    for _ in range(3)
+                )
+            )
+
+            assert [response.status_code for response in responses] == [201, 201, 201]
+            submission = (await client.get(own_url(homework), headers=student)).json()
+            assert len(submission["attachments"]) == 3
+
+        async def test_rejects_a_link_that_is_not_a_web_address(self, client, homework, student):
+            response = await client.post(
+                own_url(homework, "/attachments"),
+                json=ANSWER_LINK | {"url": "javascript:alert(1)"},
+                headers=student,
+            )
+
+            assert response.status_code == 400
+
+        async def test_removes_a_file_and_its_object(self, client, homework, student, file_storage):
+            attachment = await upload(client, homework, student, file_storage)
+
+            response = await client.delete(
+                own_url(homework, f"/attachments/{attachment['id']}"), headers=student
+            )
+
+            assert response.status_code == 204
+            assert len(file_storage.deleted) == 1
+            assert (await client.get(own_url(homework), headers=student)).json()[
+                "attachments"
+            ] == []
+
+        async def test_signs_the_students_own_file(self, client, homework, student, file_storage):
+            attachment = await upload(client, homework, student, file_storage)
+
+            response = await client.get(
+                own_url(homework, f"/attachments/{attachment['id']}/download-url"), headers=student
+            )
+
+            assert response.status_code == 200
+            assert response.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+
+        async def test_nothing_is_there_before_the_first_action(self, client, homework, student):
+            response = await client.get(own_url(homework), headers=student)
+
+            assert response.status_code == 200
+            assert response.json() is None
+
+    class TestSubmit:
+        async def test_an_answer_alone_is_accepted_on_time(self, client, tutor, student):
+            homework = await homework_of(client, tutor, due=datetime.now(UTC) + timedelta(days=1))
+            await enrol(client, homework, tutor, student)
+
+            response = await submit(client, homework, student, "x = 4")
+
+            assert response.status_code == 200
+            body = response.json()
+            assert (body["status"], body["answer"]) == ("SUBMITTED_ON_TIME", "x = 4")
+            assert body["submittedAt"] is not None
+
+        async def test_after_the_due_date_it_is_recorded_as_late(
+            self, client, tutor, student, file_storage
+        ):
+            homework = await homework_of(client, tutor, due=datetime.now(UTC) - timedelta(hours=1))
+            await enrol(client, homework, tutor, student)
+            await upload(client, homework, student, file_storage)
+
+            response = await submit(client, homework, student)
+
+            assert response.status_code == 200
+            assert response.json()["status"] == "SUBMITTED_LATE"
+
+        async def test_without_a_due_date_it_is_on_time(self, client, homework, student):
+            await add(client, homework, student, ANSWER_LINK)
+
+            assert (await submit(client, homework, student)).json()["status"] == "SUBMITTED_ON_TIME"
+
+        async def test_needs_an_answer_or_an_attachment(self, client, homework, student):
+            response = await submit(client, homework, student, "   ")
+
+            assert response.status_code == 400
+            assert (await client.get(own_url(homework), headers=student)).json() is None
+
+        async def test_stays_editable_and_a_resubmit_replaces_the_answer(
+            self, client, homework, student
+        ):
+            await submit(client, homework, student, "first")
+            await add(client, homework, student, ANSWER_LINK)
+
+            response = await submit(client, homework, student, "second")
+
+            body = response.json()
+            assert body["answer"] == "second"
+            assert [item["kind"] for item in body["attachments"]] == ["LINK"]
+
+        async def test_a_change_after_submitting_takes_it_back_to_draft(
+            self, client, homework, student
+        ):
+            await submit(client, homework, student, "done")
+
+            await add(client, homework, student, ANSWER_LINK)
+
+            body = (await client.get(own_url(homework), headers=student)).json()
+            assert (body["status"], body["submittedAt"]) == ("DRAFT", None)
+
+        async def test_a_classmate_cannot_submit_for_the_student(
+            self, client, homework, tutor, student, other_student
+        ):
+            await enrol(client, homework, tutor, other_student)
+            await submit(client, homework, student, "mine")
+
+            await submit(client, homework, other_student, "theirs")
+
+            assert (await client.get(own_url(homework), headers=student)).json()["answer"] == "mine"
+
+    class TestScoping:
+        async def test_tutors_are_refused(self, client, homework, tutor):
+            assert (await client.get(own_url(homework), headers=tutor)).status_code == 403
+            assert (
+                await client.post(
+                    own_url(homework, "/attachments"), json=ANSWER_LINK, headers=tutor
+                )
+            ).status_code == 403
+            assert (await submit(client, homework, tutor, "x")).status_code == 403
+
+        async def test_a_student_outside_the_workspace_can_neither_start_nor_submit(
+            self, client, homework, other_student
+        ):
+            started = await client.post(
+                own_url(homework, "/attachments/uploads"), json=ANSWER_UPLOAD, headers=other_student
+            )
+            submitted = await submit(client, homework, other_student, "x")
+
+            assert (started.status_code, submitted.status_code) == (404, 404)
+
+        async def test_a_student_of_another_workspace_of_the_tutor_cannot_reach_it(
+            self, client, tutor, student, other_student
+        ):
+            homework = await homework_of(client, tutor)
+            await enrol(client, homework, tutor, student)
+            await enrol(client, await homework_of(client, tutor), tutor, other_student)
+
+            response = await client.post(
+                own_url(homework, "/attachments"), json=ANSWER_LINK, headers=other_student
+            )
+
+            assert response.status_code == 404
+
+        async def test_classmates_never_see_each_others_submission(
+            self, client, homework, tutor, student, other_student, file_storage
+        ):
+            await enrol(client, homework, tutor, other_student)
+            attachment_id = (await upload(client, homework, student, file_storage))["id"]
+
+            theirs = await client.get(own_url(homework), headers=other_student)
+            download = await client.get(
+                own_url(homework, f"/attachments/{attachment_id}/download-url"),
+                headers=other_student,
+            )
+            removal = await client.delete(
+                own_url(homework, f"/attachments/{attachment_id}"), headers=other_student
+            )
+
+            assert theirs.json() is None
+            assert (download.status_code, removal.status_code) == (404, 404)
+            assert file_storage.deleted == []
+            own = (await client.get(own_url(homework), headers=student)).json()
+            assert [item["id"] for item in own["attachments"]] == [attachment_id]
+
+        async def test_a_classmates_own_submission_stays_separate(
+            self, client, homework, tutor, student, other_student, file_storage
+        ):
+            await enrol(client, homework, tutor, other_student)
+            await upload(client, homework, student, file_storage)
+            await add(client, homework, other_student, ANSWER_LINK)
+
+            mine = (await client.get(own_url(homework), headers=student)).json()
+            theirs = (await client.get(own_url(homework), headers=other_student)).json()
+
+            assert mine["id"] != theirs["id"]
+            assert [item["kind"] for item in mine["attachments"]] == ["FILE"]
+            assert [item["kind"] for item in theirs["attachments"]] == ["LINK"]
+
+    class TestArchivedWorkspace:
+        async def test_a_student_reads_but_no_longer_changes_their_submission(
+            self, client, homework, tutor, student
+        ):
+            await add(client, homework, student, ANSWER_LINK)
+            await client.patch(
+                f"/api/workspaces/{await workspace_of(client, homework, tutor)}/archive",
+                headers=tutor,
+            )
+
+            reserved = await client.post(
+                own_url(homework, "/attachments/uploads"), json=ANSWER_UPLOAD, headers=student
+            )
+            added = await client.post(
+                own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student
+            )
+            submitted = await submit(client, homework, student, "x")
+
+            assert (reserved.status_code, added.status_code, submitted.status_code) == (
+                409,
+                409,
+                409,
+            )
+            body = (await client.get(own_url(homework), headers=student)).json()
+            assert (body["status"], len(body["attachments"])) == ("DRAFT", 1)
+
+    class TestLeavingTheWorkspace:
+        async def test_a_student_with_submitted_work_cannot_be_removed(
+            self, client, homework, tutor, student
+        ):
+            await submit(client, homework, student, "x = 4")
+            workspace_id = await workspace_of(client, homework, tutor)
+            student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
+            roster = (await client.get("/api/students", headers=tutor)).json()["content"]
+            tutor_student_id = next(
+                item["id"] for item in roster if item["studentId"] == student_id
+            )
+
+            response = await client.delete(
+                f"/api/workspaces/{workspace_id}/students/{tutor_student_id}", headers=tutor
+            )
+
+            assert response.status_code == 409
+            assert (await client.get(own_url(homework), headers=student)).json()[
+                "answer"
+            ] == "x = 4"
+
+
+def review_url(homework_id: str, tail: str = "") -> str:
+    return f"/api/homeworks/{homework_id}/submissions{tail}"
+
+
+async def hand_in(client, homework_id: str, headers, answer: str = "x = 4") -> dict:
+    response = await client.post(
+        own_url(homework_id, "/submit"), json={"answer": answer}, headers=headers
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+async def grade(client, homework_id: str, submission_id: str, headers, body: dict):
+    return await client.put(
+        review_url(homework_id, f"/{submission_id}/grade"), json=body, headers=headers
+    )
+
+
+class TestHomeworkReview:
+    @pytest.fixture
+    async def other_student(self, client) -> dict[str, str]:
+        return await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+
+    @pytest.fixture
+    async def homework(self, client, tutor, student, other_student) -> str:
+        homework_id = await homework_of(client, tutor)
+        await enrol(client, homework_id, tutor, student)
+        await enrol(client, homework_id, tutor, other_student)
+        return homework_id
+
+    class TestList:
+        async def test_lists_every_member_with_their_submission_or_none(
+            self, client, homework, tutor, student
+        ):
+            submitted = await hand_in(client, homework, student)
+
+            response = await client.get(review_url(homework), headers=tutor)
+
+            assert response.status_code == 200
+            by_email = {item["email"]: item["submission"] for item in response.json()}
+            assert by_email["mary@lumen.io"] is None
+            assert by_email["john@lumen.io"]["id"] == submitted["id"]
+            assert by_email["john@lumen.io"]["status"] == "SUBMITTED_ON_TIME"
+            assert by_email["john@lumen.io"]["grade"] is None
+
+        async def test_a_draft_counts_as_not_submitted(self, client, homework, tutor, student):
+            await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
+
+            entries = (await client.get(review_url(homework), headers=tutor)).json()
+
+            assert [item["submission"] for item in entries] == [None, None]
+
+        async def test_shows_the_current_grade(self, client, homework, tutor, student):
+            submitted = await hand_in(client, homework, student)
+            await grade(client, homework, submitted["id"], tutor, {"grade": 7})
+
+            entries = (await client.get(review_url(homework), headers=tutor)).json()
+
+            graded = next(item["submission"] for item in entries if item["submission"])
+            assert (graded["status"], graded["grade"]) == ("REVIEWED", 7)
+
+        async def test_hides_another_tutors_homework(self, client, homework, other_tutor):
+            response = await client.get(review_url(homework), headers=other_tutor)
+
+            assert response.status_code == 404
+
+        async def test_rejects_a_student_caller(self, client, homework, student):
+            submitted = await hand_in(client, homework, student)
+
+            listed = await client.get(review_url(homework), headers=student)
+            graded = await grade(client, homework, submitted["id"], student, {"grade": 10})
+
+            assert (listed.status_code, graded.status_code) == (403, 403)
+
+    class TestOpen:
+        async def test_shows_the_answer_and_attachments(self, client, homework, tutor, student):
+            await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
+            submitted = await hand_in(client, homework, student, "My essay")
+
+            response = await client.get(review_url(homework, f"/{submitted['id']}"), headers=tutor)
+
+            assert response.status_code == 200
+            assert response.json()["answer"] == "My essay"
+            assert [item["url"] for item in response.json()["attachments"]] == [ANSWER_LINK["url"]]
+
+        async def test_hides_a_draft(self, client, homework, tutor, student):
+            await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
+            draft = (await client.get(own_url(homework), headers=student)).json()
+
+            response = await client.get(review_url(homework, f"/{draft['id']}"), headers=tutor)
+
+            assert response.status_code == 404
+
+        async def test_signs_a_submitted_file(self, client, homework, tutor, student, file_storage):
+            reserved = await client.post(
+                own_url(homework, "/attachments/uploads"),
+                json={
+                    "fileName": "answer.pdf",
+                    "mimeType": "application/pdf",
+                    "fileSizeBytes": 2_048,
+                },
+                headers=student,
+            )
+            key = reserved.json()["key"]
+            file_storage.finish_upload(key)
+            file = await client.post(
+                own_url(homework, "/attachments"),
+                json={"kind": "FILE", "key": key, "fileName": "answer.pdf"},
+                headers=student,
+            )
+            submitted = await hand_in(client, homework, student)
+
+            response = await client.get(
+                review_url(
+                    homework, f"/{submitted['id']}/attachments/{file.json()['id']}/download-url"
+                ),
+                headers=tutor,
+            )
+
+            assert response.status_code == 200
+            assert response.json()["url"]
+
+        async def test_hides_a_submission_from_another_tutor(
+            self, client, homework, other_tutor, student
+        ):
+            submitted = await hand_in(client, homework, student)
+
+            response = await client.get(
+                review_url(homework, f"/{submitted['id']}"), headers=other_tutor
+            )
+
+            assert response.status_code == 404
+
+    class TestGrade:
+        async def test_the_student_sees_the_grade_and_feedback(
+            self, client, homework, tutor, student
+        ):
+            submitted = await hand_in(client, homework, student)
+
+            response = await grade(
+                client, homework, submitted["id"], tutor, {"grade": 9, "feedback": "Neat work"}
+            )
+
+            assert response.status_code == 200
+            assert (response.json()["status"], response.json()["grade"]) == ("REVIEWED", 9)
+            own = (await client.get(own_url(homework), headers=student)).json()
+            assert (own["grade"], own["feedback"]) == (9, "Neat work")
+            assert own["feedbackAt"] is not None
+
+        async def test_a_revised_grade_replaces_the_old_one(self, client, homework, tutor, student):
+            submitted = await hand_in(client, homework, student)
+            await grade(
+                client, homework, submitted["id"], tutor, {"grade": 5, "feedback": "Redo 2"}
+            )
+
+            await grade(
+                client, homework, submitted["id"], tutor, {"grade": 8, "feedback": "Better"}
+            )
+
+            own = (await client.get(own_url(homework), headers=student)).json()
+            assert (own["grade"], own["feedback"]) == (8, "Better")
+
+        async def test_a_graded_submission_is_closed_to_the_student(
+            self, client, homework, tutor, student
+        ):
+            submitted = await hand_in(client, homework, student)
+            await grade(client, homework, submitted["id"], tutor, {"grade": 6})
+
+            response = await client.post(
+                own_url(homework, "/submit"), json={"answer": "late fix"}, headers=student
+            )
+
+            assert response.status_code == 409
+
+        async def test_rejects_a_grade_off_the_scale(self, client, homework, tutor, student):
+            submitted = await hand_in(client, homework, student)
+
+            codes = [
+                (
+                    await grade(client, homework, submitted["id"], tutor, {"grade": value})
+                ).status_code
+                for value in (0, 11)
+            ]
+
+            assert codes == [400, 400]
+
+        async def test_cannot_grade_a_draft(self, client, homework, tutor, student):
+            await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
+            draft = (await client.get(own_url(homework), headers=student)).json()
+
+            response = await grade(client, homework, draft["id"], tutor, {"grade": 7})
+
+            assert response.status_code == 404
+
+        async def test_only_the_homeworks_tutor_can_grade(
+            self, client, homework, other_tutor, student
+        ):
+            submitted = await hand_in(client, homework, student)
+
+            response = await grade(client, homework, submitted["id"], other_tutor, {"grade": 7})
+
+            assert response.status_code == 404

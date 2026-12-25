@@ -4,8 +4,9 @@ from decimal import Decimal
 import pytest
 
 from lumen.core.errors import InvalidStateError
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.workspace import Workspace, WorkspaceStatus
+from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership, WorkspaceStatus
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
@@ -94,10 +95,32 @@ def test_stamps_the_update_time(workspace, status, change):
     assert workspace.updated_at > PAST
 
 
-class TestEquality:
+class TestWorkspaceEquality:
     def test_compares_and_hashes_on_the_id_alone(self, workspace, make_workspace):
         same_id = workspace.model_copy(update={"name": "Physics"})
 
         assert (same_id, hash(same_id)) == (workspace, hash(workspace))
         assert workspace != make_workspace()
         assert workspace != "not a workspace"
+
+
+class TestRemove:
+    def test_stamps_the_removal_time(self, membership):
+        before = utcnow()
+
+        membership.remove()
+
+        assert membership.removed_at is not None
+        assert before <= membership.removed_at <= utcnow()
+
+
+class TestMembershipEquality:
+    def test_compares_and_hashes_on_the_id_alone(self, membership, other_roster_entry):
+        same_id = membership.model_copy(update={"tutor_student_id": other_roster_entry.id})
+        other = WorkspaceMembership(
+            workspace_id=membership.workspace_id, tutor_student_id=membership.tutor_student_id
+        )
+
+        assert (same_id, hash(same_id)) == (membership, hash(membership))
+        assert membership != other
+        assert membership != "not a membership"
