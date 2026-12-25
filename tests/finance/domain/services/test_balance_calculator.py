@@ -5,9 +5,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lumen.finance.domain.services import BalanceCalculator
-from lumen.finance.domain.value_objects import (
+from lumen.finance.domain.balance import (
     Balance,
+    BalanceCalculator,
     Charge,
     MonthlyFigure,
     MonthTotal,

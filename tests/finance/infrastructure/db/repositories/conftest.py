@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.finance.infrastructure.db.repositories import SqlAlchemyPaymentRepository
+from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository

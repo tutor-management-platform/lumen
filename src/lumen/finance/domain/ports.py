@@ -2,8 +2,8 @@ from abc import abstractmethod
 from datetime import date
 from typing import Protocol
 
-from lumen.finance.domain.entities import Payment
-from lumen.finance.domain.value_objects import MonthTotal, PaymentFilter, PaymentTotal
+from lumen.finance.domain.balance import MonthTotal, PaymentTotal
+from lumen.finance.domain.payment import Payment, PaymentFilter
 from lumen.shared.domain.ids import PaymentId, UserId
 
 

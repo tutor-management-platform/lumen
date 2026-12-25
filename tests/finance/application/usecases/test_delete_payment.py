@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.finance.application.usecases import DeletePaymentUseCase
+from lumen.finance.application.payments import DeletePaymentUseCase
 
 
 @pytest.fixture

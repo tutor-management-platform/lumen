@@ -5,9 +5,9 @@ from typing import Annotated, Self
 from pydantic import Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
-from lumen.finance.application.dto import RecordPaymentCommand
-from lumen.finance.domain.entities import MAX_NOTE_LENGTH, Payment
-from lumen.finance.domain.enums import PaymentMethod
+from lumen.finance.application.payments import RecordPaymentCommand
+from lumen.finance.domain.balance import Balance, MonthlyFigure
+from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentMethod
 from lumen.shared.domain.ids import PaymentId, TutorStudentId
 from lumen.shared.domain.value_objects import CurrencyCode, Money, MoneyAmount
 
@@ -51,4 +51,42 @@ class PaymentResponse(BaseSchema):
             paid_on=payment.paid_on,
             note=payment.note,
             created_at=payment.created_at,
+        )
+
+
+class BalanceResponse(BaseSchema):
+    tutor_student_id: TutorStudentId
+    currency: str
+    charged: Decimal
+    paid: Decimal
+    balance: Decimal
+    last_charged_on: date | None
+    last_paid_on: date | None
+
+    @classmethod
+    def of(cls, row: Balance) -> Self:
+        return cls(
+            tutor_student_id=row.tutor_student_id,
+            currency=row.currency,
+            charged=row.charged,
+            paid=row.paid,
+            balance=row.balance,
+            last_charged_on=row.last_charged_on,
+            last_paid_on=row.last_paid_on,
+        )
+
+
+class MonthlyFigureResponse(BaseSchema):
+    month: date
+    currency: str
+    earned: Decimal
+    received: Decimal
+
+    @classmethod
+    def of(cls, figure: MonthlyFigure) -> Self:
+        return cls(
+            month=figure.month,
+            currency=figure.currency,
+            earned=figure.earned,
+            received=figure.received,
         )

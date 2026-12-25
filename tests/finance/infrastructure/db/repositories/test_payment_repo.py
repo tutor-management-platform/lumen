@@ -5,8 +5,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.finance.domain.enums import PaymentMethod
-from lumen.finance.domain.value_objects import MonthTotal, PaymentFilter, PaymentTotal
+from lumen.finance.domain.balance import MonthTotal, PaymentTotal
+from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.value_objects import Money
 
 EVERYTHING = PaymentFilter()

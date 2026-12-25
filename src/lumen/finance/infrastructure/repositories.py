@@ -1,14 +1,43 @@
 from datetime import date
+from typing import Any
 
 from sqlalchemy import ColumnElement, Date, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.finance.domain.entities import Payment
-from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.value_objects import MonthTotal, PaymentFilter, PaymentTotal
-from lumen.finance.infrastructure.db.mappers import payment_mapper
-from lumen.finance.infrastructure.db.models import PaymentModel
+from lumen.core.db.mapper import BaseMapper
+from lumen.finance.domain.balance import MonthTotal, PaymentTotal
+from lumen.finance.domain.payment import Payment, PaymentFilter, PaymentMethod
+from lumen.finance.domain.ports import PaymentRepository
+from lumen.finance.infrastructure.models import PaymentModel
 from lumen.shared.domain.ids import PaymentId, UserId
+from lumen.shared.domain.value_objects import Money
+
+
+class PaymentMapper(BaseMapper[Payment, PaymentModel]):
+    def __init__(self) -> None:
+        super().__init__(Payment, PaymentModel)
+
+    def to_domain(self, model: PaymentModel) -> Payment:
+        return Payment(
+            id=model.id,
+            tutor_id=model.tutor_id,
+            tutor_student_id=model.tutor_student_id,
+            amount=Money(amount=model.amount, currency=model.currency),
+            method=PaymentMethod(model.method),
+            paid_on=model.paid_on,
+            note=model.note,
+            created_at=model.created_at,
+        )
+
+    def to_dict(self, entity: Payment) -> dict[str, Any]:
+        return super().to_dict(entity) | {
+            "amount": entity.amount.amount,
+            "currency": entity.amount.currency,
+            "method": entity.method.value,
+        }
+
+
+payment_mapper = PaymentMapper()
 
 
 def _filters(tutor_id: UserId, payment_filter: PaymentFilter) -> list[ColumnElement[bool]]:

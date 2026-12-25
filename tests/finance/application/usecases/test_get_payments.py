@@ -4,9 +4,8 @@ import pytest
 
 from lumen.core.errors import InvalidInputError
 from lumen.core.schemas.pagination import PageRequest
-from lumen.finance.application.usecases import GetPaymentsUseCase
-from lumen.finance.domain.enums import PaymentMethod
-from lumen.finance.domain.value_objects import PaymentFilter
+from lumen.finance.application.payments import GetPaymentsUseCase
+from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 
 
 @pytest.fixture

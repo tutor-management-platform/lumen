@@ -5,9 +5,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.finance.application.dto import RecordPaymentCommand
-from lumen.finance.application.usecases import RecordPaymentUseCase
-from lumen.finance.domain.enums import PaymentMethod
+from lumen.finance.application.payments import RecordPaymentCommand, RecordPaymentUseCase
+from lumen.finance.domain.payment import PaymentMethod
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 

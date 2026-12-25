@@ -7,19 +7,17 @@ from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
-from lumen.finance.application.dto import RecordPaymentCommand
-from lumen.finance.application.usecases import (
+from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
+from lumen.finance.application.payments import (
     DeletePaymentUseCase,
-    GetBalancesUseCase,
-    GetMonthlyFiguresUseCase,
     GetPaymentsUseCase,
+    RecordPaymentCommand,
     RecordPaymentUseCase,
 )
-from lumen.finance.domain.entities import Payment
-from lumen.finance.domain.interfaces.repositories import PaymentRepository
-from lumen.finance.domain.services import BalanceCalculator
-from lumen.finance.domain.value_objects import Balance, MonthlyFigure, PaymentFilter
-from lumen.finance.infrastructure.db.repositories import SqlAlchemyPaymentRepository
+from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigure
+from lumen.finance.domain.payment import Payment, PaymentFilter
+from lumen.finance.domain.ports import PaymentRepository
+from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.presentation.api import CurrentUserUseCaseDep
 from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId

@@ -5,9 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.finance.application.usecases import GetBalancesUseCase
-from lumen.finance.domain.services import BalanceCalculator
-from lumen.finance.domain.value_objects import PaymentTotal
+from lumen.finance.application.balances import GetBalancesUseCase
+from lumen.finance.domain.balance import BalanceCalculator, PaymentTotal
 from lumen.scheduling.application.dto import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.value_objects import Money

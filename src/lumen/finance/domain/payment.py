@@ -1,14 +1,20 @@
 from datetime import date
+from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
-from lumen.finance.domain.enums import PaymentMethod
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 
 MAX_NOTE_LENGTH = 1000
+
+
+class PaymentMethod(StrEnum):
+    CASH = "CASH"
+    CARD = "CARD"
+    BANK_TRANSFER = "BANK_TRANSFER"
 
 
 class Payment(BaseModel):
@@ -37,3 +43,12 @@ class Payment(BaseModel):
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+
+class PaymentFilter(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    tutor_student_id: TutorStudentId | None = None
+    start: date | None = None
+    end: date | None = None
+    method: PaymentMethod | None = None

@@ -4,8 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.finance.domain.entities import Payment
-from lumen.finance.domain.enums import PaymentMethod
+from lumen.finance.domain.payment import Payment, PaymentMethod
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 
