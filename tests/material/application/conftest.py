@@ -15,6 +15,8 @@ UPLOAD = PresignedUpload(
     required_headers={"Content-Type": "application/pdf", "Content-Length": "24576"},
     expires_at=datetime(2026, 9, 1, 17, 15, tzinfo=UTC),
 )
+
+
 DOWNLOAD_URL = "https://s3.lumen.io/lumen/materials/ada/01920000.pdf?signature=y"
 
 
