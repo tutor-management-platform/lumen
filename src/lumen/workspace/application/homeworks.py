@@ -153,14 +153,6 @@ class GetHomeworksUseCase:
                 assert_never(claims.role)
 
 
-class GetOwnedHomeworkUseCase:
-    def __init__(self, homework_repo: HomeworkRepository) -> None:
-        self.homework_repo = homework_repo
-
-    async def __call__(self, tutor_id: UserId, homework_id: HomeworkId) -> Homework:
-        return await self.homework_repo.get_for_tutor(tutor_id, homework_id)
-
-
 class GetStudentHomeworkUseCase:
     def __init__(
         self,
@@ -179,16 +171,16 @@ class GetStudentHomeworkUseCase:
 class GetReadableHomeworkUseCase:
     def __init__(
         self,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
         get_student_homework: GetStudentHomeworkUseCase,
     ) -> None:
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
         self.get_student_homework = get_student_homework
 
     async def __call__(self, claims: AccessClaims, homework_id: HomeworkId) -> HomeworkAccess:
         match claims.role:
             case Role.TUTOR:
-                homework = await self.get_owned_homework(claims.user_id, homework_id)
+                homework = await self.homework_repo.get_for_tutor(claims.user_id, homework_id)
                 return HomeworkAccess(homework=homework, tutor_id=claims.user_id)
             case Role.STUDENT:
                 return await self.get_student_homework(claims.user_id, homework_id)

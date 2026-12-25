@@ -152,11 +152,6 @@ def homework_material_repo() -> AsyncMock:
 
 
 @pytest.fixture
-def get_owned_homework(homework) -> AsyncMock:
-    return AsyncMock(return_value=homework)
-
-
-@pytest.fixture
 def tutor_claims(tutor_id) -> AccessClaims:
     return AccessClaims(user_id=tutor_id, role=Role.TUTOR)
 
@@ -177,11 +172,10 @@ def get_readable_homework(homework, tutor_id) -> AsyncMock:
 
 
 @pytest.fixture
-def foreign_homework(homework_repo, get_owned_homework, get_readable_homework, homework) -> None:
+def foreign_homework(homework_repo, get_readable_homework, homework) -> None:
     hidden = ResourceNotFoundError("Homework", homework.id)
     homework_repo.get_for_tutor.side_effect = hidden
     homework_repo.get_for_student.side_effect = hidden
-    get_owned_homework.side_effect = hidden
     get_readable_homework.side_effect = hidden
 
 

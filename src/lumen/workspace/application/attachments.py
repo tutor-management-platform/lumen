@@ -18,17 +18,18 @@ from lumen.identity.application.ports import AccessClaims
 from lumen.material.application.materials import GetMaterialsByIdsUseCase, GetMaterialUseCase
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, UserId
-from lumen.workspace.application.homeworks import (
-    GetOwnedHomeworkUseCase,
-    GetReadableHomeworkUseCase,
-)
+from lumen.workspace.application.homeworks import GetReadableHomeworkUseCase
 from lumen.workspace.domain.attachment import (
     AttachmentKind,
     AttachmentSource,
     HomeworkAttachment,
     HomeworkMaterial,
 )
-from lumen.workspace.domain.ports import HomeworkAttachmentRepository, HomeworkMaterialRepository
+from lumen.workspace.domain.ports import (
+    HomeworkAttachmentRepository,
+    HomeworkMaterialRepository,
+    HomeworkRepository,
+)
 
 log = logging.getLogger(__name__)
 
@@ -137,17 +138,17 @@ class AttachToHomeworkUseCase:
         uow: UnitOfWork,
         attachment_repo: HomeworkAttachmentRepository,
         storage: FileStorage,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
     ) -> None:
         self.uow = uow
         self.attachment_repo = attachment_repo
         self.storage = storage
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: AttachToHomeworkCommand
     ) -> HomeworkAttachmentEntry:
-        await self.get_owned_homework(tutor_id, homework_id)
+        await self.homework_repo.get_for_tutor(tutor_id, homework_id)
 
         attachment = await command.prepare(homework_id, self.storage)
 
@@ -158,14 +159,14 @@ class AttachToHomeworkUseCase:
 
 
 class ReserveHomeworkUploadUseCase:
-    def __init__(self, storage: FileStorage, get_owned_homework: GetOwnedHomeworkUseCase) -> None:
+    def __init__(self, storage: FileStorage, homework_repo: HomeworkRepository) -> None:
         self.storage = storage
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: ReserveUploadCommand
     ) -> PresignedUpload:
-        await self.get_owned_homework(tutor_id, homework_id)
+        await self.homework_repo.get_for_tutor(tutor_id, homework_id)
         return await self.storage.generate_presigned_upload_url(
             upload_prefix(homework_id),
             command.file_name,
@@ -179,18 +180,18 @@ class AttachMaterialToHomeworkUseCase:
         self,
         uow: UnitOfWork,
         homework_material_repo: HomeworkMaterialRepository,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
         get_material: GetMaterialUseCase,
     ) -> None:
         self.uow = uow
         self.homework_material_repo = homework_material_repo
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
         self.get_material = get_material
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, material_id: MaterialId
     ) -> HomeworkAttachmentEntry:
-        await self.get_owned_homework(tutor_id, homework_id)
+        await self.homework_repo.get_for_tutor(tutor_id, homework_id)
         material = await self.get_material(tutor_id, material_id)
 
         if await self.homework_material_repo.exists(homework_id, material_id):
@@ -283,18 +284,18 @@ class DetachFromHomeworkUseCase:
         attachment_repo: HomeworkAttachmentRepository,
         homework_material_repo: HomeworkMaterialRepository,
         storage: FileStorage,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
     ) -> None:
         self.uow = uow
         self.attachment_repo = attachment_repo
         self.homework_material_repo = homework_material_repo
         self.storage = storage
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, attachment_id: UUID
     ) -> None:
-        await self.get_owned_homework(tutor_id, homework_id)
+        await self.homework_repo.get_for_tutor(tutor_id, homework_id)
 
         upload = await self.attachment_repo.get(homework_id, HomeworkAttachmentId(attachment_id))
         if upload is None:

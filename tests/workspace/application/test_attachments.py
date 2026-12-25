@@ -127,8 +127,8 @@ class TestAttachCommands:
 
 class TestReserveHomeworkUpload:
     @pytest.fixture
-    def use_case(self, storage, get_owned_homework) -> ReserveHomeworkUploadUseCase:
-        return ReserveHomeworkUploadUseCase(storage, get_owned_homework)
+    def use_case(self, storage, homework_repo) -> ReserveHomeworkUploadUseCase:
+        return ReserveHomeworkUploadUseCase(storage, homework_repo)
 
     async def test_signs_an_upload_under_the_homework(self, use_case, storage, homework, tutor_id):
         upload = await use_case(tutor_id, homework.id, FILE)
@@ -139,18 +139,21 @@ class TestReserveHomeworkUpload:
         assert upload.key.startswith(f"homeworks/{homework.id}/")
 
     @pytest.mark.usefixtures("foreign_homework")
-    async def test_refuses_a_foreign_homework(self, use_case, storage, homework, tutor_id):
+    async def test_refuses_a_foreign_homework(
+        self, use_case, storage, homework_repo, homework, tutor_id
+    ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, homework.id, FILE)
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         storage.generate_presigned_upload_url.assert_not_awaited()
 
 
 class TestAttachToHomework:
     @pytest.fixture
     def use_case(
-        self, uow, homework_attachment_repo, storage, get_owned_homework
+        self, uow, homework_attachment_repo, storage, homework_repo
     ) -> AttachToHomeworkUseCase:
-        return AttachToHomeworkUseCase(uow, homework_attachment_repo, storage, get_owned_homework)
+        return AttachToHomeworkUseCase(uow, homework_attachment_repo, storage, homework_repo)
 
     @pytest.fixture
     def uploaded_key(self, storage, homework) -> str:
@@ -200,12 +203,21 @@ class TestAttachToHomework:
 
     @pytest.mark.usefixtures("foreign_homework")
     async def test_refuses_a_foreign_homework(
-        self, use_case, homework_attachment_repo, storage, uow, uploaded_key, homework, tutor_id
+        self,
+        use_case,
+        homework_repo,
+        homework_attachment_repo,
+        storage,
+        uow,
+        uploaded_key,
+        homework,
+        tutor_id,
     ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(
                 tutor_id, homework.id, AttachFileCommand(key=uploaded_key, file_name="x.pdf")
             )
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         storage.get_object_info.assert_not_awaited()
         homework_attachment_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
@@ -213,9 +225,9 @@ class TestAttachToHomework:
 
 class TestAttachMaterialToHomework:
     @pytest.fixture
-    def use_case(self, uow, homework_material_repo, get_owned_homework, get_material):
+    def use_case(self, uow, homework_material_repo, homework_repo, get_material):
         return AttachMaterialToHomeworkUseCase(
-            uow, homework_material_repo, get_owned_homework, get_material
+            uow, homework_material_repo, homework_repo, get_material
         )
 
     async def test_links_a_library_material(
@@ -253,10 +265,18 @@ class TestAttachMaterialToHomework:
 
     @pytest.mark.usefixtures("foreign_homework")
     async def test_refuses_a_foreign_homework(
-        self, use_case, homework_material_repo, get_material, homework, material, tutor_id
+        self,
+        use_case,
+        homework_repo,
+        homework_material_repo,
+        get_material,
+        homework,
+        material,
+        tutor_id,
     ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, homework.id, material.id)
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         get_material.assert_not_awaited()
         homework_material_repo.create.assert_not_awaited()
 
@@ -264,10 +284,10 @@ class TestAttachMaterialToHomework:
 class TestDetachFromHomework:
     @pytest.fixture
     def use_case(
-        self, uow, homework_attachment_repo, homework_material_repo, storage, get_owned_homework
+        self, uow, homework_attachment_repo, homework_material_repo, storage, homework_repo
     ):
         return DetachFromHomeworkUseCase(
-            uow, homework_attachment_repo, homework_material_repo, storage, get_owned_homework
+            uow, homework_attachment_repo, homework_material_repo, storage, homework_repo
         )
 
     @pytest.fixture
@@ -339,10 +359,17 @@ class TestDetachFromHomework:
 
     @pytest.mark.usefixtures("foreign_homework")
     async def test_refuses_a_foreign_homework(
-        self, use_case, homework_attachment_repo, homework_material_repo, homework, tutor_id
+        self,
+        use_case,
+        homework_repo,
+        homework_attachment_repo,
+        homework_material_repo,
+        homework,
+        tutor_id,
     ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, homework.id, uuid4())
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         homework_attachment_repo.delete.assert_not_awaited()
         homework_material_repo.delete.assert_not_awaited()
 

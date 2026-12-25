@@ -5,13 +5,16 @@ from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, SubmissionAttachmentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.student.domain.ports import TutorStudentRepository
-from lumen.workspace.application.homeworks import GetOwnedHomeworkUseCase
 from lumen.workspace.application.submissions import (
     GradeSubmissionCommand,
     HomeworkSubmissionEntry,
     SubmissionView,
 )
-from lumen.workspace.domain.ports import HomeworkSubmissionRepository, WorkspaceMembershipRepository
+from lumen.workspace.domain.ports import (
+    HomeworkRepository,
+    HomeworkSubmissionRepository,
+    WorkspaceMembershipRepository,
+)
 
 
 class GetHomeworkSubmissionsUseCase:
@@ -21,18 +24,18 @@ class GetHomeworkSubmissionsUseCase:
         membership_repo: WorkspaceMembershipRepository,
         tutor_student_repo: TutorStudentRepository,
         user_repo: UserRepository,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
     ) -> None:
         self.submission_repo = submission_repo
         self.membership_repo = membership_repo
         self.tutor_student_repo = tutor_student_repo
         self.user_repo = user_repo
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId
     ) -> list[HomeworkSubmissionEntry]:
-        homework = await self.get_owned_homework(tutor_id, homework_id)
+        homework = await self.homework_repo.get_for_tutor(tutor_id, homework_id)
         memberships = await self.membership_repo.list_active(homework.workspace_id)
         submission_by_entry = {
             submission.tutor_student_id: submission
@@ -73,15 +76,15 @@ class GetReviewableSubmissionUseCase:
     def __init__(
         self,
         submission_repo: HomeworkSubmissionRepository,
-        get_owned_homework: GetOwnedHomeworkUseCase,
+        homework_repo: HomeworkRepository,
     ) -> None:
         self.submission_repo = submission_repo
-        self.get_owned_homework = get_owned_homework
+        self.homework_repo = homework_repo
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
     ) -> SubmissionView:
-        await self.get_owned_homework(tutor_id, homework_id)
+        await self.homework_repo.get_for_tutor(tutor_id, homework_id)
         submission = await self.submission_repo.get_submitted(homework_id, submission_id)
         if submission is None:
             raise ResourceNotFoundError("Homework submission", submission_id)

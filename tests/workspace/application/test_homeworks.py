@@ -14,7 +14,6 @@ from lumen.workspace.application.homeworks import (
     CreateHomeworkUseCase,
     DeleteHomeworkUseCase,
     GetHomeworksUseCase,
-    GetOwnedHomeworkUseCase,
     GetReadableHomeworkUseCase,
     GetStudentHomeworkUseCase,
     UpdateHomeworkCommand,
@@ -250,23 +249,6 @@ class TestGetHomeworks:
         homework_repo.list_for_student.assert_not_awaited()
 
 
-class TestGetOwnedHomework:
-    @pytest.fixture
-    def use_case(self, homework_repo) -> GetOwnedHomeworkUseCase:
-        return GetOwnedHomeworkUseCase(homework_repo)
-
-    async def test_returns_homework_of_the_tutors_workspace(
-        self, use_case, homework_repo, homework, tutor_id
-    ):
-        assert await use_case(tutor_id, homework.id) == homework
-        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
-
-    @pytest.mark.usefixtures("foreign_homework")
-    async def test_hides_homework_the_tutor_does_not_own(self, use_case, homework, tutor_id):
-        with pytest.raises(ResourceNotFoundError, match="Homework"):
-            await use_case(tutor_id, homework.id)
-
-
 class TestGetStudentHomework:
     @pytest.fixture
     def use_case(self, homework_repo, get_tutor_student_ids) -> GetStudentHomeworkUseCase:
@@ -296,24 +278,25 @@ class TestGetStudentHomework:
 
 class TestGetReadableHomework:
     @pytest.fixture
-    def use_case(self, get_owned_homework, get_student_homework) -> GetReadableHomeworkUseCase:
-        return GetReadableHomeworkUseCase(get_owned_homework, get_student_homework)
+    def use_case(self, homework_repo, get_student_homework) -> GetReadableHomeworkUseCase:
+        return GetReadableHomeworkUseCase(homework_repo, get_student_homework)
 
     async def test_lets_the_tutor_read_their_homework(
-        self, use_case, get_student_homework, tutor_claims, homework, tutor_id
+        self, use_case, homework_repo, get_student_homework, tutor_claims, homework, tutor_id
     ):
         access = await use_case(tutor_claims, homework.id)
 
         assert (access.homework, access.tutor_id) == (homework, tutor_id)
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         get_student_homework.assert_not_awaited()
 
     async def test_lets_a_student_read_the_homework_of_their_workspace(
-        self, use_case, get_owned_homework, student_homework, homework, student_id
+        self, use_case, homework_repo, student_homework, homework, student_id
     ):
         claims = AccessClaims(user_id=student_id, role=Role.STUDENT)
 
         assert await use_case(claims, homework.id) == student_homework
-        get_owned_homework.assert_not_awaited()
+        homework_repo.get_for_tutor.assert_not_awaited()
 
     async def test_hides_the_homework_from_a_student_outside_the_workspace(
         self, use_case, get_student_homework, homework, other_student_id

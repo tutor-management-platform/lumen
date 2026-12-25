@@ -26,10 +26,10 @@ SUBMITTED_AT = datetime(2026, 11, 1, tzinfo=UTC)
 class TestGetHomeworkSubmissions:
     @pytest.fixture
     def use_case(
-        self, submission_repo, membership_repo, tutor_student_repo, user_repo, get_owned_homework
+        self, submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
     ) -> GetHomeworkSubmissionsUseCase:
         return GetHomeworkSubmissionsUseCase(
-            submission_repo, membership_repo, tutor_student_repo, user_repo, get_owned_homework
+            submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
         )
 
     @pytest.fixture(autouse=True)
@@ -102,15 +102,20 @@ class TestGetHomeworkSubmissions:
         user_repo.get_by_ids.assert_not_awaited()
 
     @pytest.mark.usefixtures("foreign_homework")
-    async def test_hides_another_tutors_homework(self, use_case, homework, other_tutor_id):
+    async def test_hides_another_tutors_homework(
+        self, use_case, homework_repo, membership_repo, homework, other_tutor_id
+    ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, homework.id)
+
+        homework_repo.get_for_tutor.assert_awaited_once_with(other_tutor_id, homework.id)
+        membership_repo.list_active.assert_not_awaited()
 
 
 class TestGetReviewableSubmission:
     @pytest.fixture
-    def use_case(self, submission_repo, get_owned_homework) -> GetReviewableSubmissionUseCase:
-        return GetReviewableSubmissionUseCase(submission_repo, get_owned_homework)
+    def use_case(self, submission_repo, homework_repo) -> GetReviewableSubmissionUseCase:
+        return GetReviewableSubmissionUseCase(submission_repo, homework_repo)
 
     @pytest.fixture(autouse=True)
     def submitted(self, submission_repo, submission):
@@ -140,11 +145,12 @@ class TestGetReviewableSubmission:
 
     @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_a_submission_to_another_tutors_homework(
-        self, use_case, submission_repo, submission, homework, other_tutor_id
+        self, use_case, homework_repo, submission_repo, submission, homework, other_tutor_id
     ):
         with pytest.raises(ResourceNotFoundError):
             await use_case(other_tutor_id, homework.id, submission.id)
 
+        homework_repo.get_for_tutor.assert_awaited_once_with(other_tutor_id, homework.id)
         submission_repo.get_submitted.assert_not_awaited()
 
 

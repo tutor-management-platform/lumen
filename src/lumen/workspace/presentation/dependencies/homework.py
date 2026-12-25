@@ -41,7 +41,6 @@ from lumen.workspace.application.homeworks import (
     CreateHomeworkUseCase,
     DeleteHomeworkUseCase,
     GetHomeworksUseCase,
-    GetOwnedHomeworkUseCase,
     GetReadableHomeworkUseCase,
     GetStudentHomeworkUseCase,
     UpdateHomeworkUseCase,
@@ -112,15 +111,6 @@ def get_get_homeworks_use_case(
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
 
 
-def get_owned_homework_use_case(homework_repo: HomeworkRepositoryDep) -> GetOwnedHomeworkUseCase:
-    return GetOwnedHomeworkUseCase(homework_repo)
-
-
-GetOwnedHomeworkUseCaseDep = Annotated[
-    GetOwnedHomeworkUseCase, Depends(get_owned_homework_use_case)
-]
-
-
 def get_student_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
@@ -134,10 +124,10 @@ GetStudentHomeworkUseCaseDep = Annotated[
 
 
 def get_readable_homework_use_case(
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
     get_student_homework: GetStudentHomeworkUseCaseDep,
 ) -> GetReadableHomeworkUseCase:
-    return GetReadableHomeworkUseCase(get_owned_homework, get_student_homework)
+    return GetReadableHomeworkUseCase(homework_repo, get_student_homework)
 
 
 GetReadableHomeworkUseCaseDep = Annotated[
@@ -149,9 +139,9 @@ def get_attach_to_homework_use_case(
     uow: UowDep,
     attachment_repo: HomeworkAttachmentRepositoryDep,
     storage: FileStorageDep,
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
 ) -> AttachToHomeworkUseCase:
-    return AttachToHomeworkUseCase(uow, attachment_repo, storage, get_owned_homework)
+    return AttachToHomeworkUseCase(uow, attachment_repo, storage, homework_repo)
 
 
 AttachToHomeworkUseCaseDep = Annotated[
@@ -161,9 +151,9 @@ AttachToHomeworkUseCaseDep = Annotated[
 
 
 def get_reserve_homework_upload_use_case(
-    storage: FileStorageDep, get_owned_homework: GetOwnedHomeworkUseCaseDep
+    storage: FileStorageDep, homework_repo: HomeworkRepositoryDep
 ) -> ReserveHomeworkUploadUseCase:
-    return ReserveHomeworkUploadUseCase(storage, get_owned_homework)
+    return ReserveHomeworkUploadUseCase(storage, homework_repo)
 
 
 ReserveHomeworkUploadUseCaseDep = Annotated[
@@ -175,12 +165,10 @@ ReserveHomeworkUploadUseCaseDep = Annotated[
 def get_attach_material_to_homework_use_case(
     uow: UowDep,
     homework_material_repo: HomeworkMaterialRepositoryDep,
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
     get_material: GetMaterialUseCaseDep,
 ) -> AttachMaterialToHomeworkUseCase:
-    return AttachMaterialToHomeworkUseCase(
-        uow, homework_material_repo, get_owned_homework, get_material
-    )
+    return AttachMaterialToHomeworkUseCase(uow, homework_material_repo, homework_repo, get_material)
 
 
 AttachMaterialToHomeworkUseCaseDep = Annotated[
@@ -233,10 +221,10 @@ def get_detach_from_homework_use_case(
     attachment_repo: HomeworkAttachmentRepositoryDep,
     homework_material_repo: HomeworkMaterialRepositoryDep,
     storage: FileStorageDep,
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
 ) -> DetachFromHomeworkUseCase:
     return DetachFromHomeworkUseCase(
-        uow, attachment_repo, homework_material_repo, storage, get_owned_homework
+        uow, attachment_repo, homework_material_repo, storage, homework_repo
     )
 
 
@@ -349,10 +337,10 @@ def get_homework_submissions_use_case(
     membership_repo: MembershipRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
 ) -> GetHomeworkSubmissionsUseCase:
     return GetHomeworkSubmissionsUseCase(
-        submission_repo, membership_repo, tutor_student_repo, user_repo, get_owned_homework
+        submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
     )
 
 
@@ -364,9 +352,9 @@ GetHomeworkSubmissionsUseCaseDep = Annotated[
 
 def get_reviewable_submission_use_case(
     submission_repo: HomeworkSubmissionRepositoryDep,
-    get_owned_homework: GetOwnedHomeworkUseCaseDep,
+    homework_repo: HomeworkRepositoryDep,
 ) -> GetReviewableSubmissionUseCase:
-    return GetReviewableSubmissionUseCase(submission_repo, get_owned_homework)
+    return GetReviewableSubmissionUseCase(submission_repo, homework_repo)
 
 
 GetReviewableSubmissionUseCaseDep = Annotated[
