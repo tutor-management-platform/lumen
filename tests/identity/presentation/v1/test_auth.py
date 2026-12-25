@@ -4,6 +4,9 @@ import pytest
 import sqlalchemy as sa
 
 from lumen.core.db.session import get_engine
+from lumen.core.google import GoogleClient
+from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from lumen.identity.infrastructure.security import Argon2PasswordHasher
 
 
 def cookie_attributes(response, name: str) -> dict[str, str]:
@@ -241,6 +244,24 @@ class TestChangePassword:
         assert (response.status_code, response.json()["message"]) == (401, "Account is deactivated")
         assert response.headers.get_list("set-cookie") == []
 
+    async def test_is_refused_after_waiting_for_the_google_sign_in_of_the_owner(
+        self, client, signed_in, google_returns, info, overlap
+    ):
+        """GIVEN a first Google sign-in that removes the password and is not committed yet
+        WHEN the password is changed with the old one
+        THEN the change is refused and the new password does not sign in"""
+        google_returns(info.model_copy(update={"email": signed_in["email"]}))
+
+        _, changed = await overlap(
+            lambda: client.get("/api/auth/callback/google"),
+            lambda: self.change(client, signed_in["password"]),
+        )
+
+        assert changed.status_code == 400
+        assert changed.json()["message"] == "OAuth-only accounts cannot change password"
+        login = await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+        assert login.status_code == 401
+
 
 class TestLogout:
     async def test_expires_both_cookies_and_leaves_the_client_signed_out(self, client, signed_in):
@@ -417,6 +438,25 @@ class TestPasswordResetConfirm:
         assert response.status_code == 400
         assert "newPassword" in response.json()["message"]
 
+    async def test_a_login_in_flight_does_not_bring_the_old_password_back(
+        self, client, registered, reset_link, interrupt
+    ):
+        """GIVEN a login that has already checked the old password
+        WHEN a password reset commits before that login is saved
+        THEN only the new password signs in and the session of that login cannot be refreshed"""
+        interrupt(
+            Argon2PasswordHasher,
+            "verify",
+            lambda: self.confirm(client, reset_link, "n3w-password"),
+        )
+
+        login = await client.post("/api/auth/login", json=registered)
+
+        refreshed = await refresh_with(client, login.cookies["refresh_token"])
+        old = await client.post("/api/auth/login", json=registered)
+        new = await client.post("/api/auth/login", json=registered | {"password": "n3w-password"})
+        assert (refreshed.status_code, old.status_code, new.status_code) == (401, 401, 204)
+
 
 class TestPasswordResetForGoogleAccount:
     async def reset(self, client, email_sender) -> None:
@@ -445,6 +485,50 @@ class TestPasswordResetForGoogleAccount:
         assert cookie_attributes(via_google, "access_token")["value"]
         assert login.status_code == 204
         assert (await client.get("/api/users/me")).json()["id"] == google_id
+
+    async def test_a_google_sign_in_in_flight_does_not_bring_the_old_password_back(
+        self, client, google_account, email_sender, sign_in_elsewhere, interrupt
+    ):
+        """GIVEN a Google user with a password whose Google sign-in is in flight
+        WHEN the password is changed on another device before that sign-in is saved
+        THEN the new password signs in and the old one is refused"""
+        await self.reset(client, email_sender)
+        old = {"email": "ada@gmail.com", "password": "n3w-password"}
+        elsewhere = await sign_in_elsewhere(old)
+        interrupt(
+            SqlAlchemyUserRepository,
+            "get_by_id",
+            lambda: client.post(
+                "/api/auth/change-password",
+                json={"currentPassword": "n3w-password", "newPassword": "an0ther-password"},
+                headers=elsewhere,
+            ),
+        )
+
+        await client.get("/api/auth/callback/google")
+
+        new = old | {"password": "an0ther-password"}
+        assert (await client.post("/api/auth/login", json=new)).status_code == 204
+        assert (await client.post("/api/auth/login", json=old)).status_code == 401
+
+    async def test_a_photo_import_in_flight_does_not_remove_the_new_password(
+        self, client, google_returns, email_sender, interrupt
+    ):
+        """GIVEN a Google sign-up that is still downloading the photo of the new account
+        WHEN the owner sets a password through a reset before the photo is saved
+        THEN the password signs in and the profile shows the photo"""
+        google_returns()
+        await client.get("/api/auth/callback/google")
+        interrupt(GoogleClient, "download_photo", lambda: self.reset(client, email_sender))
+
+        await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+
+        client.cookies.clear()
+        login = await client.post(
+            "/api/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
+        )
+        assert login.status_code == 204
+        assert (await client.get("/api/users/me")).json()["photoUrl"] is not None
 
 
 LOGIN_LIMIT = 5

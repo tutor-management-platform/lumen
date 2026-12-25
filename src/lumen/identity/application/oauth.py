@@ -23,6 +23,7 @@ from lumen.identity.domain.ports import (
     UserRepository,
 )
 from lumen.identity.domain.user import AVATAR_EXTENSIONS, Role, TutorProfile, User, avatar_mime_type
+from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Email
 
 log = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class OAuthLoginUseCase:
 
     async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
-            info.provider, info.provider_user_id
+            info.provider, info.provider_user_id, for_update=True
         )
 
         if connection:
@@ -71,7 +72,7 @@ class OAuthLoginUseCase:
             raise UserDeactivatedError("Account is deactivated")
 
         user.record_login()
-        await self.user_repo.update(user)
+        await self.user_repo.record_login(user)
         await self.uow.commit()
 
         if created and info.photo_url is not None:
@@ -99,12 +100,16 @@ class OAuthLoginUseCase:
     ) -> tuple[User, bool]:
         user = await self.user_repo.get_by_email(info.email)
         created = user is None
+        earlier = None
         if user is None:
             if role is None:
                 raise RoleRequiredError("Choose a role to create the account")
             user = await self._create_user(info, role)
         else:
-            user.revoke_credentials()
+            earlier = await self.oauth_connection_repo.get_by_user_id(
+                user.id, info.provider, for_update=True
+            )
+            user = await self._revoke_credentials(user.id)
 
         connection = OAuthConnection(
             user_id=user.id,
@@ -116,7 +121,6 @@ class OAuthLoginUseCase:
             token_expires_at=info.token_expires_at,
             scope=info.scope,
         )
-        earlier = await self.oauth_connection_repo.get_by_user_id(user.id, info.provider)
         if earlier is None:
             await self.oauth_connection_repo.create(connection)
         else:
@@ -126,6 +130,14 @@ class OAuthLoginUseCase:
                 user.id, IntegrationPermissionsChanged(provider=info.provider)
             )
         return user, created
+
+    async def _revoke_credentials(self, user_id: UserId) -> User:
+        user = await self.user_repo.get_for_update(user_id)
+        if user is None:
+            raise ResourceNotFoundError("User", user_id)
+        user.revoke_credentials()
+        await self.user_repo.update(user)
+        return user
 
     async def _create_user(self, info: OAuthUserInfo, role: Role) -> User:
         user = User(
@@ -150,6 +162,9 @@ class OAuthLoginUseCase:
             log.warning("Could not import the provider photo for user %s: %s", user.id, error)
             return
 
-        user.change_avatar(key)
-        await self.user_repo.update(user)
+        saved = await self.user_repo.get_for_update(user.id)
+        if saved is None:
+            return
+        saved.change_avatar(key)
+        await self.user_repo.update(saved)
         await self.uow.commit()

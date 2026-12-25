@@ -108,6 +108,13 @@ class SqlAlchemyUserRepository(UserRepository):
             update(UserModel).where(UserModel.id == values.pop("id")).values(**values)
         )
 
+    async def record_login(self, user: User) -> None:
+        await self.session.execute(
+            update(UserModel)
+            .where(UserModel.id == user.id)
+            .values(last_login_at=user.last_login_at, updated_at=user.updated_at)
+        )
+
     async def get_by_id(self, user_id: UserId) -> User | None:
         model = await self.session.get(UserModel, user_id)
         return user_mapper.to_domain(model) if model else None
@@ -115,7 +122,10 @@ class SqlAlchemyUserRepository(UserRepository):
     async def get_for_update(self, user_id: UserId) -> User | None:
         model = (
             await self.session.execute(
-                select(UserModel).where(UserModel.id == user_id).with_for_update()
+                select(UserModel)
+                .where(UserModel.id == user_id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         return user_mapper.to_domain(model) if model else None
@@ -199,16 +209,15 @@ class SqlAlchemyOAuthConnectionRepository(OAuthConnectionRepository):
         )
 
     async def get_by_provider_user_id(
-        self, provider: OAuthProvider, provider_user_id: str
+        self, provider: OAuthProvider, provider_user_id: str, *, for_update: bool = False
     ) -> OAuthConnection | None:
-        model = (
-            await self.session.execute(
-                select(OAuthConnectionModel).where(
-                    OAuthConnectionModel.provider == provider.value,
-                    OAuthConnectionModel.provider_user_id == provider_user_id,
-                )
-            )
-        ).scalar_one_or_none()
+        statement = select(OAuthConnectionModel).where(
+            OAuthConnectionModel.provider == provider.value,
+            OAuthConnectionModel.provider_user_id == provider_user_id,
+        )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        model = (await self.session.execute(statement)).scalar_one_or_none()
         return self.mapper.to_domain(model) if model else None
 
     async def get_by_user_id(
