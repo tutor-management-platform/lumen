@@ -8,6 +8,7 @@ from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId, Workspa
 from lumen.shared.domain.value_objects import CurrencyCode, Email, Money, MoneyAmount
 from lumen.workspace.application.dto import (
     CreateWorkspaceCommand,
+    StudentWorkspace,
     UpdateWorkspaceCommand,
     WorkspaceMember,
 )
@@ -91,6 +92,40 @@ class WorkspaceSummaryResponse(BaseSchema):
     name: str
     description: str | None
     status: WorkspaceStatus
+
+
+class WorkspaceTutorResponse(BaseSchema):
+    id: UserId
+    full_name: str
+
+
+class WorkspaceCoMemberResponse(BaseSchema):
+    full_name: str
+    email: Email
+
+
+class StudentWorkspaceResponse(BaseSchema):
+    id: WorkspaceId
+    name: str
+    description: str | None
+    status: WorkspaceStatus
+    tutor: WorkspaceTutorResponse
+    members: list[WorkspaceCoMemberResponse]
+
+    @classmethod
+    def of(cls, view: StudentWorkspace) -> Self:
+        workspace = view.workspace
+        return cls(
+            id=workspace.id,
+            name=workspace.name,
+            description=workspace.description,
+            status=workspace.status,
+            tutor=WorkspaceTutorResponse(id=view.tutor.id, full_name=view.tutor.full_name),
+            members=[
+                WorkspaceCoMemberResponse(full_name=member.full_name, email=member.email)
+                for member in view.members
+            ],
+        )
 
 
 class WorkspaceMemberResponse(BaseSchema):

@@ -57,6 +57,7 @@ from lumen.workspace.application.usecases import (
     GetAccessibleWorkspaceIdsUseCase,
     GetAccessibleWorkspaceUseCase,
     GetMembershipHistoryUseCase,
+    GetStudentWorkspaceUseCase,
     GetWorkspaceMaterialsUseCase,
     GetWorkspaceMembersUseCase,
     GetWorkspacesUseCase,
@@ -252,8 +253,23 @@ def get_accessible_workspace_use_case(
 
 
 GetAccessibleWorkspaceUseCaseDep = Annotated[
-    UseCase[[AccessClaims, WorkspaceId], Workspace],
-    Depends(get_accessible_workspace_use_case),
+    GetAccessibleWorkspaceUseCase, Depends(get_accessible_workspace_use_case)
+]
+
+
+def get_student_workspace_use_case(
+    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    membership_repo: MembershipRepositoryDep,
+    tutor_student_repo: TutorStudentRepositoryDep,
+    user_repo: UserRepositoryDep,
+) -> GetStudentWorkspaceUseCase:
+    return GetStudentWorkspaceUseCase(
+        get_accessible_workspace, membership_repo, tutor_student_repo, user_repo
+    )
+
+
+GetStudentWorkspaceUseCaseDep = Annotated[
+    GetStudentWorkspaceUseCase, Depends(get_student_workspace_use_case)
 ]
 
 

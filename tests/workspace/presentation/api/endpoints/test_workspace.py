@@ -185,6 +185,65 @@ class TestGetWorkspace:
         assert response.status_code == 200
         assert response.json() == workspace
 
+    async def test_keeps_the_full_workspace_for_its_tutor(self, client, workspace):
+        body = (await client.get(f"/api/workspaces/{workspace['id']}")).json()
+
+        assert {"tutorId", "lessonPrice", "currency"} <= set(body)
+        assert "members" not in body
+
+    async def test_shows_a_member_student_the_tutor_and_members_without_a_price(
+        self, client, workspace_with_member, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {"id", "name", "description", "status", "tutor", "members"}
+        assert body["tutor"]["fullName"] == "Ada Lovelace"
+        assert set(body["tutor"]) == {"id", "fullName"}
+        assert body["members"] == [{"fullName": "John Doe", "email": "john@lumen.io"}]
+
+    async def test_lets_a_member_open_an_archived_workspace(
+        self, client, workspace_with_member, student_credentials
+    ):
+        await client.patch(f"/api/workspaces/{workspace_with_member['id']}/archive")
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "ARCHIVED"
+
+    async def test_answers_404_to_a_student_outside_the_workspace(
+        self, client, workspace, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        assert (await client.get(f"/api/workspaces/{workspace['id']}")).status_code == 404
+
+    async def test_answers_404_to_a_member_removed_from_the_workspace(
+        self, client, workspace_with_member, rostered_student, student_credentials
+    ):
+        await client.delete(
+            f"/api/workspaces/{workspace_with_member['id']}/students/{rostered_student}"
+        )
+        await client.post("/api/auth/login", json=student_credentials)
+
+        assert (
+            await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+        ).status_code == 404
+
+    async def test_keeps_the_member_roster_tutor_only(
+        self, client, workspace_with_member, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+
+        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}/students")
+
+        assert response.status_code == 403
+
 
 class TestUpdateWorkspace:
     async def test_writes_the_fields_given_and_keeps_the_rest(self, client, workspace):

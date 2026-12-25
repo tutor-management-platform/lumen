@@ -19,6 +19,7 @@ from lumen.workspace.application.usecases.get_accessible_workspace_ids import (
 from lumen.workspace.application.usecases.get_membership_history import (
     GetMembershipHistoryUseCase,
 )
+from lumen.workspace.application.usecases.get_student_workspace import GetStudentWorkspaceUseCase
 from lumen.workspace.application.usecases.get_workspace import GetWorkspaceUseCase
 from lumen.workspace.application.usecases.get_workspace_materials import (
     GetWorkspaceMaterialsUseCase,
@@ -40,6 +41,7 @@ __all__ = [
     "GetAccessibleWorkspaceIdsUseCase",
     "GetAccessibleWorkspaceUseCase",
     "GetMembershipHistoryUseCase",
+    "GetStudentWorkspaceUseCase",
     "GetWorkspaceMaterialsUseCase",
     "GetWorkspaceMembersUseCase",
     "GetWorkspaceUseCase",

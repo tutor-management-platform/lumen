@@ -21,8 +21,11 @@ from lumen.workspace.application.dto.homework_submission import (
 )
 from lumen.workspace.application.dto.workspace import (
     CreateWorkspaceCommand,
+    StudentWorkspace,
     UpdateWorkspaceCommand,
+    WorkspaceCoMember,
     WorkspaceMember,
+    WorkspaceTutor,
 )
 from lumen.workspace.application.dto.workspace_material import WorkspaceMaterialEntry
 
@@ -42,11 +45,14 @@ __all__ = [
     "HomeworkSubmissionEntry",
     "ReserveUploadCommand",
     "StudentHomework",
+    "StudentWorkspace",
     "SubmissionView",
     "SubmitHomeworkCommand",
     "UpdateWorkspaceCommand",
+    "WorkspaceCoMember",
     "WorkspaceMaterialEntry",
     "WorkspaceMember",
+    "WorkspaceTutor",
     "submission_prefix",
     "upload_prefix",
 ]

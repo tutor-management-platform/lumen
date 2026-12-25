@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
+from lumen.identity.domain.enums import Role
 from lumen.identity.presentation.api import CurrentTutorId
 from lumen.identity.presentation.api.dependencies import CurrentClaims
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, WorkspaceId
@@ -15,8 +16,9 @@ from lumen.workspace.presentation.api.dependencies import (
     AttachMaterialToWorkspaceUseCaseDep,
     CreateWorkspaceUseCaseDep,
     DetachMaterialFromWorkspaceUseCaseDep,
+    GetAccessibleWorkspaceUseCaseDep,
+    GetStudentWorkspaceUseCaseDep,
     GetWorkspacesUseCaseDep,
-    GetWorkspaceUseCaseDep,
     RemoveStudentFromWorkspaceUseCaseDep,
     UpdateWorkspaceUseCaseDep,
     WorkspaceMaterialsUseCaseDep,
@@ -25,6 +27,7 @@ from lumen.workspace.presentation.api.dependencies import (
 from lumen.workspace.presentation.api.schemas.workspace import (
     AddWorkspaceMemberRequest,
     CreateWorkspaceRequest,
+    StudentWorkspaceResponse,
     UpdateWorkspaceRequest,
     WorkspaceMemberResponse,
     WorkspaceResponse,
@@ -65,10 +68,13 @@ async def get_workspaces(
 @router.get("/{workspace_id}")
 async def get_workspace(
     workspace_id: WorkspaceId,
-    tutor_id: CurrentTutorId,
-    use_case: GetWorkspaceUseCaseDep,
-) -> WorkspaceResponse:
-    return WorkspaceResponse.of(await use_case(tutor_id, workspace_id))
+    claims: CurrentClaims,
+    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    get_student_workspace: GetStudentWorkspaceUseCaseDep,
+) -> WorkspaceResponse | StudentWorkspaceResponse:
+    if claims.role is Role.TUTOR:
+        return WorkspaceResponse.of(await get_accessible_workspace(claims, workspace_id))
+    return StudentWorkspaceResponse.of(await get_student_workspace(claims, workspace_id))
 
 
 @router.patch("/{workspace_id}")
