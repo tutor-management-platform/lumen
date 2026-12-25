@@ -5,8 +5,10 @@ import pytest
 
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.google import GoogleClient
+from lumen.core.outbox import Outbox
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.oauth import (
+    IntegrationPermissionsChanged,
     OAuthLoginUseCase,
     OAuthUserInfo,
 )
@@ -33,6 +35,11 @@ def google() -> AsyncMock:
 
 
 @pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
+
+
+@pytest.fixture
 def use_case(
     uow,
     user_repo,
@@ -41,6 +48,7 @@ def use_case(
     token_service,
     file_storage,
     google,
+    outbox,
 ) -> OAuthLoginUseCase:
     return OAuthLoginUseCase(
         uow,
@@ -50,6 +58,7 @@ def use_case(
         token_service,
         file_storage,
         google,
+        outbox,
     )
 
 
@@ -293,6 +302,55 @@ class TestLinkingAnExistingAccount:
             "token_expires_at": info.token_expires_at,
             "scope": "openid email profile",
         }
+
+    async def test_announces_the_replaced_google_account_before_the_commit(
+        self,
+        use_case,
+        info,
+        uow,
+        user_repo,
+        oauth_connection_repo,
+        outbox,
+        existing_connection,
+        user,
+    ):
+        """GIVEN an account with another Google account connected
+        WHEN the owner signs in with their own and it takes the place of the earlier one
+        THEN the commit also saves the event that the Google permissions changed"""
+        user_repo.get_by_email.return_value = user
+        oauth_connection_repo.get_by_user_id.return_value = existing_connection
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            user.id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+        )
+
+        await use_case(info)
+
+        uow.commit.assert_awaited_once()
+
+    @pytest.mark.parametrize("sign_in", ["first-link", "new-account", "returning-user"])
+    async def test_announces_nothing_when_no_google_account_is_replaced(
+        self,
+        use_case,
+        info,
+        user_repo,
+        oauth_connection_repo,
+        outbox,
+        existing_connection,
+        user,
+        sign_in,
+    ):
+        """GIVEN a sign-in that replaces no other Google account
+        WHEN it links Google for the first time, creates the account or finds the connection
+        THEN no event about changed permissions goes out"""
+        if sign_in == "first-link":
+            user_repo.get_by_email.return_value = user
+        elif sign_in == "returning-user":
+            oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
+            user_repo.get_by_id.return_value = user
+
+        await use_case(info, Role.TUTOR)
+
+        outbox.enqueue.assert_not_awaited()
 
     async def test_keeps_the_existing_role_when_another_is_chosen(
         self, use_case, info, user_repo, make_user

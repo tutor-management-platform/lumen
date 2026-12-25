@@ -6,15 +6,17 @@ import httpx
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import RedirectResponse
 
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxRelay, SqlAlchemyOutbox
-from lumen.identity.application.oauth import IntegrationPermissionsChanged
+from lumen.identity.application.oauth import IntegrationPermissionsChanged, OAuthUserInfo
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
+from lumen.identity.presentation.dependencies.adapters import get_google_oauth_client
 from lumen.scheduling.presentation.outbox import outbox_handlers
 from lumen.shared.domain.mixins import utcnow
 
@@ -28,14 +30,18 @@ class GoogleCalendarStub:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.calendar_id: str | None = None
+        self.account: str | None = None
         self.events: dict[str, dict[str, object]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.url.path == "/calendar/v3/calendars":
             self.calendar_id = (CALENDAR_ID, NEW_CALENDAR_ID)[len(self.created_calendars) - 1]
+            self.account = request.headers["authorization"]
+            self.events = {}
             return httpx.Response(200, json={"id": self.calendar_id, **json.loads(request.content)})
-        if request.url.path.split("/")[4] != self.calendar_id:
+        calendar = (request.url.path.split("/")[4], request.headers["authorization"])
+        if calendar != (self.calendar_id, self.account):
             return httpx.Response(404, json={"error": {"message": "Not Found"}})
         if request.method == "GET":
             return httpx.Response(200, json={"id": self.calendar_id})
@@ -126,6 +132,28 @@ def permissions_changed(user_id):
 async def synced(relay, calendar_connected, lesson, permissions_changed) -> None:
     await permissions_changed()
     await relay()
+
+
+@pytest.fixture
+def new_google_account(app, signed_in):
+    def grants(scope: str) -> None:
+        class FakeClient:
+            async def start_consent(self, request, redirect_uri, scope):
+                return RedirectResponse(redirect_uri)
+
+            async def complete(self, request):
+                return OAuthUserInfo(
+                    provider=OAuthProvider.GOOGLE,
+                    provider_user_id="new-google-sub",
+                    email=signed_in["email"],
+                    access_token="ya29.new-account",
+                    token_expires_at=utcnow() + timedelta(hours=1),
+                    scope=scope,
+                )
+
+        app.dependency_overrides[get_google_oauth_client] = FakeClient
+
+    return grants
 
 
 async def scalar(query: str) -> object:
@@ -294,3 +322,23 @@ class TestRevokedAccess:
         assert len(google_calendar.created_calendars) == 1
         assert await scalar("SELECT active FROM calendar_sync") is True
         assert google_calendar.events[event_id(lesson)]["summary"] == "Present perfect"
+
+
+class TestReplacedGoogleAccount:
+    async def test_enabling_the_calendar_again_fills_the_calendar_of_the_new_account(
+        self, relay, google_calendar, synced, client, lesson, new_google_account
+    ):
+        """GIVEN an upcoming lesson in the calendar of the Google account connected first
+        WHEN a sign-in replaces that account and the tutor enables the calendar for the new one
+        THEN the lesson is in a calendar of the new account without being edited"""
+        new_google_account(SIGN_IN_SCOPE)
+        await client.get("/api/auth/callback/google")
+        await relay()
+
+        new_google_account(CALENDAR_SCOPE)
+        await client.get("/api/integrations/GOOGLE/connect?permission=CALENDAR")
+        await client.get("/api/integrations/GOOGLE/callback")
+        await relay()
+
+        assert google_calendar.account == "Bearer ya29.new-account"
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Past simple"

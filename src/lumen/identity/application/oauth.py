@@ -11,6 +11,7 @@ from lumen.core.errors import (
     StorageUnavailableError,
 )
 from lumen.core.google import GoogleClient
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.ports import TokenService
@@ -54,6 +55,7 @@ class OAuthLoginUseCase:
     token_service: TokenService
     storage: FileStorage
     google: GoogleClient
+    outbox: Outbox
 
     async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
@@ -120,6 +122,9 @@ class OAuthLoginUseCase:
         else:
             connection.id = earlier.id
             await self.oauth_connection_repo.update(connection)
+            await self.outbox.enqueue(
+                user.id, IntegrationPermissionsChanged(provider=info.provider)
+            )
         return user, created
 
     async def _create_user(self, info: OAuthUserInfo, role: Role) -> User:
