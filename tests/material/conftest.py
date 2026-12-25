@@ -13,11 +13,6 @@ def tutor_id() -> UserId:
 
 
 @pytest.fixture
-def other_tutor_id() -> UserId:
-    return UserId(uuid4())
-
-
-@pytest.fixture
 def category(tutor_id) -> MaterialCategory:
     return MaterialCategory(tutor_id=tutor_id, name="Grammar")
 

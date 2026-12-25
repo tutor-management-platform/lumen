@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
+from lumen.core.errors import ResourceAlreadyExistsError
 from lumen.core.usecase import UseCase
 from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 from lumen.material.domain.ports import MaterialCategoryRepository
@@ -45,11 +45,7 @@ class GetMaterialCategoryUseCase:
         self.category_repo = category_repo
 
     async def __call__(self, tutor_id: UserId, category_id: MaterialCategoryId) -> MaterialCategory:
-        category = await self.category_repo.get_by_id(category_id)
-        if category is None or category.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Material category", category_id)
-
-        return category
+        return await self.category_repo.get_for_tutor(tutor_id, category_id)
 
 
 class GetMaterialCategoriesUseCase:

@@ -14,7 +14,7 @@ from lumen.material.application.materials import (
     UpdateMaterialCommand,
     UpdateMaterialUseCase,
 )
-from lumen.shared.domain.ids import MaterialCategoryId, MaterialId
+from lumen.shared.domain.ids import MaterialCategoryId
 from lumen.shared.pagination import PageRequest
 
 
@@ -91,18 +91,11 @@ class TestGetMaterial:
     def use_case(self, material_repo) -> GetMaterialUseCase:
         return GetMaterialUseCase(material_repo)
 
-    async def test_returns_the_material(self, use_case, tutor_id, material):
+    async def test_asks_the_repository_for_the_tutors_material(
+        self, use_case, material_repo, tutor_id, material
+    ):
         assert await use_case(tutor_id, material.id) == material
-
-    async def test_rejects_an_unknown_material(self, use_case, material_repo, tutor_id):
-        material_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, MaterialId(uuid4()))
-
-    async def test_rejects_another_tutors_material(self, use_case, other_tutor_id, material):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, material.id)
+        material_repo.get_for_tutor.assert_awaited_once_with(tutor_id, material.id)
 
 
 class TestGetMaterials:
@@ -185,11 +178,13 @@ class TestGetMaterialDownloadUrl:
             material.s3_object_key, material.file_name
         )
 
-    async def test_rejects_another_tutors_material(
-        self, use_case, material_storage, other_tutor_id, material
+    async def test_signs_nothing_when_the_tutor_has_no_such_material(
+        self, use_case, material_repo, material_storage, tutor_id, material
     ):
+        material_repo.get_for_tutor.side_effect = ResourceNotFoundError("Material", material.id)
+
         with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, material.id)
+            await use_case(tutor_id, material.id)
 
         material_storage.generate_presigned_download_url.assert_not_awaited()
 
@@ -216,7 +211,7 @@ class TestUpdateMaterial:
     async def test_keeps_the_fields_left_out_and_a_title_sent_as_null(
         self, use_case, material_repo, tutor_id, material, category
     ):
-        material_repo.get_by_id.return_value = material.model_copy(
+        material_repo.get_for_tutor.return_value = material.model_copy(
             update={"description": "Bring the workbook", "category_id": category.id}
         )
 
@@ -236,7 +231,7 @@ class TestUpdateMaterial:
     async def test_clears_an_optional_field_sent_as_null(
         self, use_case, material_repo, tutor_id, material, field, stored
     ):
-        material_repo.get_by_id.return_value = material.model_copy(update={field: stored})
+        material_repo.get_for_tutor.return_value = material.model_copy(update={field: stored})
 
         updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(**{field: None}))
 
@@ -266,13 +261,16 @@ class TestUpdateMaterial:
 
         material_repo.update.assert_not_awaited()
 
-    async def test_rejects_another_tutors_material(
-        self, use_case, material_repo, other_tutor_id, material
+    async def test_writes_nothing_when_the_tutor_has_no_such_material(
+        self, use_case, material_repo, uow, tutor_id, material
     ):
+        material_repo.get_for_tutor.side_effect = ResourceNotFoundError("Material", material.id)
+
         with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, material.id, UpdateMaterialCommand(title="Past"))
+            await use_case(tutor_id, material.id, UpdateMaterialCommand(title="Past"))
 
         material_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestDeleteMaterial:
@@ -301,11 +299,14 @@ class TestDeleteMaterial:
 
         material_repo.delete.assert_not_awaited()
 
-    async def test_rejects_another_tutors_material(
-        self, use_case, material_repo, material_storage, other_tutor_id, material
+    async def test_removes_nothing_when_the_tutor_has_no_such_material(
+        self, use_case, material_repo, material_storage, uow, tutor_id, material
     ):
+        material_repo.get_for_tutor.side_effect = ResourceNotFoundError("Material", material.id)
+
         with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, material.id)
+            await use_case(tutor_id, material.id)
 
         material_storage.delete_object.assert_not_awaited()
         material_repo.delete.assert_not_awaited()
+        uow.commit.assert_not_awaited()

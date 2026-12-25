@@ -4,6 +4,8 @@ from unittest.mock import ANY
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from lumen.shared.domain.mixins import utcnow
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -126,6 +128,20 @@ class TestAccess:
         assert [item["id"] for item in (await client.get("/api/payments")).json()["content"]] == [
             payment["id"]
         ]
+
+    @pytest.mark.parametrize("path", ["/api/payments", "/api/balances"])
+    async def test_a_foreign_student_filters_like_an_unknown_one(
+        self, client, payload, roster_entry, other_tutor, path
+    ):
+        await record(client, payload)
+        await client.post("/api/auth/login", json=other_tutor)
+
+        foreign, unknown = [
+            await client.get(path, params={"tutorStudentId": entry_id})
+            for entry_id in (roster_entry, uuid4())
+        ]
+
+        assert (foreign.status_code, foreign.json()) == (200, unknown.json())
 
     async def test_is_tutor_only(self, client, payload, student_credentials):
         await client.post("/api/auth/login", json=student_credentials)

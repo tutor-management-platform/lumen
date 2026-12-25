@@ -28,7 +28,7 @@ def uow() -> AsyncMock:
 @pytest.fixture
 def material_repo(material) -> AsyncMock:
     repo = AsyncMock(spec=MaterialRepository)
-    repo.get_by_id.return_value = material
+    repo.get_for_tutor.return_value = material
     return repo
 
 
@@ -37,7 +37,7 @@ def category_repo(category) -> AsyncMock:
     repo = AsyncMock(spec=MaterialCategoryRepository)
     repo.exists.return_value = True
     repo.exists_with_name.return_value = False
-    repo.get_by_id.return_value = category
+    repo.get_for_tutor.return_value = category
     return repo
 
 

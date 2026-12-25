@@ -2,6 +2,7 @@ from sqlalchemy import ColumnElement, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
@@ -43,9 +44,15 @@ class SqlAlchemyMaterialRepository(MaterialRepository):
     async def delete(self, material_id: MaterialId) -> None:
         await self.session.execute(delete(MaterialModel).where(MaterialModel.id == material_id))
 
-    async def get_by_id(self, material_id: MaterialId) -> Material | None:
-        model = await self.session.get(MaterialModel, material_id)
-        return material_mapper.to_domain(model) if model else None
+    async def get_for_tutor(self, tutor_id: UserId, material_id: MaterialId) -> Material:
+        model = await self.session.scalar(
+            select(MaterialModel).where(
+                MaterialModel.id == material_id, MaterialModel.tutor_id == tutor_id
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Material", material_id)
+        return material_mapper.to_domain(model)
 
     async def get_by_ids(self, tutor_id: UserId, material_ids: list[MaterialId]) -> list[Material]:
         if not material_ids:
@@ -123,9 +130,18 @@ class SqlAlchemyMaterialCategoryRepository(MaterialCategoryRepository):
             delete(MaterialCategoryModel).where(MaterialCategoryModel.id == category_id)
         )
 
-    async def get_by_id(self, category_id: MaterialCategoryId) -> MaterialCategory | None:
-        model = await self.session.get(MaterialCategoryModel, category_id)
-        return material_category_mapper.to_domain(model) if model else None
+    async def get_for_tutor(
+        self, tutor_id: UserId, category_id: MaterialCategoryId
+    ) -> MaterialCategory:
+        model = await self.session.scalar(
+            select(MaterialCategoryModel).where(
+                MaterialCategoryModel.id == category_id,
+                MaterialCategoryModel.tutor_id == tutor_id,
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Material category", category_id)
+        return material_category_mapper.to_domain(model)
 
     async def list_by_tutor(self, tutor_id: UserId) -> list[MaterialCategory]:
         models = (

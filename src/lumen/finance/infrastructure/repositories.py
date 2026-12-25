@@ -5,6 +5,7 @@ from sqlalchemy import ColumnElement, Date, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
@@ -60,9 +61,15 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
     async def create(self, payment: Payment) -> None:
         await self.session.execute(insert(PaymentModel).values(**payment_mapper.to_dict(payment)))
 
-    async def get_by_id(self, payment_id: PaymentId) -> Payment | None:
-        model = await self.session.get(PaymentModel, payment_id)
-        return payment_mapper.to_domain(model) if model else None
+    async def get_for_tutor(self, tutor_id: UserId, payment_id: PaymentId) -> Payment:
+        model = await self.session.scalar(
+            select(PaymentModel).where(
+                PaymentModel.id == payment_id, PaymentModel.tutor_id == tutor_id
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Payment", payment_id)
+        return payment_mapper.to_domain(model)
 
     async def delete(self, payment_id: PaymentId) -> None:
         await self.session.execute(delete(PaymentModel).where(PaymentModel.id == payment_id))

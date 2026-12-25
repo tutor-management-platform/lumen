@@ -201,10 +201,7 @@ class RevokeInvitationUseCase:
         self.invitation_repo = invitation_repo
 
     async def __call__(self, tutor_id: UserId, invitation_id: StudentInvitationId) -> None:
-        invitation = await self.invitation_repo.get_by_id(invitation_id)
-        if invitation is None or invitation.tutor_id != tutor_id:
-            raise ResourceNotFoundError("StudentInvitation", invitation_id)
-
+        invitation = await self.invitation_repo.get_for_tutor(tutor_id, invitation_id)
         invitation.revoke()
         await self.invitation_repo.update(invitation)
         await self.uow.commit()

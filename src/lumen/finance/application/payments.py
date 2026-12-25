@@ -3,7 +3,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
+from lumen.core.errors import InvalidInputError
 from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
@@ -75,9 +75,6 @@ class DeletePaymentUseCase:
         self.payment_repo = payment_repo
 
     async def __call__(self, tutor_id: UserId, payment_id: PaymentId) -> None:
-        payment = await self.payment_repo.get_by_id(payment_id)
-        if payment is None or payment.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Payment", payment_id)
-
+        await self.payment_repo.get_for_tutor(tutor_id, payment_id)
         await self.payment_repo.delete(payment_id)
         await self.uow.commit()

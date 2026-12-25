@@ -17,6 +17,11 @@ class TutorStudentRepository(Protocol):
     async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None: ...
 
     @abstractmethod
+    async def get_for_tutor(
+        self, tutor_id: UserId, tutor_student_id: TutorStudentId
+    ) -> TutorStudent: ...
+
+    @abstractmethod
     async def get_by_ids(self, tutor_student_ids: list[TutorStudentId]) -> list[TutorStudent]: ...
 
     @abstractmethod
@@ -45,6 +50,11 @@ class StudentInvitationRepository(Protocol):
 
     @abstractmethod
     async def get_by_id(self, invitation_id: StudentInvitationId) -> StudentInvitation | None: ...
+
+    @abstractmethod
+    async def get_for_tutor(
+        self, tutor_id: UserId, invitation_id: StudentInvitationId
+    ) -> StudentInvitation: ...
 
     @abstractmethod
     async def get_by_token_hash(self, token_hash: str) -> StudentInvitation | None: ...

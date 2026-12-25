@@ -64,10 +64,7 @@ class GetStudentDetailUseCase:
         self.user_repo = user_repo
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> StudentEntry:
-        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
-        if entry is None or entry.tutor_id != tutor_id:
-            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
-
+        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
         student = await self.user_repo.get_by_id(entry.student_id)
         if student is None:
             raise ResourceNotFoundError("User", entry.student_id)
@@ -83,10 +80,7 @@ class UpdateStudentUseCase:
     async def __call__(
         self, tutor_id: UserId, tutor_student_id: TutorStudentId, command: UpdateStudentCommand
     ) -> None:
-        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
-        if entry is None or entry.tutor_id != tutor_id:
-            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
-
+        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
         entry.update(notes=command.notes, custom_lesson_price=command.custom_lesson_price)
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()
@@ -98,10 +92,7 @@ class ArchiveStudentUseCase:
         self.tutor_student_repo = tutor_student_repo
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> None:
-        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
-        if entry is None or entry.tutor_id != tutor_id:
-            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
-
+        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
         entry.archive()
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()
@@ -113,10 +104,7 @@ class ActivateStudentUseCase:
         self.tutor_student_repo = tutor_student_repo
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> None:
-        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
-        if entry is None or entry.tutor_id != tutor_id:
-            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
-
+        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
         entry.activate()
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()

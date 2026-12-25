@@ -4,6 +4,7 @@ from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation
@@ -94,6 +95,18 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         model = await self.session.get(TutorStudentModel, tutor_student_id)
         return tutor_student_mapper.to_domain(model) if model else None
 
+    async def get_for_tutor(
+        self, tutor_id: UserId, tutor_student_id: TutorStudentId
+    ) -> TutorStudent:
+        model = await self.session.scalar(
+            select(TutorStudentModel).where(
+                TutorStudentModel.id == tutor_student_id, TutorStudentModel.tutor_id == tutor_id
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
+        return tutor_student_mapper.to_domain(model)
+
     async def get_by_ids(self, tutor_student_ids: list[TutorStudentId]) -> list[TutorStudent]:
         models = (
             (
@@ -183,6 +196,19 @@ class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
     async def get_by_id(self, invitation_id: StudentInvitationId) -> StudentInvitation | None:
         model = await self.session.get(StudentInvitationModel, invitation_id)
         return student_invitation_mapper.to_domain(model) if model else None
+
+    async def get_for_tutor(
+        self, tutor_id: UserId, invitation_id: StudentInvitationId
+    ) -> StudentInvitation:
+        model = await self.session.scalar(
+            select(StudentInvitationModel).where(
+                StudentInvitationModel.id == invitation_id,
+                StudentInvitationModel.tutor_id == tutor_id,
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("StudentInvitation", invitation_id)
+        return student_invitation_mapper.to_domain(model)
 
     async def get_by_token_hash(self, token_hash: str) -> StudentInvitation | None:
         model = (

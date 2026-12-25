@@ -171,6 +171,19 @@ class TestCategoryAccess:
         await client.post("/api/auth/login", json=signed_in)
         assert (await client.get("/api/material-categories")).json() == [category]
 
+    async def test_a_foreign_category_filters_like_an_unknown_one(
+        self, client, category, sign_in_as
+    ):
+        await client.post("/api/materials", json=MINIMAL_PAYLOAD | {"categoryId": category["id"]})
+        await sign_in_as("eve@lumen.io", "TUTOR")
+
+        foreign, unknown = [
+            await client.get("/api/materials", params={"categoryId": category_id})
+            for category_id in (category["id"], uuid4())
+        ]
+
+        assert (foreign.status_code, foreign.json()) == (200, unknown.json())
+
     async def test_refuses_a_student_on_every_route(self, client, category, sign_in_as, answers):
         await sign_in_as("john@lumen.io", "STUDENT")
         table = [

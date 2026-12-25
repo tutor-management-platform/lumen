@@ -100,11 +100,7 @@ class GetMaterialUseCase:
         self.material_repo = material_repo
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> Material:
-        material = await self.material_repo.get_by_id(material_id)
-        if material is None or material.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Material", material_id)
-
-        return material
+        return await self.material_repo.get_for_tutor(tutor_id, material_id)
 
 
 class GetMaterialsUseCase:

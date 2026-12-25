@@ -5,6 +5,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.value_objects import Money
@@ -13,7 +14,7 @@ EVERYTHING = PaymentFilter()
 
 
 class TestCreate:
-    async def test_round_trips_every_field(self, payments, make_payment):
+    async def test_round_trips_every_field(self, payments, make_payment, tutor_id):
         payment = make_payment(
             amount=Money(amount=Decimal("123.45"), currency="EUR"),
             method=PaymentMethod.CARD,
@@ -22,12 +23,8 @@ class TestCreate:
 
         await payments.create(payment)
 
-        stored = await payments.get_by_id(payment.id)
-        assert stored is not None
+        stored = await payments.get_for_tutor(tutor_id, payment.id)
         assert stored.model_dump() == payment.model_dump()
-
-    async def test_answers_none_for_an_unknown_id(self, payments, payment):
-        assert await payments.get_by_id(payment.id) is None
 
     async def test_rejects_an_unknown_method(self, payments, payment, session):
         await payments.create(payment)
@@ -36,6 +33,26 @@ class TestCreate:
             await session.execute(
                 sa.text("UPDATE payment SET method = 'BLIK' WHERE id = :id"), {"id": payment.id}
             )
+
+
+class TestGetForTutor:
+    async def test_finds_the_requested_payment(self, payments, make_payment, tutor_id):
+        requested, other = make_payment(), make_payment()
+        for payment in (other, requested):
+            await payments.create(payment)
+
+        assert await payments.get_for_tutor(tutor_id, requested.id) == requested
+
+    async def test_answers_the_same_for_a_missing_and_a_foreign_payment(
+        self, payments, payment, other_tutor_id
+    ):
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await payments.get_for_tutor(other_tutor_id, payment.id)
+        await payments.create(payment)
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await payments.get_for_tutor(other_tutor_id, payment.id)
+
+        assert str(missing.value) == str(foreign.value) == f"Payment not found: {payment.id}"
 
 
 class TestDelete:

@@ -15,7 +15,7 @@ def uow() -> AsyncMock:
 @pytest.fixture
 def payment_repo(payment) -> AsyncMock:
     repo = AsyncMock(spec=PaymentRepository)
-    repo.get_by_id.return_value = payment
+    repo.get_for_tutor.return_value = payment
     repo.list_by_tutor.return_value = [payment]
     repo.count_by_tutor.return_value = 1
     repo.totals_by_student.return_value = []

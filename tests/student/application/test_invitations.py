@@ -1,7 +1,6 @@
 import re
 from datetime import timedelta
 from unittest.mock import Mock
-from uuid import uuid4
 
 import pytest
 
@@ -12,7 +11,6 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.pagination import PageRequest
 from lumen.student.application.invitations import (
@@ -354,24 +352,25 @@ class TestRevokeInvitation:
 
     async def test_revokes(self, use_case, invitation_repo, make_invitation, uow, tutor_id):
         invitation = make_invitation()
-        invitation_repo.get_by_id.return_value = invitation
+        invitation_repo.get_for_tutor.return_value = invitation
 
         await use_case(tutor_id, invitation.id)
 
         assert invitation.status is InvitationStatus.REVOKED
+        invitation_repo.get_for_tutor.assert_awaited_once_with(tutor_id, invitation.id)
         invitation_repo.update.assert_awaited_once_with(invitation)
         uow.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_an_invitation_that_is_missing_or_foreign(
-        self, use_case, invitation_repo, make_invitation, uow, tutor_id, owner
+    async def test_writes_nothing_when_the_tutor_has_no_such_invitation(
+        self, use_case, invitation_repo, make_invitation, uow, tutor_id
     ):
-        invitation_repo.get_by_id.return_value = (
-            None if owner == "missing" else make_invitation(tutor_id=UserId(uuid4()))
+        invitation = make_invitation()
+        invitation_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "StudentInvitation", invitation.id
         )
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, uuid4())
+            await use_case(tutor_id, invitation.id)
 
         invitation_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
@@ -381,7 +380,7 @@ class TestRevokeInvitation:
     ):
         invitation = make_invitation()
         invitation.decline()
-        invitation_repo.get_by_id.return_value = invitation
+        invitation_repo.get_for_tutor.return_value = invitation
 
         with pytest.raises(InvalidStateError):
             await use_case(tutor_id, invitation.id)

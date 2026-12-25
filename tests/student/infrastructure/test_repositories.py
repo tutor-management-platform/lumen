@@ -6,6 +6,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
@@ -77,6 +78,24 @@ class TestSaveStudent:
 
     async def test_answers_none_for_an_unknown_id(self, roster):
         assert await roster.get_by_id(TutorStudentId(uuid4())) is None
+
+
+class TestGetStudentForTutor:
+    async def test_finds_the_requested_entry(self, roster, stored_roster, tutor_id):
+        for entry in stored_roster:
+            assert await roster.get_for_tutor(tutor_id, entry.id) == entry
+
+    async def test_answers_the_same_for_a_missing_and_a_foreign_entry(
+        self, roster, make_entry, other_tutor_id
+    ):
+        entry = make_entry()
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await roster.get_for_tutor(other_tutor_id, entry.id)
+        await roster.create(entry)
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await roster.get_for_tutor(other_tutor_id, entry.id)
+
+        assert str(missing.value) == str(foreign.value) == f"TutorStudent not found: {entry.id}"
 
 
 class TestExists:
@@ -222,6 +241,32 @@ class TestSaveInvitation:
 
     async def test_an_unknown_id_is_none(self, invitations):
         assert await invitations.get_by_id(StudentInvitationId(uuid4())) is None
+
+
+class TestGetInvitationForTutor:
+    async def test_finds_the_requested_invitation(self, invitations, make_invitation, tutor_id):
+        requested = make_invitation()
+        other = make_invitation(email="other@example.com")
+        for invitation in (other, requested):
+            await invitations.create(invitation)
+
+        assert await invitations.get_for_tutor(tutor_id, requested.id) == requested
+
+    async def test_answers_the_same_for_a_missing_and_a_foreign_invitation(
+        self, invitations, make_invitation, other_tutor_id
+    ):
+        invitation = make_invitation()
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await invitations.get_for_tutor(other_tutor_id, invitation.id)
+        await invitations.create(invitation)
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await invitations.get_for_tutor(other_tutor_id, invitation.id)
+
+        assert (
+            str(missing.value)
+            == str(foreign.value)
+            == f"StudentInvitation not found: {invitation.id}"
+        )
 
 
 class TestLookups:
