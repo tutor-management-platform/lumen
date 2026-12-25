@@ -1,10 +1,14 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from lumen.core.errors import InvalidInputError, InvalidStateError
-from lumen.identity.domain.user import MAX_AVATAR_BYTES, avatar_mime_type
+from lumen.identity.domain.user import MAX_AVATAR_BYTES, TutorProfile, avatar_mime_type
+from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.value_objects import Money
 
 
 def test_an_oauth_user_has_no_password(make_user):
@@ -134,3 +138,27 @@ class TestAvatarMimeType:
     def test_rejects_anything_but_a_small_image(self, content_type, size_bytes):
         with pytest.raises(InvalidInputError):
             avatar_mime_type(content_type, size_bytes)
+
+
+def test_sets_and_clears_the_default_price():
+    profile = TutorProfile(user_id=UserId(uuid4()))
+
+    profile.update_pricing(Money(amount=Decimal("150.00"), currency="PLN"))
+
+    assert profile.default_lesson_price == Money(amount=Decimal("150.00"), currency="PLN")
+
+    profile.update_pricing(None)
+
+    assert profile.default_lesson_price is None
+
+
+def test_profiles_compare_and_hash_by_user():
+    user_id = UserId(uuid4())
+    first = TutorProfile(user_id=user_id)
+    second = TutorProfile(user_id=user_id)
+    second.update_pricing(Money(amount=Decimal("1.00"), currency="EUR"))
+
+    assert first == second
+    assert len({first, second}) == 1
+    assert first != TutorProfile(user_id=UserId(uuid4()))
+    assert first != "not a profile"

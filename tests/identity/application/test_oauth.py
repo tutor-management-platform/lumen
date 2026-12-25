@@ -16,6 +16,13 @@ MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 
 
 @pytest.fixture
+def user_repo(user_repo):
+    user_repo.exists_by_email.return_value = False
+    user_repo.get_by_email.return_value = None
+    return user_repo
+
+
+@pytest.fixture
 def google() -> AsyncMock:
     client = AsyncMock(spec=GoogleClient)
     client.download_photo.return_value = (b"png-bytes", "image/png")

@@ -1,0 +1,336 @@
+from datetime import timedelta
+from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
+from lumen.core.storage import FileStorage
+from lumen.identity.application.users import (
+    RETENTION_PERIOD,
+    ChangePasswordCommand,
+    ChangePasswordUseCase,
+    DeactivateUserUseCase,
+    GetCurrentUserUseCase,
+    GetTutorProfileUseCase,
+    GetUserProfileUseCase,
+    PurgeDeactivatedUsersUseCase,
+    ReactivateUserUseCase,
+    UpdateUserCommand,
+    UpdateUserUseCase,
+)
+from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
+from lumen.identity.domain.user import TutorProfile
+from lumen.shared.domain.mixins import utcnow
+
+
+@pytest.fixture
+def user_repo(user_repo, user) -> AsyncMock:
+    user_repo.get_by_id.return_value = user
+    return user_repo
+
+
+@pytest.fixture
+def password_hasher(password_hasher) -> AsyncMock:
+    password_hasher.hash.return_value = "new-hash"
+    return password_hasher
+
+
+class TestGetCurrentUser:
+    @pytest.fixture
+    def use_case(self, user_repo) -> GetCurrentUserUseCase:
+        return GetCurrentUserUseCase(user_repo)
+
+    async def test_returns_the_user(self, use_case, user_repo, user):
+        assert await use_case(user.id) is user
+        user_repo.get_by_id.assert_awaited_once_with(user.id)
+
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError, match=str(user.id)):
+            await use_case(user.id)
+
+    async def test_returns_a_deactivated_user_too(self, use_case, user):
+        user.deactivate()
+
+        assert await use_case(user.id) is user
+
+
+async def test_reads_the_profile_of_the_tutor(tutor_profile_repo, user):
+    profile = TutorProfile(user_id=user.id)
+    tutor_profile_repo.get_by_user_id.return_value = profile
+
+    assert await GetTutorProfileUseCase(tutor_profile_repo)(user.id) is profile
+    tutor_profile_repo.get_by_user_id.assert_awaited_once_with(user.id)
+
+
+class TestGetUserProfile:
+    @pytest.fixture
+    def use_case(self, user_repo, file_storage) -> GetUserProfileUseCase:
+        return GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), file_storage)
+
+    async def test_returns_the_profile_of_the_user(self, use_case, user):
+        profile = await use_case(user.id)
+
+        assert (profile.id, profile.email, profile.photo_url, profile.has_password) == (
+            user.id,
+            user.email,
+            None,
+            True,
+        )
+
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError, match=str(user.id)):
+            await use_case(user.id)
+
+    async def test_signs_an_inline_link_to_the_avatar(self, user_repo, user):
+        storage = AsyncMock(spec=FileStorage)
+        storage.generate_presigned_download_url.return_value = "https://storage.test/a"
+        user.change_avatar(f"{user.avatar_prefix}/019273a4.png")
+
+        profile = await GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), storage)(user.id)
+
+        assert profile.photo_url == "https://storage.test/a"
+        storage.generate_presigned_download_url.assert_awaited_once_with(
+            f"{user.avatar_prefix}/019273a4.png", "019273a4.png", inline=True
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [ResourceNotFoundError("File", "k"), StorageUnavailableError("down")],
+        ids=["file-missing", "storage-down"],
+    )
+    async def test_has_no_photo_when_the_link_cannot_be_signed(self, user_repo, user, error):
+        storage = AsyncMock(spec=FileStorage)
+        storage.generate_presigned_download_url.side_effect = error
+        user.change_avatar(f"{user.avatar_prefix}/019273a4.png")
+
+        assert (
+            await GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), storage)(user.id)
+        ).photo_url is None
+
+
+class TestUpdateUser:
+    @pytest.fixture
+    def use_case(self, uow, user_repo, file_storage) -> UpdateUserUseCase:
+        return UpdateUserUseCase(
+            uow, user_repo, GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), file_storage)
+        )
+
+    async def test_writes_every_field_given(self, use_case, user_repo, user):
+        command = UpdateUserCommand(
+            full_name="Ada King",
+            phone_number="+48221234567",
+            bio="Mathematician",
+            timezone="America/New_York",
+            locale="pl",
+        )
+
+        updated = await use_case(user.id, command)
+
+        assert (
+            updated.full_name,
+            updated.phone,
+            updated.bio,
+            updated.timezone,
+            updated.locale,
+        ) == ("Ada King", "+48221234567", "Mathematician", ZoneInfo("America/New_York"), "pl")
+        user_repo.update.assert_awaited_once_with(user)
+
+    async def test_keeps_the_fields_left_out(self, use_case, user):
+        user.update_profile(
+            full_name="Ada Lovelace",
+            phone="+48221234567",
+            bio="Mathematician",
+            timezone=ZoneInfo("Europe/Warsaw"),
+            locale="en",
+        )
+
+        updated = await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
+
+        assert (
+            updated.full_name,
+            updated.phone,
+            updated.bio,
+            updated.timezone,
+            updated.locale,
+        ) == ("Ada King", "+48221234567", "Mathematician", ZoneInfo("Europe/Warsaw"), "en")
+
+    async def test_clears_the_phone_and_bio_sent_as_null(self, use_case, user):
+        user.update_profile(
+            full_name="Ada Lovelace",
+            phone="+48221234567",
+            bio="Mathematician",
+            timezone=ZoneInfo("Europe/Warsaw"),
+            locale="en",
+        )
+
+        updated = await use_case(user.id, UpdateUserCommand(phone_number=None, bio=None))
+
+        assert (updated.phone, updated.bio, updated.full_name) == (None, None, "Ada Lovelace")
+
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(user.id, UpdateUserCommand(full_name="Ada King"))
+
+        user_repo.update.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("full_name", ""),
+            ("full_name", "x" * 151),
+            ("bio", "x" * 1001),
+            ("locale", "english!"),
+        ],
+        ids=["name-empty", "name-too-long", "bio-too-long", "locale-unknown"],
+    )
+    def test_rejects_an_invalid_field(self, field, value):
+        with pytest.raises(ValueError, match=field):
+            UpdateUserCommand(**{field: value})
+
+
+class TestChangePassword:
+    @pytest.fixture
+    def use_case(self, uow, user_repo, password_hasher) -> ChangePasswordUseCase:
+        return ChangePasswordUseCase(uow, user_repo, password_hasher)
+
+    @pytest.fixture
+    def command(self) -> ChangePasswordCommand:
+        return ChangePasswordCommand(
+            current_password="s3cret-password", new_password="n3w-password"
+        )
+
+    async def test_stores_the_hash_of_the_new_password(
+        self, use_case, command, user_repo, password_hasher, user
+    ):
+        await use_case(user.id, command)
+
+        password_hasher.verify.assert_called_once_with("s3cret-password", "hashed")
+        password_hasher.hash.assert_called_once_with("n3w-password")
+        assert user.password_hash == "new-hash"
+        user_repo.update.assert_awaited_once_with(user)
+
+    async def test_rejects_a_wrong_current_password(
+        self, use_case, command, user_repo, password_hasher, user
+    ):
+        password_hasher.verify.return_value = False
+
+        with pytest.raises(IncorrectPasswordError, match="incorrect"):
+            await use_case(user.id, command)
+
+        assert user.password_hash == "hashed"
+        user_repo.update.assert_not_awaited()
+
+    async def test_rejects_an_account_without_a_password(
+        self, use_case, command, user_repo, password_hasher, user
+    ):
+        user.password_hash = None
+
+        with pytest.raises(PasswordlessAccountError, match="OAuth"):
+            await use_case(user.id, command)
+
+        password_hasher.verify.assert_not_called()
+        user_repo.update.assert_not_awaited()
+
+    async def test_rejects_an_unknown_user(self, use_case, command, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(user.id, command)
+
+    @pytest.mark.parametrize("new_password", ["short", "x" * 129], ids=["too-short", "too-long"])
+    def test_rejects_a_new_password_outside_the_allowed_length(self, new_password):
+        with pytest.raises(ValueError, match="new_password"):
+            ChangePasswordCommand(current_password="s3cret-password", new_password=new_password)
+
+
+class TestDeactivateUser:
+    @pytest.fixture
+    def use_case(self, uow, user_repo) -> DeactivateUserUseCase:
+        return DeactivateUserUseCase(uow, user_repo)
+
+    async def test_marks_the_user_deactivated(self, use_case, user_repo, user):
+        await use_case(user.id)
+
+        assert not user.is_active
+        user_repo.update.assert_awaited_once_with(user)
+
+    async def test_rejects_a_user_already_deactivated(self, use_case, user_repo, user):
+        user.deactivate()
+
+        with pytest.raises(InvalidStateError, match="already deactivated"):
+            await use_case(user.id)
+
+        user_repo.update.assert_not_awaited()
+
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(user.id)
+
+
+class TestReactivateUser:
+    @pytest.fixture
+    def use_case(self, uow, user_repo) -> ReactivateUserUseCase:
+        return ReactivateUserUseCase(uow, user_repo)
+
+    async def test_clears_the_deactivation(self, use_case, user_repo, user):
+        user.deactivate()
+
+        await use_case(user.id)
+
+        assert user.is_active
+        user_repo.update.assert_awaited_once_with(user)
+
+    async def test_rejects_a_user_already_active(self, use_case, user_repo, user):
+        with pytest.raises(InvalidStateError, match="already active"):
+            await use_case(user.id)
+
+        user_repo.update.assert_not_awaited()
+
+    async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(user.id)
+
+
+class TestPurgeDeactivatedUsers:
+    @pytest.fixture
+    def use_case(self, uow, user_repo, file_storage) -> PurgeDeactivatedUsersUseCase:
+        user_repo.delete_deactivated_before.return_value = [
+            "avatars/a/1.png",
+            None,
+            "avatars/c/3.png",
+        ]
+        return PurgeDeactivatedUsersUseCase(uow, user_repo, file_storage)
+
+    async def test_reports_how_many_were_removed(self, use_case):
+        assert await use_case() == 3
+
+    async def test_spares_anyone_deactivated_inside_the_retention_period(self, use_case, user_repo):
+        await use_case()
+
+        cutoff = user_repo.delete_deactivated_before.await_args.args[0]
+        assert utcnow() - RETENTION_PERIOD - cutoff < timedelta(seconds=1)
+
+    async def test_removes_the_avatars_of_purged_users(self, use_case, file_storage):
+        await use_case()
+
+        assert file_storage.deleted == ["avatars/a/1.png", "avatars/c/3.png"]
+
+    async def test_keeps_removing_avatars_after_a_failed_delete(self, uow, user_repo):
+        user_repo.delete_deactivated_before.return_value = ["avatars/a/1.png", "avatars/c/3.png"]
+        storage = AsyncMock(spec=FileStorage)
+        storage.delete_object.side_effect = [StorageUnavailableError("down"), None]
+
+        assert await PurgeDeactivatedUsersUseCase(uow, user_repo, storage)() == 2
+
+        assert storage.delete_object.await_count == 2
