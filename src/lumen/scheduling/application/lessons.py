@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -51,20 +52,13 @@ class ChangeLessonStatusCommand(BaseModel):
     chargeable: bool = False
 
 
+@dataclass(frozen=True, slots=True)
 class CreateLessonUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        calendar_queue: LessonCalendarQueue,
-        get_workspace: UseCase[[UserId, WorkspaceId], Workspace],
-        get_profile: UseCase[[UserId], TutorProfile | None],
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.calendar_queue = calendar_queue
-        self.get_workspace = get_workspace
-        self.get_profile = get_profile
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    calendar_queue: LessonCalendarQueue
+    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
+    get_profile: UseCase[[UserId], TutorProfile | None]
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
         price = command.price
@@ -95,18 +89,12 @@ class CreateLessonUseCase:
         return lesson
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateLessonUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        calendar_queue: LessonCalendarQueue,
-        get_workspace: UseCase[[UserId, WorkspaceId], Workspace],
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.calendar_queue = calendar_queue
-        self.get_workspace = get_workspace
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    calendar_queue: LessonCalendarQueue
+    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand
@@ -135,16 +123,11 @@ class UpdateLessonUseCase:
         return lesson
 
 
+@dataclass(frozen=True, slots=True)
 class ChangeLessonStatusUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        calendar_queue: LessonCalendarQueue,
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.calendar_queue = calendar_queue
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    calendar_queue: LessonCalendarQueue
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: ChangeLessonStatusCommand
@@ -159,16 +142,11 @@ class ChangeLessonStatusUseCase:
         return lesson
 
 
+@dataclass(frozen=True, slots=True)
 class DeleteLessonUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        calendar_queue: LessonCalendarQueue,
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.calendar_queue = calendar_queue
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    calendar_queue: LessonCalendarQueue
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
         await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
@@ -178,17 +156,17 @@ class DeleteLessonUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class GetLessonUseCase:
-    def __init__(self, lesson_repo: LessonRepository) -> None:
-        self.lesson_repo = lesson_repo
+    lesson_repo: LessonRepository
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson:
         return await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
 
+@dataclass(frozen=True, slots=True)
 class GetLessonsUseCase:
-    def __init__(self, lesson_repo: LessonRepository) -> None:
-        self.lesson_repo = lesson_repo
+    lesson_repo: LessonRepository
 
     async def __call__(
         self,

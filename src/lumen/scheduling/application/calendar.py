@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel
 
 from lumen.core.db.uow import UnitOfWork
@@ -35,24 +37,15 @@ class LessonCalendarQueue:
             await self.outbox.enqueue(lesson_id, SyncLessonCalendar(tutor_id=tutor_id))
 
 
+@dataclass(frozen=True, slots=True)
 class SetUpCalendarUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        calendar_sync_repo: CalendarSyncRepository,
-        lesson_repo: LessonRepository,
-        outbox: Outbox,
-        get_access_token: UseCase[[UserId], str | None],
-        get_user: UseCase[[UserId], User],
-        calendar_provider: CalendarProvider,
-    ) -> None:
-        self.uow = uow
-        self.calendar_sync_repo = calendar_sync_repo
-        self.lesson_repo = lesson_repo
-        self.outbox = outbox
-        self.get_access_token = get_access_token
-        self.get_user = get_user
-        self.calendar_provider = calendar_provider
+    uow: UnitOfWork
+    calendar_sync_repo: CalendarSyncRepository
+    lesson_repo: LessonRepository
+    outbox: Outbox
+    get_access_token: UseCase[[UserId], str | None]
+    get_user: UseCase[[UserId], User]
+    calendar_provider: CalendarProvider
 
     async def __call__(self, tutor_id: UserId) -> None:
         await self._set_up(tutor_id)
@@ -79,24 +72,15 @@ class SetUpCalendarUseCase:
             await self.outbox.enqueue(lesson_id, SyncLessonCalendar(tutor_id=tutor_id))
 
 
+@dataclass(frozen=True, slots=True)
 class SyncLessonCalendarUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        calendar_sync_repo: CalendarSyncRepository,
-        lesson_repo: LessonRepository,
-        outbox: Outbox,
-        get_workspace: UseCase[[UserId, WorkspaceId], Workspace],
-        get_access_token: UseCase[[UserId], str | None],
-        calendar_provider: CalendarProvider,
-    ) -> None:
-        self.uow = uow
-        self.calendar_sync_repo = calendar_sync_repo
-        self.lesson_repo = lesson_repo
-        self.outbox = outbox
-        self.get_workspace = get_workspace
-        self.get_access_token = get_access_token
-        self.calendar_provider = calendar_provider
+    uow: UnitOfWork
+    calendar_sync_repo: CalendarSyncRepository
+    lesson_repo: LessonRepository
+    outbox: Outbox
+    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
+    get_access_token: UseCase[[UserId], str | None]
+    calendar_provider: CalendarProvider
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
         await self._sync(tutor_id, lesson_id)

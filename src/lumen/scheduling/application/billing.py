@@ -1,4 +1,5 @@
 from collections import defaultdict
+from dataclasses import dataclass
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
@@ -19,12 +20,10 @@ class BillableLesson(BaseModel):
     excused: frozenset[TutorStudentId] = frozenset()
 
 
+@dataclass(frozen=True, slots=True)
 class GetBillableLessonsUseCase:
-    def __init__(
-        self, lesson_repo: LessonRepository, attendance_repo: LessonAttendanceRepository
-    ) -> None:
-        self.lesson_repo = lesson_repo
-        self.attendance_repo = attendance_repo
+    lesson_repo: LessonRepository
+    attendance_repo: LessonAttendanceRepository
 
     async def __call__(self, tutor_id: UserId) -> list[BillableLesson]:
         now = utcnow()
