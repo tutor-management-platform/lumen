@@ -41,6 +41,10 @@ class OAuthUserInfo(BaseModel):
     scope: str | None = Field(default=None, max_length=512)
 
 
+class IntegrationPermissionsChanged(BaseModel):
+    provider: OAuthProvider
+
+
 @dataclass(frozen=True, slots=True)
 class OAuthLoginUseCase:
     uow: UnitOfWork

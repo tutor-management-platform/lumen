@@ -16,13 +16,12 @@ from lumen.identity.application.integrations import (
     GetProviderAccessTokenUseCase,
     Integration,
     IntegrationCatalog,
-    IntegrationPermissionsChanged,
     IntegrationStatus,
     LinkProviderAccountUseCase,
     ListIntegrationsUseCase,
     PermissionStatus,
 )
-from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.application.oauth import IntegrationPermissionsChanged, OAuthUserInfo
 from lumen.identity.application.ports import (
     ProviderAccessToken,
     ProviderTokenRefresher,

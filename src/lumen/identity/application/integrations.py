@@ -15,7 +15,7 @@ from lumen.core.errors import (
     ResourceNotFoundError,
 )
 from lumen.core.outbox import Outbox
-from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.application.oauth import IntegrationPermissionsChanged, OAuthUserInfo
 from lumen.identity.application.ports import ProviderTokenRefresher, ProviderTokenRevoker
 from lumen.identity.domain.exceptions import OAuthAccountConflictError
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthConnection, OAuthProvider
@@ -106,10 +106,6 @@ class IntegrationStatus(BaseModel):
     connected: bool
     account_email: Email | None
     permissions: list[PermissionStatus]
-
-
-class IntegrationPermissionsChanged(BaseModel):
-    provider: OAuthProvider
 
 
 @dataclass(frozen=True, slots=True)
