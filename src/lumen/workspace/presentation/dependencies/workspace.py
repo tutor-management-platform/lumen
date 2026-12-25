@@ -2,13 +2,12 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.presentation import (
     GetTutorStudentIdsByStudentUseCaseDep,
     TutorStudentRepositoryDep,
@@ -31,8 +30,6 @@ from lumen.workspace.application.workspaces import (
     ArchiveWorkspaceUseCase,
     CreateWorkspaceCommand,
     CreateWorkspaceUseCase,
-    GetAccessibleWorkspaceIdsUseCase,
-    GetAccessibleWorkspaceUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -81,38 +78,15 @@ GetWorkspaceUseCaseDep = Annotated[
 ]
 
 
-def get_accessible_workspace_ids_use_case(
-    workspace_repo: WorkspaceRepositoryDep,
-    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
-) -> GetAccessibleWorkspaceIdsUseCase:
-    return GetAccessibleWorkspaceIdsUseCase(workspace_repo, get_tutor_student_ids)
-
-
-GetAccessibleWorkspaceIdsUseCaseDep = Annotated[
-    GetAccessibleWorkspaceIdsUseCase, Depends(get_accessible_workspace_ids_use_case)
-]
-
-
-def get_accessible_workspace_use_case(
-    workspace_repo: WorkspaceRepositoryDep,
-    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
-) -> GetAccessibleWorkspaceUseCase:
-    return GetAccessibleWorkspaceUseCase(workspace_repo, get_accessible_workspace_ids)
-
-
-GetAccessibleWorkspaceUseCaseDep = Annotated[
-    GetAccessibleWorkspaceUseCase, Depends(get_accessible_workspace_use_case)
-]
-
-
 def get_student_workspace_use_case(
-    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetStudentWorkspaceUseCase:
     return GetStudentWorkspaceUseCase(
-        get_accessible_workspace, membership_repo, tutor_student_repo, user_repo
+        workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
     )
 
 
@@ -123,13 +97,13 @@ GetStudentWorkspaceUseCaseDep = Annotated[
 
 def get_workspaces_use_case(
     workspace_repo: WorkspaceRepositoryDep,
-    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetWorkspacesUseCase:
-    return GetWorkspacesUseCase(workspace_repo, get_accessible_workspace_ids)
+    return GetWorkspacesUseCase(workspace_repo, get_tutor_student_ids)
 
 
 GetWorkspacesUseCaseDep = Annotated[
-    UseCase[[AccessClaims, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
+    UseCase[[AccessClaims, WorkspaceStatus | None, PageRequest], Page[Workspace]],
     Depends(get_workspaces_use_case),
 ]
 
@@ -253,6 +227,6 @@ def get_workspace_materials_use_case(
 
 
 WorkspaceMaterialsUseCaseDep = Annotated[
-    UseCase[[UserId, WorkspaceId, PageRequest], PageResponse[WorkspaceMaterialEntry]],
+    UseCase[[UserId, WorkspaceId, PageRequest], Page[WorkspaceMaterialEntry]],
     Depends(get_workspace_materials_use_case),
 ]

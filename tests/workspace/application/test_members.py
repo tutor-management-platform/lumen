@@ -6,7 +6,6 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.members import (
     AddStudentToWorkspaceUseCase,
     GetMembershipHistoryUseCase,
@@ -38,33 +37,19 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_awaited_once_with(result.membership)
         uow.commit.assert_awaited_once()
 
-    async def test_rejects_an_unknown_roster_entry(
-        self, use_case, membership_repo, tutor_student_repo, workspace, tutor_id, roster_entry
+    async def test_hides_a_roster_entry_that_is_missing_or_foreign(
+        self, use_case, uow, membership_repo, tutor_student_repo, workspace, tutor_id, roster_entry
     ):
-        tutor_student_repo.get_by_id.return_value = None
+        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "TutorStudent", roster_entry.id
+        )
 
         with pytest.raises(ResourceNotFoundError, match="TutorStudent"):
             await use_case(tutor_id, workspace.id, roster_entry.id)
 
+        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, roster_entry.id)
         membership_repo.create.assert_not_awaited()
-
-    async def test_rejects_another_tutors_roster_entry(
-        self,
-        use_case,
-        membership_repo,
-        tutor_student_repo,
-        workspace,
-        tutor_id,
-        other_tutor_id,
-        student_id,
-    ):
-        foreign_entry = TutorStudent(tutor_id=other_tutor_id, student_id=student_id)
-        tutor_student_repo.get_by_id.return_value = foreign_entry
-
-        with pytest.raises(ResourceNotFoundError, match="TutorStudent"):
-            await use_case(tutor_id, workspace.id, foreign_entry.id)
-
-        membership_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_rejects_an_archived_roster_entry(
         self, use_case, membership_repo, workspace, tutor_id, roster_entry
@@ -86,24 +71,25 @@ class TestAddStudentToWorkspace:
 
         membership_repo.create.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self,
         use_case,
+        uow,
         workspace_repo,
+        tutor_student_repo,
         membership_repo,
         workspace,
-        other_tutor_id,
+        tutor_id,
         roster_entry,
-        owner,
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, roster_entry.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, roster_entry.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        tutor_student_repo.get_for_tutor.assert_not_awaited()
         membership_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_rejects_a_student_whose_account_is_gone(
         self, use_case, user_repo, workspace, tutor_id, roster_entry
@@ -143,24 +129,25 @@ class TestRemoveStudentFromWorkspace:
 
         membership_repo.update.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self,
         use_case,
+        uow,
         workspace_repo,
+        submission_repo,
         membership_repo,
         workspace,
-        other_tutor_id,
+        tutor_id,
         roster_entry,
-        owner,
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, roster_entry.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, roster_entry.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        submission_repo.has_work.assert_not_awaited()
         membership_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_keeps_a_student_who_has_submitted_work(
         self, use_case, uow, submission_repo, membership_repo, workspace, tutor_id, roster_entry
@@ -242,15 +229,15 @@ class TestGetWorkspaceMembers:
             [roster_entry.student_id, other_roster_entry.student_id]
         )
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, workspace_repo, membership_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id)
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        membership_repo.list_active.assert_not_awaited()
 
 
 class TestGetMembershipHistory:
@@ -263,7 +250,7 @@ class TestGetMembershipHistory:
     ):
         removed = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
         removed.remove()
-        membership_repo.list_by_tutor.return_value = [removed]
+        membership_repo.list_for_tutor.return_value = [removed]
 
         assert await use_case(tutor_id) == [removed]
-        membership_repo.list_by_tutor.assert_awaited_once_with(tutor_id)
+        membership_repo.list_for_tutor.assert_awaited_once_with(tutor_id)

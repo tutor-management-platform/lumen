@@ -15,9 +15,6 @@ class TutorStudentRepository(Protocol):
     async def update(self, tutor_student: TutorStudent) -> None: ...
 
     @abstractmethod
-    async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None: ...
-
-    @abstractmethod
     async def get_for_tutor(
         self, tutor_id: UserId, tutor_student_id: TutorStudentId
     ) -> TutorStudent: ...

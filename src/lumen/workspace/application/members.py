@@ -42,13 +42,8 @@ class AddStudentToWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> WorkspaceMember:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
-
-        entry = await self.tutor_student_repo.get_by_id(tutor_student_id)
-        if entry is None or entry.tutor_id != tutor_id:
-            raise ResourceNotFoundError("TutorStudent", tutor_student_id)
+        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
 
         if not entry.is_active:
             raise InvalidInputError("Student is archived")
@@ -86,9 +81,7 @@ class RemoveStudentFromWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> None:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
         if await self.submission_repo.has_work(workspace_id, tutor_student_id):
             raise InvalidStateError("The student has homework submissions in this workspace")
 
@@ -115,9 +108,7 @@ class GetWorkspaceMembersUseCase:
         self.user_repo = user_repo
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         memberships = await self.membership_repo.list_active(workspace_id)
         if not memberships:
@@ -146,4 +137,4 @@ class GetMembershipHistoryUseCase:
         self.membership_repo = membership_repo
 
     async def __call__(self, tutor_id: UserId) -> list[WorkspaceMembership]:
-        return await self.membership_repo.list_by_tutor(tutor_id)
+        return await self.membership_repo.list_for_tutor(tutor_id)

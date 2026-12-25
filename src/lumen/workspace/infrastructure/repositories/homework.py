@@ -1,14 +1,22 @@
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import Select, delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.core.schemas.pagination import PageResponse
-from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, WorkspaceId
-from lumen.shared.pagination import PageRequest
+from lumen.core.db.pagination import fetch_page
+from lumen.core.errors import ResourceNotFoundError
+from lumen.shared.domain.ids import (
+    HomeworkAttachmentId,
+    HomeworkId,
+    MaterialId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
+from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.homework import Homework, HomeworkStatus
+from lumen.workspace.domain.homework import Homework, HomeworkStatus, StudentHomework
 from lumen.workspace.domain.ports import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -18,6 +26,12 @@ from lumen.workspace.infrastructure.models import (
     HomeworkAttachmentModel,
     HomeworkMaterialModel,
     HomeworkModel,
+    WorkspaceMembershipModel,
+    WorkspaceModel,
+)
+from lumen.workspace.infrastructure.repositories.workspace import (
+    attended_workspaces,
+    workspace_mapper,
 )
 
 
@@ -57,33 +71,79 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def get_by_id(self, homework_id: HomeworkId) -> Homework | None:
-        stmt = select(HomeworkModel).where(HomeworkModel.id == homework_id)
-        result = (await self.session.execute(stmt)).first()
-        if not result:
-            return None
+    async def get_for_tutor(self, tutor_id: UserId, homework_id: HomeworkId) -> Homework:
+        model = await self.session.scalar(
+            select(HomeworkModel)
+            .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
+            .where(HomeworkModel.id == homework_id, WorkspaceModel.tutor_id == tutor_id)
+        )
+        if model is None:
+            raise ResourceNotFoundError("Homework", homework_id)
+        return homework_mapper.to_domain(model)
 
-        return homework_mapper.to_domain(result[0])
+    async def get_for_student(
+        self, tutor_student_ids: list[TutorStudentId], homework_id: HomeworkId
+    ) -> StudentHomework:
+        found = (
+            await self.session.execute(
+                select(HomeworkModel, WorkspaceModel, WorkspaceMembershipModel.tutor_student_id)
+                .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
+                .join(
+                    WorkspaceMembershipModel,
+                    WorkspaceMembershipModel.workspace_id == WorkspaceModel.id,
+                )
+                .where(
+                    HomeworkModel.id == homework_id,
+                    WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
+                    WorkspaceMembershipModel.removed_at.is_(None),
+                )
+            )
+        ).first()
+        if found is None:
+            raise ResourceNotFoundError("Homework", homework_id)
+        homework, workspace_model, tutor_student_id = found
+        workspace = workspace_mapper.to_domain(workspace_model)
+        return StudentHomework(
+            homework=homework_mapper.to_domain(homework),
+            tutor_id=workspace.tutor_id,
+            tutor_student_id=tutor_student_id,
+            workspace_active=workspace.is_active,
+        )
 
-    async def get_all(
-        self, workspace_ids: list[WorkspaceId], status: HomeworkStatus | None, page: PageRequest
-    ) -> PageResponse[Homework]:
-        stmt = select(HomeworkModel).where(HomeworkModel.workspace_id.in_(workspace_ids))
+    async def list_for_tutor(
+        self,
+        tutor_id: UserId,
+        workspace_id: WorkspaceId | None,
+        status: HomeworkStatus | None,
+        page: PageRequest,
+    ) -> Page[Homework]:
+        owned = select(WorkspaceModel.id).where(WorkspaceModel.tutor_id == tutor_id)
+        return await self._list_in(owned, workspace_id, status, page)
 
-        if status:
-            stmt = stmt.where(HomeworkModel.status == status.value)
+    async def list_for_student(
+        self,
+        tutor_student_ids: list[TutorStudentId],
+        workspace_id: WorkspaceId | None,
+        status: HomeworkStatus | None,
+        page: PageRequest,
+    ) -> Page[Homework]:
+        accessible = attended_workspaces(tutor_student_ids)
+        return await self._list_in(accessible, workspace_id, status, page)
 
-        total_elements = (
-            await self.session.execute(select(func.count()).select_from(stmt.subquery()))
-        ).scalar_one()
-
-        stmt = stmt.order_by(HomeworkModel.due_date.asc().nulls_last())
-        stmt = stmt.limit(page.limit).offset(page.offset)
-
-        result = await self.session.execute(stmt)
-        content = [homework_mapper.to_domain(row[0]) for row in result]
-
-        return PageResponse.of(content, page, total_elements)
+    async def _list_in(
+        self,
+        accessible: Select[tuple[WorkspaceId]],
+        workspace_id: WorkspaceId | None,
+        status: HomeworkStatus | None,
+        page: PageRequest,
+    ) -> Page[Homework]:
+        query = select(HomeworkModel).where(HomeworkModel.workspace_id.in_(accessible))
+        if workspace_id is not None:
+            query = query.where(HomeworkModel.workspace_id == workspace_id)
+        if status is not None:
+            query = query.where(HomeworkModel.status == status.value)
+        query = query.order_by(HomeworkModel.due_date.asc().nulls_last(), HomeworkModel.id)
+        return await fetch_page(self.session, query, page, homework_mapper.to_domain)
 
     async def save(self, homework: Homework) -> None:
         model = HomeworkModel(**homework_mapper.to_dict(homework))

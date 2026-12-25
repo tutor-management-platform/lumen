@@ -66,11 +66,9 @@ async def get_homeworks(
     workspace_id: Annotated[WorkspaceId | None, Query(alias="workspaceId")] = None,
     status_filter: Annotated[HomeworkStatus | None, Query(alias="status")] = None,
 ) -> PageResponse[HomeworkResponse]:
-    homeworks_page = await use_case(claims, workspace_id, status_filter, page_request)
+    page = await use_case(claims, workspace_id, status_filter, page_request)
     return PageResponse.of(
-        content=[HomeworkResponse.of(h) for h in homeworks_page.content],
-        page_request=page_request,
-        total_elements=homeworks_page.total_elements,
+        [HomeworkResponse.of(item) for item in page.items], page_request, page.total
     )
 
 
