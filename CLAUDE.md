@@ -28,7 +28,7 @@ Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI o
 
 Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`.
 
-Tenant isolation: a use case that takes an id from the client loads the resource and checks it belongs to the caller — `if x is None or x.tutor_id != tutor_id: raise ResourceNotFoundError(...)`. A foreign id must be indistinguishable from a missing one.
+Tenant isolation: a use case that takes an id from the client loads the resource with the repository's `get_for_tutor(tutor_id, id)` or `get_for_student(tutor_student_ids, id)`. The owner is a condition of the query, and no row raises `ResourceNotFoundError`, so a foreign id is indistinguishable from a missing one. No use case compares `tutor_id` after loading. `get_by_id` is only for ids that do not come from a client, such as an outbox message.
 
 ## Tests
 
