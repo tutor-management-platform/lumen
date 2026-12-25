@@ -48,7 +48,7 @@ def excuse(absent):
 
 @pytest.fixture
 def use_case(lesson_repo, attendance_repo) -> GetBillableLessonsUseCase:
-    attendance_repo.list_uncharged_by_tutor.return_value = []
+    attendance_repo.list_uncharged_for_tutor.return_value = []
     return GetBillableLessonsUseCase(lesson_repo, attendance_repo)
 
 
@@ -74,7 +74,7 @@ class TestGetBillableLessons:
     ):
         lesson = make_past_lesson()
         lesson_repo.list_billable.return_value = [lesson]
-        attendance_repo.list_uncharged_by_tutor.return_value = [excuse(lesson)]
+        attendance_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
 
         [billable] = await use_case(tutor_id)
 
@@ -85,7 +85,7 @@ class TestGetBillableLessons:
     ):
         lesson = make_past_lesson(status=LessonStatus.CANCELLED, chargeable=True)
         lesson_repo.list_billable.return_value = [lesson]
-        attendance_repo.list_uncharged_by_tutor.return_value = [excuse(lesson)]
+        attendance_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
 
         [billable] = await use_case(tutor_id)
 

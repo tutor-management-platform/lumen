@@ -27,6 +27,12 @@ SCHEDULED_START = "2099-09-01T17:00:00Z"
 ABSENT_MARK = {"status": "ABSENT", "chargeable": False, "notified": True}
 
 
+def error_body(response) -> dict:
+    body = response.json()
+    del body["timestamp"]
+    return body
+
+
 @pytest.fixture
 def payload() -> dict:
     return {"scheduledStart": SCHEDULED_START, "durationMinutes": 60}
@@ -100,6 +106,18 @@ class TestCreateLesson:
         response = await client.post("/api/lessons", json=payload | {"workspaceId": str(uuid4())})
 
         assert response.status_code == 404
+
+    async def test_hides_another_tutors_workspace(self, client, workspace, another_tutor, payload):
+        for workspace_id in (workspace["id"], str(uuid4())):
+            response = await client.post(
+                "/api/lessons", json=payload | {"workspaceId": workspace_id}
+            )
+
+            assert response.status_code == 404
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Workspace not found: {workspace_id}",
+            }
 
     @pytest.mark.parametrize(
         "change",
@@ -179,6 +197,24 @@ class TestGetLessons:
         ).json()
 
         assert [lesson["workspaceId"] for lesson in body] == [workspace["id"]]
+
+    async def test_lists_nothing_for_another_tutors_workspace(
+        self, client, group_lesson, another_tutor, payload
+    ):
+        await client.post("/api/lessons", json=payload)
+
+        for workspace_id in (group_lesson["workspaceId"], str(uuid4())):
+            response = await client.get(
+                "/api/lessons",
+                params={
+                    "from": "2099-09-01T00:00:00Z",
+                    "to": "2099-09-02T00:00:00Z",
+                    "workspaceId": workspace_id,
+                },
+            )
+
+            assert response.status_code == 200
+            assert response.json() == []
 
     async def test_filters_by_status(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload)
@@ -335,6 +371,20 @@ class TestUpdateLesson:
         )
 
         assert response.status_code == 404
+
+    async def test_hides_another_tutors_workspace(self, client, workspace, another_tutor, payload):
+        lesson = (await client.post("/api/lessons", json=payload)).json()
+
+        for workspace_id in (workspace["id"], str(uuid4())):
+            response = await client.patch(
+                f"/api/lessons/{lesson['id']}", json={"workspaceId": workspace_id}
+            )
+
+            assert response.status_code == 404
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Workspace not found: {workspace_id}",
+            }
 
     async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
@@ -800,13 +850,26 @@ async def another_tutor(client) -> None:
         ("PATCH", "", {"title": "Taken"}),
         ("DELETE", "", None),
         ("PATCH", "/status", {"status": "COMPLETED"}),
+        ("GET", "/attendance", None),
+        ("PUT", f"/attendance/{uuid4()}", ABSENT_MARK),
+        ("DELETE", f"/attendance/{uuid4()}", None),
     ],
-    ids=["get", "update", "delete", "status"],
+    ids=[
+        "get",
+        "update",
+        "delete",
+        "status",
+        "attendance",
+        "set-attendance",
+        "reset-attendance",
+    ],
 )
 async def test_hides_another_tutors_lesson(client, lesson, another_tutor, method, suffix, body):
-    response = await client.request(method, f"/api/lessons/{lesson['id']}{suffix}", json=body)
+    for lesson_id in (lesson["id"], str(uuid4())):
+        response = await client.request(method, f"/api/lessons/{lesson_id}{suffix}", json=body)
 
-    assert response.status_code == 404
+        assert response.status_code == 404
+        assert error_body(response) == {"status": 404, "message": f"Lesson not found: {lesson_id}"}
 
 
 @pytest.fixture
@@ -996,6 +1059,45 @@ class TestLessonAttendance:
 
     async def test_hides_another_tutors_lesson(self, client, group_lesson, another_tutor):
         assert (await client.get(self.url(group_lesson))).status_code == 404
+
+    async def test_hides_another_tutors_student(
+        self, client, rostered_student, another_tutor, payload
+    ):
+        workspace = (await client.post("/api/workspaces", json={"name": "Physics"})).json()
+        lesson = (
+            await client.post("/api/lessons", json=payload | {"workspaceId": workspace["id"]})
+        ).json()
+
+        for tutor_student_id in (rostered_student, str(uuid4())):
+            response = await client.put(self.url(lesson, tutor_student_id), json=ABSENT_MARK)
+
+            assert response.status_code == 404
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Lesson participant not found: {tutor_student_id}",
+            }
+
+    async def test_resetting_another_tutors_student_changes_nothing(
+        self,
+        client,
+        group_lesson,
+        rostered_student,
+        payload,
+        signed_in,
+        another_tutor,
+        sign_in_elsewhere,
+    ):
+        owner = await sign_in_elsewhere(signed_in)
+        await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK, headers=owner)
+        lesson = (await client.post("/api/lessons", json=payload)).json()
+
+        for tutor_student_id in (rostered_student, str(uuid4())):
+            response = await client.delete(self.url(lesson, tutor_student_id))
+
+            assert response.status_code == 204
+
+        [participant] = (await client.get(self.url(group_lesson), headers=owner)).json()
+        assert participant["status"] == "ABSENT"
 
 
 async def sync_calendar_of_every_user() -> None:

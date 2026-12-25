@@ -144,7 +144,7 @@ class TestCascade:
         assert await attendances.list_by_lesson(stored_lesson.id) == []
 
 
-class TestListUnchargedByTutor:
+class TestListUnchargedForTutor:
     async def test_lists_only_the_absences_without_charge(
         self, attendances, make_absence, stored_roster_entries, tutor_id
     ):
@@ -156,11 +156,11 @@ class TestListUnchargedByTutor:
             )
         )
 
-        assert await attendances.list_uncharged_by_tutor(tutor_id) == [excused]
+        assert await attendances.list_uncharged_for_tutor(tutor_id) == [excused]
 
     async def test_skips_the_lessons_of_another_tutor(
         self, attendances, make_absence, other_tutor_id
     ):
         await attendances.save(make_absence())
 
-        assert await attendances.list_uncharged_by_tutor(other_tutor_id) == []
+        assert await attendances.list_uncharged_for_tutor(other_tutor_id) == []

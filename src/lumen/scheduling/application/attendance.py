@@ -34,9 +34,7 @@ class GetLessonAttendanceUseCase:
         self.get_members = get_members
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> list[LessonParticipant]:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
         if lesson.workspace_id is None:
             return []
 
@@ -73,9 +71,7 @@ class SetLessonAttendanceUseCase:
         tutor_student_id: TutorStudentId,
         command: SetLessonAttendanceCommand,
     ) -> LessonParticipant:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         member = await self._find_participant(tutor_id, lesson, tutor_student_id)
         attendance = LessonAttendance(
@@ -115,9 +111,7 @@ class ResetLessonAttendanceUseCase:
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, tutor_student_id: TutorStudentId
     ) -> None:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         await self.attendance_repo.delete(lesson_id, tutor_student_id)
         await self.uow.commit()

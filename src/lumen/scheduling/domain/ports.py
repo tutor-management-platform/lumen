@@ -21,6 +21,9 @@ class LessonRepository(Protocol):
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None: ...
 
     @abstractmethod
+    async def get_for_tutor(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson: ...
+
+    @abstractmethod
     async def list_in_range(
         self,
         tutor_id: UserId,
@@ -48,7 +51,7 @@ class LessonAttendanceRepository(Protocol):
     async def list_by_lesson(self, lesson_id: LessonId) -> list[LessonAttendance]: ...
 
     @abstractmethod
-    async def list_uncharged_by_tutor(self, tutor_id: UserId) -> list[LessonAttendance]: ...
+    async def list_uncharged_for_tutor(self, tutor_id: UserId) -> list[LessonAttendance]: ...
 
 
 class CalendarSyncRepository(Protocol):
