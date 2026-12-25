@@ -1,3 +1,4 @@
+import pytest
 import sqlalchemy as sa
 
 from lumen.core.db.session import get_engine
@@ -15,6 +16,10 @@ async def scalar(query: str) -> object:
 
 async def pending(client) -> list[dict]:
     return (await client.get("/api/students/invitations")).json()["content"]
+
+
+async def revoked(client) -> list[dict]:
+    return (await client.get("/api/students/invitations?status=REVOKED")).json()["content"]
 
 
 class TestSendInvitationEmail:
@@ -65,3 +70,47 @@ class TestSendInvitationEmail:
         [invitation] = await pending(client)
         assert invitation["sendFailedAt"] is None
         assert invitation["lastSentAt"] is not None
+
+    @pytest.fixture
+    async def revoked_during_the_send(self, client, signed_in, email_sender, interrupt) -> None:
+        invitation_id = (await invite(client)).json()["id"]
+        interrupt(
+            type(email_sender),
+            "send",
+            lambda: client.delete(f"/api/students/invitations/{invitation_id}"),
+            before=True,
+        )
+
+    async def test_an_invitation_revoked_during_the_send_stays_revoked(
+        self, revoked_during_the_send, client, email_sender
+    ):
+        """GIVEN an invitation that the tutor revokes while its email is being sent
+        WHEN the send succeeds
+        THEN it stays revoked, the link in the email is unknown and nothing is sent again"""
+        await email_sender.deliver()
+        await email_sender.deliver()
+
+        [invitation] = await revoked(client)
+        link = await client.get(f"/api/invitations/{email_sender.token_for('john@lumen.io')}")
+        assert invitation["lastSentAt"] is None
+        assert link.status_code == 404
+        assert len(email_sender.messages) == 1
+        assert await scalar("SELECT status FROM outbox") == "DONE"
+
+    async def test_an_invitation_revoked_during_the_last_failed_send_stays_revoked(
+        self, revoked_during_the_send, client, email_sender
+    ):
+        """GIVEN an invitation that the tutor revokes during the last attempt to send its email
+        WHEN that attempt fails
+        THEN it stays revoked without a failure mark and the outbox gives up"""
+        email_sender.fail = True
+        async with get_engine().begin() as connection:
+            await connection.execute(
+                sa.text("UPDATE outbox SET attempts = :attempts"), {"attempts": MAX_ATTEMPTS - 1}
+            )
+
+        await email_sender.deliver()
+
+        [invitation] = await revoked(client)
+        assert invitation["sendFailedAt"] is None
+        assert await scalar("SELECT status FROM outbox") == "DEAD"

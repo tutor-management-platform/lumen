@@ -44,6 +44,9 @@ class StudentInvitationRepository(Protocol):
     async def update(self, invitation: StudentInvitation) -> None: ...
 
     @abstractmethod
+    async def record_send_if_pending(self, invitation: StudentInvitation) -> None: ...
+
+    @abstractmethod
     async def get_by_id(self, invitation_id: StudentInvitationId) -> StudentInvitation | None: ...
 
     @abstractmethod

@@ -89,12 +89,12 @@ class SendInvitationEmailUseCase:
         except ExternalServiceError:
             if last_attempt:
                 invitation.mark_send_failed()
-                await self.invitation_repo.update(invitation)
+                await self.invitation_repo.record_send_if_pending(invitation)
                 await self.uow.commit()
             raise
 
         invitation.mark_sent()
-        await self.invitation_repo.update(invitation)
+        await self.invitation_repo.record_send_if_pending(invitation)
         await self.uow.commit()
 
 

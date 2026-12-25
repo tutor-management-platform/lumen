@@ -137,28 +137,37 @@ class TestSendInvitationEmail:
     async def test_emails_a_link_whose_hash_is_stored(
         self, use_case, stored, email_sender, invitation_repo, uow
     ):
+        """GIVEN a pending invitation
+        WHEN its email is sent
+        THEN the hash of the link in the email and the time of the send are recorded"""
         await use_case(stored.id, last_attempt=False)
 
         assert hash_token(sent_token(email_sender)) == stored.token_hash
         assert stored.token_hash != hash_token("issued-token")
         assert stored.last_sent_at is not None
-        invitation_repo.update.assert_awaited_once_with(stored)
+        invitation_repo.record_send_if_pending.assert_awaited_once_with(stored)
         uow.commit.assert_awaited_once()
 
     async def test_a_failed_send_is_left_to_the_retry(
         self, use_case, stored, email_sender, invitation_repo, uow
     ):
+        """GIVEN an email that cannot be sent and attempts left
+        WHEN the send fails
+        THEN the error reaches the outbox and nothing is recorded"""
         email_sender.send.side_effect = ExternalServiceError("Throttling")
 
         with pytest.raises(ExternalServiceError):
             await use_case(stored.id, last_attempt=False)
 
-        invitation_repo.update.assert_not_awaited()
+        invitation_repo.record_send_if_pending.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
     async def test_the_last_failed_attempt_marks_the_invitation_failed(
         self, use_case, stored, email_sender, invitation_repo, uow
     ):
+        """GIVEN an email that cannot be sent and no attempts left
+        WHEN the send fails
+        THEN the failure is recorded and the error reaches the outbox"""
         email_sender.send.side_effect = ExternalServiceError("Throttling")
 
         with pytest.raises(ExternalServiceError):
@@ -166,7 +175,7 @@ class TestSendInvitationEmail:
 
         assert stored.send_failed_at is not None
         assert stored.last_sent_at is None
-        invitation_repo.update.assert_awaited_once_with(stored)
+        invitation_repo.record_send_if_pending.assert_awaited_once_with(stored)
         uow.commit.assert_awaited_once()
 
     @pytest.mark.parametrize(

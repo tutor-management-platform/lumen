@@ -157,6 +157,21 @@ class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
             .values(**values)
         )
 
+    async def record_send_if_pending(self, invitation: StudentInvitation) -> None:
+        await self.session.execute(
+            update(StudentInvitationModel)
+            .where(
+                StudentInvitationModel.id == invitation.id,
+                StudentInvitationModel.status == InvitationStatus.PENDING.value,
+            )
+            .values(
+                token_hash=invitation.token_hash,
+                last_sent_at=invitation.last_sent_at,
+                send_failed_at=invitation.send_failed_at,
+                updated_at=invitation.updated_at,
+            )
+        )
+
     async def get_by_id(self, invitation_id: StudentInvitationId) -> StudentInvitation | None:
         model = await self.session.get(StudentInvitationModel, invitation_id)
         return student_invitation_mapper.to_domain(model) if model else None
