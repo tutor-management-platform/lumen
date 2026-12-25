@@ -1,4 +1,5 @@
 import base64
+import re
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -31,6 +32,11 @@ async def count_rows(table: str) -> int:
     async with get_engine().begin() as connection:
         query = sa.select(sa.func.count()).select_from(sa.table(table))
         return (await connection.execute(query)).scalar_one()
+
+
+async def stored_account() -> sa.Row:
+    async with get_engine().begin() as connection:
+        return (await connection.execute(sa.text('SELECT * FROM "user"'))).one()
 
 
 @pytest.fixture
@@ -275,9 +281,12 @@ class TestCompletingTheSignup:
 
 
 class TestCallbackLinking:
-    async def test_links_to_a_password_account_without_changing_it(
+    async def test_links_to_a_password_account_and_keeps_its_profile(
         self, google_returns, client, registered, info
     ):
+        """GIVEN an account registered with a password
+        WHEN its owner signs in with a Google account that has another name and a photo
+        THEN they are in that account and its name and missing photo stay"""
         google_returns(
             info.model_copy(update={"email": registered["email"], "full_name": "Ada King"})
         )
@@ -290,8 +299,6 @@ class TestCallbackLinking:
             "Ada Lovelace",
             None,
         )
-        client.cookies.clear()
-        assert (await client.post("/api/auth/login", json=registered)).status_code == 204
 
     async def test_links_to_an_account_registered_in_another_case(
         self, google_returns, client, registered, info
@@ -303,6 +310,137 @@ class TestCallbackLinking:
         me = await client.get("/api/users/me")
         assert me.status_code == 200
         assert me.json()["email"] == registered["email"]
+
+
+class TestOwnerTakesBackAnAccountRegisteredByAStranger:
+    @pytest.fixture
+    def stranger_google(self, meet_info):
+        return meet_info.model_copy(
+            update={
+                "provider_user_id": "stranger-sub",
+                "email": "stranger@gmail.com",
+                "refresh_token": "1//0e-stranger",
+            }
+        )
+
+    @pytest.fixture
+    async def stranger(self, integration_consent_started, google_returns, stranger_google, client):
+        google_returns(stranger_google)
+        connected = await client.get("/api/integrations/GOOGLE/callback")
+        assert connected.headers["location"].endswith("connected=GOOGLE")
+        session = {
+            "user_id": (await client.get("/api/users/me")).json()["id"],
+            "refresh_token": client.cookies.get("refresh_token"),
+        }
+        client.cookies.clear()
+        return integration_consent_started | session
+
+    @pytest.fixture
+    async def taken_back(self, stranger, google_returns, client, info):
+        google_returns(info.model_copy(update={"email": stranger["email"], "refresh_token": None}))
+        return await client.get("/api/auth/callback/google")
+
+    async def test_the_owner_is_signed_into_the_account(self, stranger, taken_back, client):
+        """GIVEN an account that a stranger registered under the address of the owner
+        WHEN the owner signs in with Google
+        THEN they are in that same account"""
+        me = await client.get("/api/users/me")
+
+        assert taken_back.headers["location"] == FRONTEND
+        assert me.json()["id"] == stranger["user_id"]
+
+    async def test_the_session_of_the_owner_can_be_refreshed(self, taken_back, client):
+        """GIVEN an owner who took the account back with Google
+        WHEN their browser refreshes the session
+        THEN it gets a new pair of tokens"""
+        response = await client.post("/api/auth/refresh")
+
+        assert response.status_code == 204
+        assert cookie_attributes(response, "refresh_token")["value"]
+
+    async def test_the_password_of_the_stranger_is_rejected(self, stranger, taken_back, client):
+        """GIVEN an account the owner took back with Google
+        WHEN the stranger logs in with the password they registered with
+        THEN the API answers 401 as for any wrong password"""
+        response = await client.post(
+            "/api/auth/login",
+            json={"email": stranger["email"], "password": stranger["password"]},
+        )
+
+        assert response.status_code == 401
+        assert response.json()["message"] == "Invalid email or password"
+
+    async def test_the_session_of_the_stranger_cannot_be_refreshed(
+        self, stranger, taken_back, client
+    ):
+        """GIVEN an account the owner took back with Google
+        WHEN the stranger refreshes the session they opened before
+        THEN the API answers 401 because the token is revoked"""
+        client.cookies.clear()
+        client.cookies.set("refresh_token", stranger["refresh_token"], path="/api/auth")
+
+        response = await client.post("/api/auth/refresh")
+
+        assert response.status_code == 401
+        assert response.json()["message"] == "Token has been revoked"
+
+    async def test_the_google_account_of_the_stranger_no_longer_opens_the_account(
+        self, taken_back, google_returns, stranger_google, client
+    ):
+        """GIVEN an account the owner took back with another Google account
+        WHEN the stranger signs in with the Google account they had connected
+        THEN they are asked to choose a role for a new account and get no session"""
+        client.cookies.clear()
+        google_returns(stranger_google)
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == ROLE_PICKER
+        assert "access_token" not in response.headers.get("set-cookie", "")
+
+    async def test_the_integrations_show_the_google_account_of_the_owner_without_permissions(
+        self, stranger, taken_back, client
+    ):
+        """GIVEN a stranger who had connected their Google account with Meet
+        WHEN the owner takes the account back and opens the integrations
+        THEN they see their own Google account and every permission is off"""
+        response = await client.get("/api/integrations")
+
+        assert response.status_code == 200
+        [google] = [item for item in response.json() if item["provider"] == "GOOGLE"]
+        assert (google["connected"], google["accountEmail"]) == (True, stranger["email"])
+        assert [item["enabled"] for item in google["permissions"]] == [False, False]
+
+    async def test_the_only_google_row_keeps_no_refresh_token_of_the_stranger(self, taken_back):
+        """GIVEN a stranger whose Google refresh token was stored with the account
+        WHEN the owner takes the account back and Google sends no refresh token for them
+        THEN the account has one Google row and no refresh token in it"""
+        async with get_engine().begin() as connection:
+            rows = await connection.execute(
+                sa.text("SELECT provider_user_id, refresh_token_encrypted FROM oauth_connection")
+            )
+
+        assert rows.all() == [("108371829371", None)]
+
+    async def test_the_owner_sets_their_own_password_through_the_reset(
+        self, stranger, taken_back, client, email_sender
+    ):
+        """GIVEN an owner who took the account back and has no password
+        WHEN they follow the link of the password reset
+        THEN they can log in with the password they chose"""
+        await client.post("/api/auth/password-reset/request", json={"email": stranger["email"]})
+        await email_sender.deliver()
+        [message] = email_sender.messages
+        token = re.search(r"/reset-password/([A-Za-z0-9_.-]+)", message.text)
+        chosen = {"email": stranger["email"], "password": "0wner-password"}
+
+        reset = await client.post(
+            "/api/auth/password-reset/confirm",
+            json={"token": token.group(1), "newPassword": chosen["password"]},
+        )
+
+        assert reset.status_code == 204
+        assert (await client.post("/api/auth/login", json=chosen)).status_code == 204
 
 
 class TestCallbackFailure:
@@ -333,6 +471,23 @@ class TestCallbackFailure:
         response = await client.get("/api/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
+
+    async def test_leaves_a_deactivated_password_account_as_it_was(
+        self, google_returns, client, signed_in, info
+    ):
+        """GIVEN a deactivated account with a password and no Google account
+        WHEN somebody signs in with a Google account of the same address
+        THEN they are refused and neither the account nor its connections change"""
+        await client.delete("/api/users/me")
+        client.cookies.clear()
+        before = await stored_account()
+        google_returns(info.model_copy(update={"email": signed_in["email"]}))
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
+        assert await stored_account() == before
+        assert await count_rows("oauth_connection") == 0
 
     async def test_tells_the_frontend_the_visitor_declined(self, google_returns, client):
         google_returns(OAuthError(error="access_denied"))

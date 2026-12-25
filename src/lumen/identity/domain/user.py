@@ -92,6 +92,11 @@ class User(TimestampMixin):
         self.change_password(password_hash)
         self.token_version += 1
 
+    def revoke_credentials(self) -> None:
+        self.password_hash = None
+        self.token_version += 1
+        self.updated_at = utcnow()
+
     def record_login(self) -> None:
         now = utcnow()
         self.last_login_at = now
