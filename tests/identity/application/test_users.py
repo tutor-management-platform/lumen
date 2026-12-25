@@ -6,6 +6,7 @@ import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
+from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.users import (
     RETENTION_PERIOD,
     ChangePasswordCommand,
@@ -19,7 +20,11 @@ from lumen.identity.application.users import (
     UpdateUserCommand,
     UpdateUserUseCase,
 )
-from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
+from lumen.identity.domain.exceptions import (
+    IncorrectPasswordError,
+    PasswordlessAccountError,
+    UserDeactivatedError,
+)
 from lumen.identity.domain.user import TutorProfile
 from lumen.shared.domain.mixins import utcnow
 
@@ -197,8 +202,8 @@ class TestUpdateUser:
 
 class TestChangePassword:
     @pytest.fixture
-    def use_case(self, uow, user_repo, password_hasher) -> ChangePasswordUseCase:
-        return ChangePasswordUseCase(uow, user_repo, password_hasher)
+    def use_case(self, uow, user_repo, password_hasher, token_service) -> ChangePasswordUseCase:
+        return ChangePasswordUseCase(uow, user_repo, password_hasher, token_service)
 
     @pytest.fixture
     def command(self) -> ChangePasswordCommand:
@@ -216,27 +221,66 @@ class TestChangePassword:
         assert user.password_hash == "new-hash"
         user_repo.update.assert_awaited_once_with(user)
 
-    async def test_rejects_a_wrong_current_password(
-        self, use_case, command, user_repo, password_hasher, user
+    async def test_returns_tokens_signed_with_the_next_version(
+        self, use_case, command, token_service, user, uow
     ):
+        """GIVEN a user whose tokens carry version 4
+        WHEN the password is changed
+        THEN the change is committed and the returned refresh token carries version 5"""
+        user.token_version = 4
+
+        tokens = await use_case(user.id, command)
+
+        assert tokens == TokenPair(access_token="access-token", refresh_token="refresh-token")
+        token_service.create_access_token.assert_called_once_with(user.id, user.email, user.role)
+        token_service.create_refresh_token.assert_called_once_with(user.id, 5)
+        uow.commit.assert_awaited_once()
+
+    async def test_rejects_a_wrong_current_password(
+        self, use_case, command, user_repo, password_hasher, token_service, user
+    ):
+        """GIVEN a user who mistypes the current password
+        WHEN the password is changed
+        THEN the change is refused, the account stays as it was and no token is signed"""
         password_hasher.verify.return_value = False
 
         with pytest.raises(IncorrectPasswordError, match="incorrect"):
             await use_case(user.id, command)
 
-        assert user.password_hash == "hashed"
+        assert (user.password_hash, user.token_version) == ("hashed", 0)
         user_repo.update.assert_not_awaited()
+        token_service.create_refresh_token.assert_not_called()
 
     async def test_rejects_an_account_without_a_password(
-        self, use_case, command, user_repo, password_hasher, user
+        self, use_case, command, user_repo, password_hasher, token_service, user
     ):
+        """GIVEN a user who only signs in with Google
+        WHEN the password is changed
+        THEN the change is refused, the account stays as it was and no token is signed"""
         user.password_hash = None
 
         with pytest.raises(PasswordlessAccountError, match="OAuth"):
             await use_case(user.id, command)
 
         password_hasher.verify.assert_not_called()
+        assert (user.password_hash, user.token_version) == (None, 0)
         user_repo.update.assert_not_awaited()
+        token_service.create_refresh_token.assert_not_called()
+
+    async def test_rejects_a_deactivated_account(
+        self, use_case, command, user_repo, token_service, user
+    ):
+        """GIVEN a deactivated user who knows the current password
+        WHEN the password is changed
+        THEN the change is refused, the account stays as it was and no token is signed"""
+        user.deactivate()
+
+        with pytest.raises(UserDeactivatedError, match="deactivated"):
+            await use_case(user.id, command)
+
+        assert (user.password_hash, user.token_version) == ("hashed", 0)
+        user_repo.update.assert_not_awaited()
+        token_service.create_refresh_token.assert_not_called()
 
     async def test_rejects_an_unknown_user(self, use_case, command, user_repo, user):
         user_repo.get_by_id.return_value = None

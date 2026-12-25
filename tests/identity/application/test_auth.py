@@ -236,7 +236,10 @@ class TestRefreshToken:
     async def test_rejects_a_token_issued_before_the_password_was_reset(
         self, use_case, command, user, token_service
     ):
-        user.reset_password("new-hash")
+        """GIVEN a refresh token issued before the password was replaced
+        WHEN it is refreshed
+        THEN it is refused as revoked and no new token is signed"""
+        user.change_password("new-hash")
 
         with pytest.raises(TokenRevokedError, match="revoked"):
             await use_case(command)

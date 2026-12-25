@@ -206,12 +206,15 @@ class TestResetPassword:
 
         user_repo.get_for_update.assert_not_awaited()
 
-    @pytest.mark.parametrize("state", ["already-used", "deleted", "deactivated"])
+    @pytest.mark.parametrize("state", ["password-replaced", "deleted", "deactivated"])
     async def test_rejects_a_link_of_an_account_that_changed(
         self, use_case, command, user, user_repo, state
     ):
-        if state == "already-used":
-            user.reset_password("earlier-hash")
+        """GIVEN a reset link and an account that got a new password, was deleted or deactivated
+        WHEN the link is used
+        THEN it is refused as invalid or expired"""
+        if state == "password-replaced":
+            user.change_password("earlier-hash")
         elif state == "deleted":
             user_repo.get_for_update.return_value = None
         else:
@@ -223,7 +226,10 @@ class TestResetPassword:
     async def test_changes_nothing_when_the_link_is_rejected(
         self, use_case, command, user, user_repo, password_hasher, uow
     ):
-        user.reset_password("earlier-hash")
+        """GIVEN a reset link issued before the password was replaced
+        WHEN the link is used
+        THEN nothing is hashed, stored or committed"""
+        user.change_password("earlier-hash")
 
         with pytest.raises(InvalidResetTokenError):
             await use_case(command)

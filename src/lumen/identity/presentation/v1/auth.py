@@ -80,9 +80,13 @@ async def change_password(
     request: ChangePasswordRequest,
     user_id: CurrentUserId,
     use_case: ChangePasswordUseCaseDep,
+    cookie_manager: CookieManagerDep,
 ) -> Response:
-    await use_case(user_id, ChangePasswordCommand(**request.model_dump()))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    tokens = await use_case(user_id, ChangePasswordCommand(**request.model_dump()))
+
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    cookie_manager.set_auth_cookies(response, tokens)
+    return response
 
 
 @router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)

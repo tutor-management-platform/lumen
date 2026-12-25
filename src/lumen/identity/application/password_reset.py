@@ -93,7 +93,7 @@ class ResetPasswordUseCase:
         if user is None or not user.is_active or user.token_version != claims.token_version:
             raise InvalidResetTokenError(INVALID_LINK)
 
-        user.reset_password(await self.password_hasher.hash(command.new_password))
+        user.change_password(await self.password_hasher.hash(command.new_password))
         await self.user_repo.update(user)
         await self.uow.commit()
         log.info("password reset for user %s", user.id)
