@@ -19,7 +19,7 @@ from lumen.core.google.deps import get_google_client
 from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
 from lumen.core.storage import ObjectStorage, open_client
-from lumen.finance.presentation.api import router as finance_router
+from lumen.finance.presentation import router as finance_router
 from lumen.identity.infrastructure.security import register_google, register_zoom
 from lumen.identity.presentation.api import router as identity_router
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers

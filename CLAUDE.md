@@ -13,24 +13,26 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 ## Architecture
 
 Clean architecture inside each module: `src/lumen/<module>/{domain,application,infrastructure,presentation}`.
-Modules: `identity`, `student`, `workspace`. Shared: `core` (config, db, errors, deps), `shared` (ids, cross-module value objects).
+Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`. Shared: `core` (config, db, errors, deps), `shared` (ids, cross-module value objects).
 
 | Layer | Holds | May import |
 |---|---|---|
-| `domain` | entities, enums, exceptions, repository interfaces | stdlib, `shared` |
-| `application` | use cases (callable classes), DTO commands, ports to external services with their DTOs (one package per port, e.g. `meeting/`, `provider_token/`) | `domain`, `core` |
-| `infrastructure` | SQLAlchemy models, mappers, repository impls, security adapters, external service adapters | `domain`, `application`, `core` |
-| `presentation` | FastAPI routers, API schemas, DI dependencies | `application`, `core` |
+| `domain` | topic files (`payment.py`) with enums, value objects, entities, exceptions; repository interfaces in `ports.py` | stdlib, `shared` |
+| `application` | topic files (`payments.py`) with DTO commands and use cases (callable classes); ports to external services with their DTOs in `ports.py` | `domain`, `core` |
+| `infrastructure` | SQLAlchemy models in `models.py`, mappers and repository impls in `repositories.py`, security adapters, external service adapters | `domain`, `application`, `core` |
+| `presentation` | FastAPI routers in `v1.py`, API schemas in `schemas.py`, DI dependencies in `dependencies.py` | `application`, `core` |
+
+New code goes into the topic file of its layer; a file becomes a package only when it grows past roughly 300–400 lines. `__init__.py` files stay empty, except `presentation/__init__.py`, which re-exports the router and the dependencies other modules use. `finance` is already moved; the other modules keep the old layout (`domain/entities`, `application/usecases`, `presentation/api`, ...) until their own ticket.
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
-Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/api/schemas` and never leak into `application`.
+Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`.
 
 Tenant isolation: a use case that takes an id from the client loads the resource and checks it belongs to the caller — `if x is None or x.tutor_id != tutor_id: raise ResourceNotFoundError(...)`. A foreign id must be indistinguishable from a missing one.
 
 ## Tests
 
-`tests/` mirrors `src/lumen/` one-to-one — `src/lumen/workspace/application/usecases/x.py` → `tests/workspace/application/usecases/test_x.py`.
+`tests/` mirrors `src/lumen/` one-to-one — `src/lumen/finance/application/payments.py` → `tests/finance/application/test_payments.py`.
 
 - domain/application: pure unit tests with fakes, no DB.
 - infrastructure/presentation: hit Postgres via Testcontainers. Any test that depends, directly or through other fixtures, on the `postgres` or `redis` container is auto-marked `integration` (see `tests/conftest.py`).
