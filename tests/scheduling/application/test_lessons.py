@@ -20,7 +20,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonUseCase,
 )
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import LessonId, WorkspaceId
+from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
@@ -106,7 +106,7 @@ class TestCreateLesson:
         self,
         use_case,
         get_profile,
-        workspace_repo,
+        get_workspace,
         workspace,
         tutor_id,
         command,
@@ -116,9 +116,7 @@ class TestCreateLesson:
         expected,
         asks_the_profile,
     ):
-        workspace_repo.get_by_id.return_value = workspace.model_copy(
-            update={"lesson_price": workspace_price}
-        )
+        get_workspace.return_value = workspace.model_copy(update={"lesson_price": workspace_price})
         get_profile.return_value = TutorProfile(
             user_id=tutor_id, default_lesson_price=default_price
         )
@@ -137,25 +135,17 @@ class TestCreateLesson:
 
         assert (await use_case(tutor_id, command)).price is None
 
-    async def test_rejects_a_workspace_of_another_tutor(
-        self, use_case, lesson_repo, other_tutor_id, workspace, command
+    async def test_rejects_a_workspace_the_tutor_does_not_have(
+        self, use_case, lesson_repo, get_workspace, uow, tutor_id, workspace, command
     ):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                other_tutor_id, command.model_copy(update={"workspace_id": workspace.id})
-            )
-
-        lesson_repo.create.assert_not_awaited()
-
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, lesson_repo, workspace_repo, tutor_id, workspace, command
-    ):
-        workspace_repo.get_by_id.return_value = None
+        get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, command.model_copy(update={"workspace_id": workspace.id}))
 
+        get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         lesson_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     def test_refuses_a_lesson_the_entity_would_refuse(self):
         with pytest.raises(ValueError, match="duration_minutes"):
@@ -226,7 +216,7 @@ class TestUpdateLesson:
             meeting_url="https://meet.lumen.io/abc",
             price=PRICE,
         )
-        lesson_repo.get_by_id.return_value = lesson
+        lesson_repo.get_for_tutor.return_value = lesson
         return lesson
 
     async def test_writes_every_field_given(
@@ -292,39 +282,31 @@ class TestUpdateLesson:
         assert updated.scheduled_start == datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
         assert updated.duration_minutes == 60
 
-    async def test_rejects_an_unknown_workspace(
-        self, use_case, lesson_repo, workspace_repo, tutor_id, lesson, workspace
+    async def test_rejects_a_workspace_the_tutor_does_not_have(
+        self, use_case, lesson_repo, get_workspace, uow, tutor_id, lesson, workspace
     ):
-        workspace_repo.get_by_id.return_value = None
+        get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, lesson.id, UpdateLessonCommand(workspace_id=workspace.id))
 
+        get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         lesson_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
-    async def test_rejects_a_workspace_of_another_tutor(
-        self, use_case, lesson_repo, make_lesson, other_tutor_id, workspace
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, get_workspace, calendar_queue, uow, tutor_id, lesson, workspace
     ):
-        lesson_repo.get_by_id.return_value = make_lesson(tutor_id=other_tutor_id)
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                other_tutor_id, LessonId(uuid4()), UpdateLessonCommand(workspace_id=workspace.id)
-            )
+            await use_case(tutor_id, lesson.id, UpdateLessonCommand(workspace_id=workspace.id))
 
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
+        get_workspace.assert_not_awaited()
         lesson_repo.update.assert_not_awaited()
-
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_a_missing_or_foreign_lesson(
-        self, use_case, lesson_repo, other_tutor_id, lesson, owner
-    ):
-        if owner == "missing":
-            lesson_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
-
-        lesson_repo.update.assert_not_awaited()
+        calendar_queue.enqueue.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     class TestMeetingLink:
         async def test_remembers_the_meeting_of_a_generated_link(self, use_case, tutor_id, lesson):
@@ -375,27 +357,19 @@ class TestChangeLessonStatus:
 
         assert changed.status is LessonStatus.COMPLETED
 
-    async def test_answers_not_found_for_an_unknown_lesson(
-        self, use_case, lesson_repo, uow, tutor_id, lesson
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, calendar_queue, uow, tutor_id, lesson
     ):
-        lesson_repo.get_by_id.return_value = None
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(
                 tutor_id, lesson.id, ChangeLessonStatusCommand(status=LessonStatus.COMPLETED)
             )
 
-        uow.commit.assert_not_awaited()
-
-    async def test_hides_another_tutors_lesson(
-        self, use_case, lesson_repo, uow, other_tutor_id, lesson
-    ):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                other_tutor_id, lesson.id, ChangeLessonStatusCommand(status=LessonStatus.COMPLETED)
-            )
-
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         lesson_repo.update.assert_not_awaited()
+        calendar_queue.enqueue.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
 
@@ -417,21 +391,18 @@ class TestDeleteLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
-    async def test_rejects_an_unknown_lesson(self, use_case, lesson_repo, tutor_id):
-        lesson_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, LessonId(uuid4()))
-
-        lesson_repo.delete.assert_not_awaited()
-
-    async def test_rejects_another_tutors_lesson(
-        self, use_case, lesson_repo, other_tutor_id, lesson
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, calendar_queue, uow, tutor_id, lesson
     ):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id)
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id, lesson.id)
+
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         lesson_repo.delete.assert_not_awaited()
+        calendar_queue.enqueue.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestGetLesson:
@@ -443,17 +414,15 @@ class TestGetLesson:
         found = await use_case(tutor_id, lesson.id)
 
         assert found == lesson
-        lesson_repo.get_by_id.assert_awaited_once_with(lesson.id)
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
 
-    async def test_rejects_an_unknown_lesson(self, use_case, lesson_repo, tutor_id):
-        lesson_repo.get_by_id.return_value = None
+    async def test_passes_on_that_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, tutor_id, lesson
+    ):
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, LessonId(uuid4()))
-
-    async def test_rejects_another_tutors_lesson(self, use_case, other_tutor_id, lesson):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id)
+            await use_case(tutor_id, lesson.id)
 
 
 class TestGetLessons:

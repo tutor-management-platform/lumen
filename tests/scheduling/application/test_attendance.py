@@ -55,24 +55,22 @@ class TestGetLessonAttendance:
         self, use_case, lesson_repo, get_members, make_lesson, tutor_id
     ):
         standalone = make_lesson()
-        lesson_repo.get_by_id.return_value = standalone
+        lesson_repo.get_for_tutor.return_value = standalone
 
         assert await use_case(tutor_id, standalone.id) == []
         get_members.assert_not_awaited()
 
-    async def test_answers_not_found_for_an_unknown_lesson(
-        self, use_case, lesson_repo, tutor_id, lesson
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, attendance_repo, get_members, tutor_id, lesson
     ):
-        lesson_repo.get_by_id.return_value = None
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, lesson.id)
 
-    async def test_hides_another_tutors_lesson(self, use_case, get_members, other_tutor_id, lesson):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id)
-
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         get_members.assert_not_awaited()
+        attendance_repo.list_by_lesson.assert_not_awaited()
 
 
 class TestSetLessonAttendance:
@@ -116,7 +114,7 @@ class TestSetLessonAttendance:
         self, use_case, lesson_repo, get_members, attendance_repo, make_lesson, tutor_id, member
     ):
         standalone = make_lesson()
-        lesson_repo.get_by_id.return_value = standalone
+        lesson_repo.get_for_tutor.return_value = standalone
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, standalone.id, member.membership.tutor_student_id, ABSENT)
@@ -124,13 +122,18 @@ class TestSetLessonAttendance:
         get_members.assert_not_awaited()
         attendance_repo.save.assert_not_awaited()
 
-    async def test_hides_another_tutors_lesson(
-        self, use_case, attendance_repo, other_tutor_id, lesson, member
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, attendance_repo, get_members, uow, tutor_id, lesson, member
     ):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id, member.membership.tutor_student_id, ABSENT)
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id, lesson.id, member.membership.tutor_student_id, ABSENT)
+
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
+        get_members.assert_not_awaited()
         attendance_repo.save.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestResetLessonAttendance:
@@ -146,11 +149,14 @@ class TestResetLessonAttendance:
         attendance_repo.delete.assert_awaited_once_with(lesson.id, tutor_student_id)
         uow.commit.assert_awaited_once()
 
-    async def test_hides_another_tutors_lesson(
-        self, use_case, attendance_repo, uow, other_tutor_id, lesson
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, use_case, lesson_repo, attendance_repo, uow, tutor_id, lesson
     ):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, lesson.id, TutorStudentId(uuid4()))
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lesson.id)
 
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id, lesson.id, TutorStudentId(uuid4()))
+
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         attendance_repo.delete.assert_not_awaited()
         uow.commit.assert_not_awaited()

@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.core.errors import ResourceConflictError
+from lumen.core.errors import ResourceConflictError, ResourceNotFoundError
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
@@ -154,6 +154,14 @@ class SqlAlchemyLessonRepository(LessonRepository):
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None:
         model = await self.session.get(LessonModel, lesson_id)
         return lesson_mapper.to_domain(model) if model else None
+
+    async def get_for_tutor(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson:
+        model = await self.session.scalar(
+            select(LessonModel).where(LessonModel.id == lesson_id, LessonModel.tutor_id == tutor_id)
+        )
+        if model is None:
+            raise ResourceNotFoundError("Lesson", lesson_id)
+        return lesson_mapper.to_domain(model)
 
     async def list_in_range(
         self,

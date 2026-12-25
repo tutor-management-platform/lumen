@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
+from lumen.core.errors import InvalidInputError
 from lumen.core.usecase import UseCase
 from lumen.identity.domain.user import TutorProfile
 from lumen.scheduling.application.calendar import LessonCalendarQueue
@@ -111,9 +111,7 @@ class UpdateLessonUseCase:
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand
     ) -> Lesson:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         if command.workspace_id is not None:
             await self.get_workspace(tutor_id, command.workspace_id)
@@ -151,9 +149,7 @@ class ChangeLessonStatusUseCase:
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: ChangeLessonStatusCommand
     ) -> Lesson:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         lesson.change_status(command.status, command.chargeable)
         await self.lesson_repo.update(lesson)
@@ -175,9 +171,7 @@ class DeleteLessonUseCase:
         self.calendar_queue = calendar_queue
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
+        await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         await self.lesson_repo.delete(lesson_id)
         await self.calendar_queue.enqueue(tutor_id, lesson_id)
@@ -189,11 +183,7 @@ class GetLessonUseCase:
         self.lesson_repo = lesson_repo
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson:
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Lesson", lesson_id)
-
-        return lesson
+        return await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
 
 class GetLessonsUseCase:

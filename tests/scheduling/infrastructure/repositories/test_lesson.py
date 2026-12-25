@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.errors import ResourceConflictError
+from lumen.core.errors import ResourceConflictError, ResourceNotFoundError
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
@@ -106,6 +106,27 @@ class TestSave:
 
     async def test_answers_none_for_an_unknown_id(self, lessons):
         assert await lessons.get_by_id(LessonId(uuid4())) is None
+
+
+class TestGetForTutor:
+    async def test_answers_the_lesson_of_the_tutor(self, lessons, lesson, tutor_id):
+        await lessons.create(lesson)
+
+        assert await lessons.get_for_tutor(tutor_id, lesson.id) == lesson
+
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_raises_one_error_for_a_missing_and_a_foreign_lesson(
+        self, lessons, make_lesson, tutor_id, other_tutor_id, owner
+    ):
+        foreign = make_lesson(tutor_id=other_tutor_id)
+        for lesson in (make_lesson(), foreign):
+            await lessons.create(lesson)
+        lesson_id = foreign.id if owner == "foreign" else LessonId(uuid4())
+
+        with pytest.raises(ResourceNotFoundError) as error:
+            await lessons.get_for_tutor(tutor_id, lesson_id)
+
+        assert str(error.value) == f"Lesson not found: {lesson_id}"
 
 
 class TestDelete:
