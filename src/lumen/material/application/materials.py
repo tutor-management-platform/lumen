@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -53,18 +54,12 @@ class MaterialUpload(BaseModel):
     upload: PresignedUpload
 
 
+@dataclass(frozen=True, slots=True)
 class CreateMaterialUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        material_repo: MaterialRepository,
-        category_repo: MaterialCategoryRepository,
-        storage: FileStorage,
-    ) -> None:
-        self.uow = uow
-        self.material_repo = material_repo
-        self.category_repo = category_repo
-        self.storage = storage
+    uow: UnitOfWork
+    material_repo: MaterialRepository
+    category_repo: MaterialCategoryRepository
+    storage: FileStorage
 
     async def __call__(self, tutor_id: UserId, command: CreateMaterialCommand) -> MaterialUpload:
         if command.category_id is not None and not await self.category_repo.exists(
@@ -94,17 +89,17 @@ class CreateMaterialUseCase:
         return MaterialUpload(material=material, upload=upload)
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialUseCase:
-    def __init__(self, material_repo: MaterialRepository) -> None:
-        self.material_repo = material_repo
+    material_repo: MaterialRepository
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> Material:
         return await self.material_repo.get_for_tutor(tutor_id, material_id)
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialsUseCase:
-    def __init__(self, material_repo: MaterialRepository) -> None:
-        self.material_repo = material_repo
+    material_repo: MaterialRepository
 
     async def __call__(
         self,
@@ -115,9 +110,9 @@ class GetMaterialsUseCase:
         return await self.material_repo.list_for_tutor(tutor_id, category_id, page_request)
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialsByIdsUseCase:
-    def __init__(self, material_repo: MaterialRepository) -> None:
-        self.material_repo = material_repo
+    material_repo: MaterialRepository
 
     async def __call__(self, tutor_id: UserId, material_ids: list[MaterialId]) -> list[Material]:
         materials = await self.material_repo.get_by_ids(tutor_id, material_ids)
@@ -125,14 +120,10 @@ class GetMaterialsByIdsUseCase:
         return [by_id[material_id] for material_id in material_ids if material_id in by_id]
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialDownloadUrlUseCase:
-    def __init__(
-        self,
-        storage: FileStorage,
-        get_material: UseCase[[UserId, MaterialId], Material],
-    ) -> None:
-        self.storage = storage
-        self.get_material = get_material
+    storage: FileStorage
+    get_material: UseCase[[UserId, MaterialId], Material]
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> str:
         material = await self.get_material(tutor_id, material_id)
@@ -141,18 +132,12 @@ class GetMaterialDownloadUrlUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateMaterialUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        material_repo: MaterialRepository,
-        category_repo: MaterialCategoryRepository,
-        get_material: UseCase[[UserId, MaterialId], Material],
-    ) -> None:
-        self.uow = uow
-        self.material_repo = material_repo
-        self.category_repo = category_repo
-        self.get_material = get_material
+    uow: UnitOfWork
+    material_repo: MaterialRepository
+    category_repo: MaterialCategoryRepository
+    get_material: UseCase[[UserId, MaterialId], Material]
 
     async def __call__(
         self, tutor_id: UserId, material_id: MaterialId, command: UpdateMaterialCommand
@@ -176,18 +161,12 @@ class UpdateMaterialUseCase:
         return material
 
 
+@dataclass(frozen=True, slots=True)
 class DeleteMaterialUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        material_repo: MaterialRepository,
-        storage: FileStorage,
-        get_material: UseCase[[UserId, MaterialId], Material],
-    ) -> None:
-        self.uow = uow
-        self.material_repo = material_repo
-        self.storage = storage
-        self.get_material = get_material
+    uow: UnitOfWork
+    material_repo: MaterialRepository
+    storage: FileStorage
+    get_material: UseCase[[UserId, MaterialId], Material]
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> None:
         material = await self.get_material(tutor_id, material_id)

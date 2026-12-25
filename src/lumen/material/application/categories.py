@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
@@ -22,10 +24,10 @@ class UpdateMaterialCategoryCommand(BaseModel):
     color: MaterialCategoryColor | None = None
 
 
+@dataclass(frozen=True, slots=True)
 class CreateMaterialCategoryUseCase:
-    def __init__(self, uow: UnitOfWork, category_repo: MaterialCategoryRepository) -> None:
-        self.uow = uow
-        self.category_repo = category_repo
+    uow: UnitOfWork
+    category_repo: MaterialCategoryRepository
 
     async def __call__(
         self, tutor_id: UserId, command: CreateMaterialCategoryCommand
@@ -40,32 +42,27 @@ class CreateMaterialCategoryUseCase:
         return category
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialCategoryUseCase:
-    def __init__(self, category_repo: MaterialCategoryRepository) -> None:
-        self.category_repo = category_repo
+    category_repo: MaterialCategoryRepository
 
     async def __call__(self, tutor_id: UserId, category_id: MaterialCategoryId) -> MaterialCategory:
         return await self.category_repo.get_for_tutor(tutor_id, category_id)
 
 
+@dataclass(frozen=True, slots=True)
 class GetMaterialCategoriesUseCase:
-    def __init__(self, category_repo: MaterialCategoryRepository) -> None:
-        self.category_repo = category_repo
+    category_repo: MaterialCategoryRepository
 
     async def __call__(self, tutor_id: UserId) -> list[MaterialCategory]:
         return await self.category_repo.list_for_tutor(tutor_id)
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateMaterialCategoryUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        category_repo: MaterialCategoryRepository,
-        get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory],
-    ) -> None:
-        self.uow = uow
-        self.category_repo = category_repo
-        self.get_category = get_category
+    uow: UnitOfWork
+    category_repo: MaterialCategoryRepository
+    get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory]
 
     async def __call__(
         self,
@@ -90,16 +87,11 @@ class UpdateMaterialCategoryUseCase:
         return category
 
 
+@dataclass(frozen=True, slots=True)
 class DeleteMaterialCategoryUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        category_repo: MaterialCategoryRepository,
-        get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory],
-    ) -> None:
-        self.uow = uow
-        self.category_repo = category_repo
-        self.get_category = get_category
+    uow: UnitOfWork
+    category_repo: MaterialCategoryRepository
+    get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory]
 
     async def __call__(self, tutor_id: UserId, category_id: MaterialCategoryId) -> None:
         await self.get_category(tutor_id, category_id)
