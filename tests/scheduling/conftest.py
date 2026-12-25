@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.entities import Lesson
+from lumen.scheduling.domain.lesson import Lesson
 from lumen.shared.domain.ids import UserId
 from lumen.workspace.domain.entities import Workspace
 
