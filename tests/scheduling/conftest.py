@@ -14,11 +14,6 @@ def tutor_id() -> UserId:
 
 
 @pytest.fixture
-def other_tutor_id() -> UserId:
-    return UserId(uuid4())
-
-
-@pytest.fixture
 def workspace(tutor_id) -> Workspace:
     return Workspace(tutor_id=tutor_id, name="Math")
 

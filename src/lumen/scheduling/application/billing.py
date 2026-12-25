@@ -30,7 +30,7 @@ class GetBillableLessonsUseCase:
         now = utcnow()
         lessons = await self.lesson_repo.list_billable(tutor_id, now)
         excused: dict[LessonId, set[TutorStudentId]] = defaultdict(set)
-        for absence in await self.attendance_repo.list_uncharged_by_tutor(tutor_id):
+        for absence in await self.attendance_repo.list_uncharged_for_tutor(tutor_id):
             excused[absence.lesson_id].add(absence.tutor_student_id)
 
         return [
