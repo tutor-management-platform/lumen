@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.storage import FileStorage
@@ -17,20 +19,13 @@ from lumen.workspace.domain.ports import (
 )
 
 
+@dataclass(frozen=True, slots=True)
 class GetHomeworkSubmissionsUseCase:
-    def __init__(
-        self,
-        submission_repo: HomeworkSubmissionRepository,
-        membership_repo: WorkspaceMembershipRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-        homework_repo: HomeworkRepository,
-    ) -> None:
-        self.submission_repo = submission_repo
-        self.membership_repo = membership_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
-        self.homework_repo = homework_repo
+    submission_repo: HomeworkSubmissionRepository
+    membership_repo: WorkspaceMembershipRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
+    homework_repo: HomeworkRepository
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId
@@ -72,14 +67,10 @@ class GetHomeworkSubmissionsUseCase:
         ]
 
 
+@dataclass(frozen=True, slots=True)
 class GetReviewableSubmissionUseCase:
-    def __init__(
-        self,
-        submission_repo: HomeworkSubmissionRepository,
-        homework_repo: HomeworkRepository,
-    ) -> None:
-        self.submission_repo = submission_repo
-        self.homework_repo = homework_repo
+    submission_repo: HomeworkSubmissionRepository
+    homework_repo: HomeworkRepository
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
@@ -94,16 +85,11 @@ class GetReviewableSubmissionUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class GradeSubmissionUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        submission_repo: HomeworkSubmissionRepository,
-        get_reviewable_submission: GetReviewableSubmissionUseCase,
-    ) -> None:
-        self.uow = uow
-        self.submission_repo = submission_repo
-        self.get_reviewable_submission = get_reviewable_submission
+    uow: UnitOfWork
+    submission_repo: HomeworkSubmissionRepository
+    get_reviewable_submission: GetReviewableSubmissionUseCase
 
     async def __call__(
         self,
@@ -119,16 +105,11 @@ class GradeSubmissionUseCase:
         return view
 
 
+@dataclass(frozen=True, slots=True)
 class GetReviewableAttachmentDownloadUrlUseCase:
-    def __init__(
-        self,
-        submission_repo: HomeworkSubmissionRepository,
-        storage: FileStorage,
-        get_reviewable_submission: GetReviewableSubmissionUseCase,
-    ) -> None:
-        self.submission_repo = submission_repo
-        self.storage = storage
-        self.get_reviewable_submission = get_reviewable_submission
+    submission_repo: HomeworkSubmissionRepository
+    storage: FileStorage
+    get_reviewable_submission: GetReviewableSubmissionUseCase
 
     async def __call__(
         self,

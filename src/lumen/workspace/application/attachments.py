@@ -1,5 +1,6 @@
 import logging
 import re
+from dataclasses import dataclass
 from typing import Literal, Self
 from uuid import UUID
 
@@ -132,18 +133,12 @@ class HomeworkAttachmentEntry(BaseModel):
         )
 
 
+@dataclass(frozen=True, slots=True)
 class AttachToHomeworkUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        attachment_repo: HomeworkAttachmentRepository,
-        storage: FileStorage,
-        homework_repo: HomeworkRepository,
-    ) -> None:
-        self.uow = uow
-        self.attachment_repo = attachment_repo
-        self.storage = storage
-        self.homework_repo = homework_repo
+    uow: UnitOfWork
+    attachment_repo: HomeworkAttachmentRepository
+    storage: FileStorage
+    homework_repo: HomeworkRepository
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: AttachToHomeworkCommand
@@ -158,10 +153,10 @@ class AttachToHomeworkUseCase:
         return HomeworkAttachmentEntry.of_upload(attachment)
 
 
+@dataclass(frozen=True, slots=True)
 class ReserveHomeworkUploadUseCase:
-    def __init__(self, storage: FileStorage, homework_repo: HomeworkRepository) -> None:
-        self.storage = storage
-        self.homework_repo = homework_repo
+    storage: FileStorage
+    homework_repo: HomeworkRepository
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: ReserveUploadCommand
@@ -175,18 +170,12 @@ class ReserveHomeworkUploadUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class AttachMaterialToHomeworkUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        homework_material_repo: HomeworkMaterialRepository,
-        homework_repo: HomeworkRepository,
-        get_material: GetMaterialUseCase,
-    ) -> None:
-        self.uow = uow
-        self.homework_material_repo = homework_material_repo
-        self.homework_repo = homework_repo
-        self.get_material = get_material
+    uow: UnitOfWork
+    homework_material_repo: HomeworkMaterialRepository
+    homework_repo: HomeworkRepository
+    get_material: GetMaterialUseCase
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, material_id: MaterialId
@@ -204,18 +193,12 @@ class AttachMaterialToHomeworkUseCase:
         return HomeworkAttachmentEntry.of_material(material, link.attached_at)
 
 
+@dataclass(frozen=True, slots=True)
 class GetHomeworkAttachmentsUseCase:
-    def __init__(
-        self,
-        attachment_repo: HomeworkAttachmentRepository,
-        homework_material_repo: HomeworkMaterialRepository,
-        get_readable_homework: GetReadableHomeworkUseCase,
-        get_materials_by_ids: GetMaterialsByIdsUseCase,
-    ) -> None:
-        self.attachment_repo = attachment_repo
-        self.homework_material_repo = homework_material_repo
-        self.get_readable_homework = get_readable_homework
-        self.get_materials_by_ids = get_materials_by_ids
+    attachment_repo: HomeworkAttachmentRepository
+    homework_material_repo: HomeworkMaterialRepository
+    get_readable_homework: GetReadableHomeworkUseCase
+    get_materials_by_ids: GetMaterialsByIdsUseCase
 
     async def __call__(
         self, claims: AccessClaims, homework_id: HomeworkId
@@ -236,20 +219,13 @@ class GetHomeworkAttachmentsUseCase:
         return sorted(entries, key=lambda entry: entry.attached_at)
 
 
+@dataclass(frozen=True, slots=True)
 class GetHomeworkAttachmentDownloadUrlUseCase:
-    def __init__(
-        self,
-        attachment_repo: HomeworkAttachmentRepository,
-        homework_material_repo: HomeworkMaterialRepository,
-        storage: FileStorage,
-        get_readable_homework: GetReadableHomeworkUseCase,
-        get_materials_by_ids: GetMaterialsByIdsUseCase,
-    ) -> None:
-        self.attachment_repo = attachment_repo
-        self.homework_material_repo = homework_material_repo
-        self.storage = storage
-        self.get_readable_homework = get_readable_homework
-        self.get_materials_by_ids = get_materials_by_ids
+    attachment_repo: HomeworkAttachmentRepository
+    homework_material_repo: HomeworkMaterialRepository
+    storage: FileStorage
+    get_readable_homework: GetReadableHomeworkUseCase
+    get_materials_by_ids: GetMaterialsByIdsUseCase
 
     async def __call__(
         self, claims: AccessClaims, homework_id: HomeworkId, attachment_id: UUID
@@ -277,20 +253,13 @@ class GetHomeworkAttachmentDownloadUrlUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class DetachFromHomeworkUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        attachment_repo: HomeworkAttachmentRepository,
-        homework_material_repo: HomeworkMaterialRepository,
-        storage: FileStorage,
-        homework_repo: HomeworkRepository,
-    ) -> None:
-        self.uow = uow
-        self.attachment_repo = attachment_repo
-        self.homework_material_repo = homework_material_repo
-        self.storage = storage
-        self.homework_repo = homework_repo
+    uow: UnitOfWork
+    attachment_repo: HomeworkAttachmentRepository
+    homework_material_repo: HomeworkMaterialRepository
+    storage: FileStorage
+    homework_repo: HomeworkRepository
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, attachment_id: UUID

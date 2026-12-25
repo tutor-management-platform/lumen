@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from typing import assert_never
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -41,16 +42,11 @@ class UpdateHomeworkCommand(BaseModel):
     status: HomeworkStatus | None = None
 
 
+@dataclass(frozen=True, slots=True)
 class CreateHomeworkUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        workspace_repo: WorkspaceRepository,
-        uow: UnitOfWork,
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.workspace_repo = workspace_repo
-        self.uow = uow
+    homework_repo: HomeworkRepository
+    workspace_repo: WorkspaceRepository
+    uow: UnitOfWork
 
     async def __call__(self, tutor_id: UserId, command: CreateHomeworkCommand) -> Homework:
         await self.workspace_repo.get_for_tutor(tutor_id, command.workspace_id)
@@ -69,14 +65,10 @@ class CreateHomeworkUseCase:
         return homework
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateHomeworkUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        uow: UnitOfWork,
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.uow = uow
+    homework_repo: HomeworkRepository
+    uow: UnitOfWork
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId, command: UpdateHomeworkCommand
@@ -94,16 +86,11 @@ class UpdateHomeworkUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class DeleteHomeworkUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        uow: UnitOfWork,
-        storage: FileStorage,
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.uow = uow
-        self.storage = storage
+    homework_repo: HomeworkRepository
+    uow: UnitOfWork
+    storage: FileStorage
 
     async def __call__(self, tutor_id: UserId, homework_id: HomeworkId) -> None:
         homework = await self.homework_repo.get_for_tutor(tutor_id, homework_id)
@@ -119,16 +106,11 @@ class DeleteHomeworkUseCase:
             log.warning("Left files of a deleted homework in storage under %s", prefix)
 
 
+@dataclass(frozen=True, slots=True)
 class GetHomeworksUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        workspace_repo: WorkspaceRepository,
-        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.workspace_repo = workspace_repo
-        self.get_tutor_student_ids = get_tutor_student_ids
+    homework_repo: HomeworkRepository
+    workspace_repo: WorkspaceRepository
+    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
 
     async def __call__(
         self,
@@ -153,14 +135,10 @@ class GetHomeworksUseCase:
                 assert_never(claims.role)
 
 
+@dataclass(frozen=True, slots=True)
 class GetStudentHomeworkUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.get_tutor_student_ids = get_tutor_student_ids
+    homework_repo: HomeworkRepository
+    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
 
     async def __call__(self, student_id: UserId, homework_id: HomeworkId) -> StudentHomework:
         return await self.homework_repo.get_for_student(
@@ -168,14 +146,10 @@ class GetStudentHomeworkUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class GetReadableHomeworkUseCase:
-    def __init__(
-        self,
-        homework_repo: HomeworkRepository,
-        get_student_homework: GetStudentHomeworkUseCase,
-    ) -> None:
-        self.homework_repo = homework_repo
-        self.get_student_homework = get_student_homework
+    homework_repo: HomeworkRepository
+    get_student_homework: GetStudentHomeworkUseCase
 
     async def __call__(self, claims: AccessClaims, homework_id: HomeworkId) -> HomeworkAccess:
         match claims.role:

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict
@@ -48,10 +49,10 @@ class StudentWorkspace(BaseModel):
     members: list[WorkspaceCoMember]
 
 
+@dataclass(frozen=True, slots=True)
 class CreateWorkspaceUseCase:
-    def __init__(self, uow: UnitOfWork, workspace_repo: WorkspaceRepository) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
 
     async def __call__(self, tutor_id: UserId, command: CreateWorkspaceCommand) -> Workspace:
         workspace = Workspace(
@@ -66,10 +67,10 @@ class CreateWorkspaceUseCase:
         return workspace
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateWorkspaceUseCase:
-    def __init__(self, uow: UnitOfWork, workspace_repo: WorkspaceRepository) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, command: UpdateWorkspaceCommand
@@ -91,28 +92,21 @@ class UpdateWorkspaceUseCase:
         return workspace
 
 
+@dataclass(frozen=True, slots=True)
 class GetWorkspaceUseCase:
-    def __init__(self, workspace_repo: WorkspaceRepository) -> None:
-        self.workspace_repo = workspace_repo
+    workspace_repo: WorkspaceRepository
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace:
         return await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
 
+@dataclass(frozen=True, slots=True)
 class GetStudentWorkspaceUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        membership_repo: WorkspaceMembershipRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.membership_repo = membership_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
-        self.get_tutor_student_ids = get_tutor_student_ids
+    workspace_repo: WorkspaceRepository
+    membership_repo: WorkspaceMembershipRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
+    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
 
     async def __call__(self, student_id: UserId, workspace_id: WorkspaceId) -> StudentWorkspace:
         workspace = await self.workspace_repo.get_for_student(
@@ -147,14 +141,10 @@ class GetStudentWorkspaceUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class GetWorkspacesUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.get_tutor_student_ids = get_tutor_student_ids
+    workspace_repo: WorkspaceRepository
+    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
 
     async def __call__(
         self, claims: AccessClaims, status: WorkspaceStatus | None, page: PageRequest
@@ -169,10 +159,10 @@ class GetWorkspacesUseCase:
                 assert_never(claims.role)
 
 
+@dataclass(frozen=True, slots=True)
 class ArchiveWorkspaceUseCase:
-    def __init__(self, uow: UnitOfWork, workspace_repo: WorkspaceRepository) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
@@ -182,10 +172,10 @@ class ArchiveWorkspaceUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class ActivateWorkspaceUseCase:
-    def __init__(self, uow: UnitOfWork, workspace_repo: WorkspaceRepository) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
