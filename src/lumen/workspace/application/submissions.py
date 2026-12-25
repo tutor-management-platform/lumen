@@ -141,6 +141,7 @@ class AddSubmissionAttachmentUseCase:
         submission = await self.open_submission(student_homework)
         attachment = await command.prepare(submission, self.storage)
 
+        # Lock and check again: the submission may have been graded while we waited for S3.
         submission = await self.open_submission(student_homework, for_update=True)
         submission.revise()
         await self.submission_repo.add_attachment(attachment)
