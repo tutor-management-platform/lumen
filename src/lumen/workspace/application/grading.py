@@ -1,7 +1,7 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.storage import FileStorage
-from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, SubmissionAttachmentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.student.domain.ports import TutorStudentRepository

@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.domain.enums import Role
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.user import Role
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
 from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository

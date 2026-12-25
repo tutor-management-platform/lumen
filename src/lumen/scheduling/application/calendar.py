@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox import Outbox
 from lumen.core.usecase import UseCase
-from lumen.identity.domain.entities import User
+from lumen.identity.domain.user import User
 from lumen.scheduling.application.ports import (
     CalendarEvent,
     CalendarNotFoundError,

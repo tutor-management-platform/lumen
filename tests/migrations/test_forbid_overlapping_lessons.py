@@ -2,9 +2,8 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
+from lumen.identity.domain.user import Role, User
+from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 
 OVERLAP_REVISION = "b7d41e9c2a5f"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)

@@ -10,7 +10,7 @@ from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.usecase import UseCase
 from lumen.core.zoom.deps import ZoomClientDep
-from lumen.identity.presentation.api import (
+from lumen.identity.presentation import (
     GetGoogleAccessTokenUseCaseDep,
     GetZoomAccessTokenUseCaseDep,
     TutorProfileUseCaseDep,

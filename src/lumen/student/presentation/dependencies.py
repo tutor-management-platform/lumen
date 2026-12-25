@@ -8,7 +8,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
-from lumen.identity.presentation.api import UserRepositoryDep
+from lumen.identity.presentation import UserRepositoryDep
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,

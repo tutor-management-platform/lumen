@@ -13,8 +13,8 @@ from lumen.core.errors import (
     StorageUnavailableError,
 )
 from lumen.core.storage import FileStorage, ObjectInfo
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId
 from lumen.workspace.application.attachments import (
     AttachFileCommand,

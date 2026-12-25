@@ -4,8 +4,7 @@ import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.finance.domain.ports import PaymentRepository
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
+from lumen.identity.domain.user import Role, User
 
 
 @pytest.fixture

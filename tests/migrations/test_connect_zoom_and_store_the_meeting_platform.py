@@ -2,9 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
+from lumen.identity.domain.user import Role, User
+from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 
 PREVIOUS_REVISION = "c4f8a1d2e9b7"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)

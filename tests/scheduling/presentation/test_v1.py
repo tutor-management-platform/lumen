@@ -7,12 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_engine
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
-from lumen.identity.application.provider_token import ProviderAccessToken
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.application.ports import ProviderAccessToken
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
+from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.api.dependencies import get_token_refreshers, get_token_revokers
+from lumen.identity.presentation.dependencies.integrations import (
+    get_token_refreshers,
+    get_token_revokers,
+)
 from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.presentation.dependencies import (

@@ -11,10 +11,9 @@ from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxRelay, SqlAlchemyOutbox
-from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.application.integrations import IntegrationPermissionsChanged
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
+from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
 from lumen.scheduling.presentation.outbox import outbox_handlers
 from lumen.shared.domain.mixins import utcnow

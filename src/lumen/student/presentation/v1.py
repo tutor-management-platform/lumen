@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Request, status
 from lumen.core.deps import PageRequestDep
 from lumen.core.ratelimit.decorators import limit
 from lumen.core.schemas.pagination import PageResponse
-from lumen.identity.presentation.api import CurrentStudentId, CurrentTutorId, user_rate_limit_key
+from lumen.identity.presentation import CurrentStudentId, CurrentTutorId, user_rate_limit_key
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId
 from lumen.student.domain.invitation import InvitationStatus
 from lumen.student.domain.student import StudentStatus

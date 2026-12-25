@@ -5,8 +5,8 @@ from fastapi import APIRouter, Query, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
-from lumen.identity.presentation.api import CurrentStudentId, CurrentTutorId
-from lumen.identity.presentation.api.dependencies import CurrentClaims
+from lumen.identity.presentation import CurrentStudentId, CurrentTutorId
+from lumen.identity.presentation.dependencies.guards import CurrentClaims
 from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,

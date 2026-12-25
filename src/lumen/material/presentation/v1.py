@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
-from lumen.identity.presentation.api import CurrentTutorId
+from lumen.identity.presentation import CurrentTutorId
 from lumen.material.presentation.dependencies import (
     CreateMaterialCategoryUseCaseDep,
     CreateMaterialUseCaseDep,

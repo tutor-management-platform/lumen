@@ -1,0 +1,164 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from lumen.core.errors import InvalidInputError, InvalidStateError
+from lumen.identity.domain.user import MAX_AVATAR_BYTES, TutorProfile, avatar_mime_type
+from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.value_objects import Money
+
+
+def test_an_oauth_user_has_no_password(make_user):
+    assert not make_user(password_hash=None).has_password
+
+
+class TestUpdateProfile:
+    def test_replaces_every_field_and_clears_the_optional_ones(self, make_user):
+        user = make_user()
+
+        user.update_profile("Ada King", "+48221234567", "Mathematician", ZoneInfo("UTC"), "pl")
+
+        assert (user.full_name, user.phone, user.bio, user.timezone, user.locale) == (
+            "Ada King",
+            "+48221234567",
+            "Mathematician",
+            ZoneInfo("UTC"),
+            "pl",
+        )
+
+        user.update_profile("Ada", None, None, ZoneInfo("Europe/Warsaw"), "en")
+
+        assert (user.phone, user.bio) == (None, None)
+
+    def test_touches_the_update_timestamp(self, make_user):
+        user = make_user()
+        user.updated_at = datetime.now(UTC) - timedelta(hours=1)
+
+        user.update_profile("Ada", None, None, ZoneInfo("Europe/Warsaw"), "en")
+
+        assert user.updated_at > user.created_at
+
+
+class TestChangePassword:
+    def test_replaces_the_hash_and_keeps_the_token_version(self, make_user):
+        user = make_user()
+
+        user.change_password("new-hash")
+
+        assert (user.password_hash, user.token_version) == ("new-hash", 0)
+
+
+class TestResetPassword:
+    def test_sets_the_password_and_bumps_the_token_version_on_every_reset(self, make_user):
+        user = make_user(password_hash=None)
+
+        user.reset_password("second-hash")
+        user.reset_password("third-hash")
+
+        assert (user.password_hash, user.token_version) == ("third-hash", 2)
+
+    def test_touches_the_update_timestamp(self, make_user):
+        user = make_user()
+        before = datetime.now(UTC) - timedelta(hours=1)
+        user.updated_at = before
+
+        user.reset_password("new-hash")
+
+        assert user.updated_at > before
+
+
+class TestRecordLogin:
+    def test_stores_the_moment_of_the_login(self, make_user):
+        user = make_user()
+
+        user.record_login()
+
+        assert user.last_login_at is not None
+        assert user.updated_at == user.last_login_at
+
+
+class TestDeactivate:
+    def test_marks_the_user_inactive(self, make_user):
+        user = make_user()
+
+        user.deactivate()
+
+        assert not user.is_active
+        assert user.deactivated_at is not None
+
+    def test_rejects_a_second_deactivation(self, make_user):
+        user = make_user()
+        user.deactivate()
+
+        with pytest.raises(InvalidStateError, match="already deactivated"):
+            user.deactivate()
+
+
+class TestReactivate:
+    def test_clears_the_deactivation(self, make_user):
+        user = make_user()
+        user.deactivate()
+
+        user.reactivate()
+
+        assert user.is_active
+        assert user.deactivated_at is None
+
+    def test_rejects_reactivating_an_active_user(self, make_user):
+        with pytest.raises(InvalidStateError, match="already active"):
+            make_user().reactivate()
+
+
+def test_users_compare_and_hash_by_id_only(make_user):
+    first = make_user()
+    second = make_user(email="other@lumen.io")
+    second.id = first.id
+
+    assert first == second
+    assert len({first, second}) == 1
+    assert first != make_user()
+    assert first != "not a user"
+
+
+class TestAvatarMimeType:
+    def test_normalises_case_and_parameters(self):
+        assert avatar_mime_type("Image/PNG; charset=binary", 1024) == "image/png"
+
+    def test_accepts_the_size_limit(self):
+        assert avatar_mime_type("image/jpeg", MAX_AVATAR_BYTES) == "image/jpeg"
+
+    @pytest.mark.parametrize(
+        ("content_type", "size_bytes"),
+        [("application/pdf", 1024), ("image/png", 0), ("image/png", MAX_AVATAR_BYTES + 1)],
+        ids=["not-an-image", "empty", "too-large"],
+    )
+    def test_rejects_anything_but_a_small_image(self, content_type, size_bytes):
+        with pytest.raises(InvalidInputError):
+            avatar_mime_type(content_type, size_bytes)
+
+
+def test_sets_and_clears_the_default_price():
+    profile = TutorProfile(user_id=UserId(uuid4()))
+
+    profile.update_pricing(Money(amount=Decimal("150.00"), currency="PLN"))
+
+    assert profile.default_lesson_price == Money(amount=Decimal("150.00"), currency="PLN")
+
+    profile.update_pricing(None)
+
+    assert profile.default_lesson_price is None
+
+
+def test_profiles_compare_and_hash_by_user():
+    user_id = UserId(uuid4())
+    first = TutorProfile(user_id=user_id)
+    second = TutorProfile(user_id=user_id)
+    second.update_pricing(Money(amount=Decimal("1.00"), currency="EUR"))
+
+    assert first == second
+    assert len({first, second}) == 1
+    assert first != TutorProfile(user_id=UserId(uuid4()))
+    assert first != "not a profile"

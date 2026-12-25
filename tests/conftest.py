@@ -24,7 +24,7 @@ from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.models import build_key
-from lumen.identity.infrastructure.security import password_hasher
+from lumen.identity.infrastructure import security
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
 from lumen.shared.domain.ids import UserId
@@ -66,11 +66,11 @@ def pytest_collection_modifyitems(items):
 @pytest.fixture(scope="session", autouse=True)
 def cheap_password_hashing() -> Iterator[None]:
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(password_hasher, "MEMORY_COST", 8)
-        patch.setattr(password_hasher, "TIME_COST", 1)
-        password_hasher._dummy_hash.cache_clear()
+        patch.setattr(security, "MEMORY_COST", 8)
+        patch.setattr(security, "TIME_COST", 1)
+        security._dummy_hash.cache_clear()
         yield
-    password_hasher._dummy_hash.cache_clear()
+    security._dummy_hash.cache_clear()
 
 
 @pytest.fixture(autouse=True)

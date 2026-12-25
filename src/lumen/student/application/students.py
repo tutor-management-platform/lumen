@@ -3,8 +3,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.student.domain.ports import TutorStudentRepository

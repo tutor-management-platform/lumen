@@ -1,9 +1,8 @@
 import pytest
 
 from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
+from lumen.identity.domain.user import Role, User
+from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.student.domain.student import TutorStudent
 from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository

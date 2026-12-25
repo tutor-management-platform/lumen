@@ -10,8 +10,8 @@ from lumen.core.errors import (
 )
 from lumen.core.outbox import Outbox
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.value_objects import Email
 from lumen.student.application.emails import issue_invitation_email

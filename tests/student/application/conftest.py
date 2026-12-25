@@ -6,9 +6,8 @@ import pytest
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import Outbox
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.domain.ports import UserRepository
+from lumen.identity.domain.user import Role, User
 from lumen.student.domain.invitation import StudentInvitation, hash_token
 from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
 

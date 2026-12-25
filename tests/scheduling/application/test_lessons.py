@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.identity.domain.entities import TutorProfile
+from lumen.identity.domain.user import TutorProfile
 from lumen.scheduling.application.lessons import (
     MAX_RANGE,
     ChangeLessonStatusCommand,

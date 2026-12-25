@@ -18,7 +18,7 @@ from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigu
 from lumen.finance.domain.payment import Payment, PaymentFilter
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
-from lumen.identity.presentation.api import CurrentUserUseCaseDep
+from lumen.identity.presentation import CurrentUserUseCaseDep
 from lumen.scheduling.presentation import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.student.presentation import StudentDetailUseCaseDep
