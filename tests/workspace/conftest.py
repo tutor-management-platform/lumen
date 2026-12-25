@@ -5,7 +5,7 @@ import pytest
 
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import UserId, WorkspaceId
-from lumen.student.domain.entities import TutorStudent
+from lumen.student.domain.student import TutorStudent
 from lumen.workspace.domain.entities import Workspace, WorkspaceMembership
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums.homework_status import HomeworkStatus

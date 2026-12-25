@@ -7,7 +7,7 @@ from lumen.core.errors import (
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
-from lumen.student.domain.interfaces.repositories import TutorStudentRepository
+from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.application.dto.workspace import WorkspaceMember
 from lumen.workspace.domain.entities import WorkspaceMembership
 from lumen.workspace.domain.interfaces.repositories import (

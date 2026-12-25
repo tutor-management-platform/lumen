@@ -8,8 +8,8 @@ from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserReposito
 from lumen.scheduling.domain.entities import AttendanceStatus, LessonAttendance
 from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonAttendanceRepository
 from lumen.shared.domain.ids import TutorStudentId
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
+from lumen.student.domain.student import TutorStudent
+from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 
 
 @pytest.fixture

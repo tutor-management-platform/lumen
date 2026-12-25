@@ -1,0 +1,274 @@
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+
+from lumen.core.errors import InvalidStateError, ResourceNotFoundError
+from lumen.core.schemas.pagination import PageRequest
+from lumen.shared.domain.ids import TutorStudentId, UserId
+from lumen.shared.domain.value_objects import Money
+from lumen.student.application.students import (
+    ActivateStudentUseCase,
+    ArchiveStudentUseCase,
+    GetStudentDetailUseCase,
+    GetStudentDirectoryUseCase,
+    GetTutorStudentIdsByStudentUseCase,
+    UpdateStudentCommand,
+    UpdateStudentUseCase,
+)
+from lumen.student.domain.student import StudentStatus
+
+PRICE = Money(amount=Decimal("120.00"), currency="PLN")
+
+
+@pytest.fixture
+def page() -> PageRequest:
+    return PageRequest(page=0, size=20)
+
+
+class TestGetStudentDirectory:
+    @pytest.fixture
+    def use_case(self, tutor_student_repo, user_repo) -> GetStudentDirectoryUseCase:
+        return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
+
+    async def test_pairs_each_entry_with_its_student(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, page
+    ):
+        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
+        tutor_student_repo.count_by_tutor.return_value = 1
+
+        result = await use_case(tutor_id, None, page)
+
+        assert len(result.content) == 1
+        assert result.content[0].entry == tutor_student
+        assert result.content[0].student.full_name == "John Doe"
+
+    async def test_passes_the_status_and_window_down_and_reports_the_repository_total(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
+        tutor_student_repo.count_by_tutor.return_value = 42
+
+        result = await use_case(tutor_id, StudentStatus.ARCHIVED, PageRequest(page=2, size=5))
+
+        tutor_student_repo.count_by_tutor.assert_awaited_once_with(tutor_id, StudentStatus.ARCHIVED)
+        tutor_student_repo.list_by_tutor.assert_awaited_once_with(
+            tutor_id, StudentStatus.ARCHIVED, 5, 10
+        )
+        assert result.total_elements == 42
+
+    async def test_skips_the_identity_lookup_when_empty(
+        self, use_case, tutor_student_repo, user_repo, tutor_id, page
+    ):
+        tutor_student_repo.list_by_tutor.return_value = []
+        tutor_student_repo.count_by_tutor.return_value = 0
+
+        result = await use_case(tutor_id, None, page)
+
+        assert result.content == []
+        user_repo.get_by_ids.assert_not_awaited()
+
+    async def test_drops_an_entry_whose_user_is_gone(
+        self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id, page
+    ):
+        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
+        tutor_student_repo.count_by_tutor.return_value = 1
+        user_repo.get_by_ids.return_value = []
+
+        result = await use_case(tutor_id, None, page)
+
+        assert result.content == []
+        assert result.total_elements == 1
+
+    async def test_looks_the_students_up_in_one_call(
+        self,
+        use_case,
+        tutor_student_repo,
+        user_repo,
+        tutor_student,
+        tutor_id,
+        other_student_id,
+        page,
+    ):
+        other = tutor_student.model_copy(update={"student_id": other_student_id})
+        tutor_student_repo.list_by_tutor.return_value = [tutor_student, other]
+        tutor_student_repo.count_by_tutor.return_value = 2
+
+        await use_case(tutor_id, None, page)
+
+        user_repo.get_by_ids.assert_awaited_once_with([tutor_student.student_id, other.student_id])
+
+
+class TestGetStudentDetail:
+    @pytest.fixture
+    def use_case(self, tutor_student_repo, user_repo) -> GetStudentDetailUseCase:
+        return GetStudentDetailUseCase(tutor_student_repo, user_repo)
+
+    @pytest.fixture
+    def tutor_student_repo(self, tutor_student_repo, tutor_student):
+        tutor_student_repo.get_by_id.return_value = tutor_student
+        return tutor_student_repo
+
+    async def test_returns_the_entry_with_its_student(self, use_case, tutor_student, tutor_id):
+        result = await use_case(tutor_id, tutor_student.id)
+
+        assert (result.entry, result.student.full_name) == (tutor_student, "John Doe")
+
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_entry_that_is_missing_or_foreign(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            tutor_student_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+
+    async def test_rejects_an_entry_whose_user_is_gone(
+        self, use_case, user_repo, tutor_student, tutor_id
+    ):
+        user_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError, match="User"):
+            await use_case(tutor_id, tutor_student.id)
+
+
+class TestUpdateStudent:
+    @pytest.fixture
+    def use_case(self, uow, tutor_student_repo) -> UpdateStudentUseCase:
+        return UpdateStudentUseCase(uow, tutor_student_repo)
+
+    @pytest.fixture
+    def tutor_student_repo(self, tutor_student_repo, tutor_student):
+        tutor_student_repo.get_by_id.return_value = tutor_student
+        return tutor_student_repo
+
+    async def test_writes_the_notes_and_price(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        command = UpdateStudentCommand(notes="Prefers evenings", custom_lesson_price=PRICE)
+
+        await use_case(tutor_id, tutor_student.id, command)
+
+        assert (tutor_student.notes, tutor_student.custom_lesson_price) == (
+            "Prefers evenings",
+            PRICE,
+        )
+        tutor_student_repo.update.assert_awaited_once_with(tutor_student)
+
+    async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
+        tutor_student.update(notes="Prefers evenings", custom_lesson_price=PRICE)
+
+        await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
+
+        assert (tutor_student.notes, tutor_student.custom_lesson_price) == (None, None)
+
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_entry_that_is_missing_or_foreign(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            tutor_student_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(
+                tutor_id if owner == "missing" else other_tutor_id,
+                tutor_student.id,
+                UpdateStudentCommand(),
+            )
+
+        tutor_student_repo.update.assert_not_awaited()
+
+
+class TestArchiveStudent:
+    @pytest.fixture
+    def use_case(self, uow, tutor_student_repo) -> ArchiveStudentUseCase:
+        return ArchiveStudentUseCase(uow, tutor_student_repo)
+
+    @pytest.fixture
+    def tutor_student_repo(self, tutor_student_repo, tutor_student):
+        tutor_student_repo.get_by_id.return_value = tutor_student
+        return tutor_student_repo
+
+    async def test_archives_an_active_entry(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        await use_case(tutor_id, tutor_student.id)
+
+        assert tutor_student.status is StudentStatus.ARCHIVED
+        tutor_student_repo.update.assert_awaited_once_with(tutor_student)
+
+    async def test_rejects_an_already_archived_entry(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        tutor_student.archive()
+
+        with pytest.raises(InvalidStateError):
+            await use_case(tutor_id, tutor_student.id)
+
+        tutor_student_repo.update.assert_not_awaited()
+
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_entry_that_is_missing_or_foreign(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            tutor_student_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+
+        tutor_student_repo.update.assert_not_awaited()
+
+
+class TestActivateStudent:
+    @pytest.fixture
+    def use_case(self, uow, tutor_student_repo) -> ActivateStudentUseCase:
+        return ActivateStudentUseCase(uow, tutor_student_repo)
+
+    @pytest.fixture
+    def tutor_student_repo(self, tutor_student_repo, tutor_student):
+        tutor_student.archive()
+        tutor_student_repo.get_by_id.return_value = tutor_student
+        return tutor_student_repo
+
+    async def test_activates_an_archived_entry(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        await use_case(tutor_id, tutor_student.id)
+
+        assert tutor_student.status is StudentStatus.ACTIVE
+        tutor_student_repo.update.assert_awaited_once_with(tutor_student)
+
+    async def test_rejects_an_already_active_entry(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
+        tutor_student.activate()
+
+        with pytest.raises(InvalidStateError):
+            await use_case(tutor_id, tutor_student.id)
+
+        tutor_student_repo.update.assert_not_awaited()
+
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_hides_an_entry_that_is_missing_or_foreign(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    ):
+        if owner == "missing":
+            tutor_student_repo.get_by_id.return_value = None
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+
+        tutor_student_repo.update.assert_not_awaited()
+
+
+async def test_returns_only_the_active_roster_entries(tutor_student_repo):
+    student_id = UserId(uuid4())
+    entry_id = TutorStudentId(uuid4())
+    tutor_student_repo.list_ids_by_student.return_value = [entry_id]
+
+    assert await GetTutorStudentIdsByStudentUseCase(tutor_student_repo)(student_id) == [entry_id]
+    tutor_student_repo.list_ids_by_student.assert_awaited_once_with(
+        student_id, StudentStatus.ACTIVE
+    )

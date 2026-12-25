@@ -7,7 +7,7 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId
-from lumen.student.domain.entities import TutorStudent
+from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.dto import WorkspaceCoMember
 from lumen.workspace.application.usecases import GetStudentWorkspaceUseCase
 from lumen.workspace.domain.entities import WorkspaceMembership

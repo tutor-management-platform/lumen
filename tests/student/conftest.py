@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.shared.domain.ids import UserId
-from lumen.student.domain.entities import TutorStudent
+from lumen.student.domain.student import TutorStudent
 
 
 @pytest.fixture

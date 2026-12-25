@@ -25,7 +25,7 @@ from lumen.shared.domain.ids import (
     UserId,
     WorkspaceId,
 )
-from lumen.student.presentation.api import (
+from lumen.student.presentation import (
     GetTutorStudentIdsByStudentUseCaseDep,
     TutorStudentRepositoryDep,
 )

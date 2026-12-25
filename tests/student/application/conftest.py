@@ -9,11 +9,8 @@ from lumen.core.outbox import Outbox
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.student.domain.entities import StudentInvitation, hash_token
-from lumen.student.domain.interfaces.repositories import (
-    StudentInvitationRepository,
-    TutorStudentRepository,
-)
+from lumen.student.domain.invitation import StudentInvitation, hash_token
+from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
 
 
 @pytest.fixture

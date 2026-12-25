@@ -5,8 +5,8 @@ from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
+from lumen.student.domain.student import TutorStudent
+from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 
 
 @pytest.fixture

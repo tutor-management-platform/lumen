@@ -7,7 +7,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.student.domain.interfaces.repositories import TutorStudentRepository
+from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.interfaces.repositories import (
     WorkspaceMaterialRepository,
     WorkspaceMembershipRepository,

@@ -5,7 +5,7 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.student.domain.entities import TutorStudent
+from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.usecases import AddStudentToWorkspaceUseCase
 
 
