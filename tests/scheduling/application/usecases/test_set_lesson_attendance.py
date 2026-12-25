@@ -3,9 +3,11 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.application.dto import SetLessonAttendanceCommand
-from lumen.scheduling.application.usecases import SetLessonAttendanceUseCase
-from lumen.scheduling.domain.entities import AttendanceStatus
+from lumen.scheduling.application.attendance import (
+    SetLessonAttendanceCommand,
+    SetLessonAttendanceUseCase,
+)
+from lumen.scheduling.domain.attendance import AttendanceStatus
 from lumen.shared.domain.ids import TutorStudentId
 
 ABSENT = SetLessonAttendanceCommand(status=AttendanceStatus.ABSENT, chargeable=True, notified=False)

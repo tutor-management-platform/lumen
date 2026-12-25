@@ -5,8 +5,8 @@ import pytest
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-from lumen.scheduling.domain.entities import Lesson
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
+from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import UserId
 from lumen.workspace.domain.entities import Workspace
 from lumen.workspace.infrastructure.db.repositories import SqlAlchemyWorkspaceRepository

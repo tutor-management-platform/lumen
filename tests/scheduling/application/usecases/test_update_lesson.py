@@ -5,9 +5,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.application.dto import UpdateLessonCommand
-from lumen.scheduling.application.usecases import UpdateLessonUseCase
-from lumen.scheduling.domain.entities import Lesson, MeetingPlatform
+from lumen.scheduling.application.lessons import UpdateLessonCommand, UpdateLessonUseCase
+from lumen.scheduling.domain.lesson import Lesson, MeetingPlatform
 from lumen.shared.domain.ids import LessonId
 from lumen.shared.domain.value_objects import Money
 

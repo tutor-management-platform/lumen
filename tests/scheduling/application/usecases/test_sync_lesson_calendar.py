@@ -4,15 +4,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.outbox import Outbox
-from lumen.scheduling.application.calendar import (
+from lumen.scheduling.application.calendar import SetUpCalendar, SyncLessonCalendarUseCase
+from lumen.scheduling.application.ports import (
     CalendarEvent,
     CalendarNotFoundError,
     CalendarProvider,
-    SetUpCalendar,
 )
-from lumen.scheduling.application.usecases import SyncLessonCalendarUseCase
-from lumen.scheduling.domain.entities import LessonStatus
-from lumen.scheduling.domain.interfaces.repositories import CalendarSyncRepository
+from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.domain.ports import CalendarSyncRepository
 
 ACCESS_TOKEN = "ya29.access"
 CALENDAR_ID = "lumen@group.calendar.google.com"

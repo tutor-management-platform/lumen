@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from lumen.scheduling.domain.entities import AttendanceStatus, LessonAttendance
+from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendance
 from lumen.shared.domain.ids import LessonId, TutorStudentId
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyCalendarSyncRepository
+from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarSyncRepository
 
 CALENDAR_ID = "lumen@group.calendar.google.com"
 NEW_CALENDAR_ID = "fresh@group.calendar.google.com"

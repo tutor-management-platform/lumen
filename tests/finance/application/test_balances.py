@@ -7,7 +7,7 @@ import pytest
 
 from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
 from lumen.finance.domain.balance import BalanceCalculator, MonthTotal, PaymentTotal
-from lumen.scheduling.application.dto import BillableLesson
+from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money

@@ -13,7 +13,7 @@ from lumen.finance.domain.balance import (
     MonthTotal,
     PaymentTotal,
 )
-from lumen.scheduling.application.dto import BillableLesson
+from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.entities import WorkspaceMembership

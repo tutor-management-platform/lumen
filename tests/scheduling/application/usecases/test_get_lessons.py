@@ -4,9 +4,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidInputError
-from lumen.scheduling.application.usecases import GetLessonsUseCase
-from lumen.scheduling.application.usecases.get_lessons import MAX_RANGE
-from lumen.scheduling.domain.entities import LessonStatus
+from lumen.scheduling.application.lessons import MAX_RANGE, GetLessonsUseCase
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.shared.domain.ids import WorkspaceId
 
 START = datetime(2026, 9, 1, tzinfo=UTC)

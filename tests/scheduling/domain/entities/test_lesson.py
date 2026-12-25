@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
 

@@ -13,9 +13,9 @@ from lumen.identity.domain.enums import OAuthProvider
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
 from lumen.identity.presentation.api.dependencies import get_token_refreshers, get_token_revokers
-from lumen.scheduling.application.meeting import Meeting
-from lumen.scheduling.domain.entities import MeetingPlatform
-from lumen.scheduling.presentation.api.dependencies import (
+from lumen.scheduling.application.ports import Meeting
+from lumen.scheduling.domain.lesson import MeetingPlatform
+from lumen.scheduling.presentation.dependencies import (
     get_google_meet_provider,
     get_zoom_meeting_provider,
 )

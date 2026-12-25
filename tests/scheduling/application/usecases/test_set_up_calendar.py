@@ -7,9 +7,9 @@ import pytest
 from lumen.core.outbox import Outbox
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
-from lumen.scheduling.application.calendar import CalendarProvider, SyncLessonCalendar
-from lumen.scheduling.application.usecases import SetUpCalendarUseCase
-from lumen.scheduling.domain.interfaces.repositories import CalendarSyncRepository
+from lumen.scheduling.application.calendar import SetUpCalendarUseCase, SyncLessonCalendar
+from lumen.scheduling.application.ports import CalendarProvider
+from lumen.scheduling.domain.ports import CalendarSyncRepository
 from lumen.shared.domain.ids import LessonId
 
 ACCESS_TOKEN = "ya29.access"

@@ -5,8 +5,10 @@ from sqlalchemy.exc import IntegrityError
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-from lumen.scheduling.domain.entities import AttendanceStatus, LessonAttendance
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonAttendanceRepository
+from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendance
+from lumen.scheduling.infrastructure.repositories.attendance import (
+    SqlAlchemyLessonAttendanceRepository,
+)
 from lumen.shared.domain.ids import TutorStudentId
 from lumen.student.domain.student import TutorStudent
 from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository

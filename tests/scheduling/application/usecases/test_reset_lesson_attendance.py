@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.application.usecases import ResetLessonAttendanceUseCase
+from lumen.scheduling.application.attendance import ResetLessonAttendanceUseCase
 from lumen.shared.domain.ids import TutorStudentId
 
 

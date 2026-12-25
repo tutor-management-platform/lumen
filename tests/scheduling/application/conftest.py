@@ -7,11 +7,8 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.dto.user import UserSummary
 from lumen.identity.domain.enums import Role
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.application.meeting import Meeting, MeetingProvider
-from lumen.scheduling.domain.interfaces.repositories import (
-    LessonAttendanceRepository,
-    LessonRepository,
-)
+from lumen.scheduling.application.ports import Meeting, MeetingProvider
+from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.workspace.application.dto import WorkspaceMember
 from lumen.workspace.application.usecases import GetWorkspaceUseCase

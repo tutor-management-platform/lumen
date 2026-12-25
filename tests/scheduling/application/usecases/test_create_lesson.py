@@ -6,9 +6,8 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.entities import TutorProfile
-from lumen.scheduling.application.dto import CreateLessonCommand
-from lumen.scheduling.application.usecases import CreateLessonUseCase
-from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
+from lumen.scheduling.application.lessons import CreateLessonCommand, CreateLessonUseCase
+from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
 from lumen.shared.domain.value_objects import Money
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)

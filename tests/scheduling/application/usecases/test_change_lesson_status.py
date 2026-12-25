@@ -1,9 +1,11 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.application.dto import ChangeLessonStatusCommand
-from lumen.scheduling.application.usecases import ChangeLessonStatusUseCase
-from lumen.scheduling.domain.entities import LessonStatus
+from lumen.scheduling.application.lessons import (
+    ChangeLessonStatusCommand,
+    ChangeLessonStatusUseCase,
+)
+from lumen.scheduling.domain.lesson import LessonStatus
 
 
 @pytest.fixture

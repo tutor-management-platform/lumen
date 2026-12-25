@@ -4,7 +4,7 @@ import pytest
 
 from lumen.core.outbox import Outbox
 from lumen.scheduling.application.calendar import LessonCalendarQueue, SyncLessonCalendar
-from lumen.scheduling.domain.interfaces.repositories import CalendarSyncRepository
+from lumen.scheduling.domain.ports import CalendarSyncRepository
 
 CALENDAR_ID = "lumen@group.calendar.google.com"
 

@@ -4,9 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.application.dto import BillableLesson
-from lumen.scheduling.application.usecases import GetBillableLessonsUseCase
-from lumen.scheduling.domain.entities import AttendanceStatus, LessonAttendance, LessonStatus
+from lumen.scheduling.application.billing import BillableLesson, GetBillableLessonsUseCase
+from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendance
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.shared.domain.ids import TutorStudentId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money

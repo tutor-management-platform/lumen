@@ -8,8 +8,8 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.errors import ResourceConflictError
-from lumen.scheduling.domain.entities import LessonStatus, MeetingPlatform
-from lumen.scheduling.infrastructure.db.repositories import SqlAlchemyLessonRepository
+from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
+from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money

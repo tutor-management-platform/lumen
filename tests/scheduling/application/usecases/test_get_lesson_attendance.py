@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.application.usecases import GetLessonAttendanceUseCase
-from lumen.scheduling.domain.entities import LessonAttendance
+from lumen.scheduling.application.attendance import GetLessonAttendanceUseCase
+from lumen.scheduling.domain.attendance import LessonAttendance
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ from lumen.finance.domain.payment import Payment, PaymentFilter
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.presentation.api import CurrentUserUseCaseDep
-from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
+from lumen.scheduling.presentation import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.student.presentation import StudentDetailUseCaseDep
 from lumen.workspace.presentation.api import MembershipHistoryUseCaseDep
