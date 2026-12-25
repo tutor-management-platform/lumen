@@ -1,5 +1,5 @@
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.material.application.usecases import GetMaterialsByIdsUseCase
+from lumen.material.application.materials import GetMaterialsByIdsUseCase
 from lumen.shared.domain.ids import HomeworkId
 from lumen.workspace.application.dto import HomeworkAttachmentEntry
 from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase

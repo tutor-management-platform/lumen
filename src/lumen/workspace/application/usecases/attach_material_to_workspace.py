@@ -4,8 +4,7 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.material.application.dto import MaterialSummary
-from lumen.material.application.usecases import GetMaterialUseCase
+from lumen.material.application.materials import GetMaterialUseCase, MaterialSummary
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
 from lumen.workspace.application.dto import WorkspaceMaterialEntry
 from lumen.workspace.domain.entities import WorkspaceMaterial

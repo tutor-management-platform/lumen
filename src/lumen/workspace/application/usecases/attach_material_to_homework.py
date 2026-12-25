@@ -1,6 +1,6 @@
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceAlreadyExistsError
-from lumen.material.application.usecases import GetMaterialUseCase
+from lumen.material.application.materials import GetMaterialUseCase
 from lumen.shared.domain.ids import HomeworkId, MaterialId, UserId
 from lumen.workspace.application.dto import HomeworkAttachmentEntry
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase

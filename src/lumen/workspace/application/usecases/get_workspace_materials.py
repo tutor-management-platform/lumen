@@ -1,7 +1,6 @@
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.material.application.dto import MaterialSummary
-from lumen.material.application.usecases import GetMaterialsByIdsUseCase
+from lumen.material.application.materials import GetMaterialsByIdsUseCase, MaterialSummary
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.application.dto import WorkspaceMaterialEntry
 from lumen.workspace.domain.interfaces.repositories import (
