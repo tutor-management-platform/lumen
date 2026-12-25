@@ -26,7 +26,7 @@ New code goes into the topic file of its layer; a file becomes a package only wh
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
-Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`.
+Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`. A paged list is one repository method that returns `Page[T]` through `core.db.pagination.fetch_page` with a unique last sort key; only `presentation` builds `PageResponse`.
 
 Tenant isolation: a use case that takes an id from the client loads the resource with the repository's `get_for_tutor(tutor_id, id)` or `get_for_student(tutor_student_ids, id)`. The owner is a condition of the query, and no row raises `ResourceNotFoundError`, so a foreign id is indistinguishable from a missing one. No use case compares `tutor_id` after loading. `get_by_id` is only for ids that do not come from a client, such as an outbox message.
 
