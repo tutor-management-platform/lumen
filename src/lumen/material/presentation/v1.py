@@ -52,9 +52,9 @@ async def get_materials(
 ) -> PageResponse[MaterialSummaryResponse]:
     page = await use_case(tutor_id, category_id, page_request)
     return PageResponse.of(
-        [MaterialSummaryResponse.model_validate(item) for item in page.content],
+        [MaterialSummaryResponse.model_validate(item) for item in page.items],
         page_request,
-        page.total_elements,
+        page.total,
     )
 
 

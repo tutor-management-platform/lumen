@@ -5,6 +5,7 @@ from typing import Protocol
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import Payment, PaymentFilter
 from lumen.shared.domain.ids import PaymentId, UserId
+from lumen.shared.pagination import Page, PageRequest
 
 
 class PaymentRepository(Protocol):
@@ -12,18 +13,15 @@ class PaymentRepository(Protocol):
     async def create(self, payment: Payment) -> None: ...
 
     @abstractmethod
-    async def get_by_id(self, payment_id: PaymentId) -> Payment | None: ...
+    async def get_for_tutor(self, tutor_id: UserId, payment_id: PaymentId) -> Payment: ...
 
     @abstractmethod
     async def delete(self, payment_id: PaymentId) -> None: ...
 
     @abstractmethod
-    async def list_by_tutor(
-        self, tutor_id: UserId, payment_filter: PaymentFilter, limit: int, offset: int
-    ) -> list[Payment]: ...
-
-    @abstractmethod
-    async def count_by_tutor(self, tutor_id: UserId, payment_filter: PaymentFilter) -> int: ...
+    async def list_for_tutor(
+        self, tutor_id: UserId, payment_filter: PaymentFilter, page: PageRequest
+    ) -> Page[Payment]: ...
 
     @abstractmethod
     async def totals_by_student(self, tutor_id: UserId) -> list[PaymentTotal]: ...

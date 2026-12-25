@@ -5,11 +5,11 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import PageRequest
 from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.workspaces import (
     ActivateWorkspaceUseCase,

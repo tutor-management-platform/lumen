@@ -1,16 +1,19 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import ColumnElement, Date, delete, func, insert, select
+from sqlalchemy import Date, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.pagination import fetch_page
+from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.models import PaymentModel
 from lumen.shared.domain.ids import PaymentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 
 
 class PaymentMapper(BaseMapper[Payment, PaymentModel]):
@@ -40,19 +43,6 @@ class PaymentMapper(BaseMapper[Payment, PaymentModel]):
 payment_mapper = PaymentMapper()
 
 
-def _filters(tutor_id: UserId, payment_filter: PaymentFilter) -> list[ColumnElement[bool]]:
-    filters: list[ColumnElement[bool]] = [PaymentModel.tutor_id == tutor_id]
-    if payment_filter.tutor_student_id is not None:
-        filters.append(PaymentModel.tutor_student_id == payment_filter.tutor_student_id)
-    if payment_filter.start is not None:
-        filters.append(PaymentModel.paid_on >= payment_filter.start)
-    if payment_filter.end is not None:
-        filters.append(PaymentModel.paid_on <= payment_filter.end)
-    if payment_filter.method is not None:
-        filters.append(PaymentModel.method == payment_filter.method.value)
-    return filters
-
-
 class SqlAlchemyPaymentRepository(PaymentRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -60,39 +50,35 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
     async def create(self, payment: Payment) -> None:
         await self.session.execute(insert(PaymentModel).values(**payment_mapper.to_dict(payment)))
 
-    async def get_by_id(self, payment_id: PaymentId) -> Payment | None:
-        model = await self.session.get(PaymentModel, payment_id)
-        return payment_mapper.to_domain(model) if model else None
+    async def get_for_tutor(self, tutor_id: UserId, payment_id: PaymentId) -> Payment:
+        model = await self.session.scalar(
+            select(PaymentModel).where(
+                PaymentModel.id == payment_id, PaymentModel.tutor_id == tutor_id
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Payment", payment_id)
+        return payment_mapper.to_domain(model)
 
     async def delete(self, payment_id: PaymentId) -> None:
         await self.session.execute(delete(PaymentModel).where(PaymentModel.id == payment_id))
 
-    async def list_by_tutor(
-        self, tutor_id: UserId, payment_filter: PaymentFilter, limit: int, offset: int
-    ) -> list[Payment]:
-        models = (
-            (
-                await self.session.execute(
-                    select(PaymentModel)
-                    .where(*_filters(tutor_id, payment_filter))
-                    .order_by(PaymentModel.paid_on.desc(), PaymentModel.created_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
-            )
-            .scalars()
-            .all()
+    async def list_for_tutor(
+        self, tutor_id: UserId, payment_filter: PaymentFilter, page: PageRequest
+    ) -> Page[Payment]:
+        query = select(PaymentModel).where(PaymentModel.tutor_id == tutor_id)
+        if payment_filter.tutor_student_id is not None:
+            query = query.where(PaymentModel.tutor_student_id == payment_filter.tutor_student_id)
+        if payment_filter.start is not None:
+            query = query.where(PaymentModel.paid_on >= payment_filter.start)
+        if payment_filter.end is not None:
+            query = query.where(PaymentModel.paid_on <= payment_filter.end)
+        if payment_filter.method is not None:
+            query = query.where(PaymentModel.method == payment_filter.method.value)
+        query = query.order_by(
+            PaymentModel.paid_on.desc(), PaymentModel.created_at.desc(), PaymentModel.id.desc()
         )
-        return [payment_mapper.to_domain(model) for model in models]
-
-    async def count_by_tutor(self, tutor_id: UserId, payment_filter: PaymentFilter) -> int:
-        return (
-            await self.session.execute(
-                select(func.count())
-                .select_from(PaymentModel)
-                .where(*_filters(tutor_id, payment_filter))
-            )
-        ).scalar_one()
+        return await fetch_page(self.session, query, page, payment_mapper.to_domain)
 
     async def totals_by_student(self, tutor_id: UserId) -> list[PaymentTotal]:
         rows = await self.session.execute(

@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
 from lumen.finance.application.payments import (
@@ -21,6 +20,7 @@ from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepositor
 from lumen.identity.presentation import CurrentUserUseCaseDep
 from lumen.scheduling.presentation import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.presentation import StudentDetailUseCaseDep
 from lumen.workspace.presentation import MembershipHistoryUseCaseDep
 
@@ -55,7 +55,7 @@ def get_payments_use_case(payment_repo: PaymentRepositoryDep) -> GetPaymentsUseC
 
 
 GetPaymentsUseCaseDep = Annotated[
-    UseCase[[UserId, PaymentFilter, PageRequest], PageResponse[Payment]],
+    UseCase[[UserId, PaymentFilter, PageRequest], Page[Payment]],
     Depends(get_payments_use_case),
 ]
 

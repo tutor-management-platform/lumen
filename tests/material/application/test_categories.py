@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
@@ -13,7 +11,6 @@ from lumen.material.application.categories import (
     UpdateMaterialCategoryUseCase,
 )
 from lumen.material.domain.category import MaterialCategoryColor
-from lumen.shared.domain.ids import MaterialCategoryId
 
 
 class TestCreateMaterialCategory:
@@ -51,18 +48,11 @@ class TestGetMaterialCategory:
     def use_case(self, category_repo) -> GetMaterialCategoryUseCase:
         return GetMaterialCategoryUseCase(category_repo)
 
-    async def test_returns_the_category(self, use_case, tutor_id, category):
+    async def test_asks_the_repository_for_the_tutors_category(
+        self, use_case, category_repo, tutor_id, category
+    ):
         assert await use_case(tutor_id, category.id) == category
-
-    async def test_rejects_an_unknown_category(self, use_case, category_repo, tutor_id):
-        category_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, MaterialCategoryId(uuid4()))
-
-    async def test_rejects_another_tutors_category(self, use_case, other_tutor_id, category):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, category.id)
+        category_repo.get_for_tutor.assert_awaited_once_with(tutor_id, category.id)
 
 
 class TestGetMaterialCategories:
@@ -73,10 +63,10 @@ class TestGetMaterialCategories:
     async def test_returns_the_categories_of_the_tutor(
         self, use_case, category_repo, tutor_id, category
     ):
-        category_repo.list_by_tutor.return_value = [category]
+        category_repo.list_for_tutor.return_value = [category]
 
         assert await use_case(tutor_id) == [category]
-        category_repo.list_by_tutor.assert_awaited_once_with(tutor_id)
+        category_repo.list_for_tutor.assert_awaited_once_with(tutor_id)
 
 
 class TestUpdateMaterialCategory:
@@ -128,7 +118,7 @@ class TestUpdateMaterialCategory:
     async def test_keeps_the_colour_a_rename_leaves_out(
         self, use_case, category_repo, tutor_id, category
     ):
-        category_repo.get_by_id.return_value = category.model_copy(
+        category_repo.get_for_tutor.return_value = category.model_copy(
             update={"color": MaterialCategoryColor.AMBER}
         )
 
@@ -138,15 +128,18 @@ class TestUpdateMaterialCategory:
 
         assert updated.color is MaterialCategoryColor.AMBER
 
-    async def test_rejects_another_tutors_category(
-        self, use_case, category_repo, other_tutor_id, category
+    async def test_writes_nothing_when_the_tutor_has_no_such_category(
+        self, use_case, category_repo, uow, tutor_id, category
     ):
+        category_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "Material category", category.id
+        )
+
         with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                other_tutor_id, category.id, UpdateMaterialCategoryCommand(name="Vocabulary")
-            )
+            await use_case(tutor_id, category.id, UpdateMaterialCategoryCommand(name="Vocabulary"))
 
         category_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestDeleteMaterialCategory:
@@ -160,10 +153,15 @@ class TestDeleteMaterialCategory:
         category_repo.delete.assert_awaited_once_with(category.id)
         uow.commit.assert_awaited_once()
 
-    async def test_rejects_another_tutors_category(
-        self, use_case, category_repo, other_tutor_id, category
+    async def test_removes_nothing_when_the_tutor_has_no_such_category(
+        self, use_case, category_repo, uow, tutor_id, category
     ):
+        category_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "Material category", category.id
+        )
+
         with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, category.id)
+            await use_case(tutor_id, category.id)
 
         category_repo.delete.assert_not_awaited()
+        uow.commit.assert_not_awaited()

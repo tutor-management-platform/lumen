@@ -3,8 +3,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.errors import InvalidInputError
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
@@ -12,6 +11,7 @@ from lumen.identity.domain.user import User
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import StudentEntry
 
 
@@ -56,16 +56,12 @@ class GetPaymentsUseCase:
 
     async def __call__(
         self, tutor_id: UserId, payment_filter: PaymentFilter, page_request: PageRequest
-    ) -> PageResponse[Payment]:
+    ) -> Page[Payment]:
         start, end = payment_filter.start, payment_filter.end
         if start is not None and end is not None and start > end:
             raise InvalidInputError("Range start must not be after its end")
 
-        total = await self.payment_repo.count_by_tutor(tutor_id, payment_filter)
-        payments = await self.payment_repo.list_by_tutor(
-            tutor_id, payment_filter, page_request.limit, page_request.offset
-        )
-        return PageResponse.of(payments, page_request, total)
+        return await self.payment_repo.list_for_tutor(tutor_id, payment_filter, page_request)
 
 
 class DeletePaymentUseCase:
@@ -74,9 +70,6 @@ class DeletePaymentUseCase:
         self.payment_repo = payment_repo
 
     async def __call__(self, tutor_id: UserId, payment_id: PaymentId) -> None:
-        payment = await self.payment_repo.get_by_id(payment_id)
-        if payment is None or payment.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Payment", payment_id)
-
+        await self.payment_repo.get_for_tutor(tutor_id, payment_id)
         await self.payment_repo.delete(payment_id)
         await self.uow.commit()

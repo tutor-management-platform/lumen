@@ -4,8 +4,9 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, WorkspaceId
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.ports import (

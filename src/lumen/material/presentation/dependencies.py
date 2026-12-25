@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.material.application.categories import (
@@ -37,6 +36,7 @@ from lumen.material.infrastructure.repositories import (
     SqlAlchemyMaterialRepository,
 )
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.pagination import Page, PageRequest
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -81,7 +81,7 @@ def get_materials_use_case(material_repo: MaterialRepositoryDep) -> GetMaterials
 
 
 GetMaterialsUseCaseDep = Annotated[
-    UseCase[[UserId, MaterialCategoryId | None, PageRequest], PageResponse[Material]],
+    UseCase[[UserId, MaterialCategoryId | None, PageRequest], Page[Material]],
     Depends(get_materials_use_case),
 ]
 

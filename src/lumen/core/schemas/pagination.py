@@ -1,38 +1,10 @@
 from math import ceil
 
-from pydantic import BaseModel, ConfigDict, field_validator
-
 from lumen.core.schemas.base import BaseSchema
+from lumen.shared.pagination import PageRequest
 
 DEFAULT_SIZE = 20
 MAX_SIZE = 100
-
-
-class PageRequest(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    page: int = 0
-    size: int = DEFAULT_SIZE
-
-    @field_validator("page")
-    @classmethod
-    def _clamp_page(cls, value: int) -> int:
-        return max(value, 0)
-
-    @field_validator("size")
-    @classmethod
-    def _clamp_size(cls, value: int) -> int:
-        if value < 1:
-            return DEFAULT_SIZE
-        return min(value, MAX_SIZE)
-
-    @property
-    def limit(self) -> int:
-        return self.size
-
-    @property
-    def offset(self) -> int:
-        return self.page * self.size
 
 
 class PageResponse[T](BaseSchema):

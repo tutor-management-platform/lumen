@@ -4,9 +4,9 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import (
     ActivateStudentUseCase,
     ArchiveStudentUseCase,
@@ -34,51 +34,46 @@ class TestGetStudentDirectory:
     async def test_pairs_each_entry_with_its_student(
         self, use_case, tutor_student_repo, tutor_student, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 1
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=1)
 
         result = await use_case(tutor_id, None, page)
 
-        assert len(result.content) == 1
-        assert result.content[0].entry == tutor_student
-        assert result.content[0].student.full_name == "John Doe"
+        assert len(result.items) == 1
+        assert result.items[0].entry == tutor_student
+        assert result.items[0].student.full_name == "John Doe"
 
     async def test_passes_the_status_and_window_down_and_reports_the_repository_total(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 42
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=42)
+        page_request = PageRequest(page=2, size=5)
 
-        result = await use_case(tutor_id, StudentStatus.ARCHIVED, PageRequest(page=2, size=5))
+        result = await use_case(tutor_id, StudentStatus.ARCHIVED, page_request)
 
-        tutor_student_repo.count_by_tutor.assert_awaited_once_with(tutor_id, StudentStatus.ARCHIVED)
-        tutor_student_repo.list_by_tutor.assert_awaited_once_with(
-            tutor_id, StudentStatus.ARCHIVED, 5, 10
+        tutor_student_repo.list_for_tutor.assert_awaited_once_with(
+            tutor_id, StudentStatus.ARCHIVED, page_request
         )
-        assert result.total_elements == 42
+        assert result.total == 42
 
     async def test_skips_the_identity_lookup_when_empty(
         self, use_case, tutor_student_repo, user_repo, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = []
-        tutor_student_repo.count_by_tutor.return_value = 0
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[], total=3)
 
         result = await use_case(tutor_id, None, page)
 
-        assert result.content == []
+        assert result == Page(items=[], total=3)
         user_repo.get_by_ids.assert_not_awaited()
 
     async def test_drops_an_entry_whose_user_is_gone(
         self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 1
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=1)
         user_repo.get_by_ids.return_value = []
 
         result = await use_case(tutor_id, None, page)
 
-        assert result.content == []
-        assert result.total_elements == 1
+        assert result == Page(items=[], total=1)
 
     async def test_looks_the_students_up_in_one_call(
         self,
@@ -91,8 +86,7 @@ class TestGetStudentDirectory:
         page,
     ):
         other = tutor_student.model_copy(update={"student_id": other_student_id})
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student, other]
-        tutor_student_repo.count_by_tutor.return_value = 2
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student, other], total=2)
 
         await use_case(tutor_id, None, page)
 
@@ -106,23 +100,28 @@ class TestGetStudentDetail:
 
     @pytest.fixture
     def tutor_student_repo(self, tutor_student_repo, tutor_student):
-        tutor_student_repo.get_by_id.return_value = tutor_student
+        tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
-    async def test_returns_the_entry_with_its_student(self, use_case, tutor_student, tutor_id):
+    async def test_returns_the_entry_with_its_student(
+        self, use_case, tutor_student_repo, tutor_student, tutor_id
+    ):
         result = await use_case(tutor_id, tutor_student.id)
 
         assert (result.entry, result.student.full_name) == (tutor_student, "John Doe")
+        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_an_entry_that_is_missing_or_foreign(
-        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    async def test_rejects_an_entry_the_tutor_does_not_have(
+        self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id
     ):
-        if owner == "missing":
-            tutor_student_repo.get_by_id.return_value = None
+        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "TutorStudent", tutor_student.id
+        )
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+            await use_case(tutor_id, tutor_student.id)
+
+        user_repo.get_by_id.assert_not_awaited()
 
     async def test_rejects_an_entry_whose_user_is_gone(
         self, use_case, user_repo, tutor_student, tutor_id
@@ -140,7 +139,7 @@ class TestUpdateStudent:
 
     @pytest.fixture
     def tutor_student_repo(self, tutor_student_repo, tutor_student):
-        tutor_student_repo.get_by_id.return_value = tutor_student
+        tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
     async def test_writes_the_notes_and_price(
@@ -154,6 +153,7 @@ class TestUpdateStudent:
             "Prefers evenings",
             PRICE,
         )
+        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
@@ -163,21 +163,18 @@ class TestUpdateStudent:
 
         assert (tutor_student.notes, tutor_student.custom_lesson_price) == (None, None)
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_an_entry_that_is_missing_or_foreign(
-        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    async def test_writes_nothing_when_the_tutor_has_no_such_entry(
+        self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
-        if owner == "missing":
-            tutor_student_repo.get_by_id.return_value = None
+        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "TutorStudent", tutor_student.id
+        )
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(
-                tutor_id if owner == "missing" else other_tutor_id,
-                tutor_student.id,
-                UpdateStudentCommand(),
-            )
+            await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
 
         tutor_student_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestArchiveStudent:
@@ -187,7 +184,7 @@ class TestArchiveStudent:
 
     @pytest.fixture
     def tutor_student_repo(self, tutor_student_repo, tutor_student):
-        tutor_student_repo.get_by_id.return_value = tutor_student
+        tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
     async def test_archives_an_active_entry(
@@ -196,6 +193,7 @@ class TestArchiveStudent:
         await use_case(tutor_id, tutor_student.id)
 
         assert tutor_student.status is StudentStatus.ARCHIVED
+        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_rejects_an_already_archived_entry(
@@ -208,17 +206,18 @@ class TestArchiveStudent:
 
         tutor_student_repo.update.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_an_entry_that_is_missing_or_foreign(
-        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    async def test_writes_nothing_when_the_tutor_has_no_such_entry(
+        self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
-        if owner == "missing":
-            tutor_student_repo.get_by_id.return_value = None
+        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "TutorStudent", tutor_student.id
+        )
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+            await use_case(tutor_id, tutor_student.id)
 
         tutor_student_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestActivateStudent:
@@ -229,7 +228,7 @@ class TestActivateStudent:
     @pytest.fixture
     def tutor_student_repo(self, tutor_student_repo, tutor_student):
         tutor_student.archive()
-        tutor_student_repo.get_by_id.return_value = tutor_student
+        tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
     async def test_activates_an_archived_entry(
@@ -238,6 +237,7 @@ class TestActivateStudent:
         await use_case(tutor_id, tutor_student.id)
 
         assert tutor_student.status is StudentStatus.ACTIVE
+        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
     async def test_rejects_an_already_active_entry(
@@ -250,17 +250,18 @@ class TestActivateStudent:
 
         tutor_student_repo.update.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_an_entry_that_is_missing_or_foreign(
-        self, use_case, tutor_student_repo, tutor_student, tutor_id, other_tutor_id, owner
+    async def test_writes_nothing_when_the_tutor_has_no_such_entry(
+        self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
-        if owner == "missing":
-            tutor_student_repo.get_by_id.return_value = None
+        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
+            "TutorStudent", tutor_student.id
+        )
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id if owner == "missing" else other_tutor_id, tutor_student.id)
+            await use_case(tutor_id, tutor_student.id)
 
         tutor_student_repo.update.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 async def test_returns_only_the_active_roster_entries(tutor_student_repo):

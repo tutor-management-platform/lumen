@@ -1,19 +1,23 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 
 EVERYTHING = PaymentFilter()
+FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 class TestCreate:
-    async def test_round_trips_every_field(self, payments, make_payment):
+    async def test_round_trips_every_field(self, payments, make_payment, tutor_id):
         payment = make_payment(
             amount=Money(amount=Decimal("123.45"), currency="EUR"),
             method=PaymentMethod.CARD,
@@ -22,12 +26,8 @@ class TestCreate:
 
         await payments.create(payment)
 
-        stored = await payments.get_by_id(payment.id)
-        assert stored is not None
+        stored = await payments.get_for_tutor(tutor_id, payment.id)
         assert stored.model_dump() == payment.model_dump()
-
-    async def test_answers_none_for_an_unknown_id(self, payments, payment):
-        assert await payments.get_by_id(payment.id) is None
 
     async def test_rejects_an_unknown_method(self, payments, payment, session):
         await payments.create(payment)
@@ -38,6 +38,26 @@ class TestCreate:
             )
 
 
+class TestGetForTutor:
+    async def test_finds_the_requested_payment(self, payments, make_payment, tutor_id):
+        requested, other = make_payment(), make_payment()
+        for payment in (other, requested):
+            await payments.create(payment)
+
+        assert await payments.get_for_tutor(tutor_id, requested.id) == requested
+
+    async def test_answers_the_same_for_a_missing_and_a_foreign_payment(
+        self, payments, payment, other_tutor_id
+    ):
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await payments.get_for_tutor(other_tutor_id, payment.id)
+        await payments.create(payment)
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await payments.get_for_tutor(other_tutor_id, payment.id)
+
+        assert str(missing.value) == str(foreign.value) == f"Payment not found: {payment.id}"
+
+
 class TestDelete:
     async def test_removes_only_that_payment(self, payments, make_payment, tutor_id):
         kept, removed = make_payment(), make_payment()
@@ -46,60 +66,79 @@ class TestDelete:
 
         await payments.delete(removed.id)
 
-        assert await payments.list_by_tutor(tutor_id, EVERYTHING, 10, 0) == [kept]
+        page = await payments.list_for_tutor(tutor_id, EVERYTHING, FIRST_PAGE)
+        assert page == Page(items=[kept], total=1)
 
 
-class TestListByTutor:
+class TestListForTutor:
     async def test_lists_the_newest_payment_first(self, payments, make_payment, tutor_id):
-        older = make_payment(paid_on=date(2026, 11, 1))
-        newer = make_payment(paid_on=date(2026, 11, 9))
-        await payments.create(older)
-        await payments.create(newer)
+        now = utcnow()
+        recorded_last = make_payment(created_at=now)
+        recorded_first = make_payment(created_at=now - timedelta(hours=1))
+        paid_earlier = make_payment(paid_on=date(2026, 11, 1), created_at=now)
+        for payment in (recorded_first, paid_earlier, recorded_last):
+            await payments.create(payment)
 
-        assert await payments.list_by_tutor(tutor_id, EVERYTHING, 10, 0) == [newer, older]
+        page = await payments.list_for_tutor(tutor_id, EVERYTHING, FIRST_PAGE)
 
-    async def test_skips_the_payments_of_another_tutor(
-        self, payments, make_payment, other_tutor_id, stored_roster_entries
+        assert page == Page(items=[recorded_last, recorded_first, paid_earlier], total=3)
+
+    async def test_leaves_out_the_payments_of_another_tutor(
+        self, payments, payment, make_payment, tutor_id, other_tutor_id, stored_roster_entries
     ):
         foreign = make_payment(
             tutor_id=other_tutor_id,
             tutor_student_id=await stored_roster_entries("mia@lumen.io", other_tutor_id),
         )
-        await payments.create(foreign)
+        for stored in (payment, foreign):
+            await payments.create(stored)
 
-        assert await payments.list_by_tutor(foreign.tutor_id, EVERYTHING, 10, 0) == [foreign]
-        assert await payments.count_by_tutor(foreign.tutor_id, EVERYTHING) == 1
+        page = await payments.list_for_tutor(tutor_id, EVERYTHING, FIRST_PAGE)
+
+        assert page == Page(items=[payment], total=1)
 
     async def test_filters_by_student_range_and_method(
         self, payments, make_payment, tutor_id, stored_roster_entries
     ):
         other_entry = await stored_roster_entries("mia@lumen.io")
-        match = make_payment(paid_on=date(2026, 11, 10), method=PaymentMethod.CARD)
+        day = date(2026, 11, 10)
+        match = make_payment(paid_on=day, method=PaymentMethod.CARD)
         for payment in (
             match,
             make_payment(paid_on=date(2026, 10, 31), method=PaymentMethod.CARD),
-            make_payment(paid_on=date(2026, 11, 10), method=PaymentMethod.CASH),
-            make_payment(tutor_student_id=other_entry, method=PaymentMethod.CARD),
+            make_payment(paid_on=date(2026, 11, 11), method=PaymentMethod.CARD),
+            make_payment(paid_on=day, method=PaymentMethod.CASH),
+            make_payment(paid_on=day, method=PaymentMethod.CARD, tutor_student_id=other_entry),
         ):
             await payments.create(payment)
         payment_filter = PaymentFilter(
             tutor_student_id=match.tutor_student_id,
             start=date(2026, 11, 1),
-            end=date(2026, 11, 10),
+            end=day,
             method=PaymentMethod.CARD,
         )
 
-        assert await payments.list_by_tutor(tutor_id, payment_filter, 10, 0) == [match]
-        assert await payments.count_by_tutor(tutor_id, payment_filter) == 1
+        page = await payments.list_for_tutor(tutor_id, payment_filter, FIRST_PAGE)
 
-    async def test_pages_through_the_payments(self, payments, make_payment, tutor_id):
-        for day in (1, 2, 3):
-            await payments.create(make_payment(paid_on=date(2026, 11, day)))
+        assert page == Page(items=[match], total=1)
 
-        page = await payments.list_by_tutor(tutor_id, EVERYTHING, 2, 2)
+    async def test_pages_through_payments_recorded_at_the_same_moment(
+        self, payments, make_payment, tutor_id
+    ):
+        now = utcnow()
+        stored = [make_payment(created_at=now) for _ in range(5)]
+        for payment in stored[::2] + stored[1::2]:
+            await payments.create(payment)
 
-        assert [payment.paid_on for payment in page] == [date(2026, 11, 1)]
-        assert await payments.count_by_tutor(tutor_id, EVERYTHING) == 3
+        pages = [
+            await payments.list_for_tutor(tutor_id, EVERYTHING, PageRequest(page=number, size=2))
+            for number in range(3)
+        ]
+
+        assert [item.id for page in pages for item in page.items] == sorted(
+            (payment.id for payment in stored), reverse=True
+        )
+        assert [page.total for page in pages] == [5, 5, 5]
 
 
 class TestTotalsByStudent:
@@ -182,4 +221,5 @@ class TestCascade:
             sa.text("DELETE FROM tutor_student WHERE id = :id"), {"id": payment.tutor_student_id}
         )
 
-        assert await payments.list_by_tutor(tutor_id, EVERYTHING, 10, 0) == []
+        page = await payments.list_for_tutor(tutor_id, EVERYTHING, FIRST_PAGE)
+        assert page == Page(items=[], total=0)

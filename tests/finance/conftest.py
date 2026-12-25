@@ -15,11 +15,6 @@ def tutor_id() -> UserId:
 
 
 @pytest.fixture
-def other_tutor_id() -> UserId:
-    return UserId(uuid4())
-
-
-@pytest.fixture
 def tutor_student_id() -> TutorStudentId:
     return TutorStudentId(uuid4())
 

@@ -4,12 +4,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.core.usecase import UseCase
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.pagination import Page, PageRequest
 
 
 class CreateMaterialCommand(BaseModel):
@@ -99,11 +99,7 @@ class GetMaterialUseCase:
         self.material_repo = material_repo
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> Material:
-        material = await self.material_repo.get_by_id(material_id)
-        if material is None or material.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Material", material_id)
-
-        return material
+        return await self.material_repo.get_for_tutor(tutor_id, material_id)
 
 
 class GetMaterialsUseCase:
@@ -115,12 +111,8 @@ class GetMaterialsUseCase:
         tutor_id: UserId,
         category_id: MaterialCategoryId | None,
         page_request: PageRequest,
-    ) -> PageResponse[Material]:
-        total = await self.material_repo.count_by_tutor(tutor_id, category_id)
-        materials = await self.material_repo.list_by_tutor(
-            tutor_id, category_id, page_request.limit, page_request.offset
-        )
-        return PageResponse.of(materials, page_request, total)
+    ) -> Page[Material]:
+        return await self.material_repo.list_for_tutor(tutor_id, category_id, page_request)
 
 
 class GetMaterialsByIdsUseCase:
