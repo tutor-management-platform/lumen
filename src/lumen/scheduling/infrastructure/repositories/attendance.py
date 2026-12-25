@@ -66,7 +66,7 @@ class SqlAlchemyLessonAttendanceRepository(LessonAttendanceRepository):
         )
         return [lesson_attendance_mapper.to_domain(model) for model in models]
 
-    async def list_uncharged_by_tutor(self, tutor_id: UserId) -> list[LessonAttendance]:
+    async def list_uncharged_for_tutor(self, tutor_id: UserId) -> list[LessonAttendance]:
         models = (
             (
                 await self.session.execute(
