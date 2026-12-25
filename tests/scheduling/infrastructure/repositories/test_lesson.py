@@ -14,7 +14,7 @@ from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 
-from .conftest import SCHEDULED_START
+from ..conftest import SCHEDULED_START
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 DAY_START = SCHEDULED_START - timedelta(hours=17)
