@@ -13,7 +13,11 @@ from lumen.core.storage import FileStorage
 from lumen.core.usecase import UseCase
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.ports import PasswordHasher, TokenService
-from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
+from lumen.identity.domain.exceptions import (
+    IncorrectPasswordError,
+    PasswordlessAccountError,
+    UserDeactivatedError,
+)
 from lumen.identity.domain.ports import TutorProfileRepository, UserRepository
 from lumen.identity.domain.user import Role, TutorProfile, User
 from lumen.shared.domain.ids import UserId
@@ -170,6 +174,9 @@ class ChangePasswordUseCase:
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ResourceNotFoundError("User", user_id)
+
+        if not user.is_active:
+            raise UserDeactivatedError("Account is deactivated")
 
         if user.password_hash is None:
             raise PasswordlessAccountError("OAuth-only accounts cannot change password")

@@ -20,7 +20,11 @@ from lumen.identity.application.users import (
     UpdateUserCommand,
     UpdateUserUseCase,
 )
-from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
+from lumen.identity.domain.exceptions import (
+    IncorrectPasswordError,
+    PasswordlessAccountError,
+    UserDeactivatedError,
+)
 from lumen.identity.domain.user import TutorProfile
 from lumen.shared.domain.mixins import utcnow
 
@@ -260,6 +264,21 @@ class TestChangePassword:
 
         password_hasher.verify.assert_not_called()
         assert (user.password_hash, user.token_version) == (None, 0)
+        user_repo.update.assert_not_awaited()
+        token_service.create_refresh_token.assert_not_called()
+
+    async def test_rejects_a_deactivated_account(
+        self, use_case, command, user_repo, token_service, user
+    ):
+        """GIVEN a deactivated user who knows the current password
+        WHEN the password is changed
+        THEN the change is refused, the account stays as it was and no token is signed"""
+        user.deactivate()
+
+        with pytest.raises(UserDeactivatedError, match="deactivated"):
+            await use_case(user.id, command)
+
+        assert (user.password_hash, user.token_version) == ("hashed", 0)
         user_repo.update.assert_not_awaited()
         token_service.create_refresh_token.assert_not_called()
 

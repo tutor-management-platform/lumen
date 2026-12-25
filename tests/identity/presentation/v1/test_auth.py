@@ -230,6 +230,17 @@ class TestChangePassword:
         assert response.headers.get_list("set-cookie") == []
         assert (await refresh_with(client, opened)).status_code == 204
 
+    async def test_a_deactivated_account_gets_no_new_session(self, client, signed_in):
+        """GIVEN a user who deactivated the account and still has a live access token
+        WHEN the password is changed
+        THEN the answer is the one of a login to that account and no cookies are set"""
+        await client.delete("/api/users/me")
+
+        response = await self.change(client, signed_in["password"])
+
+        assert (response.status_code, response.json()["message"]) == (401, "Account is deactivated")
+        assert response.headers.get_list("set-cookie") == []
+
 
 class TestLogout:
     async def test_expires_both_cookies_and_leaves_the_client_signed_out(self, client, signed_in):
