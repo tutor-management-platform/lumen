@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,18 +26,12 @@ class RecordPaymentCommand(BaseModel):
     note: str | None = Field(default=None, max_length=MAX_NOTE_LENGTH)
 
 
+@dataclass(frozen=True, slots=True)
 class RecordPaymentUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        payment_repo: PaymentRepository,
-        get_student: UseCase[[UserId, TutorStudentId], StudentEntry],
-        get_user: UseCase[[UserId], User],
-    ) -> None:
-        self.uow = uow
-        self.payment_repo = payment_repo
-        self.get_student = get_student
-        self.get_user = get_user
+    uow: UnitOfWork
+    payment_repo: PaymentRepository
+    get_student: UseCase[[UserId, TutorStudentId], StudentEntry]
+    get_user: UseCase[[UserId], User]
 
     async def __call__(self, tutor_id: UserId, command: RecordPaymentCommand) -> Payment:
         await self.get_student(tutor_id, command.tutor_student_id)
@@ -50,9 +45,9 @@ class RecordPaymentUseCase:
         return payment
 
 
+@dataclass(frozen=True, slots=True)
 class GetPaymentsUseCase:
-    def __init__(self, payment_repo: PaymentRepository) -> None:
-        self.payment_repo = payment_repo
+    payment_repo: PaymentRepository
 
     async def __call__(
         self, tutor_id: UserId, payment_filter: PaymentFilter, page_request: PageRequest
@@ -64,10 +59,10 @@ class GetPaymentsUseCase:
         return await self.payment_repo.list_for_tutor(tutor_id, payment_filter, page_request)
 
 
+@dataclass(frozen=True, slots=True)
 class DeletePaymentUseCase:
-    def __init__(self, uow: UnitOfWork, payment_repo: PaymentRepository) -> None:
-        self.uow = uow
-        self.payment_repo = payment_repo
+    uow: UnitOfWork
+    payment_repo: PaymentRepository
 
     async def __call__(self, tutor_id: UserId, payment_id: PaymentId) -> None:
         await self.payment_repo.get_for_tutor(tutor_id, payment_id)

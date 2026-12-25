@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigure
 from lumen.finance.domain.ports import PaymentRepository
@@ -8,20 +10,13 @@ from lumen.shared.domain.mixins import utcnow
 from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
+@dataclass(frozen=True, slots=True)
 class GetBalancesUseCase:
-    def __init__(
-        self,
-        payment_repo: PaymentRepository,
-        get_billable_lessons: UseCase[[UserId], list[BillableLesson]],
-        get_membership_history: UseCase[[UserId], list[WorkspaceMembership]],
-        get_user: UseCase[[UserId], User],
-        calculator: BalanceCalculator,
-    ) -> None:
-        self.payment_repo = payment_repo
-        self.get_billable_lessons = get_billable_lessons
-        self.get_membership_history = get_membership_history
-        self.get_user = get_user
-        self.calculator = calculator
+    payment_repo: PaymentRepository
+    get_billable_lessons: UseCase[[UserId], list[BillableLesson]]
+    get_membership_history: UseCase[[UserId], list[WorkspaceMembership]]
+    get_user: UseCase[[UserId], User]
+    calculator: BalanceCalculator
 
     async def __call__(
         self, tutor_id: UserId, tutor_student_id: TutorStudentId | None = None
@@ -39,20 +34,13 @@ class GetBalancesUseCase:
         return [row for row in rows if row.tutor_student_id == tutor_student_id]
 
 
+@dataclass(frozen=True, slots=True)
 class GetMonthlyFiguresUseCase:
-    def __init__(
-        self,
-        payment_repo: PaymentRepository,
-        get_billable_lessons: UseCase[[UserId], list[BillableLesson]],
-        get_membership_history: UseCase[[UserId], list[WorkspaceMembership]],
-        get_user: UseCase[[UserId], User],
-        calculator: BalanceCalculator,
-    ) -> None:
-        self.payment_repo = payment_repo
-        self.get_billable_lessons = get_billable_lessons
-        self.get_membership_history = get_membership_history
-        self.get_user = get_user
-        self.calculator = calculator
+    payment_repo: PaymentRepository
+    get_billable_lessons: UseCase[[UserId], list[BillableLesson]]
+    get_membership_history: UseCase[[UserId], list[WorkspaceMembership]]
+    get_user: UseCase[[UserId], User]
+    calculator: BalanceCalculator
 
     async def __call__(self, tutor_id: UserId, months: int) -> list[MonthlyFigure]:
         tutor = await self.get_user(tutor_id)
