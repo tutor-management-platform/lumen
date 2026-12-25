@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.student.infrastructure.db.models.tutor_student import TutorStudentModel
+from lumen.student.infrastructure.models import TutorStudentModel
 from lumen.workspace.domain.entities import (
     HomeworkSubmission,
     SubmissionAttachment,

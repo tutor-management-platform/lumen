@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.student.application.usecases import GetStudentDetailUseCase
+from lumen.student.application.students import GetStudentDetailUseCase
 
 
 @pytest.fixture

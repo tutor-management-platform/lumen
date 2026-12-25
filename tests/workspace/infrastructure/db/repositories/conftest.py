@@ -5,8 +5,8 @@ from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 from lumen.material.infrastructure.repositories import SqlAlchemyMaterialRepository
 from lumen.shared.domain.ids import UserId
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.infrastructure.db.repositories import SqlAlchemyTutorStudentRepository
+from lumen.student.domain.student import TutorStudent
+from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 from lumen.workspace.infrastructure.db.repositories import (
     SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,

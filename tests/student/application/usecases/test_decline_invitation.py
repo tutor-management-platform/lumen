@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.student.application.usecases import DeclineInvitationUseCase
-from lumen.student.domain.enums import InvitationStatus
+from lumen.student.application.invitations import DeclineInvitationUseCase
+from lumen.student.domain.invitation import InvitationStatus
 
 
 @pytest.fixture

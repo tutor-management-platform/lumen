@@ -2,7 +2,7 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceId
-from lumen.student.domain.interfaces.repositories import TutorStudentRepository
+from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.application.dto import StudentWorkspace, WorkspaceCoMember, WorkspaceTutor
 from lumen.workspace.application.usecases.get_accessible_workspace import (
     GetAccessibleWorkspaceUseCase,

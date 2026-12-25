@@ -1,8 +1,8 @@
 from uuid import uuid4
 
 from lumen.shared.domain.ids import TutorStudentId, UserId
-from lumen.student.application.usecases import GetTutorStudentIdsByStudentUseCase
-from lumen.student.domain.enums import StudentStatus
+from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
+from lumen.student.domain.student import StudentStatus
 
 
 async def test_returns_only_the_active_roster_entries(tutor_student_repo):

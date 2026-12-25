@@ -10,33 +10,30 @@ from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation.api import UserRepositoryDep
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
-from lumen.student.application.dto import (
-    InvitationPreview,
-    InviteStudentCommand,
-    StudentEntry,
-    UpdateStudentCommand,
-)
-from lumen.student.application.usecases import (
+from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
-    ActivateStudentUseCase,
-    ArchiveStudentUseCase,
     DeclineInvitationUseCase,
     GetInvitationPreviewUseCase,
     GetInvitationsUseCase,
+    InvitationPreview,
+    InviteStudentCommand,
+    InviteStudentUseCase,
+    RevokeInvitationUseCase,
+)
+from lumen.student.application.students import (
+    ActivateStudentUseCase,
+    ArchiveStudentUseCase,
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
     GetTutorStudentIdsByStudentUseCase,
-    InviteStudentUseCase,
-    RevokeInvitationUseCase,
+    StudentEntry,
+    UpdateStudentCommand,
     UpdateStudentUseCase,
 )
-from lumen.student.domain.entities import StudentInvitation
-from lumen.student.domain.enums import InvitationStatus, StudentStatus
-from lumen.student.domain.interfaces.repositories import (
-    StudentInvitationRepository,
-    TutorStudentRepository,
-)
-from lumen.student.infrastructure.db.repositories import (
+from lumen.student.domain.invitation import InvitationStatus, StudentInvitation
+from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
+from lumen.student.domain.student import StudentStatus
+from lumen.student.infrastructure.repositories import (
     SqlAlchemyStudentInvitationRepository,
     SqlAlchemyTutorStudentRepository,
 )

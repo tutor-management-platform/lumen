@@ -4,7 +4,7 @@ from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
 from lumen.shared.domain.ids import UserId
-from lumen.student.infrastructure.db.repositories import (
+from lumen.student.infrastructure.repositories import (
     SqlAlchemyStudentInvitationRepository,
     SqlAlchemyTutorStudentRepository,
 )

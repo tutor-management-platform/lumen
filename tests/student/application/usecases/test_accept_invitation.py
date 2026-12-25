@@ -9,8 +9,9 @@ from lumen.core.errors import (
     ResourceNotFoundError,
 )
 from lumen.shared.domain.mixins import utcnow
-from lumen.student.application.usecases import AcceptInvitationUseCase
-from lumen.student.domain.enums import InvitationStatus, StudentStatus
+from lumen.student.application.invitations import AcceptInvitationUseCase
+from lumen.student.domain.invitation import InvitationStatus
+from lumen.student.domain.student import StudentStatus
 
 
 @pytest.fixture

@@ -12,7 +12,7 @@ from lumen.identity.domain.entities import User
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.student.application.dto import StudentEntry
+from lumen.student.application.students import StudentEntry
 
 
 class RecordPaymentCommand(BaseModel):

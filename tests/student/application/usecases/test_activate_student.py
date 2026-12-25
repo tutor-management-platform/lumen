@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.student.application.usecases import ActivateStudentUseCase
-from lumen.student.domain.enums import StudentStatus
+from lumen.student.application.students import ActivateStudentUseCase
+from lumen.student.domain.student import StudentStatus
 
 
 @pytest.fixture

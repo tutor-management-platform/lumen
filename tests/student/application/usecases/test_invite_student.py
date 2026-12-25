@@ -4,10 +4,12 @@ import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError
 from lumen.shared.domain.mixins import utcnow
-from lumen.student.application.dto import InviteStudentCommand, SendInvitationEmail
-from lumen.student.application.usecases import InviteStudentUseCase
-from lumen.student.domain.entities import hash_token
-from lumen.student.domain.enums import InvitationStatus
+from lumen.student.application.invitations import (
+    InviteStudentCommand,
+    InviteStudentUseCase,
+    SendInvitationEmail,
+)
+from lumen.student.domain.invitation import InvitationStatus, hash_token
 
 
 @pytest.fixture

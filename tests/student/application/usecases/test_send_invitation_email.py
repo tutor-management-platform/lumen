@@ -5,8 +5,8 @@ import pytest
 
 from lumen.core.errors import ExternalServiceError
 from lumen.shared.domain.mixins import utcnow
-from lumen.student.application.usecases import SendInvitationEmailUseCase
-from lumen.student.domain.entities import hash_token
+from lumen.student.application.invitations import SendInvitationEmailUseCase
+from lumen.student.domain.invitation import hash_token
 
 FRONTEND = "http://localhost:5173"
 

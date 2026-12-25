@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 
 from lumen.core.email import EmailMessage, EmailRenderer
-from lumen.student.domain.entities import StudentInvitation
+from lumen.student.domain.invitation import StudentInvitation
 
 _renderer = EmailRenderer(Path(__file__).parent / "templates")
 

@@ -7,8 +7,7 @@ import sqlalchemy as sa
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.domain.enums import StudentStatus
+from lumen.student.domain.student import StudentStatus, TutorStudent
 
 PRICE = Money(amount=Decimal("120.00"), currency="PLN")
 

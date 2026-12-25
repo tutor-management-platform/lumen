@@ -21,7 +21,7 @@ from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepositor
 from lumen.identity.presentation.api import CurrentUserUseCaseDep
 from lumen.scheduling.presentation.api import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
-from lumen.student.presentation.api import StudentDetailUseCaseDep
+from lumen.student.presentation import StudentDetailUseCaseDep
 from lumen.workspace.presentation.api import MembershipHistoryUseCaseDep
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]

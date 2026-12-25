@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.schemas.pagination import PageRequest
-from lumen.student.application.usecases import GetStudentDirectoryUseCase
-from lumen.student.domain.enums import StudentStatus
+from lumen.student.application.students import GetStudentDirectoryUseCase
+from lumen.student.domain.student import StudentStatus
 
 
 @pytest.fixture

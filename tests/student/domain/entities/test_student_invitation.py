@@ -6,8 +6,7 @@ import pytest
 from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
-from lumen.student.domain.entities import StudentInvitation, hash_token
-from lumen.student.domain.enums import InvitationStatus
+from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
 
 
 @pytest.fixture

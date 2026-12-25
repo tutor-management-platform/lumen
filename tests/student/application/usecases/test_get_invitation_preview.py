@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.student.application.usecases import GetInvitationPreviewUseCase
-from lumen.student.domain.entities import hash_token
+from lumen.student.application.invitations import GetInvitationPreviewUseCase
+from lumen.student.domain.invitation import hash_token
 
 
 @pytest.fixture

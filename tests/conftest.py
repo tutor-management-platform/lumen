@@ -28,10 +28,8 @@ from lumen.identity.infrastructure.security import password_hasher
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
 from lumen.shared.domain.ids import UserId
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.infrastructure.db.repositories.tutor_student_repo import (
-    SqlAlchemyTutorStudentRepository,
-)
+from lumen.student.domain.student import TutorStudent
+from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

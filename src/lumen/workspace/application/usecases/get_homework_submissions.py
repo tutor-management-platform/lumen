@@ -1,6 +1,6 @@
 from lumen.identity.domain.interfaces.repositories import UserRepository
 from lumen.shared.domain.ids import HomeworkId, UserId
-from lumen.student.domain.interfaces.repositories import TutorStudentRepository
+from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.application.dto import HomeworkSubmissionEntry
 from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
 from lumen.workspace.domain.interfaces.repositories import (

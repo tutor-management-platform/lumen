@@ -8,8 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from lumen.identity.domain.enums import Role
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.mixins import utcnow
-from lumen.student.domain.entities import StudentInvitation, hash_token
-from lumen.student.domain.enums import InvitationStatus
+from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
 
 
 @pytest.fixture

@@ -4,10 +4,8 @@ import pytest
 
 from lumen.core.db.session import get_session_factory
 from lumen.shared.domain.ids import UserId
-from lumen.student.domain.entities import TutorStudent
-from lumen.student.infrastructure.db.repositories.tutor_student_repo import (
-    SqlAlchemyTutorStudentRepository,
-)
+from lumen.student.domain.student import TutorStudent
+from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 
 
 @pytest.fixture

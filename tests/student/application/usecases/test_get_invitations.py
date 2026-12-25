@@ -1,6 +1,6 @@
 from lumen.core.schemas.pagination import PageRequest
-from lumen.student.application.usecases import GetInvitationsUseCase
-from lumen.student.domain.enums import InvitationStatus
+from lumen.student.application.invitations import GetInvitationsUseCase
+from lumen.student.domain.invitation import InvitationStatus
 
 
 async def test_pages_the_tutors_invitations(invitation_repo, make_invitation, tutor_id):
