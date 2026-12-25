@@ -58,6 +58,22 @@ class TestAccess:
         assert [member["tutorStudentId"] for member in members] == [rostered_student]
         assert [item["id"] for item in materials["content"]] == [material["id"]]
 
+    async def test_refuses_a_student_on_every_route(
+        self, client, workspace, student_account, student_credentials
+    ):
+        await client.post("/api/auth/login", json=student_credentials)
+        table = [
+            ("POST", "/api/workspaces", {"name": "Math"}),
+            *(
+                route
+                for route in routes(workspace["id"], str(uuid4()), str(uuid4()))
+                if route[:2] != ("GET", f"/api/workspaces/{workspace['id']}")
+            ),
+        ]
+
+        actual, expected = await answers(client, table, 403)
+        assert actual == expected
+
 
 class TestCreateWorkspace:
     async def test_creates_the_workspace_with_every_field(self, client, signed_in):
