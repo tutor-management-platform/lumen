@@ -1,8 +1,8 @@
 import pytest
 from fastapi import Response
 
-from lumen.identity.application.dto.auth import TokenPair
-from lumen.identity.infrastructure.security import AuthCookieManager
+from lumen.identity.application.auth import TokenPair
+from lumen.identity.presentation.cookies import AuthCookieManager
 
 
 @pytest.fixture

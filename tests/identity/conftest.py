@@ -1,7 +1,6 @@
 import pytest
 
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
+from lumen.identity.domain.user import Role, User
 
 
 @pytest.fixture

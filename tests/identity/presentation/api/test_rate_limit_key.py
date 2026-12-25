@@ -4,8 +4,9 @@ import pytest
 from starlette.requests import Request
 
 from lumen.core.config import get_settings
-from lumen.identity.domain.enums import Role
-from lumen.identity.presentation.api.dependencies import get_token_service, user_rate_limit_key
+from lumen.identity.domain.user import Role
+from lumen.identity.presentation.dependencies.adapters import get_token_service
+from lumen.identity.presentation.dependencies.guards import user_rate_limit_key
 from lumen.shared.domain.ids import UserId
 
 

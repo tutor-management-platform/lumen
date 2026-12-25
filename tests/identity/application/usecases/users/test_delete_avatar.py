@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.identity.application.usecases.users import DeleteAvatarUseCase
+from lumen.identity.application.avatars import DeleteAvatarUseCase
 
 
 @pytest.fixture

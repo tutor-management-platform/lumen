@@ -3,10 +3,8 @@ import re
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError
-from lumen.identity.application.dto.auth import RegisterUserCommand
-from lumen.identity.application.usecases.auth import RegisterUserUseCase
-from lumen.identity.domain.entities import TutorProfile
-from lumen.identity.domain.enums import Role
+from lumen.identity.application.auth import RegisterUserCommand, RegisterUserUseCase
+from lumen.identity.domain.user import Role, TutorProfile
 
 
 @pytest.fixture

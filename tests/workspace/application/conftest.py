@@ -7,10 +7,9 @@ import pytest
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.ports import UserRepository
+from lumen.identity.domain.user import Role, User
 from lumen.shared.domain.ids import TutorStudentId
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.application.homeworks import HomeworkAccess, StudentHomework

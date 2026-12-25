@@ -6,8 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lumen.core.outbox import Outbox
-from lumen.identity.domain.entities import User
-from lumen.identity.domain.enums import Role
+from lumen.identity.domain.user import Role, User
 from lumen.scheduling.application.calendar import (
     LessonCalendarQueue,
     SetUpCalendar,

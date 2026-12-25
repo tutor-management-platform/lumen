@@ -6,7 +6,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.identity.domain.enums import Role
+from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money

@@ -6,8 +6,8 @@ from fastapi import Depends
 from lumen.core.storage import PresignedUpload
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
-from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.identity.presentation.api import UserRepositoryDep
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.shared.domain.ids import (
     HomeworkId,

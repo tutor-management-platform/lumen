@@ -1,8 +1,11 @@
 import pytest
 
-from lumen.identity.application.dto.integration import IntegrationStatus, PermissionStatus
-from lumen.identity.application.usecases.integrations import ListIntegrationsUseCase
-from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider
+from lumen.identity.application.integrations import (
+    IntegrationStatus,
+    ListIntegrationsUseCase,
+    PermissionStatus,
+)
+from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
 
 
 @pytest.fixture

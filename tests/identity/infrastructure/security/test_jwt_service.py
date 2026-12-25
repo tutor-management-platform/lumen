@@ -5,8 +5,8 @@ import jwt
 import pytest
 
 from lumen.core.errors import AuthenticationError
-from lumen.identity.domain.enums import Role
 from lumen.identity.domain.exceptions import TokenExpiredError
+from lumen.identity.domain.user import Role
 from lumen.identity.infrastructure.security import PyJWTService
 from lumen.shared.domain.ids import UserId
 

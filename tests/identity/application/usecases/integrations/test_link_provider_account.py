@@ -3,12 +3,13 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.usecases.integrations import LinkProviderAccountUseCase
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.application.integrations import (
+    IntegrationPermissionsChanged,
+    LinkProviderAccountUseCase,
+)
+from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.domain.exceptions import OAuthAccountConflictError
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 

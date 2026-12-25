@@ -3,8 +3,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.outbox import Outbox
-from lumen.identity.application.dto.auth import RequestPasswordResetCommand, SendPasswordResetEmail
-from lumen.identity.application.usecases.auth import RequestPasswordResetUseCase
+from lumen.identity.application.password_reset import (
+    RequestPasswordResetCommand,
+    RequestPasswordResetUseCase,
+    SendPasswordResetEmail,
+)
 
 
 @pytest.fixture

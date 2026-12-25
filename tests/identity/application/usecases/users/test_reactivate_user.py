@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.identity.application.usecases.users import ReactivateUserUseCase
+from lumen.identity.application.users import ReactivateUserUseCase
 
 
 @pytest.fixture

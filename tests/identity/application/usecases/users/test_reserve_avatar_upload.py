@@ -1,8 +1,10 @@
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.identity.application.dto.avatar import ReserveAvatarUploadCommand
-from lumen.identity.application.usecases.users import ReserveAvatarUploadUseCase
+from lumen.identity.application.avatars import (
+    ReserveAvatarUploadCommand,
+    ReserveAvatarUploadUseCase,
+)
 
 
 @pytest.fixture

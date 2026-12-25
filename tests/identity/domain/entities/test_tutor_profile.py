@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from lumen.identity.domain.entities import TutorProfile
+from lumen.identity.domain.user import TutorProfile
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Money
 

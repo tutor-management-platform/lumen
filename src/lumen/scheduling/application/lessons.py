@@ -5,7 +5,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.usecase import UseCase
-from lumen.identity.domain.entities import TutorProfile
+from lumen.identity.domain.user import TutorProfile
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository

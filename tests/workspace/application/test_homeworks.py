@@ -7,8 +7,8 @@ from pydantic import ValidationError
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.application.homeworks import (
     CreateHomeworkCommand,

@@ -8,7 +8,7 @@ from lumen.core.config import DatabaseSettings
 from lumen.core.db.base import Base
 from lumen.core.outbox import model as outbox_model  # noqa: F401
 from lumen.finance.infrastructure import models as finance_models  # noqa: F401
-from lumen.identity.infrastructure.db import models as identity_models  # noqa: F401
+from lumen.identity.infrastructure import models as identity_models  # noqa: F401
 from lumen.material.infrastructure import models as material_models  # noqa: F401
 from lumen.scheduling.infrastructure import models as scheduling_models  # noqa: F401
 from lumen.student.infrastructure import models as student_models  # noqa: F401

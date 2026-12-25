@@ -3,11 +3,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
-from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
-from lumen.identity.application.integrations import Integration, IntegrationCatalog
-from lumen.identity.application.provider_token import ProviderTokenRevoker
-from lumen.identity.application.usecases.integrations import DisableIntegrationPermissionUseCase
-from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider
+from lumen.identity.application.integrations import (
+    DisableIntegrationPermissionUseCase,
+    Integration,
+    IntegrationCatalog,
+    IntegrationPermissionsChanged,
+)
+from lumen.identity.application.ports import ProviderTokenRevoker
+from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"

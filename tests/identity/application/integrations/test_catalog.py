@@ -2,8 +2,7 @@ import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.identity.application.integrations import Integration, IntegrationCatalog
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import IntegrationPermission, OAuthProvider
+from lumen.identity.domain.oauth import IntegrationPermission, OAuthConnection, OAuthProvider
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 

@@ -6,7 +6,7 @@ import pytest
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.core.google import GoogleClient
 from lumen.core.zoom import ZoomClient
-from lumen.identity.infrastructure.security import OAuthTokenRefresher
+from lumen.identity.infrastructure.oauth import OAuthTokenRefresher
 from lumen.shared.domain.mixins import utcnow
 
 REFRESH_TOKEN = "stored-refresh"

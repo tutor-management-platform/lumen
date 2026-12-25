@@ -8,7 +8,7 @@ from authlib.integrations.base_client import OAuthError
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
 from lumen.core.errors import AuthenticationError
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 
 AUTHORIZE_URL = "https://accounts.google.test/o/oauth2/v2/auth"
 FRONTEND = "http://localhost:5173/auth/callback"

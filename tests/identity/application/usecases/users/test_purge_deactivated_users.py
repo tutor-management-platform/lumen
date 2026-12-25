@@ -5,8 +5,7 @@ import pytest
 
 from lumen.core.errors import StorageUnavailableError
 from lumen.core.storage import FileStorage
-from lumen.identity.application.usecases.users import PurgeDeactivatedUsersUseCase
-from lumen.identity.application.usecases.users.purge_deactivated_users import RETENTION_PERIOD
+from lumen.identity.application.users import RETENTION_PERIOD, PurgeDeactivatedUsersUseCase
 from lumen.shared.domain.mixins import utcnow
 
 

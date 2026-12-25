@@ -3,9 +3,9 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import AccessDeniedError
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.identity.presentation.api.dependencies import (
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.user import Role
+from lumen.identity.presentation.dependencies.guards import (
     get_current_student_id,
     get_current_tutor_id,
     get_current_user_id,

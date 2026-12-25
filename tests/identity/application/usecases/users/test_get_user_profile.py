@@ -4,7 +4,7 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
-from lumen.identity.application.usecases.users import GetCurrentUserUseCase, GetUserProfileUseCase
+from lumen.identity.application.users import GetCurrentUserUseCase, GetUserProfileUseCase
 
 
 @pytest.fixture

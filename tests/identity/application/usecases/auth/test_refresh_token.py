@@ -3,11 +3,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.errors import AuthenticationError
-from lumen.identity.application.dto.auth import RefreshTokenCommand, TokenPair
-from lumen.identity.application.usecases.auth import RefreshTokenUseCase
-from lumen.identity.domain.enums import Role
+from lumen.identity.application.auth import RefreshTokenCommand, RefreshTokenUseCase, TokenPair
+from lumen.identity.application.ports import RefreshClaims
 from lumen.identity.domain.exceptions import TokenRevokedError, UserDeactivatedError
-from lumen.identity.domain.interfaces.security import RefreshClaims
+from lumen.identity.domain.user import Role
 
 
 @pytest.fixture

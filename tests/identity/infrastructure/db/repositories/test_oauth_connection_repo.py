@@ -5,9 +5,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
+from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow

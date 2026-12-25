@@ -51,7 +51,7 @@ Google keeps working. A refresh that Google answers with `invalid_grant` forgets
 same way.
 
 A permission is one entry in `IntegrationCatalog.build_integration_catalog`
-(`identity/application/integrations/catalog.py`) plus one `IntegrationPermission` value: the
+(`identity/application/integrations.py`) plus one `IntegrationPermission` value: the
 catalog maps it to its OAuth scopes, and the endpoints, the consent and the status follow.
 A new provider additionally needs an `OAuthConsentClient` in `get_consent_clients` (how its
 consent screen is opened and how its callback yields the account and the tokens), a token

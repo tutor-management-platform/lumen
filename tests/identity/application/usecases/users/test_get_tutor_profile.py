@@ -1,5 +1,5 @@
-from lumen.identity.application.usecases.users import GetTutorProfileUseCase
-from lumen.identity.domain.entities import TutorProfile
+from lumen.identity.application.users import GetTutorProfileUseCase
+from lumen.identity.domain.user import TutorProfile
 
 
 async def test_reads_the_profile_of_the_tutor(tutor_profile_repo, user):

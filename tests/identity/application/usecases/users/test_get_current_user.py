@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.identity.application.usecases.users import GetCurrentUserUseCase
+from lumen.identity.application.users import GetCurrentUserUseCase
 
 
 @pytest.fixture

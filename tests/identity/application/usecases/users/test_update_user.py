@@ -3,10 +3,10 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.identity.application.dto.user import UpdateUserCommand
-from lumen.identity.application.usecases.users import (
+from lumen.identity.application.users import (
     GetCurrentUserUseCase,
     GetUserProfileUseCase,
+    UpdateUserCommand,
     UpdateUserUseCase,
 )
 

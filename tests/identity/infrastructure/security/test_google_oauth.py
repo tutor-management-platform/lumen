@@ -4,10 +4,9 @@ import pytest
 from authlib.integrations.starlette_client import OAuth
 
 from lumen.core.errors import AuthenticationError
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.security import register_google
-from lumen.identity.infrastructure.security.google_oauth import to_user_info
+from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.domain.oauth import OAuthProvider
+from lumen.identity.presentation.google_oauth import register_google, to_user_info
 
 CLAIMS = {
     "sub": "108371829371",

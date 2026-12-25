@@ -1,7 +1,7 @@
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigure
 from lumen.finance.domain.ports import PaymentRepository
-from lumen.identity.domain.entities import User
+from lumen.identity.domain.user import User
 from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow

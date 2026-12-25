@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from lumen.identity.infrastructure.security.oauth_consent import token_expiry
+from lumen.identity.presentation.oauth_consent import token_expiry
 
 
 class TestTokenExpiry:

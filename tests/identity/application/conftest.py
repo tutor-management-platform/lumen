@@ -3,12 +3,12 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.domain.interfaces.repositories import (
+from lumen.identity.application.ports import PasswordHasher, TokenService
+from lumen.identity.domain.ports import (
     OAuthConnectionRepository,
     TutorProfileRepository,
     UserRepository,
 )
-from lumen.identity.domain.interfaces.security import PasswordHasher, TokenService
 
 
 @pytest.fixture

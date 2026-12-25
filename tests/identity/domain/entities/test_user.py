@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lumen.core.errors import InvalidInputError, InvalidStateError
-from lumen.identity.domain.entities.user import MAX_AVATAR_BYTES, avatar_mime_type
+from lumen.identity.domain.user import MAX_AVATAR_BYTES, avatar_mime_type
 
 
 def test_an_oauth_user_has_no_password(make_user):

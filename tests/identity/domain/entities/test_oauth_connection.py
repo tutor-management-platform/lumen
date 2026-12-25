@@ -4,8 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 

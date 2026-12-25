@@ -4,10 +4,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.errors import AuthenticationError
-from lumen.identity.application.dto.auth import ResetPasswordCommand
-from lumen.identity.application.usecases.auth import ResetPasswordUseCase
+from lumen.identity.application.password_reset import ResetPasswordCommand, ResetPasswordUseCase
+from lumen.identity.application.ports import PasswordResetClaims
 from lumen.identity.domain.exceptions import InvalidResetTokenError, TokenExpiredError
-from lumen.identity.domain.interfaces.security import PasswordResetClaims
 
 
 @pytest.fixture

@@ -4,10 +4,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import ExternalServiceError, InvalidGrantError
-from lumen.identity.application.provider_token import ProviderAccessToken, ProviderTokenRefresher
-from lumen.identity.application.usecases.auth import GetProviderAccessTokenUseCase
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
+from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
+from lumen.identity.application.ports import ProviderAccessToken, ProviderTokenRefresher
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.shared.domain.mixins import utcnow
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"

@@ -7,9 +7,9 @@ from pydantic import SecretStr
 
 from lumen.core.errors import AuthenticationError
 from lumen.core.zoom import ZoomClient
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.security import ZoomOAuthClient, register_zoom
+from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.domain.oauth import OAuthProvider
+from lumen.identity.presentation.zoom_oauth import ZoomOAuthClient, register_zoom
 
 TOKEN = {
     "access_token": "zoom-access",

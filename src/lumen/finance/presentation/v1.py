@@ -19,7 +19,7 @@ from lumen.finance.presentation.schemas import (
     PaymentResponse,
     RecordPaymentRequest,
 )
-from lumen.identity.presentation.api import CurrentTutorId
+from lumen.identity.presentation import CurrentTutorId
 from lumen.shared.domain.ids import PaymentId, TutorStudentId
 
 balances_router = APIRouter(prefix="/balances", tags=["balances"])

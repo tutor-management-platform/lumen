@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from lumen.identity.infrastructure.security import Argon2PasswordHasher, password_hasher
+from lumen.identity.infrastructure import security as password_hasher
+from lumen.identity.infrastructure.security import Argon2PasswordHasher
 
 pytestmark = pytest.mark.asyncio(loop_scope="function")
 

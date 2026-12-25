@@ -1,8 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.identity.application.dto.user import ChangePasswordCommand
-from lumen.identity.application.usecases.users import ChangePasswordUseCase
+from lumen.identity.application.users import ChangePasswordCommand, ChangePasswordUseCase
 from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
 
 

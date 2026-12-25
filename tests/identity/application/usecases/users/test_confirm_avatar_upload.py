@@ -4,12 +4,11 @@ from uuid6 import uuid7
 from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.core.storage import ObjectInfo
 from lumen.core.storage.models import build_key
-from lumen.identity.application.dto.avatar import ConfirmAvatarUploadCommand
-from lumen.identity.application.usecases.users import (
+from lumen.identity.application.avatars import (
+    ConfirmAvatarUploadCommand,
     ConfirmAvatarUploadUseCase,
-    GetCurrentUserUseCase,
-    GetUserProfileUseCase,
 )
+from lumen.identity.application.users import GetCurrentUserUseCase, GetUserProfileUseCase
 
 
 @pytest.fixture

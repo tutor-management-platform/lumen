@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import AwareDatetime
 
 from lumen.core.ratelimit.decorators import limit
-from lumen.identity.presentation.api import CurrentTutorId
+from lumen.identity.presentation import CurrentTutorId
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.presentation.dependencies import (
     ChangeLessonStatusUseCaseDep,

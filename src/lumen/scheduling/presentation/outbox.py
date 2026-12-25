@@ -3,17 +3,21 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxHandler, OutboxMessage
 from lumen.core.outbox.deps import get_outbox
-from lumen.identity.application.dto.integration import IntegrationPermissionsChanged
-from lumen.identity.application.usecases.auth import GetProviderAccessTokenUseCase
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.presentation.api.dependencies import (
-    get_current_user_use_case,
-    get_google_calendar_token_use_case,
-    get_integration_catalog,
+from lumen.identity.application.integrations import (
+    GetProviderAccessTokenUseCase,
+    IntegrationPermissionsChanged,
+)
+from lumen.identity.domain.oauth import OAuthProvider
+from lumen.identity.presentation.dependencies.adapters import (
     get_oauth_connection_repository,
     get_token_encryptor,
     get_user_repository,
 )
+from lumen.identity.presentation.dependencies.integrations import (
+    get_google_calendar_token_use_case,
+    get_integration_catalog,
+)
+from lumen.identity.presentation.dependencies.users import get_current_user_use_case
 from lumen.scheduling.application.calendar import (
     SetUpCalendar,
     SetUpCalendarUseCase,

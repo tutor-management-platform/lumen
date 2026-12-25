@@ -14,7 +14,7 @@ from lumen.core.errors import (
     StorageUnavailableError,
 )
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
-from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.application.ports import AccessClaims
 from lumen.material.application.materials import GetMaterialsByIdsUseCase, GetMaterialUseCase
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId, UserId

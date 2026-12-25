@@ -5,8 +5,7 @@ import pytest
 
 from lumen.core.email import EmailMessage, EmailRenderer, EmailSender
 from lumen.core.errors import ExternalServiceError
-from lumen.identity.application.templates import TEMPLATES
-from lumen.identity.application.usecases.auth import SendPasswordResetEmailUseCase
+from lumen.identity.application.password_reset import TEMPLATES, SendPasswordResetEmailUseCase
 
 FRONTEND_URL = "https://lumenapp.lol/"
 

@@ -7,8 +7,8 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.identity.application.dto.user import UserSummary
-from lumen.identity.domain.interfaces.repositories import UserRepository
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import (

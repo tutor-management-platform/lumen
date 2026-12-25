@@ -12,12 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
 from lumen.core.errors import ExternalServiceError
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.domain.entities import OAuthConnection
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.infrastructure.db.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
+from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.api.dependencies import get_token_revokers, get_zoom_oauth_client
+from lumen.identity.presentation.dependencies.adapters import get_zoom_oauth_client
+from lumen.identity.presentation.dependencies.integrations import get_token_revokers
 from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
 

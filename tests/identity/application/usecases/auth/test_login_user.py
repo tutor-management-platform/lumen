@@ -1,9 +1,8 @@
 import pytest
 
-from lumen.identity.application.dto.auth import LoginCommand, TokenPair
-from lumen.identity.application.usecases.auth import LoginUserUseCase
-from lumen.identity.domain.enums import Role
+from lumen.identity.application.auth import LoginCommand, LoginUserUseCase, TokenPair
 from lumen.identity.domain.exceptions import InvalidCredentialsError, UserDeactivatedError
+from lumen.identity.domain.user import Role
 
 
 @pytest.fixture

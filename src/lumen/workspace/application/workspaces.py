@@ -4,9 +4,9 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.usecase import UseCase
-from lumen.identity.domain.enums import Role
-from lumen.identity.domain.interfaces.repositories import UserRepository
-from lumen.identity.domain.interfaces.security import AccessClaims
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.ports import UserRepository
+from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
 from lumen.student.domain.ports import TutorStudentRepository

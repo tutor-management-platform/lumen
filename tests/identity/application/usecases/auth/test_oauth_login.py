@@ -5,12 +5,11 @@ import pytest
 
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.google import GoogleClient
-from lumen.identity.application.dto.auth import TokenPair
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.application.usecases.auth import OAuthLoginUseCase
-from lumen.identity.domain.entities import OAuthConnection, TutorProfile
-from lumen.identity.domain.enums import OAuthProvider, Role
+from lumen.identity.application.auth import TokenPair
+from lumen.identity.application.oauth import OAuthLoginUseCase, OAuthUserInfo
 from lumen.identity.domain.exceptions import RoleRequiredError, UserDeactivatedError
+from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
+from lumen.identity.domain.user import Role, TutorProfile
 from lumen.shared.domain.mixins import utcnow
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"

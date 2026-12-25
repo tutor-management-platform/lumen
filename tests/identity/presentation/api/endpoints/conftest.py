@@ -6,9 +6,9 @@ from authlib.integrations.starlette_client import OAuth
 
 from lumen.core.google import GoogleClient
 from lumen.core.google.deps import get_google_client
-from lumen.identity.application.dto.oauth import OAuthUserInfo
-from lumen.identity.domain.enums import OAuthProvider
-from lumen.identity.presentation.api.dependencies import get_google_oauth_client
+from lumen.identity.application.oauth import OAuthUserInfo
+from lumen.identity.domain.oauth import OAuthProvider
+from lumen.identity.presentation.dependencies.adapters import get_google_oauth_client
 from lumen.shared.domain.mixins import utcnow
 
 AUTHORIZE_URL = "https://accounts.google.test/o/oauth2/v2/auth"
