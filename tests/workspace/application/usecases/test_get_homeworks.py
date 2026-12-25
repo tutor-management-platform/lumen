@@ -8,7 +8,7 @@ from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId, WorkspaceId
-from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
+from lumen.workspace.application.homeworks import GetHomeworksUseCase
 
 PAGE = PageRequest(limit=10, offset=0)
 WORKSPACE_ID = WorkspaceId(uuid4())

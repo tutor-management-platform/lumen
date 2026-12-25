@@ -2,8 +2,8 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest
-from lumen.workspace.application.usecases import GetWorkspaceMaterialsUseCase
-from lumen.workspace.domain.entities import WorkspaceMaterial
+from lumen.workspace.application.materials import GetWorkspaceMaterialsUseCase
+from lumen.workspace.domain.workspace import WorkspaceMaterial
 
 
 @pytest.fixture

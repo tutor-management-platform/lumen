@@ -1,7 +1,7 @@
 import pytest
 
-from lumen.workspace.application.usecases import GetMembershipHistoryUseCase
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.application.members import GetMembershipHistoryUseCase
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
 @pytest.fixture

@@ -1,0 +1,184 @@
+from abc import ABC, abstractmethod
+from typing import Protocol
+
+from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.shared.domain.ids import (
+    HomeworkAttachmentId,
+    HomeworkId,
+    HomeworkSubmissionId,
+    MaterialId,
+    SubmissionAttachmentId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
+from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
+from lumen.workspace.domain.homework import Homework, HomeworkStatus
+from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionAttachment
+from lumen.workspace.domain.workspace import (
+    Workspace,
+    WorkspaceMaterial,
+    WorkspaceMembership,
+    WorkspaceStatus,
+)
+
+
+class WorkspaceRepository(Protocol):
+    @abstractmethod
+    async def create(self, workspace: Workspace) -> None: ...
+
+    @abstractmethod
+    async def update(self, workspace: Workspace) -> None: ...
+
+    @abstractmethod
+    async def get_by_id(self, workspace_id: WorkspaceId) -> Workspace | None: ...
+
+    @abstractmethod
+    async def list_by_ids(
+        self, ids: list[WorkspaceId], status: WorkspaceStatus | None, limit: int, offset: int
+    ) -> list[Workspace]: ...
+
+    @abstractmethod
+    async def count_by_ids(self, ids: list[WorkspaceId], status: WorkspaceStatus | None) -> int: ...
+
+    @abstractmethod
+    async def get_workspace_ids_by_tutor(self, tutor_id: UserId) -> list[WorkspaceId]: ...
+
+    @abstractmethod
+    async def get_workspace_ids_by_members(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceId]: ...
+
+
+class WorkspaceMembershipRepository(Protocol):
+    @abstractmethod
+    async def create(self, membership: WorkspaceMembership) -> None: ...
+
+    @abstractmethod
+    async def update(self, membership: WorkspaceMembership) -> None: ...
+
+    @abstractmethod
+    async def get_active(
+        self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
+    ) -> WorkspaceMembership | None: ...
+
+    @abstractmethod
+    async def find_active_among(
+        self, workspace_id: WorkspaceId, tutor_student_ids: list[TutorStudentId]
+    ) -> WorkspaceMembership | None: ...
+
+    @abstractmethod
+    async def list_active(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]: ...
+
+    @abstractmethod
+    async def list_by_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]: ...
+
+
+class WorkspaceMaterialRepository(Protocol):
+    @abstractmethod
+    async def create(self, attachment: WorkspaceMaterial) -> None: ...
+
+    @abstractmethod
+    async def exists(self, workspace_id: WorkspaceId, material_id: MaterialId) -> bool: ...
+
+    @abstractmethod
+    async def list_by_workspace(
+        self, workspace_id: WorkspaceId, limit: int, offset: int
+    ) -> list[WorkspaceMaterial]: ...
+
+    @abstractmethod
+    async def count_by_workspace(self, workspace_id: WorkspaceId) -> int: ...
+
+    @abstractmethod
+    async def delete(self, workspace_id: WorkspaceId, material_id: MaterialId) -> None: ...
+
+
+class HomeworkRepository(ABC):
+    @abstractmethod
+    async def get_by_id(self, homework_id: HomeworkId) -> Homework | None: ...
+
+    @abstractmethod
+    async def get_all(
+        self, workspace_ids: list[WorkspaceId], status: HomeworkStatus | None, page: PageRequest
+    ) -> PageResponse[Homework]: ...
+
+    @abstractmethod
+    async def save(self, homework: Homework) -> None: ...
+
+    @abstractmethod
+    async def update(self, homework: Homework) -> None: ...
+
+    @abstractmethod
+    async def delete(self, homework_id: HomeworkId) -> None: ...
+
+
+class HomeworkAttachmentRepository(Protocol):
+    @abstractmethod
+    async def create(self, attachment: HomeworkAttachment) -> None: ...
+
+    @abstractmethod
+    async def get(
+        self, homework_id: HomeworkId, attachment_id: HomeworkAttachmentId
+    ) -> HomeworkAttachment | None: ...
+
+    @abstractmethod
+    async def list_by_homework(self, homework_id: HomeworkId) -> list[HomeworkAttachment]: ...
+
+    @abstractmethod
+    async def delete(self, attachment_id: HomeworkAttachmentId) -> None: ...
+
+
+class HomeworkMaterialRepository(Protocol):
+    @abstractmethod
+    async def create(self, link: HomeworkMaterial) -> None: ...
+
+    @abstractmethod
+    async def exists(self, homework_id: HomeworkId, material_id: MaterialId) -> bool: ...
+
+    @abstractmethod
+    async def list_by_homework(self, homework_id: HomeworkId) -> list[HomeworkMaterial]: ...
+
+    @abstractmethod
+    async def delete(self, homework_id: HomeworkId, material_id: MaterialId) -> None: ...
+
+
+class HomeworkSubmissionRepository(Protocol):
+    @abstractmethod
+    async def create_or_get(self, submission: HomeworkSubmission) -> HomeworkSubmission: ...
+
+    @abstractmethod
+    async def update(self, submission: HomeworkSubmission) -> None: ...
+
+    @abstractmethod
+    async def get(
+        self, homework_id: HomeworkId, tutor_student_id: TutorStudentId
+    ) -> HomeworkSubmission | None: ...
+
+    @abstractmethod
+    async def get_submitted(
+        self, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+    ) -> HomeworkSubmission | None: ...
+
+    @abstractmethod
+    async def list_submitted(self, homework_id: HomeworkId) -> list[HomeworkSubmission]: ...
+
+    @abstractmethod
+    async def add_attachment(self, attachment: SubmissionAttachment) -> None: ...
+
+    @abstractmethod
+    async def get_attachment(
+        self, submission_id: HomeworkSubmissionId, attachment_id: SubmissionAttachmentId
+    ) -> SubmissionAttachment | None: ...
+
+    @abstractmethod
+    async def list_attachments(
+        self, submission_id: HomeworkSubmissionId
+    ) -> list[SubmissionAttachment]: ...
+
+    @abstractmethod
+    async def delete_attachment(self, attachment_id: SubmissionAttachmentId) -> None: ...
+
+    @abstractmethod
+    async def has_work(
+        self, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
+    ) -> bool: ...

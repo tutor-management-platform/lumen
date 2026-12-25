@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases.get_owned_homework import GetOwnedHomeworkUseCase
+from lumen.workspace.application.homeworks import GetOwnedHomeworkUseCase
 
 
 @pytest.fixture

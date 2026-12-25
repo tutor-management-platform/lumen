@@ -5,8 +5,8 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.workspace.application.usecases import AttachMaterialToWorkspaceUseCase
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.materials import AttachMaterialToWorkspaceUseCase
+from lumen.workspace.domain.workspace import WorkspaceStatus
 
 
 @pytest.fixture

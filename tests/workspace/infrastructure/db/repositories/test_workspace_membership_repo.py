@@ -3,7 +3,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from lumen.shared.domain.ids import UserId
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
 @pytest.fixture

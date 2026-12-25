@@ -8,10 +8,8 @@ from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId
 from lumen.student.domain.student import TutorStudent
-from lumen.workspace.application.dto import WorkspaceCoMember
-from lumen.workspace.application.usecases import GetStudentWorkspaceUseCase
-from lumen.workspace.domain.entities import WorkspaceMembership
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.workspaces import GetStudentWorkspaceUseCase, WorkspaceCoMember
+from lumen.workspace.domain.workspace import WorkspaceMembership, WorkspaceStatus
 
 
 @pytest.fixture

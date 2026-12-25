@@ -6,22 +6,23 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.student.infrastructure.models import TutorStudentModel
-from lumen.workspace.domain.entities import (
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.homework import Homework
+from lumen.workspace.domain.submission import (
     HomeworkSubmission,
     SubmissionAttachment,
-    WorkspaceMembership,
+    SubmissionStatus,
 )
-from lumen.workspace.domain.entities.homework import Homework
-from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
-from lumen.workspace.infrastructure.db.models import (
+from lumen.workspace.domain.workspace import WorkspaceMembership
+from lumen.workspace.infrastructure.models.homework import (
     HomeworkModel,
     HomeworkSubmissionModel,
     SubmissionAttachmentModel,
-    WorkspaceMembershipModel,
 )
-from lumen.workspace.infrastructure.db.repositories import SqlAlchemyHomeworkSubmissionRepository
-from lumen.workspace.infrastructure.db.repositories.homework_repo import (
-    SQLAlchemyHomeworkRepository,
+from lumen.workspace.infrastructure.models.workspace import WorkspaceMembershipModel
+from lumen.workspace.infrastructure.repositories.homework import SQLAlchemyHomeworkRepository
+from lumen.workspace.infrastructure.repositories.submission import (
+    SqlAlchemyHomeworkSubmissionRepository,
 )
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)

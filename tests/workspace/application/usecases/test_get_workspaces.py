@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.schemas.pagination import PageRequest
-from lumen.workspace.application.usecases import GetWorkspacesUseCase
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.workspaces import GetWorkspacesUseCase
+from lumen.workspace.domain.workspace import WorkspaceStatus
 
 
 @pytest.fixture

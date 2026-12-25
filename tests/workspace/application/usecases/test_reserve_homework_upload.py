@@ -1,9 +1,9 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.dto import ReserveUploadCommand
-from lumen.workspace.application.usecases.reserve_homework_upload import (
+from lumen.workspace.application.attachments import (
     ReserveHomeworkUploadUseCase,
+    ReserveUploadCommand,
 )
 
 FILE = ReserveUploadCommand(

@@ -6,8 +6,8 @@ from uuid6 import uuid7
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import FileStorage, ObjectInfo
-from lumen.workspace.application.dto import AttachFileCommand, AttachLinkCommand
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.attachments import AttachFileCommand, AttachLinkCommand
+from lumen.workspace.domain.attachment import AttachmentKind
 
 
 @pytest.fixture

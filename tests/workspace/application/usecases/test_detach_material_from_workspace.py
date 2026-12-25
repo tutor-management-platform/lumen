@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases import DetachMaterialFromWorkspaceUseCase
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.materials import DetachMaterialFromWorkspaceUseCase
+from lumen.workspace.domain.workspace import WorkspaceStatus
 
 
 @pytest.fixture

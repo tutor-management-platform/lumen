@@ -3,11 +3,9 @@ from datetime import UTC, datetime
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases.get_reviewable_submission import (
-    GetReviewableSubmissionUseCase,
-)
-from lumen.workspace.domain.entities import SubmissionAttachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.grading import GetReviewableSubmissionUseCase
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionAttachment
 
 
 @pytest.fixture

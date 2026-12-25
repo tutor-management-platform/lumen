@@ -1,11 +1,9 @@
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.workspace.application.usecases.get_submission_attachment_download_url import (
-    GetSubmissionAttachmentDownloadUrlUseCase,
-)
-from lumen.workspace.domain.entities import SubmissionAttachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.submissions import GetSubmissionAttachmentDownloadUrlUseCase
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionAttachment
 
 
 @pytest.fixture

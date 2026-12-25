@@ -22,7 +22,7 @@ from lumen.identity.presentation.api import CurrentUserUseCaseDep
 from lumen.scheduling.presentation import BillableLessonsUseCaseDep
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.student.presentation import StudentDetailUseCaseDep
-from lumen.workspace.presentation.api import MembershipHistoryUseCaseDep
+from lumen.workspace.presentation import MembershipHistoryUseCaseDep
 
 UowDep = Annotated[UnitOfWork, Depends(get_uow)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

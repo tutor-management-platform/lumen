@@ -3,7 +3,7 @@ import pytest
 from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
+from lumen.workspace.application.homeworks import GetReadableHomeworkUseCase
 
 
 @pytest.fixture

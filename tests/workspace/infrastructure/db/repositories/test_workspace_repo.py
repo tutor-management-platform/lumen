@@ -6,8 +6,7 @@ import sqlalchemy as sa
 
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import WorkspaceMembership
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.domain.workspace import WorkspaceMembership, WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 

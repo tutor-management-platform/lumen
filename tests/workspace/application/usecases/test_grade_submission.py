@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.dto import GradeSubmissionCommand, SubmissionView
-from lumen.workspace.application.usecases.grade_submission import GradeSubmissionUseCase
-from lumen.workspace.domain.enums import SubmissionStatus
+from lumen.workspace.application.grading import GradeSubmissionUseCase
+from lumen.workspace.application.submissions import GradeSubmissionCommand, SubmissionView
+from lumen.workspace.domain.submission import SubmissionStatus
 
 
 @pytest.fixture

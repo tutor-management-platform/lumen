@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
-from lumen.workspace.application.usecases.delete_homework import DeleteHomeworkUseCase
+from lumen.workspace.application.homeworks import DeleteHomeworkUseCase
 
 
 @pytest.fixture

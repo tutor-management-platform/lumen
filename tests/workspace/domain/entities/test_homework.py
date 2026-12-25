@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
+from lumen.workspace.domain.homework import HomeworkStatus
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
 

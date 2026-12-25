@@ -4,11 +4,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.workspace.application.usecases.get_homework_attachment_download_url import (
-    GetHomeworkAttachmentDownloadUrlUseCase,
-)
-from lumen.workspace.domain.entities import HomeworkAttachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.attachments import GetHomeworkAttachmentDownloadUrlUseCase
+from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment
 
 
 @pytest.fixture

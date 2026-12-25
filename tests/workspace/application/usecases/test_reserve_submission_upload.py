@@ -3,10 +3,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.workspace.application.dto import ReserveUploadCommand
-from lumen.workspace.application.usecases.reserve_submission_upload import (
-    ReserveSubmissionUploadUseCase,
-)
+from lumen.workspace.application.attachments import ReserveUploadCommand
+from lumen.workspace.application.submissions import ReserveSubmissionUploadUseCase
 
 COMMAND = ReserveUploadCommand(
     file_name="answer.pdf", mime_type="application/pdf", file_size_bytes=2_048

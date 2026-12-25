@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from lumen.shared.domain.ids import WorkspaceId
-from lumen.workspace.application.dto.homework import CreateHomeworkCommand, UpdateHomeworkCommand
+from lumen.workspace.application.homeworks import CreateHomeworkCommand, UpdateHomeworkCommand
 
 
 def create(title: str) -> CreateHomeworkCommand:

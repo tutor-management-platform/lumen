@@ -7,7 +7,7 @@ from lumen.material.infrastructure.repositories import SqlAlchemyMaterialReposit
 from lumen.shared.domain.ids import UserId
 from lumen.student.domain.student import TutorStudent
 from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
-from lumen.workspace.infrastructure.db.repositories import (
+from lumen.workspace.infrastructure.repositories.workspace import (
     SqlAlchemyWorkspaceMaterialRepository,
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,

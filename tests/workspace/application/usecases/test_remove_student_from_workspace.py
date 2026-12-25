@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.workspace.application.usecases import RemoveStudentFromWorkspaceUseCase
+from lumen.workspace.application.members import RemoveStudentFromWorkspaceUseCase
 
 
 @pytest.fixture

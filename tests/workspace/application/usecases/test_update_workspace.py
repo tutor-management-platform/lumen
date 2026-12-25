@@ -4,8 +4,7 @@ import pytest
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.application.dto import UpdateWorkspaceCommand
-from lumen.workspace.application.usecases import UpdateWorkspaceUseCase
+from lumen.workspace.application.workspaces import UpdateWorkspaceCommand, UpdateWorkspaceUseCase
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 

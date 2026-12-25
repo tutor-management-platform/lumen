@@ -7,7 +7,7 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import WorkspaceId
-from lumen.workspace.application.usecases import GetAccessibleWorkspaceUseCase
+from lumen.workspace.application.workspaces import GetAccessibleWorkspaceUseCase
 
 
 @pytest.fixture

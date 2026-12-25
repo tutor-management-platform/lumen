@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases import GetWorkspaceMembersUseCase
-from lumen.workspace.domain.entities import WorkspaceMembership
+from lumen.workspace.application.members import GetWorkspaceMembersUseCase
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 
 @pytest.fixture

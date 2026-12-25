@@ -3,11 +3,9 @@ from datetime import UTC, datetime
 import pytest
 
 from lumen.core.schemas.pagination import PageRequest
-from lumen.workspace.domain.entities import Workspace
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
-from lumen.workspace.infrastructure.db.repositories.homework_repo import (
-    SQLAlchemyHomeworkRepository,
-)
+from lumen.workspace.domain.homework import HomeworkStatus
+from lumen.workspace.domain.workspace import Workspace
+from lumen.workspace.infrastructure.repositories.homework import SQLAlchemyHomeworkRepository
 
 
 @pytest.fixture

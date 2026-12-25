@@ -3,9 +3,8 @@ from datetime import UTC, datetime
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.dto.homework import CreateHomeworkCommand
-from lumen.workspace.application.usecases.create_homework import CreateHomeworkUseCase
-from lumen.workspace.domain.enums.homework_status import HomeworkStatus
+from lumen.workspace.application.homeworks import CreateHomeworkCommand, CreateHomeworkUseCase
+from lumen.workspace.domain.homework import HomeworkStatus
 
 
 @pytest.fixture

@@ -6,11 +6,13 @@ from uuid6 import uuid7
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import ObjectInfo
-from lumen.workspace.application.dto import AddSubmissionFileCommand, AddSubmissionLinkCommand
-from lumen.workspace.application.usecases.add_submission_attachment import (
+from lumen.workspace.application.submissions import (
     AddSubmissionAttachmentUseCase,
+    AddSubmissionFileCommand,
+    AddSubmissionLinkCommand,
 )
-from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionStatus
 
 
 @pytest.fixture

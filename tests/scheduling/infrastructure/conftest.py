@@ -8,8 +8,8 @@ from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserReposito
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import UserId
-from lumen.workspace.domain.entities import Workspace
-from lumen.workspace.infrastructure.db.repositories import SqlAlchemyWorkspaceRepository
+from lumen.workspace.domain.workspace import Workspace
+from lumen.workspace.infrastructure.repositories.workspace import SqlAlchemyWorkspaceRepository
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 

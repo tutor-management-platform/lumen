@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.workspace.application.usecases import ArchiveWorkspaceUseCase
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.workspaces import ArchiveWorkspaceUseCase
+from lumen.workspace.domain.workspace import WorkspaceStatus
 
 
 @pytest.fixture

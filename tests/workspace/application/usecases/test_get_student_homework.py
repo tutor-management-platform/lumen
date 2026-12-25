@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases.get_student_homework import GetStudentHomeworkUseCase
+from lumen.workspace.application.homeworks import GetStudentHomeworkUseCase
 
 
 @pytest.fixture

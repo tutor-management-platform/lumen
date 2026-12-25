@@ -6,7 +6,7 @@ from lumen.core.errors import (
     ResourceNotFoundError,
 )
 from lumen.student.domain.student import TutorStudent
-from lumen.workspace.application.usecases import AddStudentToWorkspaceUseCase
+from lumen.workspace.application.members import AddStudentToWorkspaceUseCase
 
 
 @pytest.fixture

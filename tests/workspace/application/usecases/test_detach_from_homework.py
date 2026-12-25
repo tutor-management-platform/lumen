@@ -3,9 +3,8 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
-from lumen.workspace.application.usecases.detach_from_homework import DetachFromHomeworkUseCase
-from lumen.workspace.domain.entities import HomeworkAttachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.attachments import DetachFromHomeworkUseCase
+from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment
 
 
 @pytest.fixture

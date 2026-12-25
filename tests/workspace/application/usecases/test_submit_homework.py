@@ -4,10 +4,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.workspace.application.dto import SubmitHomeworkCommand
-from lumen.workspace.application.usecases.submit_homework import SubmitHomeworkUseCase
-from lumen.workspace.domain.entities import SubmissionAttachment
-from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
+from lumen.workspace.application.submissions import SubmitHomeworkCommand, SubmitHomeworkUseCase
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionAttachment, SubmissionStatus
 
 
 @pytest.fixture

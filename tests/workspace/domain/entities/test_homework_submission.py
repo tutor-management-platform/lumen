@@ -5,8 +5,7 @@ import pytest
 
 from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId
-from lumen.workspace.domain.entities import HomeworkSubmission
-from lumen.workspace.domain.enums import SubmissionStatus
+from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionStatus
 
 DUE = datetime(2026, 10, 20, 18, 0, tzinfo=UTC)
 

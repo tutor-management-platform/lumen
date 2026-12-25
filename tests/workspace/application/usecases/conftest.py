@@ -9,14 +9,14 @@ from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import TutorStudentId
-from lumen.workspace.application.dto import HomeworkAccess, StudentHomework
-from lumen.workspace.domain.entities import HomeworkSubmission
-from lumen.workspace.domain.interfaces.repositories import (
+from lumen.workspace.application.homeworks import HomeworkAccess, StudentHomework
+from lumen.workspace.domain.ports import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
+    HomeworkRepository,
     HomeworkSubmissionRepository,
 )
-from lumen.workspace.domain.interfaces.repositories.homework_repo import HomeworkRepository
+from lumen.workspace.domain.submission import HomeworkSubmission
 
 
 def presigned(prefix: str, filename: str, *_args) -> PresignedUpload:

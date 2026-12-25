@@ -3,9 +3,12 @@ from uuid6 import uuid7
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import ObjectInfo
-from lumen.workspace.application.dto import AttachFileCommand, AttachLinkCommand
-from lumen.workspace.application.usecases.attach_to_homework import AttachToHomeworkUseCase
-from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
+from lumen.workspace.application.attachments import (
+    AttachFileCommand,
+    AttachLinkCommand,
+    AttachToHomeworkUseCase,
+)
+from lumen.workspace.domain.attachment import AttachmentKind, AttachmentSource
 
 
 @pytest.fixture

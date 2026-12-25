@@ -4,7 +4,7 @@ import pytest
 import sqlalchemy as sa
 
 from lumen.shared.domain.ids import MaterialId
-from lumen.workspace.domain.entities import WorkspaceMaterial
+from lumen.workspace.domain.workspace import WorkspaceMaterial
 
 
 @pytest.fixture

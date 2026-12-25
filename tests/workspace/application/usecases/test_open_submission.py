@@ -1,8 +1,8 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError
-from lumen.workspace.application.usecases.open_submission import OpenSubmissionUseCase
-from lumen.workspace.domain.enums import SubmissionStatus
+from lumen.workspace.application.submissions import OpenSubmissionUseCase
+from lumen.workspace.domain.submission import SubmissionStatus
 
 
 @pytest.fixture

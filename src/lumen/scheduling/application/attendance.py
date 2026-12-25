@@ -6,8 +6,7 @@ from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendanc
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId
-from lumen.workspace.application.dto import WorkspaceMember
-from lumen.workspace.application.usecases import GetWorkspaceMembersUseCase
+from lumen.workspace.application.members import GetWorkspaceMembersUseCase, WorkspaceMember
 
 
 class SetLessonAttendanceCommand(BaseModel):

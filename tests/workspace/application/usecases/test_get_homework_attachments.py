@@ -8,12 +8,14 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import UserId
-from lumen.workspace.application.dto import HomeworkAccess
-from lumen.workspace.application.usecases.get_homework_attachments import (
-    GetHomeworkAttachmentsUseCase,
+from lumen.workspace.application.attachments import GetHomeworkAttachmentsUseCase
+from lumen.workspace.application.homeworks import HomeworkAccess
+from lumen.workspace.domain.attachment import (
+    AttachmentKind,
+    AttachmentSource,
+    HomeworkAttachment,
+    HomeworkMaterial,
 )
-from lumen.workspace.domain.entities import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 

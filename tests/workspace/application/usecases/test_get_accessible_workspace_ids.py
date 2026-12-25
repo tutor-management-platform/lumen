@@ -6,7 +6,7 @@ import pytest
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.shared.domain.ids import TutorStudentId
-from lumen.workspace.application.usecases import GetAccessibleWorkspaceIdsUseCase
+from lumen.workspace.application.workspaces import GetAccessibleWorkspaceIdsUseCase
 
 
 @pytest.fixture

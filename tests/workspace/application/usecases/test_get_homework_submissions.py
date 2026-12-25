@@ -3,10 +3,8 @@ from datetime import UTC, datetime
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases.get_homework_submissions import (
-    GetHomeworkSubmissionsUseCase,
-)
-from lumen.workspace.domain.entities import HomeworkSubmission
+from lumen.workspace.application.grading import GetHomeworkSubmissionsUseCase
+from lumen.workspace.domain.submission import HomeworkSubmission
 
 SUBMITTED_AT = datetime(2026, 11, 1, tzinfo=UTC)
 

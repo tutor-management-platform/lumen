@@ -5,8 +5,7 @@ import pytest
 
 from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.entities import Workspace
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.domain.workspace import Workspace, WorkspaceStatus
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
 

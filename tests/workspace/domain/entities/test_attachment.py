@@ -1,8 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from lumen.workspace.domain.entities import Attachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.domain.attachment import Attachment, AttachmentKind
 
 FILE = {
     "kind": AttachmentKind.FILE,

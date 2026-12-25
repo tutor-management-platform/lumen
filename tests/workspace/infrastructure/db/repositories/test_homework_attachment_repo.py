@@ -5,15 +5,12 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from lumen.material.infrastructure.models import MaterialModel
-from lumen.workspace.domain.entities import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.entities.homework import Homework
-from lumen.workspace.domain.enums import AttachmentKind
-from lumen.workspace.infrastructure.db.models import HomeworkAttachmentModel, HomeworkModel
-from lumen.workspace.infrastructure.db.repositories import (
+from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
+from lumen.workspace.domain.homework import Homework
+from lumen.workspace.infrastructure.models.homework import HomeworkAttachmentModel, HomeworkModel
+from lumen.workspace.infrastructure.repositories.homework import (
     SqlAlchemyHomeworkAttachmentRepository,
     SqlAlchemyHomeworkMaterialRepository,
-)
-from lumen.workspace.infrastructure.db.repositories.homework_repo import (
     SQLAlchemyHomeworkRepository,
 )
 

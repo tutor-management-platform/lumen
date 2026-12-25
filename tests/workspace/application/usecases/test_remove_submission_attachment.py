@@ -3,11 +3,9 @@ from datetime import UTC, datetime
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
-from lumen.workspace.application.usecases.remove_submission_attachment import (
-    RemoveSubmissionAttachmentUseCase,
-)
-from lumen.workspace.domain.entities import SubmissionAttachment
-from lumen.workspace.domain.enums import AttachmentKind, SubmissionStatus
+from lumen.workspace.application.submissions import RemoveSubmissionAttachmentUseCase
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionAttachment, SubmissionStatus
 
 
 @pytest.fixture

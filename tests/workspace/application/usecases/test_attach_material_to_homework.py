@@ -1,10 +1,8 @@
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.workspace.application.usecases.attach_material_to_homework import (
-    AttachMaterialToHomeworkUseCase,
-)
-from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource
+from lumen.workspace.application.attachments import AttachMaterialToHomeworkUseCase
+from lumen.workspace.domain.attachment import AttachmentKind, AttachmentSource
 
 
 @pytest.fixture

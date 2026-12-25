@@ -1,11 +1,9 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.workspace.application.usecases.get_homework_submission import (
-    GetHomeworkSubmissionUseCase,
-)
-from lumen.workspace.domain.entities import SubmissionAttachment
-from lumen.workspace.domain.enums import AttachmentKind
+from lumen.workspace.application.submissions import GetHomeworkSubmissionUseCase
+from lumen.workspace.domain.attachment import AttachmentKind
+from lumen.workspace.domain.submission import SubmissionAttachment
 
 
 @pytest.fixture

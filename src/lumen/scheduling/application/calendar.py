@@ -12,7 +12,7 @@ from lumen.scheduling.application.ports import (
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import CalendarSyncRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
-from lumen.workspace.domain.entities import Workspace
+from lumen.workspace.domain.workspace import Workspace
 
 CALENDAR_NAME = "Lumen"
 

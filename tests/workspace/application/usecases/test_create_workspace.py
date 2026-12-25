@@ -3,9 +3,8 @@ from decimal import Decimal
 import pytest
 
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.application.dto import CreateWorkspaceCommand
-from lumen.workspace.application.usecases import CreateWorkspaceUseCase
-from lumen.workspace.domain.enums import WorkspaceStatus
+from lumen.workspace.application.workspaces import CreateWorkspaceCommand, CreateWorkspaceUseCase
+from lumen.workspace.domain.workspace import WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
