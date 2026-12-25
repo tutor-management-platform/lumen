@@ -53,22 +53,14 @@ class RequestPasswordResetUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class SendPasswordResetEmailUseCase:
-    def __init__(
-        self,
-        user_repo: UserRepository,
-        token_service: TokenService,
-        email_sender: EmailSender,
-        email_renderer: EmailRenderer,
-        frontend_url: str,
-        link_lifetime: timedelta,
-    ) -> None:
-        self.user_repo = user_repo
-        self.token_service = token_service
-        self.email_sender = email_sender
-        self.email_renderer = email_renderer
-        self.frontend_url = frontend_url.rstrip("/")
-        self.link_lifetime = link_lifetime
+    user_repo: UserRepository
+    token_service: TokenService
+    email_sender: EmailSender
+    email_renderer: EmailRenderer
+    frontend_url: str
+    link_lifetime: timedelta
 
     async def __call__(self, user_id: UserId) -> None:
         user = await self.user_repo.get_by_id(user_id)
@@ -78,7 +70,7 @@ class SendPasswordResetEmailUseCase:
         token = self.token_service.create_password_reset_token(user.id, user.token_version)
         text, html = self.email_renderer.render(
             "password_reset",
-            reset_link=f"{self.frontend_url}/reset-password/{token}",
+            reset_link=f"{self.frontend_url.rstrip('/')}/reset-password/{token}",
             minutes=int(self.link_lifetime.total_seconds() // 60),
         )
         message = EmailMessage(
