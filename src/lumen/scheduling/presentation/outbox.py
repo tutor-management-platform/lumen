@@ -3,10 +3,8 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxHandler, OutboxMessage
 from lumen.core.outbox.deps import get_outbox
-from lumen.identity.application.integrations import (
-    GetProviderAccessTokenUseCase,
-    IntegrationPermissionsChanged,
-)
+from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
+from lumen.identity.application.oauth import IntegrationPermissionsChanged
 from lumen.identity.domain.oauth import OAuthProvider
 from lumen.identity.presentation.dependencies.adapters import (
     get_oauth_connection_repository,

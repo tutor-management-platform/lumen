@@ -86,6 +86,7 @@ def get_oauth_login_use_case(
     token_service: TokenServiceDep,
     storage: FileStorageDep,
     google: GoogleClientDep,
+    outbox: OutboxDep,
 ) -> OAuthLoginUseCase:
     return OAuthLoginUseCase(
         uow,
@@ -95,6 +96,7 @@ def get_oauth_login_use_case(
         token_service,
         storage,
         google,
+        outbox,
     )
 
 

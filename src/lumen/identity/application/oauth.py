@@ -11,6 +11,7 @@ from lumen.core.errors import (
     StorageUnavailableError,
 )
 from lumen.core.google import GoogleClient
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.ports import TokenService
@@ -41,6 +42,10 @@ class OAuthUserInfo(BaseModel):
     scope: str | None = Field(default=None, max_length=512)
 
 
+class IntegrationPermissionsChanged(BaseModel):
+    provider: OAuthProvider
+
+
 @dataclass(frozen=True, slots=True)
 class OAuthLoginUseCase:
     uow: UnitOfWork
@@ -50,6 +55,7 @@ class OAuthLoginUseCase:
     token_service: TokenService
     storage: FileStorage
     google: GoogleClient
+    outbox: Outbox
 
     async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
@@ -97,19 +103,28 @@ class OAuthLoginUseCase:
             if role is None:
                 raise RoleRequiredError("Choose a role to create the account")
             user = await self._create_user(info, role)
+        else:
+            user.revoke_credentials()
 
-        await self.oauth_connection_repo.create(
-            OAuthConnection(
-                user_id=user.id,
-                provider=info.provider,
-                provider_user_id=info.provider_user_id,
-                provider_account_email=info.email,
-                access_token=info.access_token,
-                refresh_token=info.refresh_token,
-                token_expires_at=info.token_expires_at,
-                scope=info.scope,
-            )
+        connection = OAuthConnection(
+            user_id=user.id,
+            provider=info.provider,
+            provider_user_id=info.provider_user_id,
+            provider_account_email=info.email,
+            access_token=info.access_token,
+            refresh_token=info.refresh_token,
+            token_expires_at=info.token_expires_at,
+            scope=info.scope,
         )
+        earlier = await self.oauth_connection_repo.get_by_user_id(user.id, info.provider)
+        if earlier is None:
+            await self.oauth_connection_repo.create(connection)
+        else:
+            connection.id = earlier.id
+            await self.oauth_connection_repo.update(connection)
+            await self.outbox.enqueue(
+                user.id, IntegrationPermissionsChanged(provider=info.provider)
+            )
         return user, created
 
     async def _create_user(self, info: OAuthUserInfo, role: Role) -> User:
