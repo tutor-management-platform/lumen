@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest
 from lumen.finance.application.payments import (
     DeletePaymentUseCase,
     GetPaymentsUseCase,
@@ -15,6 +14,7 @@ from lumen.finance.application.payments import (
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import PageRequest
 
 AMOUNT = Money(amount=Decimal("200.00"), currency="PLN")
 
@@ -123,7 +123,7 @@ class TestGetPayments:
     async def test_accepts_a_single_day(self, use_case, payment_repo, tutor_id):
         day = PaymentFilter(start=date(2026, 11, 5), end=date(2026, 11, 5))
 
-        await use_case(tutor_id, day, PageRequest())
+        await use_case(tutor_id, day, PageRequest(page=0, size=20))
 
         payment_repo.list_by_tutor.assert_awaited_once()
 
@@ -131,7 +131,7 @@ class TestGetPayments:
         inverted = PaymentFilter(start=date(2026, 11, 30), end=date(2026, 11, 1))
 
         with pytest.raises(InvalidInputError):
-            await use_case(tutor_id, inverted, PageRequest())
+            await use_case(tutor_id, inverted, PageRequest(page=0, size=20))
 
         payment_repo.list_by_tutor.assert_not_awaited()
 

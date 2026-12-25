@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
@@ -12,6 +12,7 @@ from lumen.identity.domain.user import User
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import PageRequest
 from lumen.student.application.students import StudentEntry
 
 

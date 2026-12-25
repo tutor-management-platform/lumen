@@ -6,10 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox.deps import OutboxDep
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
+from lumen.shared.pagination import PageRequest
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,

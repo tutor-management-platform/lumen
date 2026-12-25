@@ -2,13 +2,14 @@ from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
+from lumen.shared.pagination import PageRequest
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import WorkspaceMembershipRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import Workspace, WorkspaceName, WorkspaceStatus

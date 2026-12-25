@@ -2,12 +2,13 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.pagination import PageRequest
 from lumen.student.presentation import (
     GetTutorStudentIdsByStudentUseCaseDep,
     TutorStudentRepositoryDep,

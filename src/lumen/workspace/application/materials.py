@@ -2,13 +2,14 @@ from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.material.application.materials import (
     GetMaterialsByIdsUseCase,
     GetMaterialUseCase,
     MaterialSummary,
 )
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.ports import WorkspaceMaterialRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import WorkspaceMaterial
 

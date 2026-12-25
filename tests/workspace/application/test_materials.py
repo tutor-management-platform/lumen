@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.application.materials import (
     AttachMaterialToWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,

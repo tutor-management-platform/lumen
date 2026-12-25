@@ -2,11 +2,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import PageRequest
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.student.domain.student import MAX_NOTES_LENGTH, StudentStatus, TutorStudent
 

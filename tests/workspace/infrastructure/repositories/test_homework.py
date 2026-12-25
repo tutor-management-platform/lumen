@@ -4,8 +4,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.schemas.pagination import PageRequest
 from lumen.material.infrastructure.models import MaterialModel
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.workspace import Workspace

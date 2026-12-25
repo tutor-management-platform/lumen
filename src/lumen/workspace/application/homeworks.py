@@ -5,12 +5,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.core.storage import FileStorage
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.application.workspaces import GetAccessibleWorkspaceIdsUseCase
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.ports import (

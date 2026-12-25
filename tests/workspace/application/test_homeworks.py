@@ -6,10 +6,11 @@ import pytest
 from pydantic import ValidationError
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId, WorkspaceId
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.application.homeworks import (
     CreateHomeworkCommand,
     CreateHomeworkUseCase,
@@ -23,7 +24,7 @@ from lumen.workspace.application.homeworks import (
 )
 from lumen.workspace.domain.homework import HomeworkStatus
 
-PAGE = PageRequest(limit=10, offset=0)
+PAGE = PageRequest(page=0, size=10)
 WORKSPACE_ID = WorkspaceId(uuid4())
 OTHER_WORKSPACE_ID = WorkspaceId(uuid4())
 

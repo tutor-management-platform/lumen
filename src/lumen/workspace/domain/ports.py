@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Protocol
 
-from lumen.core.schemas.pagination import PageRequest, PageResponse
+from lumen.core.schemas.pagination import PageResponse
 from lumen.shared.domain.ids import (
     HomeworkAttachmentId,
     HomeworkId,
@@ -12,6 +12,7 @@ from lumen.shared.domain.ids import (
     UserId,
     WorkspaceId,
 )
+from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionAttachment

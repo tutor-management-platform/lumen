@@ -4,9 +4,9 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
-from lumen.core.schemas.pagination import PageRequest
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import PageRequest
 from lumen.student.application.students import (
     ActivateStudentUseCase,
     ArchiveStudentUseCase,

@@ -12,9 +12,9 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.core.schemas.pagination import PageRequest
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.pagination import PageRequest
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
