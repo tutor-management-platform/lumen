@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
@@ -37,11 +38,11 @@ class ResetPasswordCommand(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+@dataclass(frozen=True, slots=True)
 class RequestPasswordResetUseCase:
-    def __init__(self, uow: UnitOfWork, user_repo: UserRepository, outbox: Outbox) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.outbox = outbox
+    uow: UnitOfWork
+    user_repo: UserRepository
+    outbox: Outbox
 
     async def __call__(self, command: RequestPasswordResetCommand) -> None:
         user = await self.user_repo.get_by_email(command.email)
@@ -86,18 +87,12 @@ class SendPasswordResetEmailUseCase:
         await self.email_sender.send(message)
 
 
+@dataclass(frozen=True, slots=True)
 class ResetPasswordUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        password_hasher: PasswordHasher,
-        token_service: TokenService,
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.password_hasher = password_hasher
-        self.token_service = token_service
+    uow: UnitOfWork
+    user_repo: UserRepository
+    password_hasher: PasswordHasher
+    token_service: TokenService
 
     async def __call__(self, command: ResetPasswordCommand) -> None:
         claims = self._claims(command.token)

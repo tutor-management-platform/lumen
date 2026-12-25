@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
@@ -40,18 +42,12 @@ class TokenPair(BaseModel):
     refresh_token: str
 
 
+@dataclass(frozen=True, slots=True)
 class RegisterUserUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        tutor_profile_repo: TutorProfileRepository,
-        password_hasher: PasswordHasher,
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.tutor_profile_repo = tutor_profile_repo
-        self.password_hasher = password_hasher
+    uow: UnitOfWork
+    user_repo: UserRepository
+    tutor_profile_repo: TutorProfileRepository
+    password_hasher: PasswordHasher
 
     async def __call__(self, command: RegisterUserCommand) -> User:
         if await self.user_repo.exists_by_email(command.email):
@@ -73,18 +69,12 @@ class RegisterUserUseCase:
         return user
 
 
+@dataclass(frozen=True, slots=True)
 class LoginUserUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        password_hasher: PasswordHasher,
-        token_service: TokenService,
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.password_hasher = password_hasher
-        self.token_service = token_service
+    uow: UnitOfWork
+    user_repo: UserRepository
+    password_hasher: PasswordHasher
+    token_service: TokenService
 
     async def __call__(self, command: LoginCommand) -> TokenPair:
         user: User | None = await self.user_repo.get_by_email(command.email)
@@ -114,10 +104,10 @@ class LoginUserUseCase:
         return await self.password_hasher.verify(password, user.password_hash)
 
 
+@dataclass(frozen=True, slots=True)
 class RefreshTokenUseCase:
-    def __init__(self, user_repo: UserRepository, token_service: TokenService) -> None:
-        self.user_repo = user_repo
-        self.token_service = token_service
+    user_repo: UserRepository
+    token_service: TokenService
 
     async def __call__(self, command: RefreshTokenCommand) -> TokenPair:
         claims = self.token_service.decode_refresh_token(command.refresh_token)

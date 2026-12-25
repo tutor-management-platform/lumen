@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import PurePosixPath
 from typing import Self
@@ -92,9 +93,9 @@ class UserSummary(BaseModel):
         )
 
 
+@dataclass(frozen=True, slots=True)
 class GetCurrentUserUseCase:
-    def __init__(self, user_repo: UserRepository) -> None:
-        self.user_repo = user_repo
+    user_repo: UserRepository
 
     async def __call__(self, user_id: UserId) -> User:
         user = await self.user_repo.get_by_id(user_id)
@@ -103,18 +104,18 @@ class GetCurrentUserUseCase:
         return user
 
 
+@dataclass(frozen=True, slots=True)
 class GetTutorProfileUseCase:
-    def __init__(self, profile_repo: TutorProfileRepository) -> None:
-        self.profile_repo = profile_repo
+    profile_repo: TutorProfileRepository
 
     async def __call__(self, tutor_id: UserId) -> TutorProfile | None:
         return await self.profile_repo.get_by_user_id(tutor_id)
 
 
+@dataclass(frozen=True, slots=True)
 class GetUserProfileUseCase:
-    def __init__(self, get_current_user: UseCase[[UserId], User], storage: FileStorage) -> None:
-        self.get_current_user = get_current_user
-        self.storage = storage
+    get_current_user: UseCase[[UserId], User]
+    storage: FileStorage
 
     async def __call__(self, user_id: UserId) -> UserProfile:
         user = await self.get_current_user(user_id)
@@ -132,16 +133,11 @@ class GetUserProfileUseCase:
             return None
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateUserUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        get_user_profile: UseCase[[UserId], UserProfile],
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.get_user_profile = get_user_profile
+    uow: UnitOfWork
+    user_repo: UserRepository
+    get_user_profile: UseCase[[UserId], UserProfile]
 
     async def __call__(self, user_id: UserId, command: UpdateUserCommand) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)
@@ -162,13 +158,11 @@ class UpdateUserUseCase:
         return await self.get_user_profile(user_id)
 
 
+@dataclass(frozen=True, slots=True)
 class ChangePasswordUseCase:
-    def __init__(
-        self, uow: UnitOfWork, user_repo: UserRepository, password_hasher: PasswordHasher
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.password_hasher = password_hasher
+    uow: UnitOfWork
+    user_repo: UserRepository
+    password_hasher: PasswordHasher
 
     async def __call__(self, user_id: UserId, command: ChangePasswordCommand) -> None:
         user = await self.user_repo.get_by_id(user_id)
@@ -186,10 +180,10 @@ class ChangePasswordUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class DeactivateUserUseCase:
-    def __init__(self, uow: UnitOfWork, user_repo: UserRepository) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
+    uow: UnitOfWork
+    user_repo: UserRepository
 
     async def __call__(self, user_id: UserId) -> None:
         user = await self.user_repo.get_by_id(user_id)
@@ -201,10 +195,10 @@ class DeactivateUserUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class ReactivateUserUseCase:
-    def __init__(self, uow: UnitOfWork, user_repo: UserRepository) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
+    uow: UnitOfWork
+    user_repo: UserRepository
 
     async def __call__(self, user_id: UserId) -> None:
         user = await self.user_repo.get_by_id(user_id)
@@ -216,11 +210,11 @@ class ReactivateUserUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class PurgeDeactivatedUsersUseCase:
-    def __init__(self, uow: UnitOfWork, user_repo: UserRepository, storage: FileStorage) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.storage = storage
+    uow: UnitOfWork
+    user_repo: UserRepository
+    storage: FileStorage
 
     async def __call__(self) -> int:
         avatar_keys = await self.user_repo.delete_deactivated_before(utcnow() - RETENTION_PERIOD)

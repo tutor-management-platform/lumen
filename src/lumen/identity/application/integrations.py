@@ -112,12 +112,10 @@ class IntegrationPermissionsChanged(BaseModel):
     provider: OAuthProvider
 
 
+@dataclass(frozen=True, slots=True)
 class ListIntegrationsUseCase:
-    def __init__(
-        self, oauth_connection_repo: OAuthConnectionRepository, catalog: IntegrationCatalog
-    ) -> None:
-        self.oauth_connection_repo = oauth_connection_repo
-        self.catalog = catalog
+    oauth_connection_repo: OAuthConnectionRepository
+    catalog: IntegrationCatalog
 
     async def __call__(self, user_id: UserId) -> list[IntegrationStatus]:
         return [await self._status(user_id, integration) for integration in self.catalog]
@@ -137,13 +135,11 @@ class ListIntegrationsUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class LinkProviderAccountUseCase:
-    def __init__(
-        self, uow: UnitOfWork, oauth_connection_repo: OAuthConnectionRepository, outbox: Outbox
-    ) -> None:
-        self.uow = uow
-        self.oauth_connection_repo = oauth_connection_repo
-        self.outbox = outbox
+    uow: UnitOfWork
+    oauth_connection_repo: OAuthConnectionRepository
+    outbox: Outbox
 
     async def __call__(self, user_id: UserId, info: OAuthUserInfo, requested_scope: str) -> None:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
@@ -178,20 +174,13 @@ def _grant(connection: OAuthConnection, info: OAuthUserInfo, requested_scope: st
     )
 
 
+@dataclass(frozen=True, slots=True)
 class DisableIntegrationPermissionUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        oauth_connection_repo: OAuthConnectionRepository,
-        catalog: IntegrationCatalog,
-        token_revokers: Mapping[OAuthProvider, ProviderTokenRevoker],
-        outbox: Outbox,
-    ) -> None:
-        self.uow = uow
-        self.oauth_connection_repo = oauth_connection_repo
-        self.catalog = catalog
-        self.token_revokers = token_revokers
-        self.outbox = outbox
+    uow: UnitOfWork
+    oauth_connection_repo: OAuthConnectionRepository
+    catalog: IntegrationCatalog
+    token_revokers: Mapping[OAuthProvider, ProviderTokenRevoker]
+    outbox: Outbox
 
     async def __call__(
         self, user_id: UserId, provider: OAuthProvider, permission: IntegrationPermission
@@ -225,18 +214,12 @@ class DisableIntegrationPermissionUseCase:
             )
 
 
+@dataclass(frozen=True, slots=True)
 class GetProviderAccessTokenUseCase:
-    def __init__(
-        self,
-        oauth_connection_repo: OAuthConnectionRepository,
-        token_refresher: ProviderTokenRefresher,
-        provider: OAuthProvider,
-        required_scopes: tuple[str, ...],
-    ) -> None:
-        self.oauth_connection_repo = oauth_connection_repo
-        self.token_refresher = token_refresher
-        self.provider = provider
-        self.required_scopes = required_scopes
+    oauth_connection_repo: OAuthConnectionRepository
+    token_refresher: ProviderTokenRefresher
+    provider: OAuthProvider
+    required_scopes: tuple[str, ...]
 
     async def __call__(self, user_id: UserId) -> str | None:
         connection = await self.oauth_connection_repo.get_by_user_id(user_id, self.provider)
