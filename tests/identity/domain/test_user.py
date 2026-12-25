@@ -102,31 +102,6 @@ class TestRevokeCredentials:
         assert user.updated_at > before
 
 
-class TestRevokeCredentials:
-    def test_leaves_no_password_and_outdates_the_tokens_issued_before(self, make_user):
-        """GIVEN an account with a password and tokens of its current version
-        WHEN its credentials are revoked
-        THEN no password opens it and its token version has moved on"""
-        user = make_user(token_version=4)
-
-        user.revoke_credentials()
-
-        assert not user.has_password
-        assert user.token_version == 5
-
-    def test_touches_the_update_timestamp(self, make_user):
-        """GIVEN an account last updated an hour ago
-        WHEN its credentials are revoked
-        THEN the account counts as updated now"""
-        user = make_user()
-        before = datetime.now(UTC) - timedelta(hours=1)
-        user.updated_at = before
-
-        user.revoke_credentials()
-
-        assert user.updated_at > before
-
-
 class TestRecordLogin:
     def test_stores_the_moment_of_the_login(self, make_user):
         user = make_user()
