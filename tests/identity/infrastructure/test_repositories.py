@@ -44,11 +44,14 @@ class TestUserRepository:
             assert (await users.get_by_id(user.id)).model_dump() == user.model_dump()
 
         async def test_updates_an_existing_user_instead_of_inserting(self, users, make_stored_user):
+            """GIVEN a stored user
+            WHEN the profile and the password change and the user is saved again
+            THEN the same row holds every new value"""
             user = make_stored_user()
             await users.create(user)
 
             user.update_profile("Ada King", None, None, user.timezone, user.locale)
-            user.reset_password("second-hash")
+            user.change_password("second-hash")
             await users.update(user)
 
             assert (await users.get_by_id(user.id)).model_dump() == user.model_dump()

@@ -18,6 +18,14 @@ def cookie_attributes(response, name: str) -> dict[str, str]:
     raise AssertionError(f"{name} cookie was not set")
 
 
+async def refresh_with(client, token: str):
+    client.cookies.clear()
+    client.cookies.set("refresh_token", token, path="/api/auth")
+    response = await client.post("/api/auth/refresh")
+    assert response.request.headers["cookie"] == f"refresh_token={token}"
+    return response
+
+
 class TestRegister:
     async def test_creates_the_account(self, client, credentials):
         response = await client.post(
@@ -119,6 +127,12 @@ class TestRefresh:
 
 
 class TestChangePassword:
+    async def change(self, client, current_password: str):
+        return await client.post(
+            "/api/auth/change-password",
+            json={"currentPassword": current_password, "newPassword": "n3w-password"},
+        )
+
     async def test_swaps_the_password_and_retires_the_old_one(self, client, signed_in):
         response = await client.post(
             "/api/auth/change-password",
@@ -139,6 +153,82 @@ class TestChangePassword:
 
         assert response.status_code == 400
         assert response.json()["message"] == "Current password is incorrect"
+
+    async def test_ends_older_sessions_with_the_same_answer_as_a_reset(
+        self, client, signed_in, email_sender
+    ):
+        """GIVEN a session opened before a password change and another before a password reset
+        WHEN each of them is refreshed afterwards
+        THEN both get the same 401 about a revoked token"""
+        before_change = client.cookies["refresh_token"]
+        changed = await self.change(client, signed_in["password"])
+        after_change = await refresh_with(client, before_change)
+
+        await client.post("/api/auth/password-reset/request", json={"email": signed_in["email"]})
+        await client.post(
+            "/api/auth/password-reset/confirm",
+            json={
+                "token": await reset_token(email_sender, signed_in["email"]),
+                "newPassword": "an0ther-password",
+            },
+        )
+        after_reset = await refresh_with(client, changed.cookies["refresh_token"])
+
+        assert [
+            (response.status_code, response.json()["message"])
+            for response in (after_change, after_reset)
+        ] == [(401, "Token has been revoked")] * 2
+
+    async def test_keeps_the_session_that_changed_the_password(self, client, signed_in):
+        """GIVEN a signed-in user
+        WHEN the password is changed
+        THEN the cookies of the response alone are enough to refresh and to read the profile"""
+        response = await self.change(client, signed_in["password"])
+
+        assert (response.status_code, response.content) == (204, b"")
+        client.cookies = response.cookies
+        assert (await client.get("/api/users/me")).json()["email"] == signed_in["email"]
+        assert (await client.post("/api/auth/refresh")).status_code == 204
+
+    async def test_sets_the_cookies_of_a_login(self, client, registered):
+        """GIVEN the cookies a login sets
+        WHEN the password is changed
+        THEN the response sets the same cookies with the same attributes"""
+        login = await client.post("/api/auth/login", json=registered)
+
+        response = await self.change(client, registered["password"])
+
+        for name in ("access_token", "refresh_token"):
+            assert cookie_attributes(response, name) | {"value": ""} == (
+                cookie_attributes(login, name) | {"value": ""}
+            )
+
+    async def test_a_wrong_current_password_leaves_the_session_alone(self, client, signed_in):
+        """GIVEN a signed-in user who mistypes the current password
+        WHEN the password is changed
+        THEN no cookies are set, the open session refreshes and the old password still works"""
+        opened = client.cookies["refresh_token"]
+
+        response = await self.change(client, "not-the-password")
+
+        assert response.status_code == 400
+        assert response.headers.get_list("set-cookie") == []
+        assert (await refresh_with(client, opened)).status_code == 204
+        assert (await client.post("/api/auth/login", json=signed_in)).status_code == 204
+
+    async def test_an_account_without_a_password_keeps_its_session(self, client, google_account):
+        """GIVEN a user signed in with Google who never had a password
+        WHEN the password is changed
+        THEN the change is refused, no cookies are set and the open session refreshes"""
+        await client.get("/api/auth/callback/google")
+        opened = client.cookies["refresh_token"]
+
+        response = await self.change(client, "s3cret-password")
+
+        assert response.status_code == 400
+        assert response.json()["message"] == "OAuth-only accounts cannot change password"
+        assert response.headers.get_list("set-cookie") == []
+        assert (await refresh_with(client, opened)).status_code == 204
 
 
 class TestLogout:
@@ -265,6 +355,25 @@ class TestPasswordResetConfirm:
 
         assert response.status_code == 400
         assert response.json()["message"] == "The reset link is invalid or has expired"
+
+    async def test_rejects_a_link_sent_before_a_password_change(
+        self, client, signed_in, reset_link
+    ):
+        """GIVEN a reset link sent before the user changed the password in the settings
+        WHEN the link is used
+        THEN it is refused and the password set in the settings still works"""
+        await client.post(
+            "/api/auth/change-password",
+            json={"currentPassword": signed_in["password"], "newPassword": "n3w-password"},
+        )
+
+        response = await self.confirm(client, reset_link, "an0ther-password")
+
+        assert response.status_code == 400
+        assert response.json()["message"] == "The reset link is invalid or has expired"
+        assert (
+            await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+        ).status_code == 204
 
     async def test_ends_the_sessions_opened_before_the_reset(self, client, signed_in, email_sender):
         await client.post("/api/auth/password-reset/request", json={"email": signed_in["email"]})

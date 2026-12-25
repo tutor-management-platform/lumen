@@ -43,29 +43,36 @@ class TestUpdateProfile:
 
 
 class TestChangePassword:
-    def test_replaces_the_hash_and_keeps_the_token_version(self, make_user):
+    def test_replaces_the_hash_and_bumps_the_token_version(self, make_user):
+        """GIVEN a user with a password
+        WHEN the password is changed
+        THEN the new hash is stored and tokens of the earlier version are outdated"""
         user = make_user()
 
         user.change_password("new-hash")
 
-        assert (user.password_hash, user.token_version) == ("new-hash", 0)
+        assert (user.password_hash, user.token_version) == ("new-hash", 1)
 
-
-class TestResetPassword:
-    def test_sets_the_password_and_bumps_the_token_version_on_every_reset(self, make_user):
+    def test_sets_a_first_password_and_bumps_the_token_version_on_every_change(self, make_user):
+        """GIVEN a user who signed up without a password
+        WHEN a password is set twice
+        THEN the last hash is kept and each time counts as a new token version"""
         user = make_user(password_hash=None)
 
-        user.reset_password("second-hash")
-        user.reset_password("third-hash")
+        user.change_password("second-hash")
+        user.change_password("third-hash")
 
         assert (user.password_hash, user.token_version) == ("third-hash", 2)
 
     def test_touches_the_update_timestamp(self, make_user):
+        """GIVEN a user last updated an hour ago
+        WHEN the password is changed
+        THEN the update time moves forward"""
         user = make_user()
         before = datetime.now(UTC) - timedelta(hours=1)
         user.updated_at = before
 
-        user.reset_password("new-hash")
+        user.change_password("new-hash")
 
         assert user.updated_at > before
 

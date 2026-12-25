@@ -5,6 +5,7 @@ from fastapi import Depends
 from lumen.core.storage import PresignedUpload
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
+from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.avatars import (
     ConfirmAvatarUploadCommand,
     ConfirmAvatarUploadUseCase,
@@ -27,6 +28,7 @@ from lumen.identity.application.users import (
 from lumen.identity.domain.user import TutorProfile, User
 from lumen.identity.presentation.dependencies.adapters import (
     PasswordHasherDep,
+    TokenServiceDep,
     TutorProfileRepositoryDep,
     UowDep,
     UserRepositoryDep,
@@ -35,13 +37,16 @@ from lumen.shared.domain.ids import UserId
 
 
 def get_change_password_use_case(
-    uow: UowDep, user_repo: UserRepositoryDep, password_hasher: PasswordHasherDep
+    uow: UowDep,
+    user_repo: UserRepositoryDep,
+    password_hasher: PasswordHasherDep,
+    token_service: TokenServiceDep,
 ) -> ChangePasswordUseCase:
-    return ChangePasswordUseCase(uow, user_repo, password_hasher)
+    return ChangePasswordUseCase(uow, user_repo, password_hasher, token_service)
 
 
 ChangePasswordUseCaseDep = Annotated[
-    UseCase[[UserId, ChangePasswordCommand], None],
+    UseCase[[UserId, ChangePasswordCommand], TokenPair],
     Depends(get_change_password_use_case),
 ]
 

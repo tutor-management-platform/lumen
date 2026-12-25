@@ -11,7 +11,8 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.core.usecase import UseCase
-from lumen.identity.application.ports import PasswordHasher
+from lumen.identity.application.auth import TokenPair
+from lumen.identity.application.ports import PasswordHasher, TokenService
 from lumen.identity.domain.exceptions import IncorrectPasswordError, PasswordlessAccountError
 from lumen.identity.domain.ports import TutorProfileRepository, UserRepository
 from lumen.identity.domain.user import Role, TutorProfile, User
@@ -163,8 +164,9 @@ class ChangePasswordUseCase:
     uow: UnitOfWork
     user_repo: UserRepository
     password_hasher: PasswordHasher
+    token_service: TokenService
 
-    async def __call__(self, user_id: UserId, command: ChangePasswordCommand) -> None:
+    async def __call__(self, user_id: UserId, command: ChangePasswordCommand) -> TokenPair:
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ResourceNotFoundError("User", user_id)
@@ -178,6 +180,11 @@ class ChangePasswordUseCase:
         user.change_password(await self.password_hasher.hash(command.new_password))
         await self.user_repo.update(user)
         await self.uow.commit()
+
+        return TokenPair(
+            access_token=self.token_service.create_access_token(user.id, user.email, user.role),
+            refresh_token=self.token_service.create_refresh_token(user.id, user.token_version),
+        )
 
 
 @dataclass(frozen=True, slots=True)
