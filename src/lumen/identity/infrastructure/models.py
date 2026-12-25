@@ -69,6 +69,7 @@ class OAuthConnectionModel(Base):
     __tablename__ = "oauth_connection"
     __table_args__ = (
         UniqueConstraint("provider", "provider_user_id"),
+        UniqueConstraint("user_id", "provider"),
         CheckConstraint("provider IN ('GOOGLE', 'ZOOM')", name="provider"),
     )
 

@@ -263,6 +263,55 @@ class TestOAuthConnectionRepository:
             with pytest.raises(IntegrityError):
                 await connections.create(make_connection(user_id=other.id))
 
+        async def test_refuses_a_second_google_account_of_the_same_user(
+            self, connections, make_connection
+        ):
+            """GIVEN a user with a Google account connected
+            WHEN another Google account is stored for the same user
+            THEN the database refuses the row"""
+            await connections.create(make_connection())
+
+            with pytest.raises(IntegrityError, match="uq_oauth_connection_user_id_provider"):
+                await connections.create(make_connection(provider_user_id="google-sub-2"))
+
+        async def test_stores_zoom_next_to_google(self, connections, make_connection, stored_user):
+            """GIVEN a user with a Google account connected
+            WHEN a Zoom account is stored for the same user
+            THEN each provider returns its own account"""
+            await connections.create(make_connection())
+
+            await connections.create(
+                make_connection(provider=OAuthProvider.ZOOM, provider_user_id="zoom-user-1")
+            )
+
+            google = await connections.get_by_user_id(stored_user.id, OAuthProvider.GOOGLE)
+            zoom = await connections.get_by_user_id(stored_user.id, OAuthProvider.ZOOM)
+            assert (google.provider_user_id, zoom.provider_user_id) == (
+                "google-sub-1",
+                "zoom-user-1",
+            )
+
+        async def test_stores_a_google_account_for_each_user(
+            self, connections, make_connection, users, make_stored_user, stored_user
+        ):
+            """GIVEN a user with a Google account connected
+            WHEN another user connects a different Google account
+            THEN each user has their own account"""
+            await connections.create(make_connection())
+            other = make_stored_user("second@lumen.io")
+            await users.create(other)
+
+            await connections.create(
+                make_connection(user_id=other.id, provider_user_id="google-sub-2")
+            )
+
+            first = await connections.get_by_user_id(stored_user.id, OAuthProvider.GOOGLE)
+            second = await connections.get_by_user_id(other.id, OAuthProvider.GOOGLE)
+            assert (first.provider_user_id, second.provider_user_id) == (
+                "google-sub-1",
+                "google-sub-2",
+            )
+
     class TestEncryptionAtRest:
         async def test_never_stores_a_token_in_the_clear(
             self, connections, make_connection, session
