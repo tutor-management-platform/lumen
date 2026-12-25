@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 import sqlalchemy as sa
@@ -329,31 +330,53 @@ class TestHasWork:
         assert not await submissions.has_work(other_workspace.id, member.tutor_student_id)
 
 
-async def assert_locked(session, submission: HomeworkSubmission) -> None:
-    async with AsyncSession(session.bind) as other:
-        with pytest.raises(DBAPIError):
-            await other.execute(
-                sa.select(HomeworkSubmissionModel)
-                .where(HomeworkSubmissionModel.id == submission.id)
-                .with_for_update(nowait=True)
-            )
+class TestLock:
+    @pytest.fixture
+    async def submitted(self, session, submissions, stored_submission) -> HomeworkSubmission:
+        stored_submission.submit("Answer", None, START)
+        await submissions.update(stored_submission)
+        await session.commit()
+        return stored_submission
 
+    @pytest.fixture(params=["get", "get_submitted"])
+    def read(self, request, submissions, submitted):
+        key = submitted.tutor_student_id if request.param == "get" else submitted.id
+        return partial(getattr(submissions, request.param), submitted.homework_id, key)
 
-async def test_get_locks_the_submission_until_commit(session, submissions, stored_submission):
-    await session.commit()
+    async def test_a_read_for_an_update_locks_the_submission_until_commit(
+        self, session, read, submitted
+    ):
+        """GIVEN a submitted homework
+        WHEN the submission is read for an update by the student or the tutor
+        THEN another session cannot lock the row"""
+        await read(for_update=True)
 
-    await submissions.get(stored_submission.homework_id, stored_submission.tutor_student_id)
+        async with AsyncSession(session.bind) as other:
+            with pytest.raises(DBAPIError, match="could not obtain lock"):
+                await other.execute(sa.select(HomeworkSubmissionModel).with_for_update(nowait=True))
 
-    await assert_locked(session, stored_submission)
+    async def test_a_plain_read_does_not_wait_for_a_lock(self, session, read, submitted):
+        """GIVEN a submission locked by another session
+        WHEN the student or the tutor reads it
+        THEN the read returns at once"""
+        async with AsyncSession(session.bind) as other:
+            await other.execute(sa.select(HomeworkSubmissionModel).with_for_update())
+            await session.execute(sa.text("SET LOCAL lock_timeout = '500ms'"))
 
+            assert await read() == submitted
 
-async def test_get_submitted_locks_the_submission_until_commit(
-    session, submissions, stored_submission
-):
-    stored_submission.submit("Answer", None, START)
-    await submissions.update(stored_submission)
-    await session.commit()
+    async def test_a_read_for_an_update_does_not_return_what_the_session_had_loaded(
+        self, session, read, submitted
+    ):
+        """GIVEN a session that has loaded a submission which another session graded since
+        WHEN the first session reads it for an update
+        THEN it gets the grade"""
+        loaded = await session.get(HomeworkSubmissionModel, submitted.id)
+        async with AsyncSession(session.bind) as other:
+            await other.execute(sa.update(HomeworkSubmissionModel).values(grade=9))
+            await other.commit()
 
-    await submissions.get_submitted(stored_submission.homework_id, stored_submission.id)
+        locked = await read(for_update=True)
 
-    await assert_locked(session, stored_submission)
+        assert loaded is not None
+        assert locked.grade == 9

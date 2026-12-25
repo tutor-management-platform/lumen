@@ -125,6 +125,9 @@ class TestGetReviewableSubmission:
     async def test_returns_the_submission_with_its_attachments(
         self, use_case, submission_repo, submission, homework, tutor_id
     ):
+        """GIVEN a submission handed in with a link
+        WHEN the tutor opens it
+        THEN they get it with the link and it is read without a lock"""
         link = SubmissionAttachment(
             submission_id=submission.id, kind=AttachmentKind.LINK, url="https://a.io"
         )
@@ -133,7 +136,9 @@ class TestGetReviewableSubmission:
         view = await use_case(tutor_id, homework.id, submission.id)
 
         assert (view.submission, view.attachments) == (submission, [link])
-        submission_repo.get_submitted.assert_awaited_once_with(homework.id, submission.id)
+        submission_repo.get_submitted.assert_awaited_once_with(
+            homework.id, submission.id, for_update=False
+        )
 
     async def test_hides_a_submission_that_is_not_handed_in(
         self, use_case, submission_repo, submission, homework, tutor_id

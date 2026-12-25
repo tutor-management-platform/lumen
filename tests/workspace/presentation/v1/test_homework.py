@@ -3,6 +3,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+import sqlalchemy as sa
+
+from lumen.core.db.session import get_engine
 
 from ..conftest import bearer, enrol, homework_of, outcomes
 
@@ -1084,6 +1087,126 @@ class TestHomeworkReview:
             response = await grade(client, homework, submitted["id"], other_tutor, {"grade": 7})
 
             assert response.status_code == 404
+
+
+class TestSubmissionLock:
+    @pytest.fixture
+    async def homework(self, client, tutor, student) -> str:
+        homework_id = await homework_of(client, tutor)
+        await enrol(client, homework_id, tutor, student)
+        return homework_id
+
+    @pytest.fixture
+    async def submitted(self, client, homework, student, file_storage) -> dict:
+        await upload(client, homework, student, file_storage)
+        return await hand_in(client, homework, student)
+
+    @pytest.mark.parametrize("reader", ["student", "tutor"])
+    async def test_opening_a_submission_does_not_wait_for_a_change_in_flight(
+        self, client, homework, submitted, request, reader
+    ):
+        """GIVEN a submission locked by a change that is not committed yet
+        WHEN the student or the tutor opens it
+        THEN the API answers without waiting for the lock"""
+        own = reader == "student"
+        url = own_url(homework) if own else review_url(homework, f"/{submitted['id']}")
+
+        async with get_engine().begin() as other:
+            await other.execute(sa.text("SELECT id FROM homework_submission FOR UPDATE"))
+            async with asyncio.timeout(5):
+                response = await client.get(url, headers=request.getfixturevalue(reader))
+
+        assert response.status_code == 200
+        assert response.json()["id"] == submitted["id"]
+
+    async def test_storage_is_asked_about_a_file_while_the_submission_is_free(
+        self, client, homework, student, file_storage, interrupt
+    ):
+        """GIVEN a file uploaded for a submission
+        WHEN it is attached and the storage is asked about it
+        THEN another session can lock the submission at that moment"""
+        key = (await reserve_answer(client, homework, student))["key"]
+        file_storage.finish_upload(key)
+        locked = []
+
+        async def lock():
+            async with get_engine().begin() as other:
+                found = await other.execute(
+                    sa.text("SELECT id FROM homework_submission FOR UPDATE NOWAIT")
+                )
+                locked.append(found.scalar_one())
+
+        interrupt(type(file_storage), "get_object_info", lock)
+
+        await add(client, homework, student, {"kind": "FILE", "key": key, "fileName": "a.pdf"})
+
+        assert len(locked) == 1
+
+    async def test_a_submission_graded_while_storage_is_asked_takes_no_file(
+        self, client, homework, submitted, student, tutor, file_storage, interrupt
+    ):
+        """GIVEN a student attaching one more file to a submitted homework
+        WHEN the tutor grades the submission while the storage is asked about the file
+        THEN the file is refused and the grade stays"""
+        key = (await reserve_answer(client, homework, student))["key"]
+        file_storage.finish_upload(key)
+        interrupt(
+            type(file_storage),
+            "get_object_info",
+            lambda: grade(client, homework, submitted["id"], tutor, {"grade": 9}),
+        )
+
+        response = await client.post(
+            own_url(homework, "/attachments"),
+            json={"kind": "FILE", "key": key, "fileName": "a.pdf"},
+            headers=student,
+        )
+
+        own = (await client.get(own_url(homework), headers=student)).json()
+        assert response.status_code == 409
+        assert (own["status"], own["grade"], len(own["attachments"])) == ("REVIEWED", 9, 1)
+
+    @pytest.mark.parametrize("change", ["attach", "detach", "submit", "reserve"])
+    async def test_a_change_of_the_student_waits_for_the_grade_and_is_refused(
+        self, client, homework, submitted, student, tutor, overlap, change
+    ):
+        """GIVEN a tutor grading a submission, not committed yet
+        WHEN the student changes that submission
+        THEN the change is refused and the grade stays"""
+        file_id = submitted["attachments"][0]["id"]
+        method, tail, body = {
+            "attach": ("POST", "/attachments", ANSWER_LINK),
+            "detach": ("DELETE", f"/attachments/{file_id}", None),
+            "submit": ("POST", "/submit", {"answer": "x = 5"}),
+            "reserve": ("POST", "/attachments/uploads", ANSWER_UPLOAD),
+        }[change]
+
+        graded, changed = await overlap(
+            lambda: grade(client, homework, submitted["id"], tutor, {"grade": 9}),
+            lambda: client.request(method, own_url(homework, tail), json=body, headers=student),
+        )
+
+        own = (await client.get(own_url(homework), headers=student)).json()
+        assert (graded.status_code, changed.status_code) == (200, 409)
+        assert (own["status"], own["answer"], own["grade"]) == ("REVIEWED", "x = 4", 9)
+        assert len(own["attachments"]) == 1
+
+    async def test_a_grade_waits_for_the_change_of_the_student_and_finds_a_draft(
+        self, client, homework, submitted, student, tutor, overlap
+    ):
+        """GIVEN a student whose new link takes the submission back to a draft, not committed yet
+        WHEN the tutor grades that submission
+        THEN there is nothing to grade and the draft stays"""
+        attached, graded = await overlap(
+            lambda: client.post(
+                own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student
+            ),
+            lambda: grade(client, homework, submitted["id"], tutor, {"grade": 9}),
+        )
+
+        own = (await client.get(own_url(homework), headers=student)).json()
+        assert (attached.status_code, graded.status_code) == (201, 404)
+        assert (own["status"], own["grade"], len(own["attachments"])) == ("DRAFT", None, 2)
 
 
 def tutor_routes(homework_id, submission_id, attachment_id) -> list[tuple[str, str, dict | None]]:

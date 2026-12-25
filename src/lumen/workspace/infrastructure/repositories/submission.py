@@ -55,34 +55,36 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
         )
 
     async def get(
-        self, homework_id: HomeworkId, tutor_student_id: TutorStudentId
+        self,
+        homework_id: HomeworkId,
+        tutor_student_id: TutorStudentId,
+        *,
+        for_update: bool = False,
     ) -> HomeworkSubmission | None:
-        model = (
-            await self.session.execute(
-                select(HomeworkSubmissionModel)
-                .where(
-                    HomeworkSubmissionModel.homework_id == homework_id,
-                    HomeworkSubmissionModel.tutor_student_id == tutor_student_id,
-                )
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
+        statement = select(HomeworkSubmissionModel).where(
+            HomeworkSubmissionModel.homework_id == homework_id,
+            HomeworkSubmissionModel.tutor_student_id == tutor_student_id,
+        )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        model = (await self.session.execute(statement)).scalar_one_or_none()
         return HomeworkSubmission.model_validate(model) if model else None
 
     async def get_submitted(
-        self, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+        self,
+        homework_id: HomeworkId,
+        submission_id: HomeworkSubmissionId,
+        *,
+        for_update: bool = False,
     ) -> HomeworkSubmission | None:
-        model = (
-            await self.session.execute(
-                select(HomeworkSubmissionModel)
-                .where(
-                    HomeworkSubmissionModel.homework_id == homework_id,
-                    HomeworkSubmissionModel.id == submission_id,
-                    HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
-                )
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
+        statement = select(HomeworkSubmissionModel).where(
+            HomeworkSubmissionModel.homework_id == homework_id,
+            HomeworkSubmissionModel.id == submission_id,
+            HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
+        )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        model = (await self.session.execute(statement)).scalar_one_or_none()
         return HomeworkSubmission.model_validate(model) if model else None
 
     async def list_submitted(self, homework_id: HomeworkId) -> list[HomeworkSubmission]:
