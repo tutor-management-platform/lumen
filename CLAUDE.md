@@ -22,7 +22,7 @@ Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`
 | `infrastructure` | SQLAlchemy models in `models.py`, mappers and repository impls in `repositories.py`, security adapters, external service adapters | `domain`, `application`, `core` |
 | `presentation` | FastAPI routers in `v1.py`, API schemas in `schemas.py`, DI dependencies in `dependencies.py` | `application`, `core` |
 
-New code goes into the topic file of its layer; a file becomes a package only when it grows past roughly 300–400 lines. `__init__.py` files stay empty, except `presentation/__init__.py`, which re-exports the router and the dependencies other modules use. `finance`, `material`, `scheduling` and `student` are already moved; the other modules keep the old layout (`domain/entities`, `application/usecases`, `presentation/api`, ...) until their own ticket.
+New code goes into the topic file of its layer; a file becomes a package only when it grows past roughly 300–400 lines. `__init__.py` files stay empty, except `presentation/__init__.py`, which re-exports the router and the dependencies other modules use. All modules except `identity` are already moved; `identity` keeps the old layout (`domain/entities`, `application/usecases`, `presentation/api`, ...) until its own ticket.
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
