@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.schemas.pagination import PageRequest
-from lumen.material.application.usecases import GetMaterialsUseCase
+from lumen.material.application.materials import GetMaterialsUseCase
 
 
 @pytest.fixture

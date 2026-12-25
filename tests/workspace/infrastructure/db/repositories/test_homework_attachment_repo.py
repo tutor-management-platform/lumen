@@ -4,7 +4,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.material.infrastructure.db.models import MaterialModel
+from lumen.material.infrastructure.models import MaterialModel
 from lumen.workspace.domain.entities import HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.entities.homework import Homework
 from lumen.workspace.domain.enums import AttachmentKind

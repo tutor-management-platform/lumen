@@ -1,9 +1,20 @@
 from pydantic import ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.material.domain.enums import MaterialCategoryColor
+from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import MaterialCategoryId, UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
+
+
+class MaterialCategoryColor(CaseInsensitiveStrEnum):
+    SLATE = "SLATE"
+    RED = "RED"
+    AMBER = "AMBER"
+    GREEN = "GREEN"
+    TEAL = "TEAL"
+    BLUE = "BLUE"
+    VIOLET = "VIOLET"
+    PINK = "PINK"
 
 
 class MaterialCategory(TimestampMixin):

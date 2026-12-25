@@ -6,7 +6,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import FileStorage, ObjectInfo
-from lumen.material.domain.entities import Material
+from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import HomeworkId
 from lumen.workspace.domain.entities import HomeworkAttachment
 from lumen.workspace.domain.enums import AttachmentKind, AttachmentSource

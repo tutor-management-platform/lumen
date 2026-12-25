@@ -1,7 +1,8 @@
 import pytest
 
-from lumen.material.domain.entities import Material, MaterialCategory
-from lumen.material.infrastructure.db.repositories import (
+from lumen.material.domain.category import MaterialCategory
+from lumen.material.domain.material import Material
+from lumen.material.infrastructure.repositories import (
     SqlAlchemyMaterialCategoryRepository,
     SqlAlchemyMaterialRepository,
 )

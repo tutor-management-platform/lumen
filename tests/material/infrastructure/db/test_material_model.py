@@ -4,7 +4,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.material.infrastructure.db.models import MaterialModel
+from lumen.material.infrastructure.models import MaterialModel
 
 
 class TestTitle:

@@ -3,8 +3,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.material.application.dto import UpdateMaterialCommand
-from lumen.material.application.usecases import UpdateMaterialUseCase
+from lumen.material.application.materials import UpdateMaterialCommand, UpdateMaterialUseCase
 from lumen.shared.domain.ids import MaterialCategoryId
 
 

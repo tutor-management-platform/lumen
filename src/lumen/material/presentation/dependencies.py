@@ -8,33 +8,31 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
-from lumen.material.application.dto import (
+from lumen.material.application.categories import (
     CreateMaterialCategoryCommand,
-    CreateMaterialCommand,
-    MaterialUpload,
-    UpdateMaterialCategoryCommand,
-    UpdateMaterialCommand,
-)
-from lumen.material.application.usecases import (
     CreateMaterialCategoryUseCase,
-    CreateMaterialUseCase,
     DeleteMaterialCategoryUseCase,
-    DeleteMaterialUseCase,
     GetMaterialCategoriesUseCase,
     GetMaterialCategoryUseCase,
+    UpdateMaterialCategoryCommand,
+    UpdateMaterialCategoryUseCase,
+)
+from lumen.material.application.materials import (
+    CreateMaterialCommand,
+    CreateMaterialUseCase,
+    DeleteMaterialUseCase,
     GetMaterialDownloadUrlUseCase,
     GetMaterialsByIdsUseCase,
     GetMaterialsUseCase,
     GetMaterialUseCase,
-    UpdateMaterialCategoryUseCase,
+    MaterialUpload,
+    UpdateMaterialCommand,
     UpdateMaterialUseCase,
 )
-from lumen.material.domain.entities import Material, MaterialCategory
-from lumen.material.domain.interfaces.repositories import (
-    MaterialCategoryRepository,
-    MaterialRepository,
-)
-from lumen.material.infrastructure.db.repositories import (
+from lumen.material.domain.category import MaterialCategory
+from lumen.material.domain.material import Material
+from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
+from lumen.material.infrastructure.repositories import (
     SqlAlchemyMaterialCategoryRepository,
     SqlAlchemyMaterialRepository,
 )

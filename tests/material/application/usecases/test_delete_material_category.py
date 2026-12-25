@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.material.application.usecases import DeleteMaterialCategoryUseCase
+from lumen.material.application.categories import DeleteMaterialCategoryUseCase
 
 
 @pytest.fixture

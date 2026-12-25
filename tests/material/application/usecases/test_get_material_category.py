@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError
-from lumen.material.application.usecases import GetMaterialCategoryUseCase
+from lumen.material.application.categories import GetMaterialCategoryUseCase
 from lumen.shared.domain.ids import MaterialCategoryId
 
 

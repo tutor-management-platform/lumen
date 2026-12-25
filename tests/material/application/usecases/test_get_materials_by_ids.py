@@ -1,6 +1,6 @@
 import pytest
 
-from lumen.material.application.usecases import GetMaterialsByIdsUseCase
+from lumen.material.application.materials import GetMaterialsByIdsUseCase
 
 
 @pytest.fixture

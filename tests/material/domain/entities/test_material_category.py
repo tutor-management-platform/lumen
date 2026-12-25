@@ -3,8 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from lumen.material.domain.entities import MaterialCategory
-from lumen.material.domain.enums import MaterialCategoryColor
+from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
 

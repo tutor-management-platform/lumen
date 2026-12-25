@@ -12,7 +12,7 @@ from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.identity.domain.interfaces.security import AccessClaims
 from lumen.identity.presentation.api import UserRepositoryDep
-from lumen.material.presentation.api import (
+from lumen.material.presentation import (
     GetMaterialsByIdsUseCaseDep,
     GetMaterialUseCaseDep,
 )

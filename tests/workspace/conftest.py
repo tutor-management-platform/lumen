@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.material.domain.entities import Material
+from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.student.domain.entities import TutorStudent
 from lumen.workspace.domain.entities import Workspace, WorkspaceMembership

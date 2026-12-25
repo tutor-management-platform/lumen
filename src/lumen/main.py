@@ -23,7 +23,7 @@ from lumen.finance.presentation import router as finance_router
 from lumen.identity.infrastructure.security import register_google, register_zoom
 from lumen.identity.presentation.api import router as identity_router
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
-from lumen.material.presentation.api import router as material_router
+from lumen.material.presentation import router as material_router
 from lumen.scheduling.presentation.api import router as scheduling_router
 from lumen.scheduling.presentation.outbox import outbox_handlers as scheduling_outbox_handlers
 from lumen.student.presentation.api import router as student_router

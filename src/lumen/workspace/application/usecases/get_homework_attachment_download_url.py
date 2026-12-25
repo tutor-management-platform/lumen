@@ -3,7 +3,7 @@ from uuid import UUID
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.core.storage import FileStorage
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.material.application.usecases import GetMaterialsByIdsUseCase
+from lumen.material.application.materials import GetMaterialsByIdsUseCase
 from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId
 from lumen.workspace.application.usecases.get_readable_homework import GetReadableHomeworkUseCase
 from lumen.workspace.domain.enums import AttachmentKind

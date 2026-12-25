@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
-from lumen.material.application.usecases import DeleteMaterialUseCase
+from lumen.material.application.materials import DeleteMaterialUseCase
 
 
 @pytest.fixture

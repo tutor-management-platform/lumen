@@ -1,9 +1,11 @@
 import pytest
 
 from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
-from lumen.material.application.dto import UpdateMaterialCategoryCommand
-from lumen.material.application.usecases import UpdateMaterialCategoryUseCase
-from lumen.material.domain.enums import MaterialCategoryColor
+from lumen.material.application.categories import (
+    UpdateMaterialCategoryCommand,
+    UpdateMaterialCategoryUseCase,
+)
+from lumen.material.domain.category import MaterialCategoryColor
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@ import pytest
 from lumen.identity.domain.entities import User
 from lumen.identity.domain.enums import Role
 from lumen.identity.infrastructure.db.repositories import SqlAlchemyUserRepository
-from lumen.material.infrastructure.db.models import MaterialCategoryModel, MaterialModel
+from lumen.material.infrastructure.models import MaterialCategoryModel, MaterialModel
 from lumen.shared.domain.ids import UserId
 
 

@@ -5,11 +5,9 @@ import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.storage import FileStorage, PresignedUpload
-from lumen.material.application.usecases import GetMaterialCategoryUseCase, GetMaterialUseCase
-from lumen.material.domain.interfaces.repositories import (
-    MaterialCategoryRepository,
-    MaterialRepository,
-)
+from lumen.material.application.categories import GetMaterialCategoryUseCase
+from lumen.material.application.materials import GetMaterialUseCase
+from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 
 UPLOAD = PresignedUpload(
     key="materials/ada/01920000.pdf",

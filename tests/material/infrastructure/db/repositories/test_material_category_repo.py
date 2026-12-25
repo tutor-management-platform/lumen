@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from lumen.material.domain.enums import MaterialCategoryColor
+from lumen.material.domain.category import MaterialCategoryColor
 from lumen.shared.domain.ids import MaterialCategoryId
 
 
