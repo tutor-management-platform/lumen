@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
@@ -23,14 +25,10 @@ class StudentEntry(BaseModel):
     student: UserSummary
 
 
+@dataclass(frozen=True, slots=True)
 class GetStudentDirectoryUseCase:
-    def __init__(
-        self,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-    ) -> None:
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
 
     async def __call__(
         self, tutor_id: UserId, status: StudentStatus | None, page_request: PageRequest
@@ -50,14 +48,10 @@ class GetStudentDirectoryUseCase:
         return Page(items=items, total=page.total)
 
 
+@dataclass(frozen=True, slots=True)
 class GetStudentDetailUseCase:
-    def __init__(
-        self,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-    ) -> None:
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> StudentEntry:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
@@ -68,10 +62,10 @@ class GetStudentDetailUseCase:
         return StudentEntry(entry=entry, student=UserSummary.of(student))
 
 
+@dataclass(frozen=True, slots=True)
 class UpdateStudentUseCase:
-    def __init__(self, uow: UnitOfWork, tutor_student_repo: TutorStudentRepository) -> None:
-        self.uow = uow
-        self.tutor_student_repo = tutor_student_repo
+    uow: UnitOfWork
+    tutor_student_repo: TutorStudentRepository
 
     async def __call__(
         self, tutor_id: UserId, tutor_student_id: TutorStudentId, command: UpdateStudentCommand
@@ -82,10 +76,10 @@ class UpdateStudentUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class ArchiveStudentUseCase:
-    def __init__(self, uow: UnitOfWork, tutor_student_repo: TutorStudentRepository) -> None:
-        self.uow = uow
-        self.tutor_student_repo = tutor_student_repo
+    uow: UnitOfWork
+    tutor_student_repo: TutorStudentRepository
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> None:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
@@ -94,10 +88,10 @@ class ArchiveStudentUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class ActivateStudentUseCase:
-    def __init__(self, uow: UnitOfWork, tutor_student_repo: TutorStudentRepository) -> None:
-        self.uow = uow
-        self.tutor_student_repo = tutor_student_repo
+    uow: UnitOfWork
+    tutor_student_repo: TutorStudentRepository
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> None:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
@@ -106,9 +100,9 @@ class ActivateStudentUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class GetTutorStudentIdsByStudentUseCase:
-    def __init__(self, tutor_student_repo: TutorStudentRepository) -> None:
-        self.tutor_student_repo = tutor_student_repo
+    tutor_student_repo: TutorStudentRepository
 
     async def __call__(self, student_id: UserId) -> list[TutorStudentId]:
         return await self.tutor_student_repo.list_ids_by_student(student_id, StudentStatus.ACTIVE)

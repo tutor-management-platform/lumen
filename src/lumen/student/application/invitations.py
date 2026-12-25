@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
@@ -36,20 +38,13 @@ class InvitationPreview(BaseModel):
     tutor: UserSummary
 
 
+@dataclass(frozen=True, slots=True)
 class InviteStudentUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        invitation_repo: StudentInvitationRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-        outbox: Outbox,
-    ) -> None:
-        self.uow = uow
-        self.invitation_repo = invitation_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
-        self.outbox = outbox
+    uow: UnitOfWork
+    invitation_repo: StudentInvitationRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
+    outbox: Outbox
 
     async def __call__(self, tutor_id: UserId, command: InviteStudentCommand) -> StudentInvitation:
         student = await self.user_repo.get_by_email(command.email)
@@ -70,20 +65,13 @@ class InviteStudentUseCase:
         return invitation
 
 
+@dataclass(frozen=True, slots=True)
 class SendInvitationEmailUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        invitation_repo: StudentInvitationRepository,
-        user_repo: UserRepository,
-        email_sender: EmailSender,
-        frontend_url: str,
-    ) -> None:
-        self.uow = uow
-        self.invitation_repo = invitation_repo
-        self.user_repo = user_repo
-        self.email_sender = email_sender
-        self.frontend_url = frontend_url
+    uow: UnitOfWork
+    invitation_repo: StudentInvitationRepository
+    user_repo: UserRepository
+    email_sender: EmailSender
+    frontend_url: str
 
     async def __call__(self, invitation_id: StudentInvitationId, last_attempt: bool) -> None:
         invitation = await self.invitation_repo.get_by_id(invitation_id)
@@ -110,9 +98,9 @@ class SendInvitationEmailUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class GetInvitationsUseCase:
-    def __init__(self, invitation_repo: StudentInvitationRepository) -> None:
-        self.invitation_repo = invitation_repo
+    invitation_repo: StudentInvitationRepository
 
     async def __call__(
         self, tutor_id: UserId, status: InvitationStatus | None, page_request: PageRequest
@@ -120,12 +108,10 @@ class GetInvitationsUseCase:
         return await self.invitation_repo.list_for_tutor(tutor_id, status, page_request)
 
 
+@dataclass(frozen=True, slots=True)
 class GetInvitationPreviewUseCase:
-    def __init__(
-        self, invitation_repo: StudentInvitationRepository, user_repo: UserRepository
-    ) -> None:
-        self.invitation_repo = invitation_repo
-        self.user_repo = user_repo
+    invitation_repo: StudentInvitationRepository
+    user_repo: UserRepository
 
     async def __call__(self, token: str) -> InvitationPreview:
         invitation = await self.invitation_repo.get_by_token_hash(hash_token(token))
@@ -139,18 +125,12 @@ class GetInvitationPreviewUseCase:
         return InvitationPreview(invitation=invitation, tutor=UserSummary.of(tutor))
 
 
+@dataclass(frozen=True, slots=True)
 class AcceptInvitationUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        invitation_repo: StudentInvitationRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-    ) -> None:
-        self.uow = uow
-        self.invitation_repo = invitation_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
+    uow: UnitOfWork
+    invitation_repo: StudentInvitationRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
 
     async def __call__(self, student_id: UserId, token: str) -> StudentEntry:
         invitation = await self.invitation_repo.get_by_token_hash(hash_token(token))
@@ -175,10 +155,10 @@ class AcceptInvitationUseCase:
         return StudentEntry(entry=entry, student=UserSummary.of(student))
 
 
+@dataclass(frozen=True, slots=True)
 class DeclineInvitationUseCase:
-    def __init__(self, uow: UnitOfWork, invitation_repo: StudentInvitationRepository) -> None:
-        self.uow = uow
-        self.invitation_repo = invitation_repo
+    uow: UnitOfWork
+    invitation_repo: StudentInvitationRepository
 
     async def __call__(self, token: str) -> None:
         invitation = await self.invitation_repo.get_by_token_hash(hash_token(token))
@@ -190,10 +170,10 @@ class DeclineInvitationUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class RevokeInvitationUseCase:
-    def __init__(self, uow: UnitOfWork, invitation_repo: StudentInvitationRepository) -> None:
-        self.uow = uow
-        self.invitation_repo = invitation_repo
+    uow: UnitOfWork
+    invitation_repo: StudentInvitationRepository
 
     async def __call__(self, tutor_id: UserId, invitation_id: StudentInvitationId) -> None:
         invitation = await self.invitation_repo.get_for_tutor(tutor_id, invitation_id)
