@@ -1,5 +1,6 @@
 import logging
 import re
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,10 +36,10 @@ class ConfirmAvatarUploadCommand(BaseModel):
     key: str = Field(min_length=1, max_length=512)
 
 
+@dataclass(frozen=True, slots=True)
 class ReserveAvatarUploadUseCase:
-    def __init__(self, user_repo: UserRepository, storage: FileStorage) -> None:
-        self.user_repo = user_repo
-        self.storage = storage
+    user_repo: UserRepository
+    storage: FileStorage
 
     async def __call__(
         self, user_id: UserId, command: ReserveAvatarUploadCommand
@@ -57,18 +58,12 @@ class ReserveAvatarUploadUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class ConfirmAvatarUploadUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        storage: FileStorage,
-        get_user_profile: UseCase[[UserId], UserProfile],
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.storage = storage
-        self.get_user_profile = get_user_profile
+    uow: UnitOfWork
+    user_repo: UserRepository
+    storage: FileStorage
+    get_user_profile: UseCase[[UserId], UserProfile]
 
     async def __call__(self, user_id: UserId, command: ConfirmAvatarUploadCommand) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)
@@ -106,16 +101,11 @@ class ConfirmAvatarUploadUseCase:
             log.warning("Left an unreferenced avatar in storage: %s", key)
 
 
+@dataclass(frozen=True, slots=True)
 class DeleteAvatarUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        storage: FileStorage,
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.storage = storage
+    uow: UnitOfWork
+    user_repo: UserRepository
+    storage: FileStorage
 
     async def __call__(self, user_id: UserId) -> None:
         user = await self.user_repo.get_by_id(user_id)

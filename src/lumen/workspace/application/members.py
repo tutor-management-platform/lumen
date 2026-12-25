@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel
 
 from lumen.core.db.uow import UnitOfWork
@@ -24,20 +26,13 @@ class WorkspaceMember(BaseModel):
     student: UserSummary
 
 
+@dataclass(frozen=True, slots=True)
 class AddStudentToWorkspaceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        workspace_repo: WorkspaceRepository,
-        membership_repo: WorkspaceMembershipRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-    ) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
-        self.membership_repo = membership_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
+    membership_repo: WorkspaceMembershipRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
@@ -65,18 +60,12 @@ class AddStudentToWorkspaceUseCase:
         return WorkspaceMember(membership=membership, student=UserSummary.of(student))
 
 
+@dataclass(frozen=True, slots=True)
 class RemoveStudentFromWorkspaceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        workspace_repo: WorkspaceRepository,
-        membership_repo: WorkspaceMembershipRepository,
-        submission_repo: HomeworkSubmissionRepository,
-    ) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
-        self.membership_repo = membership_repo
-        self.submission_repo = submission_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
+    membership_repo: WorkspaceMembershipRepository
+    submission_repo: HomeworkSubmissionRepository
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
@@ -94,18 +83,12 @@ class RemoveStudentFromWorkspaceUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class GetWorkspaceMembersUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        membership_repo: WorkspaceMembershipRepository,
-        tutor_student_repo: TutorStudentRepository,
-        user_repo: UserRepository,
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.membership_repo = membership_repo
-        self.tutor_student_repo = tutor_student_repo
-        self.user_repo = user_repo
+    workspace_repo: WorkspaceRepository
+    membership_repo: WorkspaceMembershipRepository
+    tutor_student_repo: TutorStudentRepository
+    user_repo: UserRepository
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
         await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
@@ -132,9 +115,9 @@ class GetWorkspaceMembersUseCase:
         ]
 
 
+@dataclass(frozen=True, slots=True)
 class GetMembershipHistoryUseCase:
-    def __init__(self, membership_repo: WorkspaceMembershipRepository) -> None:
-        self.membership_repo = membership_repo
+    membership_repo: WorkspaceMembershipRepository
 
     async def __call__(self, tutor_id: UserId) -> list[WorkspaceMembership]:
         return await self.membership_repo.list_for_tutor(tutor_id)

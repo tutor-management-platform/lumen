@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -103,9 +104,9 @@ class HomeworkSubmissionEntry(BaseModel):
     submission: HomeworkSubmission | None
 
 
+@dataclass(frozen=True, slots=True)
 class OpenSubmissionUseCase:
-    def __init__(self, submission_repo: HomeworkSubmissionRepository) -> None:
-        self.submission_repo = submission_repo
+    submission_repo: HomeworkSubmissionRepository
 
     async def __call__(self, student_homework: StudentHomework) -> HomeworkSubmission:
         student_homework.ensure_writable()
@@ -123,20 +124,13 @@ class OpenSubmissionUseCase:
         return submission
 
 
+@dataclass(frozen=True, slots=True)
 class AddSubmissionAttachmentUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        submission_repo: HomeworkSubmissionRepository,
-        storage: FileStorage,
-        get_student_homework: GetStudentHomeworkUseCase,
-        open_submission: OpenSubmissionUseCase,
-    ) -> None:
-        self.uow = uow
-        self.submission_repo = submission_repo
-        self.storage = storage
-        self.get_student_homework = get_student_homework
-        self.open_submission = open_submission
+    uow: UnitOfWork
+    submission_repo: HomeworkSubmissionRepository
+    storage: FileStorage
+    get_student_homework: GetStudentHomeworkUseCase
+    open_submission: OpenSubmissionUseCase
 
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, command: AddSubmissionAttachmentCommand
@@ -153,18 +147,12 @@ class AddSubmissionAttachmentUseCase:
         return attachment
 
 
+@dataclass(frozen=True, slots=True)
 class RemoveSubmissionAttachmentUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        submission_repo: HomeworkSubmissionRepository,
-        storage: FileStorage,
-        get_student_homework: GetStudentHomeworkUseCase,
-    ) -> None:
-        self.uow = uow
-        self.submission_repo = submission_repo
-        self.storage = storage
-        self.get_student_homework = get_student_homework
+    uow: UnitOfWork
+    submission_repo: HomeworkSubmissionRepository
+    storage: FileStorage
+    get_student_homework: GetStudentHomeworkUseCase
 
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, attachment_id: SubmissionAttachmentId
@@ -193,14 +181,10 @@ class RemoveSubmissionAttachmentUseCase:
                 )
 
 
+@dataclass(frozen=True, slots=True)
 class GetHomeworkSubmissionUseCase:
-    def __init__(
-        self,
-        submission_repo: HomeworkSubmissionRepository,
-        get_student_homework: GetStudentHomeworkUseCase,
-    ) -> None:
-        self.submission_repo = submission_repo
-        self.get_student_homework = get_student_homework
+    submission_repo: HomeworkSubmissionRepository
+    get_student_homework: GetStudentHomeworkUseCase
 
     async def __call__(self, student_id: UserId, homework_id: HomeworkId) -> SubmissionView | None:
         student_homework = await self.get_student_homework(student_id, homework_id)
@@ -213,16 +197,11 @@ class GetHomeworkSubmissionUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class GetSubmissionAttachmentDownloadUrlUseCase:
-    def __init__(
-        self,
-        submission_repo: HomeworkSubmissionRepository,
-        storage: FileStorage,
-        get_student_homework: GetStudentHomeworkUseCase,
-    ) -> None:
-        self.submission_repo = submission_repo
-        self.storage = storage
-        self.get_student_homework = get_student_homework
+    submission_repo: HomeworkSubmissionRepository
+    storage: FileStorage
+    get_student_homework: GetStudentHomeworkUseCase
 
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, attachment_id: SubmissionAttachmentId
@@ -243,18 +222,12 @@ class GetSubmissionAttachmentDownloadUrlUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class SubmitHomeworkUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        submission_repo: HomeworkSubmissionRepository,
-        get_student_homework: GetStudentHomeworkUseCase,
-        open_submission: OpenSubmissionUseCase,
-    ) -> None:
-        self.uow = uow
-        self.submission_repo = submission_repo
-        self.get_student_homework = get_student_homework
-        self.open_submission = open_submission
+    uow: UnitOfWork
+    submission_repo: HomeworkSubmissionRepository
+    get_student_homework: GetStudentHomeworkUseCase
+    open_submission: OpenSubmissionUseCase
 
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, command: SubmitHomeworkCommand
@@ -273,18 +246,12 @@ class SubmitHomeworkUseCase:
         return SubmissionView(submission=submission, attachments=attachments)
 
 
+@dataclass(frozen=True, slots=True)
 class ReserveSubmissionUploadUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        storage: FileStorage,
-        get_student_homework: GetStudentHomeworkUseCase,
-        open_submission: OpenSubmissionUseCase,
-    ) -> None:
-        self.uow = uow
-        self.storage = storage
-        self.get_student_homework = get_student_homework
-        self.open_submission = open_submission
+    uow: UnitOfWork
+    storage: FileStorage
+    get_student_homework: GetStudentHomeworkUseCase
+    open_submission: OpenSubmissionUseCase
 
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, command: ReserveUploadCommand

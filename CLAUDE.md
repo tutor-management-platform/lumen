@@ -7,6 +7,7 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 - Follow KISS, DRY, YAGNI. No abstraction without a second caller, no constant for a one-off value, no option nobody asked for.
 - Talk to the user in Russian. Code, identifiers and commit messages stay English.
 - No docstrings, no explanatory comments. Only directives: `# noqa`, `# type: ignore`, `# pragma: no cover`. The "why" belongs in the commit message. After deleting a docstring run `uv run ruff format .`.
+- The one exception is tests: every new or changed test function has a docstring of three lines, `GIVEN` the state that matters, `WHEN` one action, `THEN` what the test asserts. Fixtures and helpers have none.
 - Small, frequent conventional commits. Never mention Claude/AI, never add `Co-Authored-By`.
 - Every feature ships with tests. No feature is done until `ruff`, `mypy` and `pytest` are green.
 
@@ -26,7 +27,7 @@ New code goes into the topic file of its layer; a file becomes a package only wh
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
-Use case shape: `__init__` takes `UnitOfWork` + repositories/ports, `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`. A paged list is one repository method that returns `Page[T]` through `core.db.pagination.fetch_page` with a unique last sort key; only `presentation` builds `PageResponse`.
+Use case shape: `@dataclass(frozen=True, slots=True)` with `UnitOfWork` + repositories/ports as fields and no hand-written `__init__`; a value derived from a field is a property or is computed where it is used. `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`. A paged list is one repository method that returns `Page[T]` through `core.db.pagination.fetch_page` with a unique last sort key; only `presentation` builds `PageResponse`.
 
 Tenant isolation: a use case that takes an id from the client loads the resource with the repository's `get_for_tutor(tutor_id, id)` or `get_for_student(tutor_student_ids, id)`. The owner is a condition of the query, and no row raises `ResourceNotFoundError`, so a foreign id is indistinguishable from a missing one. No use case compares `tutor_id` after loading. `get_by_id` is only for ids that do not come from a client, such as an outbox message.
 

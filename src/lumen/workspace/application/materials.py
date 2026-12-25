@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
@@ -18,18 +20,12 @@ class WorkspaceMaterialEntry(BaseModel):
     attached_at: AwareDatetime
 
 
+@dataclass(frozen=True, slots=True)
 class AttachMaterialToWorkspaceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        workspace_repo: WorkspaceRepository,
-        attachment_repo: WorkspaceMaterialRepository,
-        get_material: GetMaterialUseCase,
-    ) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
-        self.attachment_repo = attachment_repo
-        self.get_material = get_material
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
+    attachment_repo: WorkspaceMaterialRepository
+    get_material: GetMaterialUseCase
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, material_id: MaterialId
@@ -53,16 +49,11 @@ class AttachMaterialToWorkspaceUseCase:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class DetachMaterialFromWorkspaceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        workspace_repo: WorkspaceRepository,
-        attachment_repo: WorkspaceMaterialRepository,
-    ) -> None:
-        self.uow = uow
-        self.workspace_repo = workspace_repo
-        self.attachment_repo = attachment_repo
+    uow: UnitOfWork
+    workspace_repo: WorkspaceRepository
+    attachment_repo: WorkspaceMaterialRepository
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, material_id: MaterialId
@@ -73,16 +64,11 @@ class DetachMaterialFromWorkspaceUseCase:
         await self.uow.commit()
 
 
+@dataclass(frozen=True, slots=True)
 class GetWorkspaceMaterialsUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        attachment_repo: WorkspaceMaterialRepository,
-        get_materials_by_ids: GetMaterialsByIdsUseCase,
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.attachment_repo = attachment_repo
-        self.get_materials_by_ids = get_materials_by_ids
+    workspace_repo: WorkspaceRepository
+    attachment_repo: WorkspaceMaterialRepository
+    get_materials_by_ids: GetMaterialsByIdsUseCase
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, page: PageRequest

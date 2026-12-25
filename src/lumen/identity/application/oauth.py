@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -40,24 +41,15 @@ class OAuthUserInfo(BaseModel):
     scope: str | None = Field(default=None, max_length=512)
 
 
+@dataclass(frozen=True, slots=True)
 class OAuthLoginUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        user_repo: UserRepository,
-        oauth_connection_repo: OAuthConnectionRepository,
-        tutor_profile_repo: TutorProfileRepository,
-        token_service: TokenService,
-        storage: FileStorage,
-        google: GoogleClient,
-    ) -> None:
-        self.uow = uow
-        self.user_repo = user_repo
-        self.oauth_connection_repo = oauth_connection_repo
-        self.tutor_profile_repo = tutor_profile_repo
-        self.token_service = token_service
-        self.storage = storage
-        self.google = google
+    uow: UnitOfWork
+    user_repo: UserRepository
+    oauth_connection_repo: OAuthConnectionRepository
+    tutor_profile_repo: TutorProfileRepository
+    token_service: TokenService
+    storage: FileStorage
+    google: GoogleClient
 
     async def __call__(self, info: OAuthUserInfo, role: Role | None = None) -> TokenPair:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(

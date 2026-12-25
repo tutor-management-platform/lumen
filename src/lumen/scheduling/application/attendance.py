@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
@@ -22,16 +24,11 @@ class LessonParticipant(BaseModel):
     attendance: LessonAttendance | None
 
 
+@dataclass(frozen=True, slots=True)
 class GetLessonAttendanceUseCase:
-    def __init__(
-        self,
-        lesson_repo: LessonRepository,
-        attendance_repo: LessonAttendanceRepository,
-        get_members: GetWorkspaceMembersUseCase,
-    ) -> None:
-        self.lesson_repo = lesson_repo
-        self.attendance_repo = attendance_repo
-        self.get_members = get_members
+    lesson_repo: LessonRepository
+    attendance_repo: LessonAttendanceRepository
+    get_members: GetWorkspaceMembersUseCase
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> list[LessonParticipant]:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
@@ -51,18 +48,12 @@ class GetLessonAttendanceUseCase:
         ]
 
 
+@dataclass(frozen=True, slots=True)
 class SetLessonAttendanceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        attendance_repo: LessonAttendanceRepository,
-        get_members: GetWorkspaceMembersUseCase,
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.attendance_repo = attendance_repo
-        self.get_members = get_members
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    attendance_repo: LessonAttendanceRepository
+    get_members: GetWorkspaceMembersUseCase
 
     async def __call__(
         self,
@@ -97,16 +88,11 @@ class SetLessonAttendanceUseCase:
         raise ResourceNotFoundError("Lesson participant", tutor_student_id)
 
 
+@dataclass(frozen=True, slots=True)
 class ResetLessonAttendanceUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        lesson_repo: LessonRepository,
-        attendance_repo: LessonAttendanceRepository,
-    ) -> None:
-        self.uow = uow
-        self.lesson_repo = lesson_repo
-        self.attendance_repo = attendance_repo
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    attendance_repo: LessonAttendanceRepository
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, tutor_student_id: TutorStudentId

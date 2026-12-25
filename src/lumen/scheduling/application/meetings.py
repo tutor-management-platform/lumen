@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ExternalServiceError, InvalidStateError
@@ -10,18 +11,16 @@ from lumen.shared.domain.ids import UserId
 log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
 class CreateMeetingUseCase:
-    def __init__(
-        self,
-        uow: UnitOfWork,
-        get_access_token: UseCase[[UserId], str | None],
-        meeting_provider: MeetingProvider,
-        platform: MeetingPlatform,
-    ) -> None:
-        self.uow = uow
-        self.get_access_token = get_access_token
-        self.meeting_provider = meeting_provider
-        self.name = platform.replace("_", " ").title()
+    uow: UnitOfWork
+    get_access_token: UseCase[[UserId], str | None]
+    meeting_provider: MeetingProvider
+    platform: MeetingPlatform
+
+    @property
+    def name(self) -> str:
+        return self.platform.replace("_", " ").title()
 
     async def __call__(self, tutor_id: UserId) -> Meeting:
         try:
