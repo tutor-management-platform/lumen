@@ -2,12 +2,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.student.domain.student import MAX_NOTES_LENGTH, StudentStatus, TutorStudent
 
@@ -35,23 +34,20 @@ class GetStudentDirectoryUseCase:
 
     async def __call__(
         self, tutor_id: UserId, status: StudentStatus | None, page_request: PageRequest
-    ) -> PageResponse[StudentEntry]:
-        total = await self.tutor_student_repo.count_by_tutor(tutor_id, status)
-        entries = await self.tutor_student_repo.list_by_tutor(
-            tutor_id, status, page_request.limit, page_request.offset
-        )
-        if not entries:
-            return PageResponse.of([], page_request, total)
+    ) -> Page[StudentEntry]:
+        page = await self.tutor_student_repo.list_for_tutor(tutor_id, status, page_request)
+        if not page.items:
+            return Page(items=[], total=page.total)
 
-        students = await self.user_repo.get_by_ids([entry.student_id for entry in entries])
+        students = await self.user_repo.get_by_ids([entry.student_id for entry in page.items])
         by_id = {student.id: UserSummary.of(student) for student in students}
 
-        content = [
+        items = [
             StudentEntry(entry=entry, student=by_id[entry.student_id])
-            for entry in entries
+            for entry in page.items
             if entry.student_id in by_id
         ]
-        return PageResponse.of(content, page_request, total)
+        return Page(items=items, total=page.total)
 
 
 class GetStudentDetailUseCase:

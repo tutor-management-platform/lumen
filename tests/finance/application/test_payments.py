@@ -14,7 +14,7 @@ from lumen.finance.application.payments import (
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 
 AMOUNT = Money(amount=Decimal("200.00"), currency="PLN")
 
@@ -113,19 +113,19 @@ class TestGetPayments:
             method=PaymentMethod.CASH,
         )
 
-        page = await use_case(tutor_id, payment_filter, PageRequest(page=1, size=10))
+        page_request = PageRequest(page=1, size=10)
 
-        assert page.content == [payment]
-        assert page.total_elements == 1
-        payment_repo.list_by_tutor.assert_awaited_once_with(tutor_id, payment_filter, 10, 10)
-        payment_repo.count_by_tutor.assert_awaited_once_with(tutor_id, payment_filter)
+        page = await use_case(tutor_id, payment_filter, page_request)
+
+        assert page == Page(items=[payment], total=1)
+        payment_repo.list_for_tutor.assert_awaited_once_with(tutor_id, payment_filter, page_request)
 
     async def test_accepts_a_single_day(self, use_case, payment_repo, tutor_id):
         day = PaymentFilter(start=date(2026, 11, 5), end=date(2026, 11, 5))
 
         await use_case(tutor_id, day, PageRequest(page=0, size=20))
 
-        payment_repo.list_by_tutor.assert_awaited_once()
+        payment_repo.list_for_tutor.assert_awaited_once()
 
     async def test_rejects_an_inverted_range(self, use_case, payment_repo, tutor_id):
         inverted = PaymentFilter(start=date(2026, 11, 30), end=date(2026, 11, 1))
@@ -133,7 +133,7 @@ class TestGetPayments:
         with pytest.raises(InvalidInputError):
             await use_case(tutor_id, inverted, PageRequest(page=0, size=20))
 
-        payment_repo.list_by_tutor.assert_not_awaited()
+        payment_repo.list_for_tutor.assert_not_awaited()
 
 
 class TestDeletePayment:

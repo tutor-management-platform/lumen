@@ -1,13 +1,15 @@
-from sqlalchemy import ColumnElement, delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.pagination import fetch_page
 from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.material.infrastructure.models import MaterialCategoryModel, MaterialModel
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.pagination import Page, PageRequest
 
 
 class MaterialMapper(BaseMapper[Material, MaterialModel]):
@@ -72,40 +74,14 @@ class SqlAlchemyMaterialRepository(MaterialRepository):
         )
         return [material_mapper.to_domain(model) for model in models]
 
-    async def list_by_tutor(
-        self, tutor_id: UserId, category_id: MaterialCategoryId | None, limit: int, offset: int
-    ) -> list[Material]:
-        models = (
-            (
-                await self.session.execute(
-                    select(MaterialModel)
-                    .where(*self._filters(tutor_id, category_id))
-                    .order_by(MaterialModel.created_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return [material_mapper.to_domain(model) for model in models]
-
-    async def count_by_tutor(self, tutor_id: UserId, category_id: MaterialCategoryId | None) -> int:
-        return (
-            await self.session.execute(
-                select(func.count())
-                .select_from(MaterialModel)
-                .where(*self._filters(tutor_id, category_id))
-            )
-        ).scalar_one()
-
-    def _filters(
-        self, tutor_id: UserId, category_id: MaterialCategoryId | None
-    ) -> list[ColumnElement[bool]]:
-        filters: list[ColumnElement[bool]] = [MaterialModel.tutor_id == tutor_id]
+    async def list_for_tutor(
+        self, tutor_id: UserId, category_id: MaterialCategoryId | None, page: PageRequest
+    ) -> Page[Material]:
+        query = select(MaterialModel).where(MaterialModel.tutor_id == tutor_id)
         if category_id is not None:
-            filters.append(MaterialModel.category_id == category_id)
-        return filters
+            query = query.where(MaterialModel.category_id == category_id)
+        query = query.order_by(MaterialModel.created_at.desc(), MaterialModel.id.desc())
+        return await fetch_page(self.session, query, page, material_mapper.to_domain)
 
 
 class SqlAlchemyMaterialCategoryRepository(MaterialCategoryRepository):
@@ -143,7 +119,7 @@ class SqlAlchemyMaterialCategoryRepository(MaterialCategoryRepository):
             raise ResourceNotFoundError("Material category", category_id)
         return material_category_mapper.to_domain(model)
 
-    async def list_by_tutor(self, tutor_id: UserId) -> list[MaterialCategory]:
+    async def list_for_tutor(self, tutor_id: UserId) -> list[MaterialCategory]:
         models = (
             (
                 await self.session.execute(

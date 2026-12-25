@@ -1,12 +1,14 @@
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, insert, select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.pagination import fetch_page
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation
 from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
 from lumen.student.domain.student import StudentStatus, TutorStudent
@@ -67,13 +69,6 @@ class StudentInvitationMapper(BaseMapper[StudentInvitation, StudentInvitationMod
 student_invitation_mapper = StudentInvitationMapper()
 
 
-def _student_filters(tutor_id: UserId, status: StudentStatus | None) -> list[ColumnElement[bool]]:
-    filters: list[ColumnElement[bool]] = [TutorStudentModel.tutor_id == tutor_id]
-    if status is not None:
-        filters.append(TutorStudentModel.status == status.value)
-    return filters
-
-
 class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -130,32 +125,14 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         ).scalar_one_or_none()
         return found is not None
 
-    async def list_by_tutor(
-        self, tutor_id: UserId, status: StudentStatus | None, limit: int, offset: int
-    ) -> list[TutorStudent]:
-        models = (
-            (
-                await self.session.execute(
-                    select(TutorStudentModel)
-                    .where(*_student_filters(tutor_id, status))
-                    .order_by(TutorStudentModel.created_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return [tutor_student_mapper.to_domain(model) for model in models]
-
-    async def count_by_tutor(self, tutor_id: UserId, status: StudentStatus | None) -> int:
-        return (
-            await self.session.execute(
-                select(func.count())
-                .select_from(TutorStudentModel)
-                .where(*_student_filters(tutor_id, status))
-            )
-        ).scalar_one()
+    async def list_for_tutor(
+        self, tutor_id: UserId, status: StudentStatus | None, page: PageRequest
+    ) -> Page[TutorStudent]:
+        query = select(TutorStudentModel).where(TutorStudentModel.tutor_id == tutor_id)
+        if status is not None:
+            query = query.where(TutorStudentModel.status == status.value)
+        query = query.order_by(TutorStudentModel.created_at.desc(), TutorStudentModel.id.desc())
+        return await fetch_page(self.session, query, page, tutor_student_mapper.to_domain)
 
     async def list_ids_by_student(
         self, student_id: UserId, status: StudentStatus | None
@@ -165,15 +142,6 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
             query = query.where(TutorStudentModel.status == status.value)
         ids = (await self.session.execute(query)).scalars().all()
         return [TutorStudentId(id) for id in ids]
-
-
-def _invitation_filters(
-    tutor_id: UserId, status: InvitationStatus | None
-) -> list[ColumnElement[bool]]:
-    filters: list[ColumnElement[bool]] = [StudentInvitationModel.tutor_id == tutor_id]
-    if status is not None:
-        filters.append(StudentInvitationModel.status == status.value)
-    return filters
 
 
 class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
@@ -232,29 +200,13 @@ class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
         ).scalar_one_or_none()
         return student_invitation_mapper.to_domain(model) if model else None
 
-    async def list_by_tutor(
-        self, tutor_id: UserId, status: InvitationStatus | None, limit: int, offset: int
-    ) -> list[StudentInvitation]:
-        models = (
-            (
-                await self.session.execute(
-                    select(StudentInvitationModel)
-                    .where(*_invitation_filters(tutor_id, status))
-                    .order_by(StudentInvitationModel.created_at.desc())
-                    .limit(limit)
-                    .offset(offset)
-                )
-            )
-            .scalars()
-            .all()
+    async def list_for_tutor(
+        self, tutor_id: UserId, status: InvitationStatus | None, page: PageRequest
+    ) -> Page[StudentInvitation]:
+        query = select(StudentInvitationModel).where(StudentInvitationModel.tutor_id == tutor_id)
+        if status is not None:
+            query = query.where(StudentInvitationModel.status == status.value)
+        query = query.order_by(
+            StudentInvitationModel.created_at.desc(), StudentInvitationModel.id.desc()
         )
-        return [student_invitation_mapper.to_domain(model) for model in models]
-
-    async def count_by_tutor(self, tutor_id: UserId, status: InvitationStatus | None) -> int:
-        return (
-            await self.session.execute(
-                select(func.count())
-                .select_from(StudentInvitationModel)
-                .where(*_invitation_filters(tutor_id, status))
-            )
-        ).scalar_one()
+        return await fetch_page(self.session, query, page, student_invitation_mapper.to_domain)

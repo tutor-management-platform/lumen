@@ -15,7 +15,7 @@ from lumen.material.application.materials import (
     UpdateMaterialUseCase,
 )
 from lumen.shared.domain.ids import MaterialCategoryId
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 
 
 @pytest.fixture
@@ -103,27 +103,17 @@ class TestGetMaterials:
     def use_case(self, material_repo) -> GetMaterialsUseCase:
         return GetMaterialsUseCase(material_repo)
 
-    async def test_returns_a_page_of_materials(self, use_case, material_repo, tutor_id, material):
-        material_repo.list_by_tutor.return_value = [material]
-        material_repo.count_by_tutor.return_value = 1
-
-        page = await use_case(tutor_id, None, PageRequest(page=0, size=20))
-
-        assert page.content == [material]
-        assert page.total_elements == 1
-        assert page.total_pages == 1
-        material_repo.list_by_tutor.assert_awaited_once_with(tutor_id, None, 20, 0)
-
-    async def test_narrows_the_page_to_the_category(
-        self, use_case, material_repo, tutor_id, category
+    @pytest.mark.parametrize("category_id", [None, MaterialCategoryId(uuid4())])
+    async def test_asks_the_repository_for_a_page_of_the_tutors_materials(
+        self, use_case, material_repo, tutor_id, material, category_id
     ):
-        material_repo.list_by_tutor.return_value = []
-        material_repo.count_by_tutor.return_value = 0
+        material_repo.list_for_tutor.return_value = Page(items=[material], total=21)
+        page_request = PageRequest(page=2, size=10)
 
-        await use_case(tutor_id, category.id, PageRequest(page=2, size=10))
+        page = await use_case(tutor_id, category_id, page_request)
 
-        material_repo.count_by_tutor.assert_awaited_once_with(tutor_id, category.id)
-        material_repo.list_by_tutor.assert_awaited_once_with(tutor_id, category.id, 10, 20)
+        assert page == Page(items=[material], total=21)
+        material_repo.list_for_tutor.assert_awaited_once_with(tutor_id, category_id, page_request)
 
 
 class TestGetMaterialsByIds:

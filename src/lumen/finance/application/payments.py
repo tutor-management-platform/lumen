@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError
-from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
@@ -12,7 +11,7 @@ from lumen.identity.domain.user import User
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import StudentEntry
 
 
@@ -57,16 +56,12 @@ class GetPaymentsUseCase:
 
     async def __call__(
         self, tutor_id: UserId, payment_filter: PaymentFilter, page_request: PageRequest
-    ) -> PageResponse[Payment]:
+    ) -> Page[Payment]:
         start, end = payment_filter.start, payment_filter.end
         if start is not None and end is not None and start > end:
             raise InvalidInputError("Range start must not be after its end")
 
-        total = await self.payment_repo.count_by_tutor(tutor_id, payment_filter)
-        payments = await self.payment_repo.list_by_tutor(
-            tutor_id, payment_filter, page_request.limit, page_request.offset
-        )
-        return PageResponse.of(payments, page_request, total)
+        return await self.payment_repo.list_for_tutor(tutor_id, payment_filter, page_request)
 
 
 class DeletePaymentUseCase:

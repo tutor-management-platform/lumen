@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -7,6 +8,10 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId
+from lumen.shared.domain.mixins import utcnow
+from lumen.shared.pagination import Page, PageRequest
+
+FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 @pytest.fixture
@@ -65,7 +70,7 @@ class TestSaveMaterial:
         await materials.update(material)
 
         assert (await materials.get_for_tutor(tutor_id, material.id)).title == "Past simple"
-        assert await materials.count_by_tutor(tutor_id, None) == 1
+        assert (await materials.list_for_tutor(tutor_id, None, FIRST_PAGE)).total == 1
 
 
 class TestGetMaterialForTutor:
@@ -100,22 +105,27 @@ class TestDeleteMaterial:
         await materials.delete(MaterialId(uuid4()))
 
 
-class TestListMaterialsByTutor:
+class TestListMaterialsForTutor:
     async def test_returns_the_newest_materials_first(self, materials, make_material, tutor_id):
-        older = make_material(title="Older")
-        newer = make_material(title="Newer")
-        await materials.create(older)
-        await materials.create(newer)
+        now = utcnow()
+        newer = make_material(created_at=now)
+        older = make_material(created_at=now - timedelta(hours=1))
+        for material in (newer, older):
+            await materials.create(material)
 
-        listed = await materials.list_by_tutor(tutor_id, None, 10, 0)
+        page = await materials.list_for_tutor(tutor_id, None, FIRST_PAGE)
 
-        assert [item.title for item in listed] == ["Newer", "Older"]
+        assert page == Page(items=[newer, older], total=2)
 
-    async def test_hides_materials_of_another_tutor(self, materials, make_material, other_tutor_id):
-        await materials.create(make_material())
+    async def test_leaves_out_the_materials_of_another_tutor(
+        self, materials, material, make_material, tutor_id, other_tutor_id
+    ):
+        for stored in (material, make_material(tutor_id=other_tutor_id)):
+            await materials.create(stored)
 
-        assert await materials.list_by_tutor(other_tutor_id, None, 10, 0) == []
-        assert await materials.count_by_tutor(other_tutor_id, None) == 0
+        page = await materials.list_for_tutor(tutor_id, None, FIRST_PAGE)
+
+        assert page == Page(items=[material], total=1)
 
     async def test_narrows_the_list_to_the_category(
         self, materials, make_material, stored_category, tutor_id
@@ -124,29 +134,34 @@ class TestListMaterialsByTutor:
         await materials.create(categorised)
         await materials.create(make_material())
 
-        listed = await materials.list_by_tutor(tutor_id, stored_category.id, 10, 0)
+        page = await materials.list_for_tutor(tutor_id, stored_category.id, FIRST_PAGE)
 
-        assert [item.id for item in listed] == [categorised.id]
-        assert await materials.count_by_tutor(tutor_id, stored_category.id) == 1
+        assert page == Page(items=[categorised], total=1)
 
     async def test_returns_nothing_for_an_unknown_category(self, materials, material, tutor_id):
         await materials.create(material)
 
-        assert await materials.list_by_tutor(tutor_id, MaterialCategoryId(uuid4()), 10, 0) == []
+        page = await materials.list_for_tutor(tutor_id, MaterialCategoryId(uuid4()), FIRST_PAGE)
 
-    @pytest.mark.parametrize(
-        ("limit", "offset", "expected"), [(1, 0, ["Newer"]), (1, 1, ["Older"]), (10, 2, [])]
-    )
-    async def test_pages_through_the_materials(
-        self, materials, make_material, tutor_id, limit, offset, expected
+        assert page == Page(items=[], total=0)
+
+    async def test_pages_through_materials_created_at_the_same_moment(
+        self, materials, make_material, tutor_id
     ):
-        await materials.create(make_material(title="Older"))
-        await materials.create(make_material(title="Newer"))
+        now = utcnow()
+        stored = [make_material(created_at=now) for _ in range(5)]
+        for material in stored[::2] + stored[1::2]:
+            await materials.create(material)
 
-        listed = await materials.list_by_tutor(tutor_id, None, limit, offset)
+        pages = [
+            await materials.list_for_tutor(tutor_id, None, PageRequest(page=number, size=2))
+            for number in range(3)
+        ]
 
-        assert [item.title for item in listed] == expected
-        assert await materials.count_by_tutor(tutor_id, None) == 2
+        assert [item.id for page in pages for item in page.items] == sorted(
+            (material.id for material in stored), reverse=True
+        )
+        assert [page.total for page in pages] == [5, 5, 5]
 
 
 class TestGetByIds:
@@ -194,7 +209,7 @@ class TestSaveCategory:
         stored_category.update(name="Vocabulary", color=MaterialCategoryColor.TEAL)
         await categories.update(stored_category)
 
-        listed = await categories.list_by_tutor(tutor_id)
+        listed = await categories.list_for_tutor(tutor_id)
         assert [(item.name, item.color) for item in listed] == [
             ("Vocabulary", MaterialCategoryColor.TEAL)
         ]
@@ -248,21 +263,21 @@ class TestDeleteCategory:
         assert (await materials.get_for_tutor(tutor_id, material.id)).category_id is None
 
 
-class TestListCategoriesByTutor:
+class TestListCategoriesForTutor:
     async def test_orders_the_categories_by_name_ignoring_case(
         self, categories, make_category, tutor_id
     ):
         await categories.create(make_category(name="vocabulary"))
         await categories.create(make_category(name="Grammar"))
 
-        listed = await categories.list_by_tutor(tutor_id)
+        listed = await categories.list_for_tutor(tutor_id)
 
         assert [item.name for item in listed] == ["Grammar", "vocabulary"]
 
     async def test_hides_categories_of_another_tutor(
         self, categories, other_tutor_id, stored_category
     ):
-        assert await categories.list_by_tutor(other_tutor_id) == []
+        assert await categories.list_for_tutor(other_tutor_id) == []
 
 
 class TestExists:

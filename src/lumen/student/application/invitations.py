@@ -9,12 +9,11 @@ from lumen.core.errors import (
     ResourceNotFoundError,
 )
 from lumen.core.outbox import Outbox
-from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.value_objects import Email
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.emails import issue_invitation_email
 from lumen.student.application.students import StudentEntry
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
@@ -117,12 +116,8 @@ class GetInvitationsUseCase:
 
     async def __call__(
         self, tutor_id: UserId, status: InvitationStatus | None, page_request: PageRequest
-    ) -> PageResponse[StudentInvitation]:
-        total = await self.invitation_repo.count_by_tutor(tutor_id, status)
-        invitations = await self.invitation_repo.list_by_tutor(
-            tutor_id, status, page_request.limit, page_request.offset
-        )
-        return PageResponse.of(invitations, page_request, total)
+    ) -> Page[StudentInvitation]:
+        return await self.invitation_repo.list_for_tutor(tutor_id, status, page_request)
 
 
 class GetInvitationPreviewUseCase:

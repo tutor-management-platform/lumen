@@ -6,11 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.session import get_session, get_uow
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox.deps import OutboxDep
-from lumen.core.schemas.pagination import PageResponse
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
@@ -58,7 +57,7 @@ def get_student_directory_use_case(
 
 
 StudentDirectoryUseCaseDep = Annotated[
-    UseCase[[UserId, StudentStatus | None, PageRequest], PageResponse[StudentEntry]],
+    UseCase[[UserId, StudentStatus | None, PageRequest], Page[StudentEntry]],
     Depends(get_student_directory_use_case),
 ]
 
@@ -167,7 +166,7 @@ def get_invitations_use_case(invitation_repo: InvitationRepositoryDep) -> GetInv
 
 
 InvitationsUseCaseDep = Annotated[
-    UseCase[[UserId, InvitationStatus | None, PageRequest], PageResponse[StudentInvitation]],
+    UseCase[[UserId, InvitationStatus | None, PageRequest], Page[StudentInvitation]],
     Depends(get_invitations_use_case),
 ]
 

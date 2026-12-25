@@ -2,6 +2,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation
 from lumen.student.domain.student import StudentStatus, TutorStudent
 
@@ -28,12 +29,9 @@ class TutorStudentRepository(Protocol):
     async def exists(self, *, tutor_id: UserId, student_id: UserId) -> bool: ...
 
     @abstractmethod
-    async def list_by_tutor(
-        self, tutor_id: UserId, status: StudentStatus | None, limit: int, offset: int
-    ) -> list[TutorStudent]: ...
-
-    @abstractmethod
-    async def count_by_tutor(self, tutor_id: UserId, status: StudentStatus | None) -> int: ...
+    async def list_for_tutor(
+        self, tutor_id: UserId, status: StudentStatus | None, page: PageRequest
+    ) -> Page[TutorStudent]: ...
 
     @abstractmethod
     async def list_ids_by_student(
@@ -63,9 +61,6 @@ class StudentInvitationRepository(Protocol):
     async def get_pending(self, tutor_id: UserId, email: str) -> StudentInvitation | None: ...
 
     @abstractmethod
-    async def list_by_tutor(
-        self, tutor_id: UserId, status: InvitationStatus | None, limit: int, offset: int
-    ) -> list[StudentInvitation]: ...
-
-    @abstractmethod
-    async def count_by_tutor(self, tutor_id: UserId, status: InvitationStatus | None) -> int: ...
+    async def list_for_tutor(
+        self, tutor_id: UserId, status: InvitationStatus | None, page: PageRequest
+    ) -> Page[StudentInvitation]: ...

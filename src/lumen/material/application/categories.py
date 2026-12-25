@@ -53,7 +53,7 @@ class GetMaterialCategoriesUseCase:
         self.category_repo = category_repo
 
     async def __call__(self, tutor_id: UserId) -> list[MaterialCategory]:
-        return await self.category_repo.list_by_tutor(tutor_id)
+        return await self.category_repo.list_for_tutor(tutor_id)
 
 
 class UpdateMaterialCategoryUseCase:

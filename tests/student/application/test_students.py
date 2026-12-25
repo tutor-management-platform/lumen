@@ -6,7 +6,7 @@ import pytest
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.pagination import PageRequest
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import (
     ActivateStudentUseCase,
     ArchiveStudentUseCase,
@@ -34,51 +34,46 @@ class TestGetStudentDirectory:
     async def test_pairs_each_entry_with_its_student(
         self, use_case, tutor_student_repo, tutor_student, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 1
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=1)
 
         result = await use_case(tutor_id, None, page)
 
-        assert len(result.content) == 1
-        assert result.content[0].entry == tutor_student
-        assert result.content[0].student.full_name == "John Doe"
+        assert len(result.items) == 1
+        assert result.items[0].entry == tutor_student
+        assert result.items[0].student.full_name == "John Doe"
 
     async def test_passes_the_status_and_window_down_and_reports_the_repository_total(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 42
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=42)
+        page_request = PageRequest(page=2, size=5)
 
-        result = await use_case(tutor_id, StudentStatus.ARCHIVED, PageRequest(page=2, size=5))
+        result = await use_case(tutor_id, StudentStatus.ARCHIVED, page_request)
 
-        tutor_student_repo.count_by_tutor.assert_awaited_once_with(tutor_id, StudentStatus.ARCHIVED)
-        tutor_student_repo.list_by_tutor.assert_awaited_once_with(
-            tutor_id, StudentStatus.ARCHIVED, 5, 10
+        tutor_student_repo.list_for_tutor.assert_awaited_once_with(
+            tutor_id, StudentStatus.ARCHIVED, page_request
         )
-        assert result.total_elements == 42
+        assert result.total == 42
 
     async def test_skips_the_identity_lookup_when_empty(
         self, use_case, tutor_student_repo, user_repo, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = []
-        tutor_student_repo.count_by_tutor.return_value = 0
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[], total=3)
 
         result = await use_case(tutor_id, None, page)
 
-        assert result.content == []
+        assert result == Page(items=[], total=3)
         user_repo.get_by_ids.assert_not_awaited()
 
     async def test_drops_an_entry_whose_user_is_gone(
         self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id, page
     ):
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student]
-        tutor_student_repo.count_by_tutor.return_value = 1
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=1)
         user_repo.get_by_ids.return_value = []
 
         result = await use_case(tutor_id, None, page)
 
-        assert result.content == []
-        assert result.total_elements == 1
+        assert result == Page(items=[], total=1)
 
     async def test_looks_the_students_up_in_one_call(
         self,
@@ -91,8 +86,7 @@ class TestGetStudentDirectory:
         page,
     ):
         other = tutor_student.model_copy(update={"student_id": other_student_id})
-        tutor_student_repo.list_by_tutor.return_value = [tutor_student, other]
-        tutor_student_repo.count_by_tutor.return_value = 2
+        tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student, other], total=2)
 
         await use_case(tutor_id, None, page)
 

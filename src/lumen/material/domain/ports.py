@@ -4,6 +4,7 @@ from typing import Protocol
 from lumen.material.domain.category import MaterialCategory
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.pagination import Page, PageRequest
 
 
 class MaterialRepository(Protocol):
@@ -25,14 +26,9 @@ class MaterialRepository(Protocol):
     ) -> list[Material]: ...
 
     @abstractmethod
-    async def list_by_tutor(
-        self, tutor_id: UserId, category_id: MaterialCategoryId | None, limit: int, offset: int
-    ) -> list[Material]: ...
-
-    @abstractmethod
-    async def count_by_tutor(
-        self, tutor_id: UserId, category_id: MaterialCategoryId | None
-    ) -> int: ...
+    async def list_for_tutor(
+        self, tutor_id: UserId, category_id: MaterialCategoryId | None, page: PageRequest
+    ) -> Page[Material]: ...
 
 
 class MaterialCategoryRepository(Protocol):
@@ -51,7 +47,7 @@ class MaterialCategoryRepository(Protocol):
     ) -> MaterialCategory: ...
 
     @abstractmethod
-    async def list_by_tutor(self, tutor_id: UserId) -> list[MaterialCategory]: ...
+    async def list_for_tutor(self, tutor_id: UserId) -> list[MaterialCategory]: ...
 
     @abstractmethod
     async def exists(self, tutor_id: UserId, category_id: MaterialCategoryId) -> bool: ...

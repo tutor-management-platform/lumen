@@ -11,10 +11,12 @@ from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
 from lumen.student.domain.student import StudentStatus, TutorStudent
 
 PRICE = Money(amount=Decimal("120.00"), currency="PLN")
+FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 @pytest.fixture
@@ -74,7 +76,7 @@ class TestSaveStudent:
         await roster.update(entry)
 
         assert (await roster.get_by_id(entry.id)).notes == "Second pass"
-        assert await roster.count_by_tutor(tutor_id, None) == 1
+        assert (await roster.list_for_tutor(tutor_id, None, FIRST_PAGE)).total == 1
 
     async def test_answers_none_for_an_unknown_id(self, roster):
         assert await roster.get_by_id(TutorStudentId(uuid4())) is None
@@ -113,47 +115,57 @@ class TestExists:
         assert await roster.exists(tutor_id=student_id, student_id=student_id) is False
 
 
-class TestListByTutor:
-    async def test_returns_everything_without_a_filter(self, roster, stored_roster, tutor_id):
-        assert len(await roster.list_by_tutor(tutor_id, None, 20, 0)) == 3
-
+class TestListStudentsForTutor:
     async def test_filters_by_status(self, roster, stored_roster, tutor_id):
-        active = await roster.list_by_tutor(tutor_id, StudentStatus.ACTIVE, 20, 0)
-        archived = await roster.list_by_tutor(tutor_id, StudentStatus.ARCHIVED, 20, 0)
+        archived, *active = stored_roster
 
-        assert len(active) == 2
-        assert len(archived) == 1
+        found = {
+            status: await roster.list_for_tutor(tutor_id, status, FIRST_PAGE)
+            for status in (None, StudentStatus.ACTIVE, StudentStatus.ARCHIVED)
+        }
 
-    async def test_orders_by_newest_first(self, roster, stored_roster, tutor_id):
-        listed = await roster.list_by_tutor(tutor_id, None, 20, 0)
+        assert found == {
+            None: Page(items=[*reversed(active), archived], total=3),
+            StudentStatus.ACTIVE: Page(items=[*reversed(active)], total=2),
+            StudentStatus.ARCHIVED: Page(items=[archived], total=1),
+        }
 
-        assert [entry.created_at for entry in listed] == sorted(
-            (entry.created_at for entry in listed), reverse=True
+    async def test_orders_by_newest_first(self, roster, make_entry, stored_roster, tutor_id):
+        oldest = make_entry(created_at=utcnow() - timedelta(days=1))
+        await roster.create(oldest)
+
+        page = await roster.list_for_tutor(tutor_id, None, FIRST_PAGE)
+
+        assert page == Page(items=[*reversed(stored_roster), oldest], total=4)
+
+    async def test_leaves_out_the_entries_of_another_tutor(
+        self, roster, make_entry, stored_roster, stored_users, tutor_id
+    ):
+        other_tutor = UserId((await stored_users("other@lumen.io", Role.TUTOR)).id)
+        await roster.create(make_entry(tutor_id=other_tutor))
+
+        page = await roster.list_for_tutor(tutor_id, None, FIRST_PAGE)
+
+        assert page == Page(items=[*reversed(stored_roster)], total=3)
+
+    async def test_pages_through_entries_created_at_the_same_moment(
+        self, roster, make_entry, stored_users, tutor_id
+    ):
+        now = utcnow()
+        students = [await stored_users(f"student{n}@lumen.io", Role.STUDENT) for n in range(5)]
+        stored = [make_entry(student_id=UserId(user.id), created_at=now) for user in students]
+        for entry in stored[::2] + stored[1::2]:
+            await roster.create(entry)
+
+        pages = [
+            await roster.list_for_tutor(tutor_id, None, PageRequest(page=number, size=2))
+            for number in range(3)
+        ]
+
+        assert [item.id for page in pages for item in page.items] == sorted(
+            (entry.id for entry in stored), reverse=True
         )
-
-    async def test_applies_the_limit_and_offset(self, roster, stored_roster, tutor_id):
-        page = await roster.list_by_tutor(tutor_id, None, 2, 0)
-        rest = await roster.list_by_tutor(tutor_id, None, 2, 2)
-
-        assert len(page) == 2
-        assert len(rest) == 1
-
-    async def test_ignores_another_tutor(self, roster, stored_roster, student_id):
-        assert await roster.list_by_tutor(student_id, None, 20, 0) == []
-
-
-class TestCountByTutor:
-    async def test_counts_the_matching_rows(self, roster, make_entry, tutor_id):
-        empty = await roster.count_by_tutor(tutor_id, None)
-        await roster.create(make_entry())
-
-        assert empty == 0
-        assert await roster.count_by_tutor(tutor_id, None) == 1
-        assert await roster.count_by_tutor(tutor_id, StudentStatus.ACTIVE) == 1
-        assert await roster.count_by_tutor(tutor_id, StudentStatus.ARCHIVED) == 0
-
-    async def test_ignores_the_paging_window(self, roster, stored_roster, tutor_id):
-        assert await roster.count_by_tutor(tutor_id, None) == 3
+        assert [page.total for page in pages] == [5, 5, 5]
 
 
 class TestListIdsByStudent:
@@ -319,31 +331,52 @@ class TestUniqueness:
         assert count == 2
 
 
-class TestListing:
+class TestListInvitationsForTutor:
     async def test_lists_only_the_tutors_invitations_newest_first(
-        self, invitations, make_invitation, stored_users
+        self, invitations, make_invitation, stored_users, tutor_id
     ):
         other_tutor = UserId((await stored_users("other@lumen.io", Role.TUTOR)).id)
-        older = make_invitation(email="old@example.com", created_at=utcnow() - timedelta(days=1))
         newer = make_invitation(email="new@example.com")
+        older = make_invitation(email="old@example.com", created_at=utcnow() - timedelta(days=1))
         foreign = make_invitation(tutor_id=other_tutor, email="foreign@example.com")
-        for invitation in (older, newer, foreign):
+        for invitation in (newer, older, foreign):
             await invitations.create(invitation)
 
-        listed = await invitations.list_by_tutor(older.tutor_id, None, limit=10, offset=0)
+        page = await invitations.list_for_tutor(tutor_id, None, FIRST_PAGE)
 
-        assert listed == [newer, older]
+        assert page == Page(items=[newer, older], total=2)
 
-    async def test_counts_and_filters_by_status(self, invitations, make_invitation):
+    async def test_filters_by_status(self, invitations, make_invitation, tutor_id):
         pending = make_invitation(email="pending@example.com")
         revoked = make_invitation(email="revoked@example.com")
         revoked.revoke()
         for invitation in (pending, revoked):
             await invitations.create(invitation)
 
-        tutor = pending.tutor_id
-        assert await invitations.count_by_tutor(tutor, None) == 2
-        assert await invitations.count_by_tutor(tutor, InvitationStatus.PENDING) == 1
-        assert await invitations.list_by_tutor(
-            tutor, InvitationStatus.REVOKED, limit=10, offset=0
-        ) == [revoked]
+        found = {
+            status: await invitations.list_for_tutor(tutor_id, status, FIRST_PAGE)
+            for status in (InvitationStatus.PENDING, InvitationStatus.REVOKED)
+        }
+
+        assert found == {
+            InvitationStatus.PENDING: Page(items=[pending], total=1),
+            InvitationStatus.REVOKED: Page(items=[revoked], total=1),
+        }
+
+    async def test_pages_through_invitations_created_at_the_same_moment(
+        self, invitations, make_invitation, tutor_id
+    ):
+        now = utcnow()
+        stored = [make_invitation(email=f"anna{n}@example.com", created_at=now) for n in range(5)]
+        for invitation in stored[::2] + stored[1::2]:
+            await invitations.create(invitation)
+
+        pages = [
+            await invitations.list_for_tutor(tutor_id, None, PageRequest(page=number, size=2))
+            for number in range(3)
+        ]
+
+        assert [item.id for page in pages for item in page.items] == sorted(
+            (invitation.id for invitation in stored), reverse=True
+        )
+        assert [page.total for page in pages] == [5, 5, 5]

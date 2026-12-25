@@ -73,7 +73,7 @@ async def get_payments(
     )
     page = await use_case(tutor_id, payment_filter, page_request)
     return PageResponse.of(
-        [PaymentResponse.of(item) for item in page.content], page_request, page.total_elements
+        [PaymentResponse.of(item) for item in page.items], page_request, page.total
     )
 
 
