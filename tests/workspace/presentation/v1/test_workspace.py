@@ -3,6 +3,8 @@ from uuid import uuid4
 
 import pytest
 
+from ..conftest import outcomes
+
 
 def routes(workspace_id, tutor_student_id, material_id) -> list[tuple[str, str, dict | None]]:
     base = f"/api/workspaces/{workspace_id}"
@@ -57,6 +59,81 @@ class TestAccess:
         assert (stored["name"], stored["status"]) == ("Math", "ACTIVE")
         assert [member["tutorStudentId"] for member in members] == [rostered_student]
         assert [item["id"] for item in materials["content"]] == [material["id"]]
+
+    async def test_a_foreign_workspace_reads_exactly_like_a_missing_one(
+        self, client, workspace_with_member, rostered_student, material, other_tutor
+    ):
+        foreign, missing = workspace_with_member["id"], str(uuid4())
+
+        answered = [
+            await outcomes(
+                client, routes(hidden, rostered_student, material["id"]), hidden, other_tutor
+            )
+            for hidden in (foreign, missing)
+        ]
+
+        assert answered[0] == answered[1]
+        assert set(answered[0].values()) == {(404, "Workspace not found: <id>")}
+
+    async def test_a_student_reads_a_workspace_out_of_reach_exactly_like_a_missing_one(
+        self, client, workspace_with_member, rostered_student, student_credentials
+    ):
+        never_joined = (await client.post("/api/workspaces", json={"name": "Physics"})).json()["id"]
+        left = workspace_with_member["id"]
+        await client.delete(f"/api/workspaces/{left}/students/{rostered_student}")
+        await client.post("/api/auth/login", json=student_credentials)
+
+        for hidden in (never_joined, left, str(uuid4())):
+            table = [("GET", f"/api/workspaces/{hidden}", None)]
+            assert await outcomes(client, table, hidden) == {
+                "GET /api/workspaces/<id>": (404, "Workspace not found: <id>")
+            }
+
+    async def test_a_foreign_student_or_material_reads_exactly_like_a_missing_one(
+        self,
+        client,
+        signed_in,
+        workspace,
+        student_credentials,
+        student_account,
+        add_to_roster,
+        other_tutor,
+    ):
+        foreign_entry = await add_to_roster(student_credentials, other_tutor)
+        foreign_material = (
+            await client.post(
+                "/api/materials",
+                json={
+                    "title": "Present perfect",
+                    "fileName": "present-perfect.pdf",
+                    "mimeType": "application/pdf",
+                    "fileSizeBytes": 24_576,
+                },
+                headers=other_tutor,
+            )
+        ).json()["material"]["id"]
+        await client.post("/api/auth/login", json=signed_in)
+        students = f"/api/workspaces/{workspace['id']}/students"
+        materials = f"/api/workspaces/{workspace['id']}/materials"
+
+        for entry_id in (foreign_entry, str(uuid4())):
+            table = [
+                ("POST", students, {"tutorStudentId": entry_id}),
+                ("DELETE", f"{students}/{entry_id}", None),
+            ]
+            assert await outcomes(client, table, entry_id) == {
+                f"POST {students}": (404, "TutorStudent not found: <id>"),
+                f"DELETE {students}/<id>": (404, "WorkspaceMembership not found: <id>"),
+            }
+        for material_id in (foreign_material, str(uuid4())):
+            table = [
+                ("POST", materials, {"materialId": material_id}),
+                ("DELETE", f"{materials}/{material_id}", None),
+            ]
+            assert await outcomes(client, table, material_id) == {
+                f"POST {materials}": (404, "Material not found: <id>"),
+                f"DELETE {materials}/<id>": (204, ""),
+            }
 
     async def test_refuses_a_student_on_every_route(
         self, client, workspace, student_account, student_credentials

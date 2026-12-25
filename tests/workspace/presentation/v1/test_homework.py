@@ -1,9 +1,10 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
-from ..conftest import bearer, enrol, homework_of
+from ..conftest import bearer, enrol, homework_of, outcomes
 
 WORKSHEET_UPLOAD = {
     "fileName": "worksheet.pdf",
@@ -1060,3 +1061,186 @@ class TestHomeworkReview:
             response = await grade(client, homework, submitted["id"], other_tutor, {"grade": 7})
 
             assert response.status_code == 404
+
+
+def tutor_routes(homework_id, submission_id, attachment_id) -> list[tuple[str, str, dict | None]]:
+    base = f"/api/homeworks/{homework_id}"
+    review = f"{base}/submissions/{submission_id}"
+    return [
+        ("POST", f"{base}/attachments/uploads", WORKSHEET_UPLOAD),
+        ("POST", f"{base}/attachments", READING_LINK),
+        ("POST", f"{base}/materials", {"materialId": str(uuid4())}),
+        ("GET", f"{base}/attachments", None),
+        ("GET", f"{base}/attachments/{attachment_id}/download-url", None),
+        ("DELETE", f"{base}/attachments/{attachment_id}", None),
+        ("GET", f"{base}/submissions", None),
+        ("GET", review, None),
+        ("PUT", f"{review}/grade", {"grade": 7}),
+        ("GET", f"{review}/attachments/{attachment_id}/download-url", None),
+        ("PATCH", base, {"title": "Mine"}),
+        ("DELETE", base, None),
+    ]
+
+
+def student_routes(homework_id, attachment_id) -> list[tuple[str, str, dict | None]]:
+    attachments = f"/api/homeworks/{homework_id}/attachments"
+    own = own_url(homework_id)
+    return [
+        ("GET", attachments, None),
+        ("GET", f"{attachments}/{attachment_id}/download-url", None),
+        ("GET", own, None),
+        ("POST", f"{own}/attachments/uploads", ANSWER_UPLOAD),
+        ("POST", f"{own}/attachments", ANSWER_LINK),
+        ("GET", f"{own}/attachments/{attachment_id}/download-url", None),
+        ("DELETE", f"{own}/attachments/{attachment_id}", None),
+        ("POST", f"{own}/submit", {"answer": "x = 4"}),
+    ]
+
+
+async def roster_entry_of(client, tutor, student) -> str:
+    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
+    roster = (await client.get("/api/students", headers=tutor)).json()["content"]
+    return next(item["id"] for item in roster if item["studentId"] == student_id)
+
+
+class TestForeignIds:
+    @pytest.fixture
+    async def other_student(self, client) -> dict[str, str]:
+        return await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+
+    @pytest.fixture
+    async def homework(self, client, tutor, student) -> str:
+        homework_id = await homework_of(client, tutor)
+        await enrol(client, homework_id, tutor, student)
+        return homework_id
+
+    async def test_another_tutor_reads_the_homework_exactly_like_a_missing_one(
+        self, client, homework, tutor, student, other_tutor
+    ):
+        attachment = await add(client, homework, student, ANSWER_LINK)
+        submitted = await hand_in(client, homework, student)
+        missing = str(uuid4())
+
+        answered = [
+            await outcomes(
+                client,
+                tutor_routes(hidden, submitted["id"], attachment["id"]),
+                hidden,
+                other_tutor,
+            )
+            for hidden in (homework, missing)
+        ]
+
+        assert answered[0] == answered[1]
+        assert set(answered[0].values()) == {(404, "Homework not found: <id>")}
+        assert await titles(client, tutor) == [("Essay", "TODO")]
+        own = (await client.get(own_url(homework), headers=student)).json()
+        assert (own["status"], own["grade"]) == ("SUBMITTED_ON_TIME", None)
+
+    async def test_a_student_outside_the_workspace_reads_the_homework_like_a_missing_one(
+        self, client, homework, tutor, student, other_student
+    ):
+        attachment = await add(client, homework, student, ANSWER_LINK)
+        await enrol(client, await homework_of(client, tutor), tutor, other_student)
+        missing = str(uuid4())
+
+        answered = [
+            await outcomes(client, student_routes(hidden, attachment["id"]), hidden, other_student)
+            for hidden in (homework, missing)
+        ]
+
+        assert answered[0] == answered[1]
+        assert set(answered[0].values()) == {(404, "Homework not found: <id>")}
+
+    async def test_a_student_who_left_the_workspace_no_longer_reaches_its_homework(
+        self, client, homework, tutor, student
+    ):
+        workspace_id = await workspace_of(client, homework, tutor)
+        entry_id = await roster_entry_of(client, tutor, student)
+        removed = await client.delete(
+            f"/api/workspaces/{workspace_id}/students/{entry_id}", headers=tutor
+        )
+
+        answered = await outcomes(client, student_routes(homework, str(uuid4())), homework, student)
+
+        assert removed.status_code == 204
+        assert set(answered.values()) == {(404, "Homework not found: <id>")}
+
+    async def test_a_student_archived_by_the_tutor_no_longer_reaches_the_homework(
+        self, client, homework, tutor, student
+    ):
+        entry_id = await roster_entry_of(client, tutor, student)
+        archived = await client.patch(f"/api/students/{entry_id}/archive", headers=tutor)
+
+        answered = await outcomes(client, student_routes(homework, str(uuid4())), homework, student)
+
+        assert archived.status_code == 204
+        assert set(answered.values()) == {(404, "Homework not found: <id>")}
+
+    async def test_a_foreign_workspace_reads_like_a_missing_one_when_creating_or_listing(
+        self, client, homework, tutor, student, other_tutor, other_student
+    ):
+        foreign = await workspace_of(client, homework, tutor)
+
+        for hidden in (foreign, str(uuid4())):
+            listing = ("GET", f"/api/homeworks?workspaceId={hidden}", None)
+            creation = (
+                "POST",
+                "/api/homeworks",
+                {"workspaceId": hidden, "title": "Essay", "description": "Write it"},
+            )
+            as_tutor = await outcomes(client, [listing, creation], hidden, other_tutor)
+            as_student = await outcomes(client, [listing], hidden, other_student)
+
+            assert set(as_tutor.values()) == {(404, "Workspace not found: <id>")}
+            assert set(as_student.values()) == {(404, "Workspace not found: <id>")}
+
+    async def test_an_attachment_of_another_homework_reads_like_a_missing_one(
+        self, client, homework, tutor
+    ):
+        elsewhere = await homework_of(client, tutor)
+        link = await client.post(attachments_url(elsewhere), json=READING_LINK, headers=tutor)
+        link_id = link.json()["id"]
+
+        for hidden in (link_id, str(uuid4())):
+            path = f"{attachments_url(homework)}/{hidden}"
+            table = [("GET", f"{path}/download-url", None), ("DELETE", path, None)]
+            assert list((await outcomes(client, table, hidden, tutor)).values()) == [
+                (404, "Homework attachment not found: <id>"),
+                (204, ""),
+            ]
+
+        kept = (await client.get(attachments_url(elsewhere), headers=tutor)).json()
+        assert [item["id"] for item in kept] == [link_id]
+
+    async def test_a_submission_to_another_homework_reads_like_a_missing_one(
+        self, client, homework, tutor, student
+    ):
+        elsewhere = await homework_of(client, tutor)
+        await enrol(client, elsewhere, tutor, student)
+        answer = await add(client, elsewhere, student, ANSWER_LINK)
+        submitted = await hand_in(client, elsewhere, student)
+        mine = await hand_in(client, homework, student)
+
+        for hidden in (submitted["id"], str(uuid4())):
+            path = review_url(homework, f"/{hidden}")
+            table = [
+                ("GET", path, None),
+                ("PUT", f"{path}/grade", {"grade": 7}),
+                ("GET", f"{path}/attachments/{answer['id']}/download-url", None),
+            ]
+            answered = await outcomes(client, table, hidden, tutor)
+            assert set(answered.values()) == {(404, "Homework submission not found: <id>")}
+
+        for hidden in (answer["id"], str(uuid4())):
+            reviewed = review_url(homework, f"/{mine['id']}/attachments/{hidden}/download-url")
+            own = own_url(homework, f"/attachments/{hidden}")
+            as_tutor = await outcomes(client, [("GET", reviewed, None)], hidden, tutor)
+            as_student = await outcomes(
+                client,
+                [("GET", f"{own}/download-url", None), ("DELETE", own, None)],
+                hidden,
+                student,
+            )
+            assert set(as_tutor.values()) == {(404, "Submission attachment not found: <id>")}
+            assert set(as_student.values()) == {(404, "Submission attachment not found: <id>")}

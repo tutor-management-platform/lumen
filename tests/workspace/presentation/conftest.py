@@ -98,6 +98,18 @@ async def student(client) -> dict[str, str]:
     return await bearer(client, "john@lumen.io", "203.0.113.22", role="STUDENT")
 
 
+async def outcomes(client, table, hidden_id: str, headers=None) -> dict[str, tuple[int, str]]:
+    found = {}
+    for method, path, body in table:
+        response = await client.request(method, path, json=body, headers=headers)
+        message = response.json()["message"] if response.is_error else ""
+        found[f"{method} {path.replace(hidden_id, '<id>')}"] = (
+            response.status_code,
+            message.replace(hidden_id, "<id>"),
+        )
+    return found
+
+
 async def homework_of(client, headers, due: datetime | None = None) -> str:
     workspace = (
         await client.post("/api/workspaces", json={"name": "Math"}, headers=headers)

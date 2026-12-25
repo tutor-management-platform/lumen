@@ -32,7 +32,6 @@ from lumen.workspace.application.workspaces import (
     CreateWorkspaceCommand,
     CreateWorkspaceUseCase,
     GetAccessibleWorkspaceIdsUseCase,
-    GetAccessibleWorkspaceUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -93,26 +92,15 @@ GetAccessibleWorkspaceIdsUseCaseDep = Annotated[
 ]
 
 
-def get_accessible_workspace_use_case(
-    workspace_repo: WorkspaceRepositoryDep,
-    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
-) -> GetAccessibleWorkspaceUseCase:
-    return GetAccessibleWorkspaceUseCase(workspace_repo, get_accessible_workspace_ids)
-
-
-GetAccessibleWorkspaceUseCaseDep = Annotated[
-    GetAccessibleWorkspaceUseCase, Depends(get_accessible_workspace_use_case)
-]
-
-
 def get_student_workspace_use_case(
-    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
     user_repo: UserRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetStudentWorkspaceUseCase:
     return GetStudentWorkspaceUseCase(
-        get_accessible_workspace, membership_repo, tutor_student_repo, user_repo
+        workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
     )
 
 

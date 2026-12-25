@@ -86,10 +86,6 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
             .values(**values)
         )
 
-    async def get_by_id(self, tutor_student_id: TutorStudentId) -> TutorStudent | None:
-        model = await self.session.get(TutorStudentModel, tutor_student_id)
-        return tutor_student_mapper.to_domain(model) if model else None
-
     async def get_for_tutor(
         self, tutor_id: UserId, tutor_student_id: TutorStudentId
     ) -> TutorStudent:

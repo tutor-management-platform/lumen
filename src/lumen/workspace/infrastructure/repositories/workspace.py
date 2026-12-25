@@ -1,9 +1,10 @@
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, func, insert, select, update
+from sqlalchemy import ColumnElement, Select, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.ports import (
@@ -61,6 +62,13 @@ def _filters(ids: list[WorkspaceId], status: WorkspaceStatus | None) -> list[Col
     return filters
 
 
+def attended_workspaces(tutor_student_ids: list[TutorStudentId]) -> Select[tuple[WorkspaceId]]:
+    return select(WorkspaceMembershipModel.workspace_id).where(
+        WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
+        WorkspaceMembershipModel.removed_at.is_(None),
+    )
+
+
 class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -76,9 +84,28 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
             update(WorkspaceModel).where(WorkspaceModel.id == values.pop("id")).values(**values)
         )
 
-    async def get_by_id(self, workspace_id: WorkspaceId) -> Workspace | None:
-        model = await self.session.get(WorkspaceModel, workspace_id)
-        return workspace_mapper.to_domain(model) if model else None
+    async def get_for_tutor(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace:
+        model = await self.session.scalar(
+            select(WorkspaceModel).where(
+                WorkspaceModel.id == workspace_id, WorkspaceModel.tutor_id == tutor_id
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Workspace", workspace_id)
+        return workspace_mapper.to_domain(model)
+
+    async def get_for_student(
+        self, tutor_student_ids: list[TutorStudentId], workspace_id: WorkspaceId
+    ) -> Workspace:
+        model = await self.session.scalar(
+            select(WorkspaceModel).where(
+                WorkspaceModel.id == workspace_id,
+                WorkspaceModel.id.in_(attended_workspaces(tutor_student_ids)),
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Workspace", workspace_id)
+        return workspace_mapper.to_domain(model)
 
     async def list_by_ids(
         self, ids: list[WorkspaceId], status: WorkspaceStatus | None, limit: int, offset: int
@@ -126,20 +153,7 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
     ) -> list[WorkspaceId]:
         if not tutor_student_ids:
             return []
-        ids = (
-            (
-                await self.session.execute(
-                    select(WorkspaceMembershipModel.workspace_id)
-                    .where(
-                        WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
-                        WorkspaceMembershipModel.removed_at.is_(None),
-                    )
-                    .distinct()
-                )
-            )
-            .scalars()
-            .all()
-        )
+        ids = await self.session.scalars(attended_workspaces(tutor_student_ids).distinct())
         return [WorkspaceId(id) for id in ids]
 
 
@@ -172,26 +186,6 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
                 )
             )
         ).scalar_one_or_none()
-        return membership_mapper.to_domain(model) if model else None
-
-    async def find_active_among(
-        self, workspace_id: WorkspaceId, tutor_student_ids: list[TutorStudentId]
-    ) -> WorkspaceMembership | None:
-        if not tutor_student_ids:
-            return None
-        model = (
-            (
-                await self.session.execute(
-                    select(WorkspaceMembershipModel).where(
-                        WorkspaceMembershipModel.workspace_id == workspace_id,
-                        WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids),
-                        WorkspaceMembershipModel.removed_at.is_(None),
-                    )
-                )
-            )
-            .scalars()
-            .first()
-        )
         return membership_mapper.to_domain(model) if model else None
 
     async def list_active(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]:

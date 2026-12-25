@@ -14,7 +14,7 @@ from lumen.shared.domain.ids import (
 )
 from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.homework import Homework, HomeworkStatus
+from lumen.workspace.domain.homework import Homework, HomeworkStatus, StudentHomework
 from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.workspace import (
     Workspace,
@@ -32,7 +32,12 @@ class WorkspaceRepository(Protocol):
     async def update(self, workspace: Workspace) -> None: ...
 
     @abstractmethod
-    async def get_by_id(self, workspace_id: WorkspaceId) -> Workspace | None: ...
+    async def get_for_tutor(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace: ...
+
+    @abstractmethod
+    async def get_for_student(
+        self, tutor_student_ids: list[TutorStudentId], workspace_id: WorkspaceId
+    ) -> Workspace: ...
 
     @abstractmethod
     async def list_by_ids(
@@ -64,11 +69,6 @@ class WorkspaceMembershipRepository(Protocol):
     ) -> WorkspaceMembership | None: ...
 
     @abstractmethod
-    async def find_active_among(
-        self, workspace_id: WorkspaceId, tutor_student_ids: list[TutorStudentId]
-    ) -> WorkspaceMembership | None: ...
-
-    @abstractmethod
     async def list_active(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]: ...
 
     @abstractmethod
@@ -96,7 +96,12 @@ class WorkspaceMaterialRepository(Protocol):
 
 class HomeworkRepository(ABC):
     @abstractmethod
-    async def get_by_id(self, homework_id: HomeworkId) -> Homework | None: ...
+    async def get_for_tutor(self, tutor_id: UserId, homework_id: HomeworkId) -> Homework: ...
+
+    @abstractmethod
+    async def get_for_student(
+        self, tutor_student_ids: list[TutorStudentId], homework_id: HomeworkId
+    ) -> StudentHomework: ...
 
     @abstractmethod
     async def get_all(

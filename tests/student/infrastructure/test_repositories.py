@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
+from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.pagination import Page, PageRequest
@@ -56,7 +56,7 @@ def make_invitation(tutor_id):
 
 class TestSaveStudent:
     @pytest.mark.parametrize("filled", [True, False], ids=["every-field", "price-empty"])
-    async def test_round_trips_an_entry(self, roster, make_entry, filled):
+    async def test_round_trips_an_entry(self, roster, make_entry, tutor_id, filled):
         entry = make_entry()
         if filled:
             entry.update(notes="Prefers evenings", custom_lesson_price=PRICE)
@@ -64,7 +64,8 @@ class TestSaveStudent:
 
         await roster.create(entry)
 
-        assert (await roster.get_by_id(entry.id)).model_dump() == entry.model_dump()
+        stored = await roster.get_for_tutor(tutor_id, entry.id)
+        assert stored.model_dump() == entry.model_dump()
 
     async def test_updates_an_existing_entry_instead_of_inserting(
         self, roster, make_entry, tutor_id
@@ -75,11 +76,8 @@ class TestSaveStudent:
         entry.update(notes="Second pass", custom_lesson_price=None)
         await roster.update(entry)
 
-        assert (await roster.get_by_id(entry.id)).notes == "Second pass"
+        assert (await roster.get_for_tutor(tutor_id, entry.id)).notes == "Second pass"
         assert (await roster.list_for_tutor(tutor_id, None, FIRST_PAGE)).total == 1
-
-    async def test_answers_none_for_an_unknown_id(self, roster):
-        assert await roster.get_by_id(TutorStudentId(uuid4())) is None
 
 
 class TestGetStudentForTutor:
@@ -200,7 +198,9 @@ class TestListIdsByStudent:
 
 
 class TestCascade:
-    async def test_drops_the_row_with_the_student(self, roster, make_entry, session, student_id):
+    async def test_drops_the_row_with_the_student(
+        self, roster, make_entry, session, tutor_id, student_id
+    ):
         entry = make_entry()
         await roster.create(entry)
 
@@ -208,7 +208,7 @@ class TestCascade:
             sa.text('DELETE FROM "user" WHERE id = :id'), {"id": UserId(student_id)}
         )
 
-        assert await roster.get_by_id(entry.id) is None
+        assert await roster.exists(tutor_id=tutor_id, student_id=student_id) is False
 
 
 class TestSaveInvitation:

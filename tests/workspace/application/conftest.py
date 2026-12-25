@@ -12,7 +12,7 @@ from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role, User
 from lumen.shared.domain.ids import TutorStudentId
 from lumen.student.domain.ports import TutorStudentRepository
-from lumen.workspace.application.homeworks import HomeworkAccess, StudentHomework
+from lumen.workspace.domain.homework import HomeworkAccess, StudentHomework
 from lumen.workspace.domain.ports import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -28,8 +28,16 @@ from lumen.workspace.domain.submission import HomeworkSubmission
 @pytest.fixture
 def workspace_repo(workspace) -> AsyncMock:
     repo = AsyncMock(spec=WorkspaceRepository)
-    repo.get_by_id.return_value = workspace
+    repo.get_for_tutor.return_value = workspace
+    repo.get_for_student.return_value = workspace
     return repo
+
+
+@pytest.fixture
+def foreign_workspace(workspace_repo, workspace) -> None:
+    hidden = ResourceNotFoundError("Workspace", workspace.id)
+    workspace_repo.get_for_tutor.side_effect = hidden
+    workspace_repo.get_for_student.side_effect = hidden
 
 
 @pytest.fixture
@@ -62,7 +70,7 @@ def get_materials_by_ids() -> AsyncMock:
 @pytest.fixture
 def tutor_student_repo(roster_entry) -> AsyncMock:
     repo = AsyncMock(spec=TutorStudentRepository)
-    repo.get_by_id.return_value = roster_entry
+    repo.get_for_tutor.return_value = roster_entry
     repo.get_by_ids.return_value = [roster_entry]
     return repo
 
@@ -120,9 +128,10 @@ def storage() -> AsyncMock:
 
 
 @pytest.fixture
-def homework_repo(homework) -> AsyncMock:
+def homework_repo(homework, student_homework) -> AsyncMock:
     repo = AsyncMock(spec=HomeworkRepository)
-    repo.get_by_id.return_value = homework
+    repo.get_for_tutor.return_value = homework
+    repo.get_for_student.return_value = student_homework
     return repo
 
 
@@ -158,9 +167,12 @@ def get_readable_homework(homework, tutor_id) -> AsyncMock:
 
 
 @pytest.fixture
-def foreign_homework(get_owned_homework, get_readable_homework, homework) -> None:
-    get_owned_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
-    get_readable_homework.side_effect = ResourceNotFoundError("Homework", homework.id)
+def foreign_homework(homework_repo, get_owned_homework, get_readable_homework, homework) -> None:
+    hidden = ResourceNotFoundError("Homework", homework.id)
+    homework_repo.get_for_tutor.side_effect = hidden
+    homework_repo.get_for_student.side_effect = hidden
+    get_owned_homework.side_effect = hidden
+    get_readable_homework.side_effect = hidden
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, assert_never
 
 from fastapi import APIRouter, Query, Response, status
 
@@ -16,9 +16,9 @@ from lumen.workspace.presentation.dependencies.workspace import (
     AttachMaterialToWorkspaceUseCaseDep,
     CreateWorkspaceUseCaseDep,
     DetachMaterialFromWorkspaceUseCaseDep,
-    GetAccessibleWorkspaceUseCaseDep,
     GetStudentWorkspaceUseCaseDep,
     GetWorkspacesUseCaseDep,
+    GetWorkspaceUseCaseDep,
     RemoveStudentFromWorkspaceUseCaseDep,
     UpdateWorkspaceUseCaseDep,
     WorkspaceMaterialsUseCaseDep,
@@ -67,12 +67,18 @@ async def get_workspaces(
 async def get_workspace(
     workspace_id: WorkspaceId,
     claims: CurrentClaims,
-    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    get_tutor_workspace: GetWorkspaceUseCaseDep,
     get_student_workspace: GetStudentWorkspaceUseCaseDep,
 ) -> WorkspaceResponse | StudentWorkspaceResponse:
-    if claims.role is Role.TUTOR:
-        return WorkspaceResponse.of(await get_accessible_workspace(claims, workspace_id))
-    return StudentWorkspaceResponse.of(await get_student_workspace(claims, workspace_id))
+    match claims.role:
+        case Role.TUTOR:
+            return WorkspaceResponse.of(await get_tutor_workspace(claims.user_id, workspace_id))
+        case Role.STUDENT:
+            return StudentWorkspaceResponse.of(
+                await get_student_workspace(claims.user_id, workspace_id)
+            )
+        case _:
+            assert_never(claims.role)
 
 
 @router.patch("/{workspace_id}")

@@ -85,23 +85,18 @@ CreateHomeworkUseCaseDep = Annotated[CreateHomeworkUseCase, Depends(get_create_h
 
 
 def get_update_homework_use_case(
-    homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
-    uow: UowDep,
+    homework_repo: HomeworkRepositoryDep, uow: UowDep
 ) -> UpdateHomeworkUseCase:
-    return UpdateHomeworkUseCase(homework_repo, workspace_repo, uow)
+    return UpdateHomeworkUseCase(homework_repo, uow)
 
 
 UpdateHomeworkUseCaseDep = Annotated[UpdateHomeworkUseCase, Depends(get_update_homework_use_case)]
 
 
 def get_delete_homework_use_case(
-    homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
-    uow: UowDep,
-    storage: FileStorageDep,
+    homework_repo: HomeworkRepositoryDep, uow: UowDep, storage: FileStorageDep
 ) -> DeleteHomeworkUseCase:
-    return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow, storage)
+    return DeleteHomeworkUseCase(homework_repo, uow, storage)
 
 
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
@@ -117,10 +112,8 @@ def get_get_homeworks_use_case(
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
 
 
-def get_owned_homework_use_case(
-    homework_repo: HomeworkRepositoryDep, workspace_repo: WorkspaceRepositoryDep
-) -> GetOwnedHomeworkUseCase:
-    return GetOwnedHomeworkUseCase(homework_repo, workspace_repo)
+def get_owned_homework_use_case(homework_repo: HomeworkRepositoryDep) -> GetOwnedHomeworkUseCase:
+    return GetOwnedHomeworkUseCase(homework_repo)
 
 
 GetOwnedHomeworkUseCaseDep = Annotated[
@@ -130,13 +123,9 @@ GetOwnedHomeworkUseCaseDep = Annotated[
 
 def get_student_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
-    membership_repo: MembershipRepositoryDep,
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetStudentHomeworkUseCase:
-    return GetStudentHomeworkUseCase(
-        homework_repo, workspace_repo, membership_repo, get_tutor_student_ids
-    )
+    return GetStudentHomeworkUseCase(homework_repo, get_tutor_student_ids)
 
 
 GetStudentHomeworkUseCaseDep = Annotated[

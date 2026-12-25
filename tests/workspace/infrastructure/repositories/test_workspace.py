@@ -5,6 +5,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.workspace import WorkspaceMaterial, WorkspaceMembership, WorkspaceStatus
@@ -85,12 +86,13 @@ class TestSaveWorkspace:
         [{"description": "Evening group", "lesson_price": PRICE}, {}],
         ids=["filled", "empty"],
     )
-    async def test_round_trips_every_field(self, workspaces, make_workspace, fields):
+    async def test_round_trips_every_field(self, workspaces, make_workspace, tutor_id, fields):
         workspace = make_workspace(name="Physics", status=WorkspaceStatus.ARCHIVED, **fields)
 
         await workspaces.create(workspace)
 
-        assert (await workspaces.get_by_id(workspace.id)).model_dump() == workspace.model_dump()
+        stored = await workspaces.get_for_tutor(tutor_id, workspace.id)
+        assert stored.model_dump() == workspace.model_dump()
 
     async def test_updates_an_existing_workspace_instead_of_inserting(
         self, workspaces, workspace, tutor_id
@@ -100,11 +102,93 @@ class TestSaveWorkspace:
         workspace.update(name="Physics", description=None, lesson_price=None)
         await workspaces.update(workspace)
 
-        assert (await workspaces.get_by_id(workspace.id)).name == "Physics"
+        assert (await workspaces.get_for_tutor(tutor_id, workspace.id)).name == "Physics"
         assert await workspaces.count_by_ids([workspace.id], None) == 1
 
-    async def test_answers_none_for_an_unknown_id(self, workspaces):
-        assert await workspaces.get_by_id(WorkspaceId(uuid4())) is None
+
+class TestGetForTutor:
+    async def test_answers_a_foreign_id_like_a_missing_one(
+        self, workspaces, stored_workspace, tutor_id, other_tutor_id
+    ):
+        unknown = WorkspaceId(uuid4())
+
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await workspaces.get_for_tutor(other_tutor_id, stored_workspace.id)
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await workspaces.get_for_tutor(tutor_id, unknown)
+
+        assert str(foreign.value) == f"Workspace not found: {stored_workspace.id}"
+        assert str(missing.value) == f"Workspace not found: {unknown}"
+
+
+class TestGetForStudent:
+    async def test_finds_the_workspace_of_a_member(
+        self, workspaces, memberships, make_membership, stored_workspace, roster_entry
+    ):
+        await memberships.create(make_membership())
+
+        found = await workspaces.get_for_student([roster_entry.id], stored_workspace.id)
+
+        assert found.model_dump() == stored_workspace.model_dump()
+
+    async def test_finds_an_archived_workspace(
+        self, workspaces, memberships, make_membership, stored_workspace, roster_entry
+    ):
+        await memberships.create(make_membership())
+        stored_workspace.archive()
+        await workspaces.update(stored_workspace)
+
+        found = await workspaces.get_for_student([roster_entry.id], stored_workspace.id)
+
+        assert found.status is WorkspaceStatus.ARCHIVED
+
+    async def test_finds_the_workspace_of_a_student_added_again(
+        self,
+        workspaces,
+        memberships,
+        make_membership,
+        removed_membership,
+        stored_workspace,
+        roster_entry,
+    ):
+        await memberships.create(make_membership())
+
+        found = await workspaces.get_for_student([roster_entry.id], stored_workspace.id)
+
+        assert found == stored_workspace
+
+    async def test_answers_a_workspace_out_of_reach_like_a_missing_one(
+        self,
+        workspaces,
+        memberships,
+        make_membership,
+        make_workspace,
+        stored_workspace,
+        roster_entry,
+        other_roster_entry,
+    ):
+        elsewhere = make_workspace(name="Physics")
+        await workspaces.create(elsewhere)
+        await memberships.create(make_membership())
+        unknown = WorkspaceId(uuid4())
+
+        for tutor_student_ids, workspace_id in (
+            ([other_roster_entry.id], stored_workspace.id),
+            ([roster_entry.id], elsewhere.id),
+            ([], stored_workspace.id),
+            ([roster_entry.id], unknown),
+        ):
+            with pytest.raises(ResourceNotFoundError) as hidden:
+                await workspaces.get_for_student(tutor_student_ids, workspace_id)
+            assert str(hidden.value) == f"Workspace not found: {workspace_id}"
+
+    async def test_hides_the_workspace_the_student_left(
+        self, workspaces, removed_membership, stored_workspace, roster_entry
+    ):
+        with pytest.raises(ResourceNotFoundError) as hidden:
+            await workspaces.get_for_student([roster_entry.id], stored_workspace.id)
+
+        assert str(hidden.value) == f"Workspace not found: {stored_workspace.id}"
 
 
 class TestListByIds:
@@ -166,7 +250,8 @@ class TestWorkspaceCascade:
             sa.text('DELETE FROM "user" WHERE id = :id'), {"id": UserId(tutor_id)}
         )
 
-        assert await workspaces.get_by_id(workspace.id) is None
+        with pytest.raises(ResourceNotFoundError):
+            await workspaces.get_for_tutor(tutor_id, workspace.id)
 
 
 class TestGetWorkspaceIdsByMembers:
@@ -273,55 +358,6 @@ class TestGetActive:
         await memberships.create(make_membership())
 
         assert await memberships.get_active(stored_workspace.id, other_roster_entry.id) is None
-
-
-class TestFindActiveAmong:
-    async def test_finds_the_membership_of_one_of_the_entries(
-        self, memberships, make_membership, stored_workspace, roster_entry, other_roster_entry
-    ):
-        membership = make_membership()
-        await memberships.create(membership)
-
-        found = await memberships.find_active_among(
-            stored_workspace.id, [other_roster_entry.id, roster_entry.id]
-        )
-
-        assert found == membership
-
-    async def test_does_not_leak_across_entries(
-        self, memberships, make_membership, stored_workspace, other_roster_entry
-    ):
-        await memberships.create(make_membership())
-
-        assert (
-            await memberships.find_active_among(stored_workspace.id, [other_roster_entry.id])
-            is None
-        )
-
-    async def test_does_not_leak_across_workspaces(
-        self, memberships, make_membership, workspaces, make_workspace, roster_entry
-    ):
-        await memberships.create(make_membership())
-        other = make_workspace(name="Physics")
-        await workspaces.create(other)
-
-        assert await memberships.find_active_among(other.id, [roster_entry.id]) is None
-
-    async def test_ignores_a_removed_membership(
-        self, memberships, removed_membership, stored_workspace, roster_entry
-    ):
-        assert await memberships.find_active_among(stored_workspace.id, [roster_entry.id]) is None
-
-    async def test_finds_the_membership_of_a_student_added_again(
-        self, memberships, make_membership, removed_membership, stored_workspace, roster_entry
-    ):
-        again = make_membership()
-        await memberships.create(again)
-
-        assert await memberships.find_active_among(stored_workspace.id, [roster_entry.id]) == again
-
-    async def test_finds_nothing_without_entries(self, memberships, stored_workspace):
-        assert await memberships.find_active_among(stored_workspace.id, []) is None
 
 
 class TestListActive:

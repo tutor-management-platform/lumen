@@ -73,9 +73,7 @@ class UpdateWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, command: UpdateWorkspaceCommand
     ) -> Workspace:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         workspace.update(
             name=command.name if command.name is not None else workspace.name,
@@ -97,11 +95,7 @@ class GetWorkspaceUseCase:
         self.workspace_repo = workspace_repo
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
-
-        return workspace
+        return await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
 
 class GetAccessibleWorkspaceIdsUseCase:
@@ -120,41 +114,25 @@ class GetAccessibleWorkspaceIdsUseCase:
         return await self.workspace_repo.get_workspace_ids_by_members(tutor_student_ids)
 
 
-class GetAccessibleWorkspaceUseCase:
-    def __init__(
-        self,
-        workspace_repo: WorkspaceRepository,
-        get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase,
-    ) -> None:
-        self.workspace_repo = workspace_repo
-        self.get_accessible_workspace_ids = get_accessible_workspace_ids
-
-    async def __call__(self, claims: AccessClaims, workspace_id: WorkspaceId) -> Workspace:
-        workspace = (
-            await self.workspace_repo.get_by_id(workspace_id)
-            if workspace_id in await self.get_accessible_workspace_ids(claims)
-            else None
-        )
-        if workspace is None:
-            raise ResourceNotFoundError("Workspace", workspace_id)
-        return workspace
-
-
 class GetStudentWorkspaceUseCase:
     def __init__(
         self,
-        get_accessible_workspace: GetAccessibleWorkspaceUseCase,
+        workspace_repo: WorkspaceRepository,
         membership_repo: WorkspaceMembershipRepository,
         tutor_student_repo: TutorStudentRepository,
         user_repo: UserRepository,
+        get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]],
     ) -> None:
-        self.get_accessible_workspace = get_accessible_workspace
+        self.workspace_repo = workspace_repo
         self.membership_repo = membership_repo
         self.tutor_student_repo = tutor_student_repo
         self.user_repo = user_repo
+        self.get_tutor_student_ids = get_tutor_student_ids
 
-    async def __call__(self, claims: AccessClaims, workspace_id: WorkspaceId) -> StudentWorkspace:
-        workspace = await self.get_accessible_workspace(claims, workspace_id)
+    async def __call__(self, student_id: UserId, workspace_id: WorkspaceId) -> StudentWorkspace:
+        workspace = await self.workspace_repo.get_for_student(
+            await self.get_tutor_student_ids(student_id), workspace_id
+        )
 
         memberships = await self.membership_repo.list_active(workspace.id)
         entries = await self.tutor_student_repo.get_by_ids(
@@ -170,9 +148,9 @@ class GetStudentWorkspaceUseCase:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
         member_users = [
-            user_by_id[student_id]
+            user_by_id[member_id]
             for membership in memberships
-            if (student_id := student_id_by_entry.get(membership.tutor_student_id)) in user_by_id
+            if (member_id := student_id_by_entry.get(membership.tutor_student_id)) in user_by_id
         ]
         return StudentWorkspace(
             workspace=workspace,
@@ -212,9 +190,7 @@ class ArchiveWorkspaceUseCase:
         self.workspace_repo = workspace_repo
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         workspace.archive()
         await self.workspace_repo.update(workspace)
@@ -227,9 +203,7 @@ class ActivateWorkspaceUseCase:
         self.workspace_repo = workspace_repo
 
     async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         workspace.activate()
         await self.workspace_repo.update(workspace)

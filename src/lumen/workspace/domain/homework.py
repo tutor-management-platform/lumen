@@ -1,9 +1,10 @@
 from uuid import uuid4
 
-from pydantic import AwareDatetime, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
-from lumen.shared.domain.ids import HomeworkId, WorkspaceId
+from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 
 
@@ -47,3 +48,19 @@ class Homework(TimestampMixin):
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+
+class HomeworkAccess(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    homework: Homework
+    tutor_id: UserId
+
+
+class StudentHomework(HomeworkAccess):
+    tutor_student_id: TutorStudentId
+    workspace_active: bool
+
+    def ensure_writable(self) -> None:
+        if not self.workspace_active:
+            raise InvalidStateError("Workspace is archived")

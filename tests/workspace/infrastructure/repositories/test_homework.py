@@ -1,14 +1,17 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from lumen.core.errors import ResourceNotFoundError
 from lumen.material.infrastructure.models import MaterialModel
+from lumen.shared.domain.ids import HomeworkId
 from lumen.shared.pagination import PageRequest
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
-from lumen.workspace.domain.workspace import Workspace
+from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership
 from lumen.workspace.infrastructure.models import HomeworkAttachmentModel, HomeworkModel
 from lumen.workspace.infrastructure.repositories.homework import (
     SqlAlchemyHomeworkAttachmentRepository,
@@ -30,15 +33,18 @@ class TestHomeworkRepository:
         await workspaces.create(workspace)
         return workspace
 
-    async def test_round_trips_every_field(self, homework_repo, make_homework, stored_workspace):
+    async def test_round_trips_every_field(
+        self, homework_repo, make_homework, stored_workspace, tutor_id
+    ):
         homework = make_homework(workspace_id=stored_workspace.id)
 
         await homework_repo.save(homework)
 
-        assert (await homework_repo.get_by_id(homework.id)).model_dump() == homework.model_dump()
+        stored = await homework_repo.get_for_tutor(tutor_id, homework.id)
+        assert stored.model_dump() == homework.model_dump()
 
     async def test_overwrites_the_stored_homework(
-        self, homework_repo, make_homework, stored_workspace
+        self, homework_repo, make_homework, stored_workspace, tutor_id
     ):
         homework = make_homework(workspace_id=stored_workspace.id)
         await homework_repo.save(homework)
@@ -51,15 +57,34 @@ class TestHomeworkRepository:
         )
         await homework_repo.update(homework)
 
-        assert (await homework_repo.get_by_id(homework.id)).model_dump() == homework.model_dump()
+        stored = await homework_repo.get_for_tutor(tutor_id, homework.id)
+        assert stored.model_dump() == homework.model_dump()
 
-    async def test_removes_the_homework(self, homework_repo, make_homework, stored_workspace):
+    async def test_removes_the_homework(
+        self, homework_repo, make_homework, stored_workspace, tutor_id
+    ):
         homework = make_homework(workspace_id=stored_workspace.id)
         await homework_repo.save(homework)
 
         await homework_repo.delete(homework.id)
 
-        assert await homework_repo.get_by_id(homework.id) is None
+        with pytest.raises(ResourceNotFoundError):
+            await homework_repo.get_for_tutor(tutor_id, homework.id)
+
+    async def test_answers_the_homework_of_another_tutor_like_a_missing_one(
+        self, homework_repo, make_homework, stored_workspace, tutor_id, other_tutor_id
+    ):
+        homework = make_homework(workspace_id=stored_workspace.id)
+        await homework_repo.save(homework)
+        unknown = HomeworkId(uuid4())
+
+        with pytest.raises(ResourceNotFoundError) as foreign:
+            await homework_repo.get_for_tutor(other_tutor_id, homework.id)
+        with pytest.raises(ResourceNotFoundError) as missing:
+            await homework_repo.get_for_tutor(tutor_id, unknown)
+
+        assert str(foreign.value) == f"Homework not found: {homework.id}"
+        assert str(missing.value) == f"Homework not found: {unknown}"
 
     async def test_pages_the_homework_of_the_given_workspaces_by_due_date(
         self, homework_repo, make_homework, make_workspace, workspaces, stored_workspace
@@ -91,6 +116,112 @@ class TestHomeworkRepository:
             3,
         )
         assert [h.id for h in completed.content] == [sooner.id]
+
+
+class TestGetForStudent:
+    @pytest.fixture
+    def homework_repo(self, session):
+        return SQLAlchemyHomeworkRepository(session)
+
+    @pytest.fixture
+    def join(self, memberships, stored_homework):
+        async def run(entry) -> WorkspaceMembership:
+            membership = WorkspaceMembership(
+                workspace_id=stored_homework.workspace_id, tutor_student_id=entry.id
+            )
+            await memberships.create(membership)
+            return membership
+
+        return run
+
+    async def test_finds_the_homework_through_the_students_own_membership(
+        self, homework_repo, join, stored_homework, tutor_id, roster_entry, other_roster_entry
+    ):
+        await join(other_roster_entry)
+        await join(roster_entry)
+
+        found = await homework_repo.get_for_student([roster_entry.id], stored_homework.id)
+
+        assert found.homework.model_dump() == stored_homework.model_dump()
+        assert (found.tutor_id, found.tutor_student_id, found.workspace_active) == (
+            tutor_id,
+            roster_entry.id,
+            True,
+        )
+
+    async def test_picks_the_link_to_this_tutor_among_the_links_of_the_student(
+        self,
+        homework_repo,
+        join,
+        stored_homework,
+        stored_roster_entries,
+        roster_entry,
+        other_tutor_id,
+        student_id,
+    ):
+        elsewhere = await stored_roster_entries(other_tutor_id, student_id)
+        await join(roster_entry)
+
+        found = await homework_repo.get_for_student(
+            [elsewhere.id, roster_entry.id], stored_homework.id
+        )
+
+        assert found.tutor_student_id == roster_entry.id
+
+    async def test_tells_when_the_workspace_is_archived(
+        self, homework_repo, workspaces, join, stored_homework, tutor_id, roster_entry
+    ):
+        await join(roster_entry)
+        workspace = await workspaces.get_for_tutor(tutor_id, stored_homework.workspace_id)
+        workspace.archive()
+        await workspaces.update(workspace)
+
+        found = await homework_repo.get_for_student([roster_entry.id], stored_homework.id)
+
+        assert not found.workspace_active
+
+    async def test_answers_a_homework_out_of_reach_like_a_missing_one(
+        self,
+        homework_repo,
+        workspaces,
+        join,
+        make_workspace,
+        make_homework,
+        stored_homework,
+        roster_entry,
+        other_roster_entry,
+    ):
+        await join(roster_entry)
+        workspace = make_workspace(name="Physics")
+        await workspaces.create(workspace)
+        elsewhere = make_homework(workspace_id=workspace.id)
+        await homework_repo.save(elsewhere)
+        unknown = HomeworkId(uuid4())
+
+        for tutor_student_ids, homework_id in (
+            ([other_roster_entry.id], stored_homework.id),
+            ([roster_entry.id], elsewhere.id),
+            ([], stored_homework.id),
+            ([roster_entry.id], unknown),
+        ):
+            with pytest.raises(ResourceNotFoundError) as hidden:
+                await homework_repo.get_for_student(tutor_student_ids, homework_id)
+            assert str(hidden.value) == f"Homework not found: {homework_id}"
+
+    async def test_follows_a_student_who_left_and_came_back(
+        self, homework_repo, memberships, join, stored_homework, roster_entry
+    ):
+        membership = await join(roster_entry)
+        membership.remove()
+        await memberships.update(membership)
+
+        with pytest.raises(ResourceNotFoundError) as hidden:
+            await homework_repo.get_for_student([roster_entry.id], stored_homework.id)
+        await join(roster_entry)
+        found = await homework_repo.get_for_student([roster_entry.id], stored_homework.id)
+
+        assert str(hidden.value) == f"Homework not found: {stored_homework.id}"
+        assert found.tutor_student_id == roster_entry.id
 
 
 @pytest.fixture

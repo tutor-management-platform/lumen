@@ -7,7 +7,7 @@ import pytest
 from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.pagination import PageRequest
 from lumen.student.domain.student import TutorStudent
@@ -17,7 +17,6 @@ from lumen.workspace.application.workspaces import (
     CreateWorkspaceCommand,
     CreateWorkspaceUseCase,
     GetAccessibleWorkspaceIdsUseCase,
-    GetAccessibleWorkspaceUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -88,16 +87,14 @@ class TestUpdateWorkspace:
             PRICE,
         )
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, uow, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, UpdateWorkspaceCommand(name="Physics"))
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         workspace_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
@@ -110,15 +107,14 @@ class TestGetWorkspace:
     async def test_returns_the_workspace(self, use_case, workspace, tutor_id):
         assert await use_case(tutor_id, workspace.id) == workspace
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, workspace_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id)
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
 
 
 class TestGetWorkspaces:
@@ -215,16 +211,14 @@ class TestArchiveWorkspace:
 
         workspace_repo.update.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, uow, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         workspace_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
@@ -258,61 +252,16 @@ class TestActivateWorkspace:
 
         workspace_repo.update.assert_not_awaited()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, uow, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         workspace_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
-
-
-class TestGetAccessibleWorkspace:
-    @pytest.fixture
-    def get_accessible_workspace_ids(self, workspace) -> AsyncMock:
-        return AsyncMock(return_value=[workspace.id])
-
-    @pytest.fixture
-    def use_case(
-        self, workspace_repo, get_accessible_workspace_ids
-    ) -> GetAccessibleWorkspaceUseCase:
-        return GetAccessibleWorkspaceUseCase(workspace_repo, get_accessible_workspace_ids)
-
-    @pytest.fixture
-    def student_claims(self, student_id) -> AccessClaims:
-        return AccessClaims(user_id=student_id, role=Role.STUDENT)
-
-    async def test_returns_the_workspace_to_its_tutor(self, use_case, tutor_claims, workspace):
-        assert await use_case(tutor_claims, workspace.id) == workspace
-
-    async def test_returns_the_workspace_to_a_member(self, use_case, student_claims, workspace):
-        assert await use_case(student_claims, workspace.id) == workspace
-
-    async def test_hides_a_workspace_of_another_tutor(
-        self, use_case, workspace_repo, get_accessible_workspace_ids, other_tutor_id, workspace
-    ):
-        get_accessible_workspace_ids.return_value = []
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(AccessClaims(user_id=other_tutor_id, role=Role.TUTOR), workspace.id)
-        workspace_repo.get_by_id.assert_not_awaited()
-
-    async def test_hides_a_workspace_from_a_non_member(
-        self, use_case, get_accessible_workspace_ids, student_claims, workspace
-    ):
-        get_accessible_workspace_ids.return_value = []
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(student_claims, workspace.id)
-
-    async def test_answers_an_unknown_id_the_same_way(self, use_case, tutor_claims):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_claims, WorkspaceId(uuid4()))
 
 
 class TestGetAccessibleWorkspaceIds:
@@ -368,8 +317,8 @@ class TestGetAccessibleWorkspaceIds:
 
 class TestGetStudentWorkspace:
     @pytest.fixture
-    def get_accessible_workspace(self, workspace) -> AsyncMock:
-        return AsyncMock(return_value=workspace)
+    def get_tutor_student_ids(self, roster_entry) -> AsyncMock:
+        return AsyncMock(return_value=[roster_entry.id])
 
     @pytest.fixture
     def tutor_user(self, make_student, tutor_id):
@@ -378,15 +327,11 @@ class TestGetStudentWorkspace:
         )
 
     @pytest.fixture
-    def claims(self, student_id) -> AccessClaims:
-        return AccessClaims(user_id=student_id, role=Role.STUDENT)
-
-    @pytest.fixture
     def use_case(
-        self, get_accessible_workspace, membership_repo, tutor_student_repo, user_repo
+        self, workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
     ) -> GetStudentWorkspaceUseCase:
         return GetStudentWorkspaceUseCase(
-            get_accessible_workspace, membership_repo, tutor_student_repo, user_repo
+            workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
         )
 
     @pytest.fixture
@@ -396,9 +341,9 @@ class TestGetStudentWorkspace:
 
     @pytest.mark.usefixtures("member_of_workspace")
     async def test_shows_a_member_the_tutor_and_the_members(
-        self, use_case, user_repo, claims, workspace, tutor_id, student_id
+        self, use_case, user_repo, workspace, tutor_id, student_id
     ):
-        view = await use_case(claims, workspace.id)
+        view = await use_case(student_id, workspace.id)
 
         assert view.workspace == workspace
         assert view.tutor.id == tutor_id
@@ -417,9 +362,9 @@ class TestGetStudentWorkspace:
         roster_entry,
         tutor_user,
         student_user,
-        claims,
         workspace,
         tutor_id,
+        student_id,
     ):
         classmate = make_student(full_name="Mary Major", email="mary@lumen.io")
         classmate_entry = TutorStudent(tutor_id=tutor_id, student_id=UserId(classmate.id))
@@ -430,7 +375,7 @@ class TestGetStudentWorkspace:
         tutor_student_repo.get_by_ids.return_value = [roster_entry, classmate_entry]
         user_repo.get_by_ids.return_value = [tutor_user, student_user, classmate]
 
-        view = await use_case(claims, workspace.id)
+        view = await use_case(student_id, workspace.id)
 
         assert [member.full_name for member in view.members] == ["John Doe", "Mary Major"]
 
@@ -441,28 +386,39 @@ class TestGetStudentWorkspace:
         tutor_student_repo,
         user_repo,
         tutor_user,
-        claims,
         workspace,
+        student_id,
     ):
         membership_repo.list_active.return_value = []
         tutor_student_repo.get_by_ids.return_value = []
         user_repo.get_by_ids.return_value = [tutor_user]
 
-        assert (await use_case(claims, workspace.id)).members == []
+        assert (await use_case(student_id, workspace.id)).members == []
 
     @pytest.mark.usefixtures("member_of_workspace")
-    async def test_still_opens_an_archived_workspace(self, use_case, claims, workspace):
+    async def test_still_opens_an_archived_workspace(self, use_case, workspace, student_id):
         workspace.archive()
 
-        assert (await use_case(claims, workspace.id)).workspace.status is WorkspaceStatus.ARCHIVED
+        assert (
+            await use_case(student_id, workspace.id)
+        ).workspace.status is WorkspaceStatus.ARCHIVED
 
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_the_workspace_from_a_non_member(
-        self, use_case, get_accessible_workspace, membership_repo, user_repo, claims
+        self,
+        use_case,
+        workspace_repo,
+        membership_repo,
+        user_repo,
+        get_tutor_student_ids,
+        roster_entry,
+        workspace,
+        student_id,
     ):
-        workspace_id = uuid4()
-        get_accessible_workspace.side_effect = ResourceNotFoundError("Workspace", workspace_id)
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_id, workspace.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(claims, workspace_id)
+        get_tutor_student_ids.assert_awaited_once_with(student_id)
+        workspace_repo.get_for_student.assert_awaited_once_with([roster_entry.id], workspace.id)
         membership_repo.list_active.assert_not_awaited()
         user_repo.get_by_ids.assert_not_awaited()

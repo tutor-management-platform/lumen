@@ -1,7 +1,7 @@
 from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError, ResourceNotFoundError
+from lumen.core.errors import InvalidStateError, ResourceAlreadyExistsError
 from lumen.core.schemas.pagination import PageResponse
 from lumen.material.application.materials import (
     GetMaterialsByIdsUseCase,
@@ -35,9 +35,7 @@ class AttachMaterialToWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, material_id: MaterialId
     ) -> WorkspaceMaterialEntry:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         if not workspace.is_active:
             raise InvalidStateError("Workspace is archived")
@@ -70,9 +68,7 @@ class DetachMaterialFromWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, material_id: MaterialId
     ) -> None:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         await self.attachment_repo.delete(workspace_id, material_id)
         await self.uow.commit()
@@ -92,9 +88,7 @@ class GetWorkspaceMaterialsUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, page_request: PageRequest
     ) -> PageResponse[WorkspaceMaterialEntry]:
-        workspace = await self.workspace_repo.get_by_id(workspace_id)
-        if workspace is None or workspace.tutor_id != tutor_id:
-            raise ResourceNotFoundError("Workspace", workspace_id)
+        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
         total = await self.attachment_repo.count_by_workspace(workspace_id)
         attachments = await self.attachment_repo.list_by_workspace(

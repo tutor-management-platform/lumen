@@ -30,23 +30,22 @@ class TestAttachMaterialToWorkspace:
         assert entry.attached_at == stored.attached_at
         uow.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, attachment_repo, workspace, other_tutor_id, material, owner
+        self, use_case, uow, workspace_repo, attachment_repo, workspace, tutor_id, material
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, material.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, material.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         attachment_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
     async def test_rejects_an_archived_workspace(
         self, use_case, workspace_repo, attachment_repo, make_workspace, tutor_id, material
     ):
         archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
-        workspace_repo.get_by_id.return_value = archived
+        workspace_repo.get_for_tutor.return_value = archived
 
         with pytest.raises(InvalidStateError):
             await use_case(tutor_id, archived.id, material.id)
@@ -90,23 +89,22 @@ class TestDetachMaterialFromWorkspace:
         self, use_case, workspace_repo, attachment_repo, make_workspace, tutor_id, material
     ):
         archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
-        workspace_repo.get_by_id.return_value = archived
+        workspace_repo.get_for_tutor.return_value = archived
 
         await use_case(tutor_id, archived.id, material.id)
 
         attachment_repo.delete.assert_awaited_once_with(archived.id, material.id)
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, attachment_repo, workspace, other_tutor_id, material, owner
+        self, use_case, uow, workspace_repo, attachment_repo, workspace, tutor_id, material
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, material.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, material.id)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         attachment_repo.delete.assert_not_awaited()
+        uow.commit.assert_not_awaited()
 
 
 class TestGetWorkspaceMaterials:
@@ -160,12 +158,12 @@ class TestGetWorkspaceMaterials:
 
         assert [entry.material.title for entry in page.content] == ["Newer", "Older"]
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, workspace, other_tutor_id, owner
+        self, use_case, workspace_repo, attachment_repo, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, workspace.id, PageRequest(page=0, size=20))
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, workspace.id, PageRequest(page=0, size=20))
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        attachment_repo.list_by_workspace.assert_not_awaited()

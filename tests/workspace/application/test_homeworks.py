@@ -76,25 +76,22 @@ class TestCreateHomework:
         homework_repo.save.assert_awaited_once_with(homework)
         uow.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_the_tutor_does_not_own(
-        self, use_case, homework_repo, workspace_repo, uow, command, tutor_id, other_tutor_id, owner
+        self, use_case, homework_repo, workspace_repo, uow, command, workspace, tutor_id
     ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
-        caller = tutor_id if owner == "missing" else other_tutor_id
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(tutor_id, command)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(caller, command)
-
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         homework_repo.save.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
 
 class TestUpdateHomework:
     @pytest.fixture
-    def use_case(self, homework_repo, workspace_repo, uow) -> UpdateHomeworkUseCase:
-        return UpdateHomeworkUseCase(homework_repo, workspace_repo, uow)
+    def use_case(self, homework_repo, uow) -> UpdateHomeworkUseCase:
+        return UpdateHomeworkUseCase(homework_repo, uow)
 
     async def test_changes_only_the_given_fields(
         self, use_case, homework_repo, uow, homework, tutor_id
@@ -118,17 +115,14 @@ class TestUpdateHomework:
         homework_repo.update.assert_awaited_once_with(homework)
         uow.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_a_homework_the_tutor_does_not_own(
-        self, use_case, homework_repo, uow, homework, tutor_id, other_tutor_id, owner
+        self, use_case, homework_repo, uow, homework, tutor_id
     ):
-        if owner == "missing":
-            homework_repo.get_by_id.return_value = None
-        caller = tutor_id if owner == "missing" else other_tutor_id
+        with pytest.raises(ResourceNotFoundError, match="Homework"):
+            await use_case(tutor_id, homework.id, UpdateHomeworkCommand(title="Irregular verbs"))
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(caller, homework.id, UpdateHomeworkCommand(title="Irregular verbs"))
-
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         assert homework.title == "Math Homework"
         homework_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
@@ -136,8 +130,8 @@ class TestUpdateHomework:
 
 class TestDeleteHomework:
     @pytest.fixture
-    def use_case(self, homework_repo, workspace_repo, uow, storage) -> DeleteHomeworkUseCase:
-        return DeleteHomeworkUseCase(homework_repo, workspace_repo, uow, storage)
+    def use_case(self, homework_repo, uow, storage) -> DeleteHomeworkUseCase:
+        return DeleteHomeworkUseCase(homework_repo, uow, storage)
 
     async def test_deletes_the_homework_and_its_files(
         self, use_case, homework_repo, uow, storage, homework, tutor_id
@@ -164,17 +158,14 @@ class TestDeleteHomework:
         homework_repo.delete.assert_awaited_once_with(homework.id)
         uow.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    @pytest.mark.usefixtures("foreign_homework")
     async def test_leaves_a_homework_the_tutor_does_not_own(
-        self, use_case, homework_repo, uow, storage, homework, tutor_id, other_tutor_id, owner
+        self, use_case, homework_repo, uow, storage, homework, tutor_id
     ):
-        if owner == "missing":
-            homework_repo.get_by_id.return_value = None
-        caller = tutor_id if owner == "missing" else other_tutor_id
+        with pytest.raises(ResourceNotFoundError, match="Homework"):
+            await use_case(tutor_id, homework.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(caller, homework.id)
-
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         homework_repo.delete.assert_not_awaited()
         uow.commit.assert_not_awaited()
         storage.list_object_keys.assert_not_awaited()
@@ -230,87 +221,50 @@ class TestGetHomeworks:
 
 class TestGetOwnedHomework:
     @pytest.fixture
-    def use_case(self, homework_repo, workspace_repo) -> GetOwnedHomeworkUseCase:
-        return GetOwnedHomeworkUseCase(homework_repo, workspace_repo)
+    def use_case(self, homework_repo) -> GetOwnedHomeworkUseCase:
+        return GetOwnedHomeworkUseCase(homework_repo)
 
-    async def test_returns_homework_of_the_tutors_workspace(self, use_case, homework, tutor_id):
-        assert await use_case(tutor_id, homework.id) == homework
-
-    async def test_hides_homework_of_another_tutor(self, use_case, homework, other_tutor_id):
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_tutor_id, homework.id)
-
-    async def test_reports_a_missing_homework_the_same_way(
+    async def test_returns_homework_of_the_tutors_workspace(
         self, use_case, homework_repo, homework, tutor_id
     ):
-        homework_repo.get_by_id.return_value = None
+        assert await use_case(tutor_id, homework.id) == homework
+        homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
 
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, homework.id)
-
-    async def test_reports_a_homework_without_its_workspace_the_same_way(
-        self, use_case, workspace_repo, homework, tutor_id
-    ):
-        workspace_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
+    @pytest.mark.usefixtures("foreign_homework")
+    async def test_hides_homework_the_tutor_does_not_own(self, use_case, homework, tutor_id):
+        with pytest.raises(ResourceNotFoundError, match="Homework"):
             await use_case(tutor_id, homework.id)
 
 
 class TestGetStudentHomework:
     @pytest.fixture
-    def homework(self, make_homework, workspace):
-        return make_homework(workspace_id=workspace.id)
-
-    @pytest.fixture
     def get_tutor_student_ids(self, roster_entry) -> AsyncMock:
         return AsyncMock(return_value=[roster_entry.id])
 
     @pytest.fixture
-    def use_case(
-        self, homework_repo, workspace_repo, membership_repo, get_tutor_student_ids
-    ) -> GetStudentHomeworkUseCase:
-        return GetStudentHomeworkUseCase(
-            homework_repo, workspace_repo, membership_repo, get_tutor_student_ids
-        )
+    def use_case(self, homework_repo, get_tutor_student_ids) -> GetStudentHomeworkUseCase:
+        return GetStudentHomeworkUseCase(homework_repo, get_tutor_student_ids)
 
-    async def test_returns_the_homework_of_a_workspace_the_student_is_in(
-        self, use_case, membership_repo, membership, homework, workspace, student_id, roster_entry
+    async def test_looks_the_homework_up_by_the_active_links_of_the_student(
+        self,
+        use_case,
+        homework_repo,
+        get_tutor_student_ids,
+        student_homework,
+        homework,
+        student_id,
+        roster_entry,
     ):
-        membership_repo.find_active_among.return_value = membership
+        assert await use_case(student_id, homework.id) == student_homework
+        get_tutor_student_ids.assert_awaited_once_with(student_id)
+        homework_repo.get_for_student.assert_awaited_once_with([roster_entry.id], homework.id)
 
-        found = await use_case(student_id, homework.id)
-
-        assert found.homework == homework
-        assert found.tutor_student_id == membership.tutor_student_id
-        assert found.tutor_id == workspace.tutor_id
-        assert found.workspace_active
-        membership_repo.find_active_among.assert_awaited_once_with(workspace.id, [roster_entry.id])
-
+    @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_the_homework_of_a_workspace_the_student_is_not_in(
-        self, use_case, membership_repo, homework, other_student_id
+        self, use_case, homework, student_id
     ):
-        membership_repo.find_active_among.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(other_student_id, homework.id)
-
-    async def test_reports_a_missing_homework_the_same_way(
-        self, use_case, homework_repo, membership_repo, homework, student_id
-    ):
-        homework_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(ResourceNotFoundError, match="Homework"):
             await use_case(student_id, homework.id)
-        membership_repo.find_active_among.assert_not_awaited()
-
-    async def test_tells_when_the_workspace_is_archived(
-        self, use_case, membership_repo, membership, workspace, homework, student_id
-    ):
-        membership_repo.find_active_among.return_value = membership
-        workspace.archive()
-
-        assert not (await use_case(student_id, homework.id)).workspace_active
 
 
 class TestGetReadableHomework:

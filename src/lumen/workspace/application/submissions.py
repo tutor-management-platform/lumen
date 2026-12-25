@@ -15,8 +15,9 @@ from lumen.shared.domain.ids import (
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Email
 from lumen.workspace.application.attachments import ReserveUploadCommand, uploaded_object
-from lumen.workspace.application.homeworks import GetStudentHomeworkUseCase, StudentHomework
+from lumen.workspace.application.homeworks import GetStudentHomeworkUseCase
 from lumen.workspace.domain.attachment import MAX_URL_LENGTH, AttachmentKind
+from lumen.workspace.domain.homework import StudentHomework
 from lumen.workspace.domain.ports import HomeworkSubmissionRepository
 from lumen.workspace.domain.submission import (
     MAX_GRADE,
