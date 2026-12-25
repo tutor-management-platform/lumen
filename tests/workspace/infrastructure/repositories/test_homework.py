@@ -9,7 +9,7 @@ from lumen.material.infrastructure.models import MaterialModel
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.workspace import Workspace
-from lumen.workspace.infrastructure.models.homework import HomeworkAttachmentModel, HomeworkModel
+from lumen.workspace.infrastructure.models import HomeworkAttachmentModel, HomeworkModel
 from lumen.workspace.infrastructure.repositories.homework import (
     SqlAlchemyHomeworkAttachmentRepository,
     SqlAlchemyHomeworkMaterialRepository,

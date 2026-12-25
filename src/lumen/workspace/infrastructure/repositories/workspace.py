@@ -17,7 +17,7 @@ from lumen.workspace.domain.workspace import (
     WorkspaceMembership,
     WorkspaceStatus,
 )
-from lumen.workspace.infrastructure.models.workspace import (
+from lumen.workspace.infrastructure.models import (
     WorkspaceMaterialModel,
     WorkspaceMembershipModel,
     WorkspaceModel,

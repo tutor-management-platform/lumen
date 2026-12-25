@@ -12,8 +12,7 @@ from lumen.identity.infrastructure.db import models as identity_models  # noqa: 
 from lumen.material.infrastructure import models as material_models  # noqa: F401
 from lumen.scheduling.infrastructure import models as scheduling_models  # noqa: F401
 from lumen.student.infrastructure import models as student_models  # noqa: F401
-from lumen.workspace.infrastructure.models import homework as homework_models  # noqa: F401
-from lumen.workspace.infrastructure.models import workspace as workspace_models  # noqa: F401
+from lumen.workspace.infrastructure import models as workspace_models  # noqa: F401
 
 config = context.config
 

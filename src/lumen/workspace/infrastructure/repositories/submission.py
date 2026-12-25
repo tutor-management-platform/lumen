@@ -15,7 +15,7 @@ from lumen.workspace.domain.submission import (
     SubmissionAttachment,
     SubmissionStatus,
 )
-from lumen.workspace.infrastructure.models.homework import (
+from lumen.workspace.infrastructure.models import (
     HomeworkModel,
     HomeworkSubmissionModel,
     SubmissionAttachmentModel,

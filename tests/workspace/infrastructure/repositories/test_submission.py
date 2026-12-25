@@ -14,12 +14,12 @@ from lumen.workspace.domain.submission import (
     SubmissionStatus,
 )
 from lumen.workspace.domain.workspace import WorkspaceMembership
-from lumen.workspace.infrastructure.models.homework import (
+from lumen.workspace.infrastructure.models import (
     HomeworkModel,
     HomeworkSubmissionModel,
     SubmissionAttachmentModel,
+    WorkspaceMembershipModel,
 )
-from lumen.workspace.infrastructure.models.workspace import WorkspaceMembershipModel
 from lumen.workspace.infrastructure.repositories.homework import SQLAlchemyHomeworkRepository
 from lumen.workspace.infrastructure.repositories.submission import (
     SqlAlchemyHomeworkSubmissionRepository,

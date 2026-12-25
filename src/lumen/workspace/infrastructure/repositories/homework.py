@@ -13,7 +13,7 @@ from lumen.workspace.domain.ports import (
     HomeworkMaterialRepository,
     HomeworkRepository,
 )
-from lumen.workspace.infrastructure.models.homework import (
+from lumen.workspace.infrastructure.models import (
     HomeworkAttachmentModel,
     HomeworkMaterialModel,
     HomeworkModel,
