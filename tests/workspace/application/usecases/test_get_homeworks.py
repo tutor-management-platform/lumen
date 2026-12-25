@@ -1,3 +1,4 @@
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -6,110 +7,61 @@ from lumen.core.errors import ResourceNotFoundError
 from lumen.core.schemas.pagination import PageRequest, PageResponse
 from lumen.identity.domain.enums import Role
 from lumen.identity.domain.interfaces.security import AccessClaims
-from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.workspace.application.usecases.get_homeworks import GetHomeworksUseCase
 
-PAGE = PageRequest(page=1, size=5)
+PAGE = PageRequest(limit=10, offset=0)
+WORKSPACE_ID = WorkspaceId(uuid4())
+OTHER_WORKSPACE_ID = WorkspaceId(uuid4())
 
 
 @pytest.fixture
-def use_case(homework_repo, workspace_repo) -> GetHomeworksUseCase:
-    return GetHomeworksUseCase(homework_repo, workspace_repo)
+def homework_repo() -> AsyncMock:
+    repo = AsyncMock()
+    repo.get_all.return_value = PageResponse.of([], PAGE, 0)
+    return repo
 
 
 @pytest.fixture
-def page_of_homework(homework_repo, homework) -> PageResponse:
-    page = PageResponse.of([homework], PAGE, 6)
-    homework_repo.get_all.return_value = page
-    return page
+def get_accessible_workspace_ids() -> AsyncMock:
+    return AsyncMock(return_value=[WORKSPACE_ID, OTHER_WORKSPACE_ID])
 
 
 @pytest.fixture
-def student_claims(student_id) -> AccessClaims:
-    return AccessClaims(user_id=student_id, role=Role.STUDENT)
+def use_case(homework_repo, get_accessible_workspace_ids) -> GetHomeworksUseCase:
+    return GetHomeworksUseCase(homework_repo, get_accessible_workspace_ids)
 
 
-class TestTutor:
-    async def test_lists_one_owned_workspace(
-        self, use_case, homework_repo, page_of_homework, workspace, tutor_claims
-    ):
-        result = await use_case(tutor_claims, workspace.id, None, PAGE)
-
-        assert result == page_of_homework
-        homework_repo.get_all.assert_awaited_once_with([workspace.id], None, PAGE)
-
-    async def test_lists_every_owned_workspace(
-        self, use_case, homework_repo, workspace_repo, page_of_homework, tutor_claims
-    ):
-        owned = [WorkspaceId(uuid4()), WorkspaceId(uuid4())]
-        workspace_repo.get_workspace_ids_by_tutor.return_value = owned
-
-        result = await use_case(tutor_claims, None, None, PAGE)
-
-        assert result == page_of_homework
-        homework_repo.get_all.assert_awaited_once_with(owned, None, PAGE)
-
-    async def test_answers_an_empty_page_without_workspaces(
-        self, use_case, homework_repo, workspace_repo, tutor_claims
-    ):
-        workspace_repo.get_workspace_ids_by_tutor.return_value = []
-
-        assert await use_case(tutor_claims, None, None, PAGE) == PageResponse.of([], PAGE, 0)
-        homework_repo.get_all.assert_not_awaited()
-
-    @pytest.mark.parametrize("owner", ["missing", "foreign"])
-    async def test_hides_a_workspace_the_tutor_does_not_own(
-        self,
-        use_case,
-        homework_repo,
-        workspace_repo,
-        workspace,
-        other_tutor_id,
-        tutor_claims,
-        owner,
-    ):
-        if owner == "missing":
-            workspace_repo.get_by_id.return_value = None
-        claims = (
-            tutor_claims
-            if owner == "missing"
-            else AccessClaims(user_id=other_tutor_id, role=Role.TUTOR)
-        )
-
-        with pytest.raises(ResourceNotFoundError):
-            await use_case(claims, workspace.id, None, PAGE)
-
-        homework_repo.get_all.assert_not_awaited()
+@pytest.fixture(params=[Role.TUTOR, Role.STUDENT])
+def claims(request) -> AccessClaims:
+    return AccessClaims(user_id=UserId(uuid4()), role=request.param)
 
 
-class TestStudent:
-    async def test_lists_the_workspaces_of_the_student(
-        self, use_case, homework_repo, workspace_repo, page_of_homework, student_claims
-    ):
-        member_of = [WorkspaceId(uuid4()), WorkspaceId(uuid4())]
-        workspace_repo.get_workspace_ids_by_student.return_value = member_of
+async def test_lists_the_homework_of_every_accessible_workspace(
+    use_case, homework_repo, get_accessible_workspace_ids, claims
+):
+    await use_case(claims, None, None, PAGE)
 
-        result = await use_case(student_claims, None, None, PAGE)
+    get_accessible_workspace_ids.assert_awaited_once_with(claims)
+    homework_repo.get_all.assert_awaited_once_with([WORKSPACE_ID, OTHER_WORKSPACE_ID], None, PAGE)
 
-        assert result == page_of_homework
-        homework_repo.get_all.assert_awaited_once_with(member_of, None, PAGE)
 
-    async def test_narrows_to_one_workspace_of_the_student(
-        self, use_case, homework_repo, workspace_repo, page_of_homework, student_claims
-    ):
-        chosen, other = WorkspaceId(uuid4()), WorkspaceId(uuid4())
-        workspace_repo.get_workspace_ids_by_student.return_value = [other, chosen]
+async def test_narrows_to_one_accessible_workspace(use_case, homework_repo, claims):
+    await use_case(claims, WORKSPACE_ID, None, PAGE)
 
-        await use_case(student_claims, chosen, None, PAGE)
+    homework_repo.get_all.assert_awaited_once_with([WORKSPACE_ID], None, PAGE)
 
-        homework_repo.get_all.assert_awaited_once_with([chosen], None, PAGE)
 
-    async def test_answers_an_empty_page_for_a_workspace_without_the_student(
-        self, use_case, homework_repo, workspace_repo, student_claims
-    ):
-        workspace_repo.get_workspace_ids_by_student.return_value = [WorkspaceId(uuid4())]
+async def test_answers_404_for_a_workspace_out_of_reach(use_case, homework_repo, claims):
+    with pytest.raises(ResourceNotFoundError):
+        await use_case(claims, WorkspaceId(uuid4()), None, PAGE)
+    homework_repo.get_all.assert_not_awaited()
 
-        result = await use_case(student_claims, WorkspaceId(uuid4()), None, PAGE)
 
-        assert result == PageResponse.of([], PAGE, 0)
-        homework_repo.get_all.assert_not_awaited()
+async def test_answers_an_empty_page_without_any_workspace(
+    use_case, homework_repo, get_accessible_workspace_ids, claims
+):
+    get_accessible_workspace_ids.return_value = []
+
+    assert await use_case(claims, None, None, PAGE) == PageResponse.of([], PAGE, 0)
+    homework_repo.get_all.assert_not_awaited()

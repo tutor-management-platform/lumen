@@ -121,6 +121,37 @@ class TestCountByTutor:
         assert await roster.count_by_tutor(tutor_id, None) == 3
 
 
+class TestListIdsByStudent:
+    @pytest.fixture
+    async def second_tutor_id(self, stored_users) -> UserId:
+        return UserId((await stored_users("second-tutor@lumen.io", Role.TUTOR)).id)
+
+    async def test_lists_the_entries_of_the_student_with_every_tutor(
+        self, roster, make_entry, second_tutor_id, student_id
+    ):
+        first = make_entry()
+        second = make_entry(tutor_id=second_tutor_id)
+        for entry in (first, second):
+            await roster.create(entry)
+
+        assert set(await roster.list_ids_by_student(student_id, None)) == {first.id, second.id}
+
+    async def test_filters_by_status(self, roster, make_entry, second_tutor_id, student_id):
+        active = make_entry()
+        archived = make_entry(tutor_id=second_tutor_id)
+        archived.archive()
+        for entry in (active, archived):
+            await roster.create(entry)
+
+        assert await roster.list_ids_by_student(student_id, StudentStatus.ACTIVE) == [active.id]
+        assert await roster.list_ids_by_student(student_id, StudentStatus.ARCHIVED) == [archived.id]
+
+    async def test_ignores_another_student(self, roster, make_entry, stored_roster):
+        await roster.create(make_entry())
+
+        assert await roster.list_ids_by_student(UserId(uuid4()), None) == []
+
+
 class TestCascade:
     async def test_drops_the_row_with_the_student(self, roster, make_entry, session, student_id):
         entry = make_entry()

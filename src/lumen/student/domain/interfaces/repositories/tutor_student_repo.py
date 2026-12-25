@@ -29,3 +29,8 @@ class TutorStudentRepository(Protocol):
 
     @abstractmethod
     async def count_by_tutor(self, tutor_id: UserId, status: StudentStatus | None) -> int: ...
+
+    @abstractmethod
+    async def list_ids_by_student(
+        self, student_id: UserId, status: StudentStatus | None
+    ) -> list[TutorStudentId]: ...

@@ -86,3 +86,12 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
                 .where(*_filters(tutor_id, status))
             )
         ).scalar_one()
+
+    async def list_ids_by_student(
+        self, student_id: UserId, status: StudentStatus | None
+    ) -> list[TutorStudentId]:
+        query = select(TutorStudentModel.id).where(TutorStudentModel.student_id == student_id)
+        if status is not None:
+            query = query.where(TutorStudentModel.status == status.value)
+        ids = (await self.session.execute(query)).scalars().all()
+        return [TutorStudentId(id) for id in ids]

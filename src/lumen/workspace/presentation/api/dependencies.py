@@ -25,7 +25,10 @@ from lumen.shared.domain.ids import (
     UserId,
     WorkspaceId,
 )
-from lumen.student.presentation.api import TutorStudentRepositoryDep
+from lumen.student.presentation.api import (
+    GetTutorStudentIdsByStudentUseCaseDep,
+    TutorStudentRepositoryDep,
+)
 from lumen.workspace.application.dto import (
     AddSubmissionAttachmentCommand,
     AttachToHomeworkCommand,
@@ -51,6 +54,8 @@ from lumen.workspace.application.usecases import (
     AttachMaterialToWorkspaceUseCase,
     CreateWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,
+    GetAccessibleWorkspaceIdsUseCase,
+    GetAccessibleWorkspaceUseCase,
     GetMembershipHistoryUseCase,
     GetWorkspaceMaterialsUseCase,
     GetWorkspaceMembersUseCase,
@@ -227,12 +232,40 @@ GetWorkspaceUseCaseDep = Annotated[
 ]
 
 
-def get_workspaces_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspacesUseCase:
-    return GetWorkspacesUseCase(workspace_repo)
+def get_accessible_workspace_ids_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
+) -> GetAccessibleWorkspaceIdsUseCase:
+    return GetAccessibleWorkspaceIdsUseCase(workspace_repo, get_tutor_student_ids)
+
+
+GetAccessibleWorkspaceIdsUseCaseDep = Annotated[
+    GetAccessibleWorkspaceIdsUseCase, Depends(get_accessible_workspace_ids_use_case)
+]
+
+
+def get_accessible_workspace_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+) -> GetAccessibleWorkspaceUseCase:
+    return GetAccessibleWorkspaceUseCase(workspace_repo, get_accessible_workspace_ids)
+
+
+GetAccessibleWorkspaceUseCaseDep = Annotated[
+    UseCase[[AccessClaims, WorkspaceId], Workspace],
+    Depends(get_accessible_workspace_use_case),
+]
+
+
+def get_workspaces_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+) -> GetWorkspacesUseCase:
+    return GetWorkspacesUseCase(workspace_repo, get_accessible_workspace_ids)
 
 
 GetWorkspacesUseCaseDep = Annotated[
-    UseCase[[UserId, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
+    UseCase[[AccessClaims, WorkspaceStatus | None, PageRequest], PageResponse[Workspace]],
     Depends(get_workspaces_use_case),
 ]
 
@@ -402,9 +435,9 @@ DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_h
 
 def get_get_homeworks_use_case(
     homework_repo: HomeworkRepositoryDep,
-    workspace_repo: WorkspaceRepositoryDep,
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
 ) -> GetHomeworksUseCase:
-    return GetHomeworksUseCase(homework_repo, workspace_repo)
+    return GetHomeworksUseCase(homework_repo, get_accessible_workspace_ids)
 
 
 GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
@@ -430,8 +463,11 @@ def get_student_homework_use_case(
     homework_repo: HomeworkRepositoryDep,
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetStudentHomeworkUseCase:
-    return GetStudentHomeworkUseCase(homework_repo, workspace_repo, membership_repo)
+    return GetStudentHomeworkUseCase(
+        homework_repo, workspace_repo, membership_repo, get_tutor_student_ids
+    )
 
 
 GetStudentHomeworkUseCaseDep = Annotated[

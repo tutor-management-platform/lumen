@@ -46,50 +46,59 @@ class TestSave:
         await workspaces.update(workspace)
 
         assert (await workspaces.get_by_id(workspace.id)).name == "Physics"
-        assert await workspaces.count_by_tutor(tutor_id, None) == 1
+        assert await workspaces.count_by_ids([workspace.id], None) == 1
 
     async def test_answers_none_for_an_unknown_id(self, workspaces):
         assert await workspaces.get_by_id(WorkspaceId(uuid4())) is None
 
 
-class TestListByTutor:
-    async def test_returns_everything_without_a_filter(
-        self, workspaces, stored_workspaces, tutor_id
-    ):
-        assert len(await workspaces.list_by_tutor(tutor_id, None, 20, 0)) == 3
+class TestListByIds:
+    async def test_returns_only_the_given_workspaces(self, workspaces, stored_workspaces):
+        wanted = [stored_workspaces[1].id, stored_workspaces[2].id]
 
-    async def test_filters_by_status(self, workspaces, stored_workspaces, tutor_id):
-        active = await workspaces.list_by_tutor(tutor_id, WorkspaceStatus.ACTIVE, 20, 0)
-        archived = await workspaces.list_by_tutor(tutor_id, WorkspaceStatus.ARCHIVED, 20, 0)
+        listed = await workspaces.list_by_ids(wanted, None, 20, 0)
+
+        assert {item.id for item in listed} == set(wanted)
+
+    async def test_filters_by_status(self, workspaces, stored_workspaces):
+        ids = [item.id for item in stored_workspaces]
+
+        active = await workspaces.list_by_ids(ids, WorkspaceStatus.ACTIVE, 20, 0)
+        archived = await workspaces.list_by_ids(ids, WorkspaceStatus.ARCHIVED, 20, 0)
 
         assert len(active) == 2
-        assert len(archived) == 1
+        assert [item.id for item in archived] == [stored_workspaces[0].id]
 
-    async def test_orders_by_newest_first(self, workspaces, stored_workspaces, tutor_id):
-        listed = await workspaces.list_by_tutor(tutor_id, None, 20, 0)
+    async def test_orders_by_newest_first(self, workspaces, stored_workspaces):
+        listed = await workspaces.list_by_ids([item.id for item in stored_workspaces], None, 20, 0)
 
         assert [item.created_at for item in listed] == sorted(
             (item.created_at for item in listed), reverse=True
         )
 
-    async def test_applies_the_limit_and_offset(self, workspaces, stored_workspaces, tutor_id):
-        page = await workspaces.list_by_tutor(tutor_id, None, 2, 0)
-        rest = await workspaces.list_by_tutor(tutor_id, None, 2, 2)
+    async def test_applies_the_limit_and_offset(self, workspaces, stored_workspaces):
+        ids = [item.id for item in stored_workspaces]
+
+        page = await workspaces.list_by_ids(ids, None, 2, 0)
+        rest = await workspaces.list_by_ids(ids, None, 2, 2)
 
         assert len(page) == 2
         assert len(rest) == 1
+        assert {item.id for item in page + rest} == set(ids)
 
-    async def test_ignores_another_tutor(self, workspaces, stored_workspaces, other_tutor_id):
-        assert await workspaces.list_by_tutor(other_tutor_id, None, 20, 0) == []
+    async def test_returns_nothing_for_no_ids(self, workspaces, stored_workspaces):
+        assert await workspaces.list_by_ids([], None, 20, 0) == []
 
 
-class TestCountByTutor:
-    async def test_counts_the_matching_rows(self, workspaces, stored_workspaces, tutor_id):
-        assert await workspaces.count_by_tutor(tutor_id, None) == 3
-        assert await workspaces.count_by_tutor(tutor_id, WorkspaceStatus.ARCHIVED) == 1
+class TestCountByIds:
+    async def test_counts_only_the_given_workspaces(self, workspaces, stored_workspaces):
+        ids = [item.id for item in stored_workspaces]
 
-    async def test_counts_zero_for_a_fresh_tutor(self, workspaces, other_tutor_id):
-        assert await workspaces.count_by_tutor(other_tutor_id, None) == 0
+        assert await workspaces.count_by_ids(ids[1:], None) == 2
+        assert await workspaces.count_by_ids(ids, WorkspaceStatus.ARCHIVED) == 1
+
+    async def test_counts_zero_for_no_ids(self, workspaces, stored_workspaces):
+        assert await workspaces.count_by_ids([], None) == 0
 
 
 class TestCascade:
@@ -105,7 +114,7 @@ class TestCascade:
         assert await workspaces.get_by_id(workspace.id) is None
 
 
-class TestGetWorkspaceIdsByStudent:
+class TestGetWorkspaceIdsByMembers:
     @pytest.fixture
     async def stored_workspace(self, workspaces, workspace):
         await workspaces.create(workspace)
@@ -120,15 +129,41 @@ class TestGetWorkspaceIdsByStudent:
         return membership
 
     async def test_finds_the_workspace_of_a_member(
-        self, workspaces, membership, stored_workspace, student_id
+        self, workspaces, membership, stored_workspace, roster_entry
     ):
-        assert await workspaces.get_workspace_ids_by_student(student_id) == [stored_workspace.id]
+        assert await workspaces.get_workspace_ids_by_members([roster_entry.id]) == [
+            stored_workspace.id
+        ]
 
-    async def test_forgets_a_removed_member(self, workspaces, memberships, membership, student_id):
+    async def test_lists_a_workspace_once_for_several_members(
+        self,
+        workspaces,
+        memberships,
+        membership,
+        stored_workspace,
+        roster_entry,
+        other_roster_entry,
+    ):
+        await memberships.create(
+            WorkspaceMembership(
+                workspace_id=stored_workspace.id, tutor_student_id=other_roster_entry.id
+            )
+        )
+
+        assert await workspaces.get_workspace_ids_by_members(
+            [roster_entry.id, other_roster_entry.id]
+        ) == [stored_workspace.id]
+
+    async def test_forgets_a_removed_member(
+        self, workspaces, memberships, membership, roster_entry
+    ):
         membership.remove()
         await memberships.update(membership)
 
-        assert await workspaces.get_workspace_ids_by_student(student_id) == []
+        assert await workspaces.get_workspace_ids_by_members([roster_entry.id]) == []
 
-    async def test_ignores_another_student(self, workspaces, membership, other_student_id):
-        assert await workspaces.get_workspace_ids_by_student(other_student_id) == []
+    async def test_ignores_another_member(self, workspaces, membership, other_roster_entry):
+        assert await workspaces.get_workspace_ids_by_members([other_roster_entry.id]) == []
+
+    async def test_returns_nothing_for_no_members(self, workspaces, membership):
+        assert await workspaces.get_workspace_ids_by_members([]) == []

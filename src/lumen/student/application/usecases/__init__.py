@@ -6,6 +6,9 @@ from lumen.student.application.usecases.get_invitation_preview import GetInvitat
 from lumen.student.application.usecases.get_invitations import GetInvitationsUseCase
 from lumen.student.application.usecases.get_student_detail import GetStudentDetailUseCase
 from lumen.student.application.usecases.get_student_directory import GetStudentDirectoryUseCase
+from lumen.student.application.usecases.get_tutor_student_ids_by_student import (
+    GetTutorStudentIdsByStudentUseCase,
+)
 from lumen.student.application.usecases.invite_student import InviteStudentUseCase
 from lumen.student.application.usecases.revoke_invitation import RevokeInvitationUseCase
 from lumen.student.application.usecases.send_invitation_email import SendInvitationEmailUseCase
@@ -20,6 +23,7 @@ __all__ = [
     "GetInvitationsUseCase",
     "GetStudentDetailUseCase",
     "GetStudentDirectoryUseCase",
+    "GetTutorStudentIdsByStudentUseCase",
     "InviteStudentUseCase",
     "RevokeInvitationUseCase",
     "SendInvitationEmailUseCase",
