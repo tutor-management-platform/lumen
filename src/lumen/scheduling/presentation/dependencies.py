@@ -2,10 +2,8 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep, UowDep
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.usecase import UseCase
@@ -52,9 +50,6 @@ from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLesson
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.workspace.presentation import GetWorkspaceUseCaseDep, WorkspaceMembersUseCaseDep
-
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_lesson_repository(session: SessionDep) -> LessonRepository:

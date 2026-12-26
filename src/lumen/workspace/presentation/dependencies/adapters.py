@@ -1,10 +1,8 @@
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep
 from lumen.workspace.domain.ports import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
@@ -27,9 +25,6 @@ from lumen.workspace.infrastructure.repositories.workspace import (
     SqlAlchemyWorkspaceMembershipRepository,
     SqlAlchemyWorkspaceRepository,
 )
-
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_workspace_repository(session: SessionDep) -> WorkspaceRepository:

@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.storage import PresignedUpload
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
@@ -30,7 +31,6 @@ from lumen.identity.presentation.dependencies.adapters import (
     PasswordHasherDep,
     TokenServiceDep,
     TutorProfileRepositoryDep,
-    UowDep,
     UserRepositoryDep,
 )
 from lumen.shared.domain.ids import UserId

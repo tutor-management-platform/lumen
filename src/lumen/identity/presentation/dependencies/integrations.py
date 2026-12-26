@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
@@ -25,7 +26,6 @@ from lumen.identity.presentation.dependencies.adapters import (
     GoogleOAuthClientDep,
     OAuthConnectionRepositoryDep,
     SettingsDep,
-    UowDep,
     ZoomOAuthClientDep,
 )
 from lumen.identity.presentation.oauth_consent import OAuthConsentClient

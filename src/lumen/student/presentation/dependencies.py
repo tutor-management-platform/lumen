@@ -1,10 +1,8 @@
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep, UowDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.usecase import UseCase
 from lumen.identity.presentation import UserRepositoryDep
@@ -37,9 +35,6 @@ from lumen.student.infrastructure.repositories import (
     SqlAlchemyStudentInvitationRepository,
     SqlAlchemyTutorStudentRepository,
 )
-
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_tutor_student_repository(session: SessionDep) -> TutorStudentRepository:

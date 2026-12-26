@@ -1,10 +1,8 @@
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep, UowDep
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
 from lumen.material.application.categories import (
@@ -37,9 +35,6 @@ from lumen.material.infrastructure.repositories import (
 )
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
 from lumen.shared.pagination import Page, PageRequest
-
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_material_repository(session: SessionDep) -> MaterialRepository:

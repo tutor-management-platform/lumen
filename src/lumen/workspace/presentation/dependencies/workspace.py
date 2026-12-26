@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.presentation import UserRepositoryDep
@@ -40,7 +41,6 @@ from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership, Wor
 from lumen.workspace.presentation.dependencies.adapters import (
     HomeworkSubmissionRepositoryDep,
     MembershipRepositoryDep,
-    UowDep,
     WorkspaceMaterialRepositoryDep,
     WorkspaceRepositoryDep,
 )

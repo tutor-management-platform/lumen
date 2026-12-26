@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.storage import PresignedUpload
 from lumen.core.storage.deps import FileStorageDep
 from lumen.core.usecase import UseCase
@@ -66,7 +67,6 @@ from lumen.workspace.presentation.dependencies.adapters import (
     HomeworkRepositoryDep,
     HomeworkSubmissionRepositoryDep,
     MembershipRepositoryDep,
-    UowDep,
     WorkspaceRepositoryDep,
 )
 

@@ -1,10 +1,8 @@
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep, UowDep
 from lumen.core.usecase import UseCase
 from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
 from lumen.finance.application.payments import (
@@ -23,9 +21,6 @@ from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.presentation import StudentDetailUseCaseDep
 from lumen.workspace.presentation import MembershipHistoryUseCaseDep
-
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_payment_repository(session: SessionDep) -> PaymentRepository:

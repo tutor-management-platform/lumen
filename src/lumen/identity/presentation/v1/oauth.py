@@ -6,6 +6,7 @@ from authlib.integrations.base_client import OAuthError
 from fastapi import APIRouter, Request, Response, status
 from starlette.responses import RedirectResponse
 
+from lumen.core.deps import UowDep
 from lumen.core.errors import AuthenticationError
 from lumen.core.ratelimit.decorators import limit
 from lumen.identity.application.oauth import OAuthUserInfo
@@ -17,7 +18,6 @@ from lumen.identity.presentation.dependencies.adapters import (
     GoogleOAuthClientDep,
     SettingsDep,
     TokenEncryptorDep,
-    UowDep,
 )
 from lumen.identity.presentation.dependencies.auth import OAuthLoginUseCaseDep
 from lumen.identity.presentation.schemas import GoogleSignupRequest, GoogleSignupResponse

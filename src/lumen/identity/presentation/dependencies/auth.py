@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.email import EmailRenderer
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
@@ -31,7 +32,6 @@ from lumen.identity.presentation.dependencies.adapters import (
     PasswordHasherDep,
     TokenServiceDep,
     TutorProfileRepositoryDep,
-    UowDep,
     UserRepositoryDep,
 )
 
