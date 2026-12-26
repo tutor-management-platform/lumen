@@ -118,17 +118,15 @@ class TestUpdateHomework:
             ({}, ("Math Homework", "Solve equations", DUE, HomeworkStatus.TODO)),
             ({"description": ""}, ("Math Homework", "", DUE, HomeworkStatus.TODO)),
             ({"due_date": None}, ("Math Homework", "Solve equations", None, HomeworkStatus.TODO)),
-            (
-                {"title": None, "description": None, "status": None},
-                ("Math Homework", "Solve equations", DUE, HomeworkStatus.TODO),
-            ),
         ],
-        ids=["nothing", "empty-description", "due-date-as-null", "required-fields-as-null"],
+        ids=["nothing", "empty-description", "due-date-as-null"],
     )
-    async def test_clears_only_the_due_date(self, use_case, homework, tutor_id, changes, expected):
+    async def test_changes_only_the_fields_sent(
+        self, use_case, homework, tutor_id, changes, expected
+    ):
         """GIVEN a homework with a due date
-        WHEN the tutor leaves fields out or sends them empty or as null
-        THEN null clears the due date only, and every other field keeps its value"""
+        WHEN the tutor sends no fields, an empty description or the due date as null
+        THEN only the field that was sent changes, and null removes the due date"""
         homework.due_date = DUE
 
         await use_case(tutor_id, homework.id, UpdateHomeworkCommand(**changes))

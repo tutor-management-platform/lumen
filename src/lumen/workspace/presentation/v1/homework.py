@@ -90,7 +90,7 @@ async def update_homework(
     tutor_id: CurrentTutorId,
     use_case: UpdateHomeworkUseCaseDep,
 ) -> None:
-    command = UpdateHomeworkCommand(**request.model_dump(exclude_unset=True))
+    command = UpdateHomeworkCommand(**request.model_dump())
     await use_case(tutor_id, homework_id, command)
 
 

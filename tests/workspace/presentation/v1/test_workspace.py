@@ -339,7 +339,6 @@ class TestUpdateWorkspace:
         ("payload", "expected"),
         [
             ({"name": "Physics"}, ("Physics", "Evening group", "200.00", "PLN")),
-            ({"name": None}, ("Math", "Evening group", "200.00", "PLN")),
             ({"description": ""}, ("Math", "", "200.00", "PLN")),
             ({"description": None}, ("Math", None, "200.00", "PLN")),
             (
@@ -350,7 +349,6 @@ class TestUpdateWorkspace:
         ],
         ids=[
             "name",
-            "name-as-null",
             "empty-description",
             "description-as-null",
             "zero-price",
@@ -360,7 +358,7 @@ class TestUpdateWorkspace:
     async def test_changes_only_the_fields_sent(self, client, workspace, payload, expected):
         """GIVEN a workspace with a description and a price
         WHEN the tutor sends some of the fields, with a value, empty or as null
-        THEN these fields are written or cleared, the others and the name keep their value"""
+        THEN these fields are written or cleared, and the others keep their value"""
         path = f"/api/workspaces/{workspace['id']}"
         await client.patch(
             path, json={"description": "Evening group", "lessonPrice": "200.00", "currency": "PLN"}
@@ -398,6 +396,14 @@ class TestUpdateWorkspace:
         WHEN the tutor sends the price or the currency without the other, with a value or as null
         THEN the API answers 400"""
         response = await client.patch(f"/api/workspaces/{workspace['id']}", json=payload)
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_name_sent_as_null(self, client, workspace):
+        """GIVEN a workspace of the tutor
+        WHEN the tutor sends its name as null
+        THEN the API answers 400"""
+        response = await client.patch(f"/api/workspaces/{workspace['id']}", json={"name": None})
 
         assert response.status_code == 400
 

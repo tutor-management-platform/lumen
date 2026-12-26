@@ -1,7 +1,7 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import ConfigDict, Field
+from pydantic import MISSING, ConfigDict, Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import (
@@ -49,10 +49,10 @@ class CreateHomeworkRequest(BaseSchema):
 
 
 class UpdateHomeworkRequest(BaseSchema):
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=10000)
-    due_date: UtcTimestamp | None = None
-    status: HomeworkStatus | None = None
+    title: str | MISSING = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING = Field(default=MISSING, max_length=10000)
+    due_date: UtcTimestamp | MISSING | None = MISSING
+    status: HomeworkStatus | MISSING = MISSING
 
 
 class HomeworkResponse(BaseSchema):

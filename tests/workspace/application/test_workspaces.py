@@ -78,18 +78,17 @@ class TestUpdateWorkspace:
         [
             ({}, ("Math", "Morning group", PRICE)),
             ({"name": "Physics"}, ("Physics", "Morning group", PRICE)),
-            ({"name": None}, ("Math", "Morning group", PRICE)),
             ({"description": None}, ("Math", None, PRICE)),
             ({"lesson_price": None}, ("Math", "Morning group", None)),
         ],
-        ids=["nothing", "name", "name-as-null", "description-as-null", "price-as-null"],
+        ids=["nothing", "name", "description-as-null", "price-as-null"],
     )
     async def test_changes_only_the_fields_sent(
         self, use_case, workspace, tutor_id, changes, expected
     ):
         """GIVEN a workspace with a description and a price
         WHEN the tutor sends some of the fields, with a value or as null
-        THEN these fields are written or cleared, the others and the name keep their value"""
+        THEN these fields are written or cleared, and the others keep their value"""
         workspace.update(name="Math", description="Morning group", lesson_price=PRICE)
 
         updated = await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(**changes))

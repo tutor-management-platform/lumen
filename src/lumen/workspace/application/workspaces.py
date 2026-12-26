@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import assert_never
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import MISSING, BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
@@ -28,9 +28,9 @@ class CreateWorkspaceCommand(BaseModel):
 class UpdateWorkspaceCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: WorkspaceName | None = None
-    description: str | None = None
-    lesson_price: Money | None = None
+    name: WorkspaceName | MISSING = MISSING
+    description: str | MISSING | None = MISSING
+    lesson_price: Money | MISSING | None = MISSING
 
 
 class WorkspaceTutor(BaseModel):
@@ -77,11 +77,14 @@ class UpdateWorkspaceUseCase:
     ) -> Workspace:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
-        sent = command.model_fields_set
         workspace.update(
-            name=command.name if command.name is not None else workspace.name,
-            description=command.description if "description" in sent else workspace.description,
-            lesson_price=command.lesson_price if "lesson_price" in sent else workspace.lesson_price,
+            name=command.name if command.name is not MISSING else workspace.name,
+            description=command.description
+            if command.description is not MISSING
+            else workspace.description,
+            lesson_price=command.lesson_price
+            if command.lesson_price is not MISSING
+            else workspace.lesson_price,
         )
         await self.workspace_repo.update(workspace)
         await self.uow.commit()

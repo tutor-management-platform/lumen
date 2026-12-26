@@ -150,6 +150,17 @@ class TestHomework:
             [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
             assert stored["dueDate"] == due_date
 
+        @pytest.mark.parametrize("field", ["title", "description", "status"])
+        async def test_rejects_a_required_field_sent_as_null(self, client, tutor, homework, field):
+            """GIVEN a homework of the tutor
+            WHEN the tutor sends a field that cannot be empty as null
+            THEN the API answers 400"""
+            response = await client.patch(
+                f"/api/homeworks/{homework['id']}", json={field: None}, headers=tutor
+            )
+
+            assert response.status_code == 400
+
         async def test_answers_404_for_another_tutors_homework(self, client, homework, other_tutor):
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor
