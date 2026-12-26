@@ -42,6 +42,9 @@ class TestGetHomeworkSubmissions:
         submission.submit("x = 4", None, SUBMITTED_AT)
         return submission
 
+    # GIVEN a student of the class who has not handed in the homework
+    # WHEN the tutor opens the submissions
+    # THEN the student is listed without a submission
     async def test_lists_a_member_who_has_not_submitted(
         self, use_case, membership_repo, membership, roster_entry, homework, tutor_id
     ):
@@ -53,6 +56,9 @@ class TestGetHomeworkSubmissions:
         assert entry.full_name == "John Doe"
         assert entry.submission is None
 
+    # GIVEN a student of the class who has handed in the homework
+    # WHEN the tutor opens the submissions
+    # THEN the student is listed with this submission
     async def test_pairs_a_member_with_their_submission(
         self, use_case, membership_repo, submission_repo, membership, handed_in, homework, tutor_id
     ):
@@ -63,6 +69,9 @@ class TestGetHomeworkSubmissions:
 
         assert entry.submission == handed_in
 
+    # GIVEN a student who handed in the homework and then left the class
+    # WHEN the tutor opens the submissions
+    # THEN the submission is still listed
     async def test_keeps_the_work_of_a_student_who_left_the_workspace(
         self, use_case, submission_repo, handed_in, homework, tutor_id
     ):
@@ -72,6 +81,9 @@ class TestGetHomeworkSubmissions:
 
         assert entry.submission == handed_in
 
+    # GIVEN a student who is in the class and has handed in the homework
+    # WHEN the tutor opens the submissions
+    # THEN the student is looked up once, and not once for each source
     async def test_looks_the_students_up_in_one_call(
         self,
         use_case,
@@ -93,6 +105,9 @@ class TestGetHomeworkSubmissions:
         tutor_student_repo.get_by_ids.assert_awaited_once_with([roster_entry.id])
         user_repo.get_by_ids.assert_awaited_once_with([roster_entry.student_id])
 
+    # GIVEN a class without students and submissions
+    # WHEN the tutor opens the submissions
+    # THEN the list is empty, and no student is looked up
     async def test_skips_the_lookups_for_an_empty_workspace(
         self, use_case, tutor_student_repo, user_repo, homework, tutor_id
     ):
@@ -101,6 +116,9 @@ class TestGetHomeworkSubmissions:
         tutor_student_repo.get_by_ids.assert_not_awaited()
         user_repo.get_by_ids.assert_not_awaited()
 
+    # GIVEN a homework of another tutor
+    # WHEN the submissions are opened
+    # THEN the homework is not found, and the students of the class are not read
     @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_another_tutors_homework(
         self, use_case, homework_repo, membership_repo, homework, other_tutor_id
@@ -122,12 +140,12 @@ class TestGetReviewableSubmission:
         submission.submit("x = 4", None, datetime(2026, 11, 1, tzinfo=UTC))
         submission_repo.get_submitted.return_value = submission
 
+    # GIVEN a submission handed in with a link
+    # WHEN the tutor opens it
+    # THEN they get it with the link and it is read without a lock
     async def test_returns_the_submission_with_its_attachments(
         self, use_case, submission_repo, submission, homework, tutor_id
     ):
-        """GIVEN a submission handed in with a link
-        WHEN the tutor opens it
-        THEN they get it with the link and it is read without a lock"""
         link = SubmissionAttachment(
             submission_id=submission.id, kind=AttachmentKind.LINK, url="https://a.io"
         )
@@ -140,6 +158,9 @@ class TestGetReviewableSubmission:
             homework.id, submission.id, for_update=False
         )
 
+    # GIVEN a submission that is not handed in
+    # WHEN the tutor opens it
+    # THEN it is not found
     async def test_hides_a_submission_that_is_not_handed_in(
         self, use_case, submission_repo, submission, homework, tutor_id
     ):
@@ -148,6 +169,9 @@ class TestGetReviewableSubmission:
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, homework.id, submission.id)
 
+    # GIVEN a homework of another tutor
+    # WHEN a submission to it is opened
+    # THEN the homework is not found, and the submission is not read
     @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_a_submission_to_another_tutors_homework(
         self, use_case, homework_repo, submission_repo, submission, homework, other_tutor_id
@@ -189,6 +213,9 @@ class TestGetReviewableAttachmentDownloadUrl:
             submission_repo, storage, get_reviewable_submission
         )
 
+    # GIVEN a submission with a file
+    # WHEN the tutor downloads the file
+    # THEN the link is signed with the name of the file
     async def test_signs_a_file_of_the_submission(
         self, use_case, submission_repo, storage, submission, file, homework, tutor_id
     ):
@@ -201,6 +228,9 @@ class TestGetReviewableAttachmentDownloadUrl:
             file.s3_object_key, "answer.pdf"
         )
 
+    # GIVEN a submission with a link
+    # WHEN the tutor downloads it
+    # THEN the request is refused, because a link has no file
     async def test_a_link_has_nothing_to_sign(
         self, use_case, submission_repo, submission, link, homework, tutor_id
     ):
@@ -209,6 +239,9 @@ class TestGetReviewableAttachmentDownloadUrl:
         with pytest.raises(InvalidInputError):
             await use_case(tutor_id, homework.id, submission.id, link.id)
 
+    # GIVEN an attachment that does not belong to the submission
+    # WHEN the tutor downloads it through this submission
+    # THEN it is not found, and nothing is signed
     async def test_rejects_an_attachment_of_another_submission(
         self, use_case, submission_repo, storage, submission, homework, tutor_id
     ):
@@ -231,6 +264,9 @@ class TestGradeSubmission:
     def use_case(self, uow, submission_repo, get_reviewable_submission) -> GradeSubmissionUseCase:
         return GradeSubmissionUseCase(uow, submission_repo, get_reviewable_submission)
 
+    # GIVEN a homework that was handed in
+    # WHEN the tutor grades it with a comment
+    # THEN the submission is reviewed and stored with the grade and the comment
     async def test_records_the_grade_and_feedback(
         self, use_case, uow, submission_repo, submission, homework, tutor_id
     ):
@@ -243,6 +279,9 @@ class TestGradeSubmission:
         submission_repo.update.assert_awaited_once_with(submission)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a submission that the tutor may not review
+    # WHEN the tutor grades it
+    # THEN it is not found, and nothing is stored
     async def test_does_not_grade_what_the_tutor_cannot_review(
         self,
         use_case,
@@ -261,6 +300,9 @@ class TestGradeSubmission:
         submission_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN a grade below or above the scale
+    # WHEN a command to grade is built
+    # THEN the grade is refused
     @pytest.mark.parametrize("grade", [0, 11])
     def test_the_grade_stays_on_the_scale(self, grade):
         with pytest.raises(ValueError, match="grade"):

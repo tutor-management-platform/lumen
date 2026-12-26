@@ -81,11 +81,17 @@ def file_on(submission: HomeworkSubmission, **overrides) -> SubmissionAttachment
 
 
 class TestSubmission:
+    # GIVEN a draft of a student
+    # WHEN it is stored and read back
+    # THEN the stored draft has the same values
     async def test_round_trips_a_draft(self, submissions, stored_submission, stored_homework):
         found = await submissions.get(stored_homework.id, stored_submission.tutor_student_id)
 
         assert found == stored_submission
 
+    # GIVEN a stored draft
+    # WHEN it is handed in and updated
+    # THEN the answer, the status and the time are read back
     async def test_saves_a_submit(self, submissions, stored_submission, stored_homework):
         stored_submission.submit("x = 4", None, START)
 
@@ -96,6 +102,9 @@ class TestSubmission:
         assert (found.answer, found.status) == ("x = 4", SubmissionStatus.SUBMITTED_ON_TIME)
         assert found.submitted_at == START
 
+    # GIVEN a student who already has a submission to the homework
+    # WHEN one more is created for the same homework
+    # THEN the first submission is returned
     async def test_keeps_one_submission_per_student_and_homework(
         self, submissions, stored_submission, stored_homework
     ):
@@ -108,6 +117,9 @@ class TestSubmission:
 
         assert again.id == stored_submission.id
 
+    # GIVEN a student who already has a submission to the homework
+    # WHEN a second one is written to the table directly
+    # THEN the database refuses it
     async def test_the_database_allows_one_submission_per_student_and_homework(
         self, session, stored_submission, stored_homework
     ):
@@ -121,6 +133,9 @@ class TestSubmission:
                 sa.insert(HomeworkSubmissionModel).values(**duplicate.model_dump())
             )
 
+    # GIVEN a submission of one student
+    # WHEN the submission of another student of the class is read
+    # THEN nothing is returned
     async def test_does_not_leak_across_students(
         self, submissions, stored_submission, stored_homework, make_member, other_roster_entry
     ):
@@ -128,6 +143,9 @@ class TestSubmission:
 
         assert await submissions.get(stored_homework.id, other.tutor_student_id) is None
 
+    # GIVEN a stored submission
+    # WHEN a status that does not exist is written to the table directly
+    # THEN the database refuses it
     async def test_the_status_is_guarded_by_the_database(
         self, session, stored_submission, stored_homework
     ):
@@ -140,10 +158,16 @@ class TestSubmission:
 
 
 class TestSubmitted:
+    # GIVEN a draft
+    # WHEN the submissions that are handed in are read
+    # THEN the draft is not among them
     async def test_a_draft_is_not_submitted(self, submissions, stored_submission, stored_homework):
         assert await submissions.get_submitted(stored_homework.id, stored_submission.id) is None
         assert await submissions.list_submitted(stored_homework.id) == []
 
+    # GIVEN a submission that is handed in
+    # WHEN the submissions that are handed in are read
+    # THEN it is found by its id and is in the list
     async def test_finds_a_handed_in_submission(
         self, submissions, stored_submission, stored_homework
     ):
@@ -155,6 +179,9 @@ class TestSubmitted:
         )
         assert await submissions.list_submitted(stored_homework.id) == [stored_submission]
 
+    # GIVEN two submissions handed in one hour apart
+    # WHEN the submissions of the homework are listed
+    # THEN the one handed in first comes first
     async def test_lists_submissions_in_hand_in_order(
         self,
         submissions,
@@ -176,6 +203,9 @@ class TestSubmitted:
 
         assert await submissions.list_submitted(stored_homework.id) == [other, stored_submission]
 
+    # GIVEN a submission that is handed in
+    # WHEN it is reviewed and updated
+    # THEN the grade, the comment and the status are read back
     async def test_saves_a_review(self, submissions, stored_submission, stored_homework):
         stored_submission.submit("x = 4", None, START)
         stored_submission.review(10, "Perfect", START + timedelta(days=1))
@@ -190,6 +220,9 @@ class TestSubmitted:
             SubmissionStatus.REVIEWED,
         )
 
+    # GIVEN a grade below or above the scale
+    # WHEN it is written to the table directly
+    # THEN the database refuses it
     @pytest.mark.parametrize("grade", [0, 11])
     async def test_the_grade_scale_is_guarded_by_the_database(
         self, session, stored_submission, grade
@@ -203,6 +236,9 @@ class TestSubmitted:
 
 
 class TestAttachments:
+    # GIVEN a link attached later than a file
+    # WHEN the attachments of the submission are listed
+    # THEN the file comes first, and the link is also found by its id
     async def test_lists_files_and_links_in_attach_order(self, submissions, stored_submission):
         link = SubmissionAttachment(
             submission_id=stored_submission.id,
@@ -217,6 +253,9 @@ class TestAttachments:
         assert await submissions.list_attachments(stored_submission.id) == [file, link]
         assert await submissions.get_attachment(stored_submission.id, link.id) == link
 
+    # GIVEN submissions of two students and a file attached to the first one
+    # WHEN the file is read through the second one
+    # THEN nothing is returned
     async def test_finds_nothing_under_another_submission(
         self, submissions, stored_submission, stored_homework, other_roster_entry
     ):
@@ -230,6 +269,9 @@ class TestAttachments:
         assert await submissions.get_attachment(other.id, file.id) is None
         assert await submissions.list_attachments(other.id) == []
 
+    # GIVEN a submission with two files
+    # WHEN one of them is deleted
+    # THEN the other one stays
     async def test_deletes_one_attachment(self, submissions, stored_submission):
         kept = file_on(stored_submission, s3_object_key="k/1.pdf")
         gone = file_on(stored_submission, s3_object_key="k/2.pdf")
@@ -240,6 +282,9 @@ class TestAttachments:
 
         assert await submissions.list_attachments(stored_submission.id) == [kept]
 
+    # GIVEN a link that also has the key of a file
+    # WHEN it is written to the table directly
+    # THEN the database refuses it
     async def test_the_check_constraint_guards_the_columns_per_kind(
         self, session, stored_submission
     ):
@@ -256,6 +301,9 @@ class TestAttachments:
 
 
 class TestCascades:
+    # GIVEN a submission with a file
+    # WHEN its homework is deleted
+    # THEN the submission and the file are gone
     async def test_deleting_the_homework_removes_the_submission_and_its_attachments(
         self, session, submissions, stored_submission, stored_homework
     ):
@@ -268,6 +316,9 @@ class TestCascades:
         assert await submissions.get(stored_homework.id, stored_submission.tutor_student_id) is None
         assert await submissions.list_attachments(stored_submission.id) == []
 
+    # GIVEN a student with a submission
+    # WHEN the student leaves the class and joins it again
+    # THEN the same submission is found
     async def test_leaving_and_rejoining_the_workspace_keeps_the_submission(
         self, session, submissions, stored_submission, stored_homework, make_member, roster_entry
     ):
@@ -282,6 +333,9 @@ class TestCascades:
             stored_submission
         )
 
+    # GIVEN a student with a submission
+    # WHEN the student is deleted from the list of the tutor
+    # THEN the submission is gone
     async def test_deleting_the_student_removes_the_submission(
         self, session, submissions, stored_submission, stored_homework, member
     ):
@@ -293,11 +347,17 @@ class TestCascades:
 
 
 class TestHasWork:
+    # GIVEN a draft without an answer and without attachments
+    # WHEN the work of the student in the class is checked
+    # THEN there is none
     async def test_an_untouched_draft_is_no_work(
         self, submissions, stored_submission, stored_homework, member
     ):
         assert not await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
 
+    # GIVEN a draft with a file
+    # WHEN the work of the student in the class is checked
+    # THEN there is some
     async def test_an_attachment_on_a_draft_is_work(
         self, submissions, stored_submission, stored_homework, member
     ):
@@ -305,12 +365,18 @@ class TestHasWork:
 
         assert await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
 
+    # GIVEN a submission that is handed in
+    # WHEN the work of the student in the class is checked
+    # THEN there is some
     async def test_a_submit_is_work(self, submissions, stored_submission, stored_homework, member):
         stored_submission.submit("x = 4", None, START)
         await submissions.update(stored_submission)
 
         assert await submissions.has_work(stored_homework.workspace_id, member.tutor_student_id)
 
+    # GIVEN a submission of one student
+    # WHEN the work of another student is checked
+    # THEN there is none
     async def test_only_counts_the_given_student(
         self, submissions, stored_submission, stored_homework, other_roster_entry
     ):
@@ -319,6 +385,9 @@ class TestHasWork:
 
         assert not await submissions.has_work(stored_homework.workspace_id, other_roster_entry.id)
 
+    # GIVEN a submission in one class
+    # WHEN the work of the same student in another class is checked
+    # THEN there is none
     async def test_only_counts_the_given_workspace(
         self, submissions, stored_submission, workspaces, make_workspace, member
     ):
@@ -343,34 +412,34 @@ class TestLock:
         key = submitted.tutor_student_id if request.param == "get" else submitted.id
         return partial(getattr(submissions, request.param), submitted.homework_id, key)
 
+    # GIVEN a submitted homework
+    # WHEN the submission is read for an update by the student or the tutor
+    # THEN another session cannot lock the row
     async def test_a_read_for_an_update_locks_the_submission_until_commit(
         self, session, read, submitted
     ):
-        """GIVEN a submitted homework
-        WHEN the submission is read for an update by the student or the tutor
-        THEN another session cannot lock the row"""
         await read(for_update=True)
 
         async with AsyncSession(session.bind) as other:
             with pytest.raises(DBAPIError, match="could not obtain lock"):
                 await other.execute(sa.select(HomeworkSubmissionModel).with_for_update(nowait=True))
 
+    # GIVEN a submission locked by another session
+    # WHEN the student or the tutor reads it
+    # THEN the read returns at once
     async def test_a_plain_read_does_not_wait_for_a_lock(self, session, read, submitted):
-        """GIVEN a submission locked by another session
-        WHEN the student or the tutor reads it
-        THEN the read returns at once"""
         async with AsyncSession(session.bind) as other:
             await other.execute(sa.select(HomeworkSubmissionModel).with_for_update())
             await session.execute(sa.text("SET LOCAL lock_timeout = '500ms'"))
 
             assert await read() == submitted
 
+    # GIVEN a session that has loaded a submission which another session graded since
+    # WHEN the first session reads it for an update
+    # THEN it gets the grade
     async def test_a_read_for_an_update_does_not_return_what_the_session_had_loaded(
         self, session, read, submitted
     ):
-        """GIVEN a session that has loaded a submission which another session graded since
-        WHEN the first session reads it for an update
-        THEN it gets the grade"""
         loaded = await session.get(HomeworkSubmissionModel, submitted.id)
         async with AsyncSession(session.bind) as other:
             await other.execute(sa.update(HomeworkSubmissionModel).values(grade=9))

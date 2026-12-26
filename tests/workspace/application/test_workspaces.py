@@ -31,6 +31,9 @@ class TestCreateWorkspace:
     def use_case(self, uow, workspace_repo) -> CreateWorkspaceUseCase:
         return CreateWorkspaceUseCase(uow, workspace_repo)
 
+    # GIVEN a name, a description and a price
+    # WHEN the tutor creates a class with them
+    # THEN the class is active, has these values and is stored
     async def test_stores_and_commits_an_active_workspace_with_every_field(
         self, use_case, uow, workspace_repo, tutor_id
     ):
@@ -56,6 +59,9 @@ class TestUpdateWorkspace:
     def use_case(self, uow, workspace_repo) -> UpdateWorkspaceUseCase:
         return UpdateWorkspaceUseCase(uow, workspace_repo)
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor sends a new value for every field
+    # THEN the class has the new values and is stored
     async def test_writes_and_commits_every_field_given(
         self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
@@ -73,6 +79,9 @@ class TestUpdateWorkspace:
         workspace_repo.update.assert_awaited_once_with(workspace)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a workspace with a description and a price
+    # WHEN the tutor sends some of the fields, with a value or as null
+    # THEN these fields are written or cleared, and the others keep their value
     @pytest.mark.parametrize(
         ("changes", "expected"),
         [
@@ -86,15 +95,15 @@ class TestUpdateWorkspace:
     async def test_changes_only_the_fields_sent(
         self, use_case, workspace, tutor_id, changes, expected
     ):
-        """GIVEN a workspace with a description and a price
-        WHEN the tutor sends some of the fields, with a value or as null
-        THEN these fields are written or cleared, and the others keep their value"""
         workspace.update(name="Math", description="Morning group", lesson_price=PRICE)
 
         updated = await use_case(tutor_id, workspace.id, UpdateWorkspaceCommand(**changes))
 
         assert (updated.name, updated.description, updated.lesson_price) == expected
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN it is updated
+    # THEN the class is not found, and nothing is stored
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, uow, workspace_repo, workspace, tutor_id
@@ -112,9 +121,15 @@ class TestGetWorkspace:
     def use_case(self, workspace_repo) -> GetWorkspaceUseCase:
         return GetWorkspaceUseCase(workspace_repo)
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor opens it
+    # THEN the class is returned
     async def test_returns_the_workspace(self, use_case, workspace, tutor_id):
         assert await use_case(tutor_id, workspace.id) == workspace
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN it is opened
+    # THEN the class is not found
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, workspace_repo, workspace, tutor_id
@@ -130,6 +145,9 @@ class TestGetWorkspaces:
     def use_case(self, workspace_repo, get_tutor_student_ids) -> GetWorkspacesUseCase:
         return GetWorkspacesUseCase(workspace_repo, get_tutor_student_ids)
 
+    # GIVEN a tutor with classes
+    # WHEN the tutor lists them with a status and a page
+    # THEN the classes of this tutor are returned for this status and page
     async def test_gives_a_tutor_a_page_of_their_own_workspaces(
         self, use_case, workspace_repo, get_tutor_student_ids, workspace, tutor_claims, tutor_id
     ):
@@ -143,6 +161,9 @@ class TestGetWorkspaces:
         workspace_repo.list_for_student.assert_not_awaited()
         get_tutor_student_ids.assert_not_awaited()
 
+    # GIVEN a student who attends classes
+    # WHEN the student lists them with a status and a page
+    # THEN the classes that the student attends are returned for this status and page
     async def test_gives_a_student_a_page_of_the_workspaces_they_attend(
         self,
         use_case,
@@ -169,6 +190,9 @@ class TestArchiveWorkspace:
     def use_case(self, uow, workspace_repo) -> ArchiveWorkspaceUseCase:
         return ArchiveWorkspaceUseCase(uow, workspace_repo)
 
+    # GIVEN an active class
+    # WHEN the tutor archives it
+    # THEN the class is archived and stored
     async def test_archives_an_active_workspace(
         self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
@@ -178,6 +202,9 @@ class TestArchiveWorkspace:
         workspace_repo.update.assert_awaited_once_with(workspace)
         uow.commit.assert_awaited_once()
 
+    # GIVEN an archived class
+    # WHEN the tutor archives it again
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_an_already_archived_workspace(
         self, use_case, workspace_repo, workspace, tutor_id
     ):
@@ -188,6 +215,9 @@ class TestArchiveWorkspace:
 
         workspace_repo.update.assert_not_awaited()
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN it is archived
+    # THEN the class is not found, and nothing is stored
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, uow, workspace_repo, workspace, tutor_id
@@ -210,6 +240,9 @@ class TestActivateWorkspace:
         workspace.archive()
         return workspace_repo
 
+    # GIVEN an archived class
+    # WHEN the tutor activates it
+    # THEN the class is active and stored
     async def test_activates_an_archived_workspace(
         self, use_case, uow, workspace_repo, workspace, tutor_id
     ):
@@ -219,6 +252,9 @@ class TestActivateWorkspace:
         workspace_repo.update.assert_awaited_once_with(workspace)
         uow.commit.assert_awaited_once()
 
+    # GIVEN an active class
+    # WHEN the tutor activates it
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_an_already_active_workspace(
         self, use_case, workspace_repo, workspace, tutor_id
     ):
@@ -229,6 +265,9 @@ class TestActivateWorkspace:
 
         workspace_repo.update.assert_not_awaited()
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN it is activated
+    # THEN the class is not found, and nothing is stored
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, uow, workspace_repo, workspace, tutor_id
@@ -261,6 +300,9 @@ class TestGetStudentWorkspace:
         membership_repo.list_active.return_value = [membership]
         user_repo.get_by_ids.return_value = [tutor_user, student_user]
 
+    # GIVEN a student who attends a class
+    # WHEN the student opens it
+    # THEN the class is returned with its tutor and its members
     @pytest.mark.usefixtures("member_of_workspace")
     async def test_shows_a_member_the_tutor_and_the_members(
         self, use_case, user_repo, workspace, tutor_id, student_id
@@ -273,6 +315,9 @@ class TestGetStudentWorkspace:
         assert view.members == [WorkspaceCoMember(full_name="John Doe", email="john@lumen.io")]
         user_repo.get_by_ids.assert_awaited_once_with([tutor_id, student_id])
 
+    # GIVEN a class with two students
+    # WHEN one of them opens it
+    # THEN both students are listed
     async def test_lists_the_other_members_of_a_group(
         self,
         use_case,
@@ -301,6 +346,9 @@ class TestGetStudentWorkspace:
 
         assert [member.full_name for member in view.members] == ["John Doe", "Mary Major"]
 
+    # GIVEN a class that no longer has active members
+    # WHEN a student opens it
+    # THEN the list of members is empty
     async def test_leaves_out_a_member_removed_from_the_workspace(
         self,
         use_case,
@@ -317,6 +365,9 @@ class TestGetStudentWorkspace:
 
         assert (await use_case(student_id, workspace.id)).members == []
 
+    # GIVEN an archived class that the student attends
+    # WHEN the student opens it
+    # THEN the class is returned as archived
     @pytest.mark.usefixtures("member_of_workspace")
     async def test_still_opens_an_archived_workspace(self, use_case, workspace, student_id):
         workspace.archive()
@@ -325,6 +376,9 @@ class TestGetStudentWorkspace:
             await use_case(student_id, workspace.id)
         ).workspace.status is WorkspaceStatus.ARCHIVED
 
+    # GIVEN a class that the student does not attend
+    # WHEN the student opens it
+    # THEN the class is not found, and neither members nor users are read
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_the_workspace_from_a_non_member(
         self,

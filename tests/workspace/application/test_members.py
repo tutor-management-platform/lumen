@@ -24,6 +24,9 @@ class TestAddStudentToWorkspace:
             uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
         )
 
+    # GIVEN a class and a student of the tutor
+    # WHEN the tutor adds the student to the class
+    # THEN the membership is stored and returned with the name and the address of the student
     async def test_stores_and_commits_the_membership_and_returns_the_student(
         self, use_case, uow, membership_repo, workspace, tutor_id, roster_entry
     ):
@@ -37,6 +40,9 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_awaited_once_with(result.membership)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a student who does not exist or belongs to another tutor
+    # WHEN the student is added to a class
+    # THEN the student is not found, and nothing is stored
     async def test_hides_a_roster_entry_that_is_missing_or_foreign(
         self, use_case, uow, membership_repo, tutor_student_repo, workspace, tutor_id, roster_entry
     ):
@@ -51,6 +57,9 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN an archived student
+    # WHEN the tutor adds the student to a class
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_an_archived_roster_entry(
         self, use_case, membership_repo, workspace, tutor_id, roster_entry
     ):
@@ -61,6 +70,9 @@ class TestAddStudentToWorkspace:
 
         membership_repo.create.assert_not_awaited()
 
+    # GIVEN a student who is already in the class
+    # WHEN the tutor adds the student again
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_a_student_already_in_the_workspace(
         self, use_case, membership_repo, membership, workspace, tutor_id, roster_entry
     ):
@@ -71,6 +83,9 @@ class TestAddStudentToWorkspace:
 
         membership_repo.create.assert_not_awaited()
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN a student is added to it
+    # THEN the class is not found, and nothing is stored
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self,
@@ -91,6 +106,9 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN a student whose account no longer exists
+    # WHEN the tutor adds the student to a class
+    # THEN the user is not found
     async def test_rejects_a_student_whose_account_is_gone(
         self, use_case, user_repo, workspace, tutor_id, roster_entry
     ):
@@ -109,6 +127,9 @@ class TestRemoveStudentFromWorkspace:
             uow, workspace_repo, membership_repo, submission_repo
         )
 
+    # GIVEN a student in a class
+    # WHEN the tutor removes the student
+    # THEN the membership is stored with the time of the removal and is not deleted
     async def test_keeps_the_membership_as_removed(
         self, use_case, uow, membership_repo, membership, workspace, tutor_id, roster_entry
     ):
@@ -121,6 +142,9 @@ class TestRemoveStudentFromWorkspace:
         membership_repo.update.assert_awaited_once_with(membership)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a student who is not in the class
+    # WHEN the tutor removes the student
+    # THEN the membership is not found, and nothing is stored
     async def test_rejects_a_student_without_an_active_membership(
         self, use_case, membership_repo, workspace, tutor_id, roster_entry
     ):
@@ -129,6 +153,9 @@ class TestRemoveStudentFromWorkspace:
 
         membership_repo.update.assert_not_awaited()
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN a student is removed from it
+    # THEN the class is not found, and nothing is stored
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self,
@@ -149,6 +176,9 @@ class TestRemoveStudentFromWorkspace:
         membership_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN a student who has work in this class
+    # WHEN the tutor removes the student
+    # THEN the request is refused, and nothing is stored
     async def test_keeps_a_student_who_has_submitted_work(
         self, use_case, uow, submission_repo, membership_repo, workspace, tutor_id, roster_entry
     ):
@@ -171,6 +201,9 @@ class TestGetWorkspaceMembers:
             workspace_repo, membership_repo, tutor_student_repo, user_repo
         )
 
+    # GIVEN a class with one student
+    # WHEN the tutor opens the members
+    # THEN the membership is returned with its student
     async def test_pairs_each_membership_with_its_student(
         self, use_case, membership_repo, membership, workspace, tutor_id
     ):
@@ -182,6 +215,9 @@ class TestGetWorkspaceMembers:
         assert members[0].membership == membership
         assert members[0].student.full_name == "John Doe"
 
+    # GIVEN a class without students
+    # WHEN the tutor opens the members
+    # THEN the list is empty, and no student is looked up
     async def test_skips_the_lookups_when_empty(
         self, use_case, tutor_student_repo, user_repo, workspace, tutor_id
     ):
@@ -191,6 +227,9 @@ class TestGetWorkspaceMembers:
         tutor_student_repo.get_by_ids.assert_not_awaited()
         user_repo.get_by_ids.assert_not_awaited()
 
+    # GIVEN a membership whose student or account no longer exists
+    # WHEN the tutor opens the members
+    # THEN the membership is left out
     @pytest.mark.parametrize(
         "gone", ["tutor_student_repo", "user_repo"], ids=["roster-entry", "user"]
     )
@@ -202,6 +241,9 @@ class TestGetWorkspaceMembers:
 
         assert await use_case(tutor_id, workspace.id) == []
 
+    # GIVEN a class with two students
+    # WHEN the tutor opens the members
+    # THEN both students are looked up with one call
     async def test_looks_the_students_up_in_one_call(
         self,
         use_case,
@@ -229,6 +271,9 @@ class TestGetWorkspaceMembers:
             [roster_entry.student_id, other_roster_entry.student_id]
         )
 
+    # GIVEN a class that does not exist or belongs to another tutor
+    # WHEN its members are opened
+    # THEN the class is not found, and no member is read
     @pytest.mark.usefixtures("foreign_workspace")
     async def test_hides_a_workspace_that_is_missing_or_foreign(
         self, use_case, workspace_repo, membership_repo, workspace, tutor_id
@@ -245,6 +290,9 @@ class TestGetMembershipHistory:
     def use_case(self, membership_repo) -> GetMembershipHistoryUseCase:
         return GetMembershipHistoryUseCase(membership_repo)
 
+    # GIVEN a tutor with a student who was removed from a class
+    # WHEN the history of memberships is requested
+    # THEN the removed membership is in it
     async def test_returns_every_membership_of_the_tutor(
         self, use_case, membership_repo, workspace, roster_entry, tutor_id
     ):

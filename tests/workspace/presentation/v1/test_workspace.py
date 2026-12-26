@@ -31,6 +31,9 @@ async def answers(client, table, expected: int) -> tuple[dict[str, int], dict[st
 
 
 class TestAccess:
+    # GIVEN a class of one tutor with a student and a material
+    # WHEN another tutor calls every route with its id and with an unknown one
+    # THEN the API answers 404 each time, and the class does not change
     async def test_hides_a_missing_or_foreign_workspace_on_every_route(
         self,
         client,
@@ -60,6 +63,9 @@ class TestAccess:
         assert [member["tutorStudentId"] for member in members] == [rostered_student]
         assert [item["id"] for item in materials["content"]] == [material["id"]]
 
+    # GIVEN a class of one tutor
+    # WHEN another tutor calls every route with its id and with an unknown one
+    # THEN the answers are the same 404
     async def test_a_foreign_workspace_reads_exactly_like_a_missing_one(
         self, client, workspace_with_member, rostered_student, material, other_tutor
     ):
@@ -75,6 +81,9 @@ class TestAccess:
         assert answered[0] == answered[1]
         assert set(answered[0].values()) == {(404, "Workspace not found: <id>")}
 
+    # GIVEN a class the student never joined, a class the student has left and an unknown id
+    # WHEN the student opens each of them
+    # THEN the answers are the same 404
     async def test_a_student_reads_a_workspace_out_of_reach_exactly_like_a_missing_one(
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
@@ -89,6 +98,9 @@ class TestAccess:
                 "GET /api/workspaces/<id>": (404, "Workspace not found: <id>")
             }
 
+    # GIVEN a student and a material of another tutor
+    # WHEN the tutor adds them to the own class or removes them, and does the same with unknown ids
+    # THEN the answers are the same for a foreign id and for an unknown one
     async def test_a_foreign_student_or_material_reads_exactly_like_a_missing_one(
         self,
         client,
@@ -135,6 +147,9 @@ class TestAccess:
                 f"DELETE {materials}/<id>": (204, ""),
             }
 
+    # GIVEN a signed-in student
+    # WHEN the student calls every route that only a tutor may use
+    # THEN the API answers 403 each time
     async def test_refuses_a_student_on_every_route(
         self, client, workspace, student_account, student_credentials
     ):
@@ -153,6 +168,9 @@ class TestAccess:
 
 
 class TestCreateWorkspace:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a class with a description and a price
+    # THEN the API returns the active class with every field
     async def test_creates_the_workspace_with_every_field(self, client, signed_in):
         response = await client.post(
             "/api/workspaces",
@@ -180,6 +198,9 @@ class TestCreateWorkspace:
         assert body["createdAt"].endswith("Z")
         assert body["updatedAt"].endswith("Z")
 
+    # GIVEN a blank name, or a price without a currency
+    # WHEN the tutor creates a class with it
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "body",
         [{"name": "   "}, {"name": "Math", "lessonPrice": "150.00"}],
@@ -190,6 +211,9 @@ class TestCreateWorkspace:
 
 
 class TestGetWorkspaces:
+    # GIVEN a tutor with a class
+    # WHEN the tutor lists the classes
+    # THEN the page has a short form of the class without the price
     async def test_returns_a_page_of_summaries(self, client, workspace):
         response = await client.get("/api/workspaces")
 
@@ -200,6 +224,9 @@ class TestGetWorkspaces:
             {"id": workspace["id"], "name": "Math", "description": None, "status": "ACTIVE"}
         ]
 
+    # GIVEN a tutor with an older and a newer class
+    # WHEN the tutor opens the second page of one item
+    # THEN it has the older class and the right totals
     async def test_pages_from_the_newest_workspace(self, client, workspace):
         await client.post("/api/workspaces", json={"name": "Physics"})
 
@@ -208,6 +235,9 @@ class TestGetWorkspaces:
         assert [item["id"] for item in body.pop("content")] == [workspace["id"]]
         assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
+    # GIVEN a tutor with an active class
+    # WHEN the classes are listed by status in different letter cases
+    # THEN each spelling of "active" finds the class, and "archived" finds nothing
     async def test_filters_by_status_in_any_casing(self, client, workspace):
         totals = [
             (await client.get("/api/workspaces", params={"status": value})).json()["totalElements"]
@@ -216,9 +246,15 @@ class TestGetWorkspaces:
 
         assert totals == [1, 1, 1, 0]
 
+    # GIVEN a status that does not exist
+    # WHEN the tutor lists the classes by it
+    # THEN the API answers 400
     async def test_rejects_an_unknown_status(self, client, signed_in):
         assert (await client.get("/api/workspaces", params={"status": "GONE"})).status_code == 400
 
+    # GIVEN a student who is in a class with a price
+    # WHEN the student lists the classes
+    # THEN the class is returned without the price
     async def test_lists_a_member_student_their_workspace_without_a_price(
         self, client, workspace_with_member, student_credentials
     ):
@@ -236,6 +272,9 @@ class TestGetWorkspaces:
             "status": "ACTIVE",
         }
 
+    # GIVEN a student who is in no class
+    # WHEN the student lists the classes
+    # THEN the page is empty
     async def test_answers_an_empty_page_to_a_student_outside_every_workspace(
         self, client, workspace, student_account, student_credentials
     ):
@@ -246,6 +285,9 @@ class TestGetWorkspaces:
         assert response.status_code == 200
         assert response.json()["totalElements"] == 0
 
+    # GIVEN a student who is in an archived class
+    # WHEN the student lists the classes by status
+    # THEN the class is found as archived and not as active
     async def test_filters_a_students_workspaces_by_status(
         self, client, workspace_with_member, student_credentials
     ):
@@ -258,6 +300,9 @@ class TestGetWorkspaces:
         assert [item["id"] for item in archived["content"]] == [workspace_with_member["id"]]
         assert active["totalElements"] == 0
 
+    # GIVEN a student whom the tutor has archived
+    # WHEN the student lists the classes
+    # THEN the page is empty
     async def test_hides_the_workspaces_of_a_tutor_who_archived_the_student(
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
@@ -268,18 +313,27 @@ class TestGetWorkspaces:
 
 
 class TestGetWorkspace:
+    # GIVEN a tutor with a class
+    # WHEN the tutor opens it
+    # THEN the API returns the same values as when it was created
     async def test_returns_the_workspace(self, client, workspace):
         response = await client.get(f"/api/workspaces/{workspace['id']}")
 
         assert response.status_code == 200
         assert response.json() == workspace
 
+    # GIVEN a tutor with a class
+    # WHEN the tutor opens it
+    # THEN the answer has the price and no list of members
     async def test_keeps_the_full_workspace_for_its_tutor(self, client, workspace):
         body = (await client.get(f"/api/workspaces/{workspace['id']}")).json()
 
         assert {"tutorId", "lessonPrice", "currency"} <= set(body)
         assert "members" not in body
 
+    # GIVEN a student who is in a class
+    # WHEN the student opens it
+    # THEN the answer has the tutor and the members, but not the price
     async def test_shows_a_member_student_the_tutor_and_members_without_a_price(
         self, client, workspace_with_member, student_credentials
     ):
@@ -294,6 +348,9 @@ class TestGetWorkspace:
         assert set(body["tutor"]) == {"id", "fullName"}
         assert body["members"] == [{"fullName": "John Doe", "email": "john@lumen.io"}]
 
+    # GIVEN a student who is in an archived class
+    # WHEN the student opens it
+    # THEN the API returns it as archived
     async def test_lets_a_member_open_an_archived_workspace(
         self, client, workspace_with_member, student_credentials
     ):
@@ -305,6 +362,9 @@ class TestGetWorkspace:
         assert response.status_code == 200
         assert response.json()["status"] == "ARCHIVED"
 
+    # GIVEN a class that the student is not in
+    # WHEN the student opens it
+    # THEN the API answers 404
     async def test_answers_404_to_a_student_outside_the_workspace(
         self, client, workspace, student_account, student_credentials
     ):
@@ -312,6 +372,9 @@ class TestGetWorkspace:
 
         assert (await client.get(f"/api/workspaces/{workspace['id']}")).status_code == 404
 
+    # GIVEN a student who was removed from a class
+    # WHEN the student opens it
+    # THEN the API answers 404
     async def test_answers_404_to_a_member_removed_from_the_workspace(
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
@@ -324,6 +387,9 @@ class TestGetWorkspace:
             await client.get(f"/api/workspaces/{workspace_with_member['id']}")
         ).status_code == 404
 
+    # GIVEN a student who is in a class
+    # WHEN the student opens the list of members that the tutor uses
+    # THEN the API answers 403
     async def test_keeps_the_member_roster_tutor_only(
         self, client, workspace_with_member, student_credentials
     ):
@@ -335,6 +401,9 @@ class TestGetWorkspace:
 
 
 class TestUpdateWorkspace:
+    # GIVEN a workspace with a description and a price
+    # WHEN the tutor sends some of the fields, with a value, empty or as null
+    # THEN these fields are written or cleared, and the others keep their value
     @pytest.mark.parametrize(
         ("payload", "expected"),
         [
@@ -356,9 +425,6 @@ class TestUpdateWorkspace:
         ],
     )
     async def test_changes_only_the_fields_sent(self, client, workspace, payload, expected):
-        """GIVEN a workspace with a description and a price
-        WHEN the tutor sends some of the fields, with a value, empty or as null
-        THEN these fields are written or cleared, and the others keep their value"""
         path = f"/api/workspaces/{workspace['id']}"
         await client.patch(
             path, json={"description": "Evening group", "lessonPrice": "200.00", "currency": "PLN"}
@@ -376,6 +442,9 @@ class TestUpdateWorkspace:
             body["currency"],
         ) == expected
 
+    # GIVEN a workspace of the tutor
+    # WHEN the tutor sends the price or the currency without the other, with a value or as null
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "payload",
         [
@@ -392,23 +461,23 @@ class TestUpdateWorkspace:
         ],
     )
     async def test_rejects_half_a_price(self, client, workspace, payload):
-        """GIVEN a workspace of the tutor
-        WHEN the tutor sends the price or the currency without the other, with a value or as null
-        THEN the API answers 400"""
         response = await client.patch(f"/api/workspaces/{workspace['id']}", json=payload)
 
         assert response.status_code == 400
 
+    # GIVEN a workspace of the tutor
+    # WHEN the tutor sends its name as null
+    # THEN the API answers 400
     async def test_rejects_a_name_sent_as_null(self, client, workspace):
-        """GIVEN a workspace of the tutor
-        WHEN the tutor sends its name as null
-        THEN the API answers 400"""
         response = await client.patch(f"/api/workspaces/{workspace['id']}", json={"name": None})
 
         assert response.status_code == 400
 
 
 class TestArchiveAndActivate:
+    # GIVEN an active class
+    # WHEN the tutor archives it twice and then activates it twice
+    # THEN the first change works each time, and the repeated one is answered with 409
     async def test_archives_and_reactivates_the_workspace(self, client, workspace):
         path = f"/api/workspaces/{workspace['id']}"
 
@@ -430,6 +499,9 @@ class TestArchiveAndActivate:
 
 
 class TestMembers:
+    # GIVEN a class and a student of the tutor
+    # WHEN the tutor adds the student to the class
+    # THEN the API returns the student, and the list of members has the same entry
     async def test_adds_and_lists_a_rostered_student(
         self, client, workspace, rostered_student, student_account
     ):
@@ -450,6 +522,9 @@ class TestMembers:
         assert body["addedAt"].endswith("Z")
         assert (await client.get(path)).json() == [body]
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor adds an unknown student to it
+    # THEN the API answers 404
     async def test_answers_404_for_an_unknown_roster_entry(self, client, workspace):
         response = await client.post(
             f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": str(uuid4())}
@@ -457,6 +532,9 @@ class TestMembers:
 
         assert response.status_code == 404
 
+    # GIVEN an archived student
+    # WHEN the tutor adds the student to a class
+    # THEN the API answers 400
     async def test_rejects_an_archived_roster_entry(self, client, workspace, rostered_student):
         await client.patch(f"/api/students/{rostered_student}/archive")
 
@@ -467,6 +545,9 @@ class TestMembers:
 
         assert response.status_code == 400
 
+    # GIVEN a student who is already in the class
+    # WHEN the tutor adds the student again
+    # THEN the API answers 409
     async def test_rejects_a_duplicate(self, client, workspace_with_member, rostered_student):
         response = await client.post(
             f"/api/workspaces/{workspace_with_member['id']}/students",
@@ -475,6 +556,9 @@ class TestMembers:
 
         assert response.status_code == 409
 
+    # GIVEN a student who is in a class
+    # WHEN the tutor removes the student twice and then adds the student again
+    # THEN the second removal is answered with 404, and the student is in the class again
     async def test_removes_a_member_once_and_adds_them_again(
         self, client, workspace_with_member, rostered_student
     ):
@@ -492,6 +576,9 @@ class TestMembers:
 
 
 class TestMaterials:
+    # GIVEN a class and a material of the tutor
+    # WHEN the tutor attaches the material to the class
+    # THEN the API returns the material, and the list of the class has the same entry
     async def test_attaches_and_lists_the_material(self, client, workspace, material):
         path = f"/api/workspaces/{workspace['id']}/materials"
 
@@ -514,6 +601,9 @@ class TestMaterials:
         listed = (await client.get(path)).json()
         assert (listed["totalElements"], listed["content"]) == (1, [body])
 
+    # GIVEN a class with two materials attached one after another
+    # WHEN the tutor opens the second page of one item
+    # THEN it has the material attached first and the right totals
     async def test_pages_from_the_material_attached_last(self, client, workspace_with_material):
         path = f"/api/workspaces/{workspace_with_material['id']}/materials"
         first = (await client.get(path)).json()["content"][0]["id"]
@@ -533,6 +623,9 @@ class TestMaterials:
         assert [item["id"] for item in body.pop("content")] == [first]
         assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor attaches an unknown material to it
+    # THEN the API answers 404
     async def test_answers_404_for_an_unknown_material(self, client, workspace):
         response = await client.post(
             f"/api/workspaces/{workspace['id']}/materials", json={"materialId": str(uuid4())}
@@ -540,6 +633,9 @@ class TestMaterials:
 
         assert response.status_code == 404
 
+    # GIVEN an archived class
+    # WHEN the tutor attaches a material to it
+    # THEN the API answers 409
     async def test_rejects_an_archived_workspace(self, client, workspace, material):
         await client.patch(f"/api/workspaces/{workspace['id']}/archive")
 
@@ -549,6 +645,9 @@ class TestMaterials:
 
         assert response.status_code == 409
 
+    # GIVEN a material that is already attached to the class
+    # WHEN the tutor attaches it again
+    # THEN the API answers 409
     async def test_rejects_a_duplicate(self, client, workspace_with_material, material):
         response = await client.post(
             f"/api/workspaces/{workspace_with_material['id']}/materials",
@@ -557,6 +656,9 @@ class TestMaterials:
 
         assert response.status_code == 409
 
+    # GIVEN a class with an attached material
+    # WHEN the tutor detaches it twice
+    # THEN the API answers 204 both times, and the material stays in the library
     async def test_detaches_quietly_and_leaves_the_material_in_the_library(
         self, client, workspace_with_material, material
     ):

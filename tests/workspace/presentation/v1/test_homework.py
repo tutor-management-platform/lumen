@@ -53,6 +53,9 @@ class TestHomework:
         return response.json()
 
     class TestCreate:
+        # GIVEN a tutor with a class
+        # WHEN the tutor creates a homework in it
+        # THEN the API returns the homework with the sent values and the status "to do"
         async def test_creates_a_homework_to_do(self, homework, workspace):
             assert {k: homework[k] for k in ("workspaceId", "title", "description", "status")} == {
                 "workspaceId": workspace["id"],
@@ -61,6 +64,9 @@ class TestHomework:
                 "status": "TODO",
             }
 
+        # GIVEN a tutor with a class
+        # WHEN the tutor creates a homework with an empty title
+        # THEN the API answers 400
         async def test_rejects_an_empty_title(self, client, tutor, workspace):
             response = await client.post(
                 "/api/homeworks",
@@ -70,6 +76,9 @@ class TestHomework:
 
             assert response.status_code == 400
 
+        # GIVEN a class of another tutor
+        # WHEN a homework is created in it
+        # THEN the API answers 404
         async def test_answers_404_for_another_tutors_workspace(
             self, client, workspace, other_tutor
         ):
@@ -82,6 +91,9 @@ class TestHomework:
             assert response.status_code == 404
 
     class TestList:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor lists all homework and the homework of its class
+        # THEN the homework is in both lists
         async def test_lists_the_homework_of_every_and_of_one_workspace(
             self, client, tutor, homework
         ):
@@ -90,6 +102,9 @@ class TestHomework:
                 ("Past simple", "TODO")
             ]
 
+        # GIVEN a homework of another tutor
+        # WHEN the homework is listed without a class and with the foreign class
+        # THEN the first list is empty, and the second request is answered with 404
         async def test_hides_the_homework_from_another_tutor(self, client, homework, other_tutor):
             assert await titles(client, other_tutor) == []
             response = await client.get(
@@ -97,6 +112,9 @@ class TestHomework:
             )
             assert response.status_code == 404
 
+        # GIVEN a student who joins the class of one homework and not of another
+        # WHEN the student lists the homework before and after, by class and by status
+        # THEN only the homework of the joined class appears, and only for its own status
         async def test_shows_a_student_the_homework_of_the_workspaces_they_attend(
             self, client, tutor, student, homework
         ):
@@ -111,6 +129,9 @@ class TestHomework:
             ]
             assert await titles(client, student, "?status=COMPLETED") == []
 
+        # GIVEN a tutor with two homeworks due on different days
+        # WHEN the tutor opens the second page of one item
+        # THEN it has the homework that is due later and the right totals
         async def test_pages_in_due_date_order(self, client, tutor, homework):
             later = await homework_of(client, tutor, due=datetime(2026, 12, 1, tzinfo=UTC))
 
@@ -121,6 +142,9 @@ class TestHomework:
             assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
     class TestUpdate:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor sends a new title and a new status
+        # THEN the API answers 204, and the list has both
         async def test_changes_the_title_and_status(self, client, tutor, homework):
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}",
@@ -131,6 +155,9 @@ class TestHomework:
             assert response.status_code == 204
             assert await titles(client, tutor) == [("Irregular verbs", "COMPLETED")]
 
+        # GIVEN a homework with a due date
+        # WHEN the tutor updates it with the due date left out or sent as null
+        # THEN the due date stays when it is left out and is removed when it is null
         @pytest.mark.parametrize(
             ("payload", "due_date"),
             [({"title": "Irregular verbs"}, "2026-11-20T18:00:00Z"), ({"dueDate": None}, None)],
@@ -139,9 +166,6 @@ class TestHomework:
         async def test_removes_the_due_date_only_when_it_is_sent_as_null(
             self, client, tutor, homework, payload, due_date
         ):
-            """GIVEN a homework with a due date
-            WHEN the tutor updates it with the due date left out or sent as null
-            THEN the due date stays when it is left out and is removed when it is null"""
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}", json=payload, headers=tutor
             )
@@ -150,17 +174,20 @@ class TestHomework:
             [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
             assert stored["dueDate"] == due_date
 
+        # GIVEN a homework of the tutor
+        # WHEN the tutor sends a field that cannot be empty as null
+        # THEN the API answers 400
         @pytest.mark.parametrize("field", ["title", "description", "status"])
         async def test_rejects_a_required_field_sent_as_null(self, client, tutor, homework, field):
-            """GIVEN a homework of the tutor
-            WHEN the tutor sends a field that cannot be empty as null
-            THEN the API answers 400"""
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}", json={field: None}, headers=tutor
             )
 
             assert response.status_code == 400
 
+        # GIVEN a homework of another tutor
+        # WHEN it is updated
+        # THEN the API answers 404
         async def test_answers_404_for_another_tutors_homework(self, client, homework, other_tutor):
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor
@@ -169,12 +196,18 @@ class TestHomework:
             assert response.status_code == 404
 
     class TestDelete:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor deletes it
+        # THEN the API answers 204, and the list is empty
         async def test_deletes_the_homework(self, client, tutor, homework):
             response = await client.delete(f"/api/homeworks/{homework['id']}", headers=tutor)
 
             assert response.status_code == 204
             assert await titles(client, tutor) == []
 
+        # GIVEN a homework of another tutor
+        # WHEN it is deleted
+        # THEN the API answers 404, and the homework stays
         async def test_answers_404_for_another_tutors_homework(
             self, client, tutor, homework, other_tutor
         ):
@@ -224,6 +257,9 @@ class TestHomeworkAttachments:
         return await material_of(client, tutor)
 
     class TestUpload:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor reserves an upload for it
+        # THEN the API returns a signed link for the homework, and nothing is attached yet
         async def test_reserves_an_upload_without_storing_anything(self, client, homework, tutor):
             upload = await reserve_worksheet(client, homework, tutor)
 
@@ -232,6 +268,9 @@ class TestHomeworkAttachments:
             assert upload["requiredHeaders"]["Content-Type"] == "application/pdf"
             assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
 
+        # GIVEN a file that the tutor has uploaded for a homework
+        # WHEN the tutor attaches it
+        # THEN the API returns its name, type and size, and the homework has this attachment
         async def test_attaches_the_file_once_it_is_uploaded(
             self, client, homework, tutor, file_storage
         ):
@@ -250,6 +289,9 @@ class TestHomeworkAttachments:
                 for item in (await client.get(attachments_url(homework), headers=tutor)).json()
             ] == [attachment["id"]]
 
+        # GIVEN a reserved key without an uploaded file
+        # WHEN the tutor attaches it
+        # THEN the API answers 409, and the homework has no attachments
         async def test_waits_for_the_upload_to_finish(self, client, homework, tutor):
             upload = await reserve_worksheet(client, homework, tutor)
 
@@ -262,6 +304,9 @@ class TestHomeworkAttachments:
             assert response.status_code == 409
             assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
 
+        # GIVEN a file uploaded for one homework
+        # WHEN the tutor attaches it to another homework
+        # THEN the API answers 400
         async def test_refuses_a_key_of_another_homework(
             self, client, homework, tutor, file_storage
         ):
@@ -277,6 +322,9 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 400
 
+        # GIVEN a file that is already attached to the homework
+        # WHEN the tutor attaches the same upload again
+        # THEN the API answers 409
         async def test_attaches_one_upload_once(self, client, homework, tutor, file_storage):
             upload = await reserve_worksheet(client, homework, tutor)
             file_storage.finish_upload(upload["key"])
@@ -288,6 +336,9 @@ class TestHomeworkAttachments:
             assert (first.status_code, again.status_code) == (201, 409)
 
     class TestAttach:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor attaches a link
+        # THEN the API returns the address and the name without any details of a file
         async def test_attaches_a_link_right_away(self, client, homework, tutor):
             response = await client.post(
                 attachments_url(homework), json=READING_LINK, headers=tutor
@@ -299,6 +350,9 @@ class TestHomeworkAttachments:
             assert body["url"] == "https://example.com/reading"
             assert body["name"] == "Reading"
 
+        # GIVEN an attachment with a wrong address, without a needed field or of an unknown kind
+        # WHEN the tutor attaches it
+        # THEN the API answers 400
         @pytest.mark.parametrize(
             "payload",
             [
@@ -315,6 +369,9 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 400
 
+        # GIVEN a homework and a material of the tutor
+        # WHEN the tutor attaches the material twice
+        # THEN the first answer has the material as an item of the library, and the second is 409
         async def test_attaches_a_library_material_once(self, client, homework, material, tutor):
             first = await client.post(
                 attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
@@ -329,6 +386,9 @@ class TestHomeworkAttachments:
             assert again.status_code == 409
 
     class TestList:
+        # GIVEN a link, a material and a file attached one after another
+        # WHEN the tutor opens the attachments
+        # THEN they are returned in the order they were attached, with their source
         async def test_merges_uploads_and_library_items_in_attach_order(
             self, client, homework, material, tutor, file_storage
         ):
@@ -348,6 +408,9 @@ class TestHomeworkAttachments:
             ]
 
     class TestDownload:
+        # GIVEN a homework with an uploaded file
+        # WHEN the tutor downloads it
+        # THEN the API returns a signed link
         async def test_signs_a_one_off_file(self, client, homework, tutor, file_storage):
             attachment = await attach_file(client, homework, tutor, file_storage)
 
@@ -358,6 +421,9 @@ class TestHomeworkAttachments:
             assert response.status_code == 200
             assert response.json()["url"].startswith("https://storage.test/")
 
+        # GIVEN a homework with an attached material
+        # WHEN the tutor downloads it
+        # THEN the API answers 200
         async def test_signs_a_library_material(self, client, homework, material, tutor):
             await client.post(
                 attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
@@ -369,6 +435,9 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 200
 
+        # GIVEN a homework with an attached link
+        # WHEN the tutor downloads it
+        # THEN the API answers 400
         async def test_has_nothing_to_download_for_a_link(self, client, homework, tutor):
             link = (
                 await client.post(attachments_url(homework), json=READING_LINK, headers=tutor)
@@ -381,6 +450,9 @@ class TestHomeworkAttachments:
             assert response.status_code == 400
 
     class TestDetach:
+        # GIVEN a homework with an uploaded file
+        # WHEN the tutor detaches it
+        # THEN the attachment is gone, and its file is deleted
         async def test_removes_a_one_off_file_and_its_object(
             self, client, homework, tutor, file_storage
         ):
@@ -394,6 +466,9 @@ class TestHomeworkAttachments:
             assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
             assert file_storage.deleted == list(file_storage.reserved)
 
+        # GIVEN a homework with an attached material
+        # WHEN the tutor detaches it
+        # THEN the attachment is gone, and the material and its file stay in the library
         async def test_unlinks_a_library_material_and_keeps_it(
             self, client, homework, material, tutor, file_storage
         ):
@@ -410,6 +485,9 @@ class TestHomeworkAttachments:
             ).status_code == 200
             assert file_storage.deleted == []
 
+        # GIVEN a homework with an attached material
+        # WHEN the tutor detaches it twice
+        # THEN the API answers 204 both times
         async def test_is_idempotent(self, client, homework, material, tutor):
             await client.post(
                 attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
@@ -421,6 +499,9 @@ class TestHomeworkAttachments:
             assert (first.status_code, second.status_code) == (204, 204)
 
     class TestDeleteHomework:
+        # GIVEN a homework with a file, a material and an upload that was never attached
+        # WHEN the tutor deletes the homework
+        # THEN all files in its folder are deleted, and the material stays
         async def test_removes_the_attachments_and_their_objects(
             self, client, homework, material, tutor, file_storage
         ):
@@ -442,6 +523,9 @@ class TestHomeworkAttachments:
             ).status_code == 200
 
     class TestScoping:
+        # GIVEN a homework of another tutor
+        # WHEN its attachments are opened, added and reserved
+        # THEN the API answers 404 each time
         async def test_another_tutor_cannot_see_the_homework(self, client, homework, other_tutor):
             requests = [
                 client.get(attachments_url(homework), headers=other_tutor),
@@ -455,6 +539,9 @@ class TestHomeworkAttachments:
             for request in requests:
                 assert (await request).status_code == 404
 
+        # GIVEN a homework of another tutor with a file
+        # WHEN the file is downloaded and detached
+        # THEN the API answers 404 both times, and the file stays
         async def test_another_tutor_cannot_detach_or_download(
             self, client, homework, tutor, other_tutor, file_storage
         ):
@@ -471,6 +558,9 @@ class TestHomeworkAttachments:
             assert file_storage.deleted == []
             assert len((await client.get(attachments_url(homework), headers=tutor)).json()) == 1
 
+        # GIVEN a material of another tutor
+        # WHEN the tutor attaches it to the own homework
+        # THEN the API answers 404
         async def test_cannot_attach_another_tutors_material(
             self, client, homework, tutor, other_tutor
         ):
@@ -482,6 +572,9 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 404
 
+        # GIVEN a material of another tutor that is not attached
+        # WHEN the tutor downloads it through the own homework
+        # THEN the API answers 404
         async def test_cannot_download_another_tutors_material_by_its_id(
             self, client, homework, tutor, other_tutor
         ):
@@ -493,6 +586,9 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 404
 
+        # GIVEN a homework with a file and a student who does not attend its class
+        # WHEN the student opens the attachments and downloads the file
+        # THEN the API answers 404 both times
         async def test_a_student_outside_the_workspace_cannot_see_the_attachments(
             self, client, homework, tutor, student, file_storage
         ):
@@ -505,6 +601,9 @@ class TestHomeworkAttachments:
 
             assert (listing.status_code, download.status_code) == (404, 404)
 
+        # GIVEN a student who attends the class of the homework
+        # WHEN the student attaches a link and reserves an upload
+        # THEN the API answers 403 both times
         async def test_students_cannot_change_the_attachments(
             self, client, homework, tutor, student
         ):
@@ -522,6 +621,9 @@ class TestHomeworkAttachments:
             ).status_code == 403
 
     class TestStudentReading:
+        # GIVEN a homework with a file, a link and a material
+        # WHEN a student of the class opens the attachments
+        # THEN the student gets the same list as the tutor
         async def test_a_member_lists_the_same_attachments_as_the_tutor(
             self, client, homework, material, tutor, student, file_storage
         ):
@@ -541,6 +643,9 @@ class TestHomeworkAttachments:
             )
             assert [item["source"] for item in listing.json()] == ["UPLOAD", "UPLOAD", "LIBRARY"]
 
+        # GIVEN a homework with a file and a material
+        # WHEN a student of the class downloads both
+        # THEN the API returns a signed link for each of them
         async def test_a_member_downloads_a_file_and_a_library_material(
             self, client, homework, material, tutor, student, file_storage
         ):
@@ -560,6 +665,9 @@ class TestHomeworkAttachments:
             assert (upload.status_code, library.status_code) == (200, 200)
             assert upload.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
 
+        # GIVEN a student who attends another class of the same tutor
+        # WHEN the student opens the attachments and downloads the file
+        # THEN the API answers 404 both times
         async def test_a_member_of_another_workspace_of_the_tutor_cannot_see_them(
             self, client, homework, tutor, student, file_storage
         ):
@@ -623,6 +731,9 @@ class TestHomeworkSubmission:
         return homework_id
 
     class TestAttachments:
+        # GIVEN a student with a homework
+        # WHEN the student reserves an upload, uploads the file and attaches it
+        # THEN the key is in the folder of the submission, and only the last step adds the file
         async def test_a_file_is_reserved_under_the_submission_and_attached_once_uploaded(
             self, client, homework, student, file_storage
         ):
@@ -648,6 +759,9 @@ class TestHomeworkSubmission:
             assert submission["status"] == "DRAFT"
             assert submission["attachments"] == [attachment]
 
+        # GIVEN a reserved key without an uploaded file
+        # WHEN the student attaches it
+        # THEN the API answers 409, and the submission has no attachments
         async def test_a_file_that_is_not_uploaded_leaves_no_attachment(
             self, client, homework, student
         ):
@@ -664,11 +778,17 @@ class TestHomeworkSubmission:
                 "attachments"
             ] == []
 
+        # GIVEN a student with a homework
+        # WHEN the student attaches a link
+        # THEN the API returns its address
         async def test_a_link_needs_no_upload(self, client, homework, student):
             attachment = await add(client, homework, student, ANSWER_LINK)
 
             assert attachment["url"] == ANSWER_LINK["url"]
 
+        # GIVEN a student with a homework
+        # WHEN the student attaches a file and a link
+        # THEN both are in the same submission
         async def test_files_and_links_share_one_submission(
             self, client, homework, student, file_storage
         ):
@@ -678,6 +798,9 @@ class TestHomeworkSubmission:
             submission = (await client.get(own_url(homework), headers=student)).json()
             assert [item["kind"] for item in submission["attachments"]] == ["FILE", "LINK"]
 
+        # GIVEN a student who has not started the homework
+        # WHEN the student sends three attachments at the same time
+        # THEN all three are accepted and are in the same submission
         async def test_parallel_first_attachments_open_one_submission(
             self, client, homework, student
         ):
@@ -694,6 +817,9 @@ class TestHomeworkSubmission:
             submission = (await client.get(own_url(homework), headers=student)).json()
             assert len(submission["attachments"]) == 3
 
+        # GIVEN a student with a homework
+        # WHEN the student attaches a link that is not a web address
+        # THEN the API answers 400
         async def test_rejects_a_link_that_is_not_a_web_address(self, client, homework, student):
             response = await client.post(
                 own_url(homework, "/attachments"),
@@ -703,6 +829,9 @@ class TestHomeworkSubmission:
 
             assert response.status_code == 400
 
+        # GIVEN a submission with a file
+        # WHEN the student removes the file
+        # THEN the attachment is gone, and its file is deleted
         async def test_removes_a_file_and_its_object(self, client, homework, student, file_storage):
             attachment = await upload(client, homework, student, file_storage)
 
@@ -716,6 +845,9 @@ class TestHomeworkSubmission:
                 "attachments"
             ] == []
 
+        # GIVEN a submission with a file
+        # WHEN the student downloads the file
+        # THEN the API returns a signed link
         async def test_signs_the_students_own_file(self, client, homework, student, file_storage):
             attachment = await upload(client, homework, student, file_storage)
 
@@ -726,6 +858,9 @@ class TestHomeworkSubmission:
             assert response.status_code == 200
             assert response.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
 
+        # GIVEN a student who has not started the homework
+        # WHEN the student opens the submission
+        # THEN the API answers 200 with an empty body
         async def test_nothing_is_there_before_the_first_action(self, client, homework, student):
             response = await client.get(own_url(homework), headers=student)
 
@@ -733,6 +868,9 @@ class TestHomeworkSubmission:
             assert response.json() is None
 
     class TestSubmit:
+        # GIVEN a homework that is due tomorrow
+        # WHEN the student hands in only an answer
+        # THEN the submission has the answer, the time and the status "on time"
         async def test_an_answer_alone_is_accepted_on_time(self, client, tutor, student):
             homework = await homework_of(client, tutor, due=datetime.now(UTC) + timedelta(days=1))
             await enrol(client, homework, tutor, student)
@@ -744,6 +882,9 @@ class TestHomeworkSubmission:
             assert (body["status"], body["answer"]) == ("SUBMITTED_ON_TIME", "x = 4")
             assert body["submittedAt"] is not None
 
+        # GIVEN a homework that was due an hour ago
+        # WHEN the student hands it in
+        # THEN the submission is accepted with the status "late"
         async def test_after_the_due_date_it_is_recorded_as_late(
             self, client, tutor, student, file_storage
         ):
@@ -756,17 +897,26 @@ class TestHomeworkSubmission:
             assert response.status_code == 200
             assert response.json()["status"] == "SUBMITTED_LATE"
 
+        # GIVEN a homework without a due date
+        # WHEN the student hands it in
+        # THEN the submission has the status "on time"
         async def test_without_a_due_date_it_is_on_time(self, client, homework, student):
             await add(client, homework, student, ANSWER_LINK)
 
             assert (await submit(client, homework, student)).json()["status"] == "SUBMITTED_ON_TIME"
 
+        # GIVEN a student who has not started the homework
+        # WHEN the student hands it in with a blank answer
+        # THEN the API answers 400, and no submission is created
         async def test_needs_an_answer_or_an_attachment(self, client, homework, student):
             response = await submit(client, homework, student, "   ")
 
             assert response.status_code == 400
             assert (await client.get(own_url(homework), headers=student)).json() is None
 
+        # GIVEN a homework that is already handed in
+        # WHEN the student attaches a link and hands it in with another answer
+        # THEN the submission has the new answer and the link
         async def test_stays_editable_and_a_resubmit_replaces_the_answer(
             self, client, homework, student
         ):
@@ -779,6 +929,9 @@ class TestHomeworkSubmission:
             assert body["answer"] == "second"
             assert [item["kind"] for item in body["attachments"]] == ["LINK"]
 
+        # GIVEN a homework that is already handed in
+        # WHEN the student attaches a link
+        # THEN the submission is a draft again and has no time of handing in
         async def test_a_change_after_submitting_takes_it_back_to_draft(
             self, client, homework, student
         ):
@@ -789,6 +942,9 @@ class TestHomeworkSubmission:
             body = (await client.get(own_url(homework), headers=student)).json()
             assert (body["status"], body["submittedAt"]) == ("DRAFT", None)
 
+        # GIVEN two students of one class
+        # WHEN each of them hands in the same homework
+        # THEN the answer of the first student stays
         async def test_a_classmate_cannot_submit_for_the_student(
             self, client, homework, tutor, student, other_student
         ):
@@ -800,6 +956,9 @@ class TestHomeworkSubmission:
             assert (await client.get(own_url(homework), headers=student)).json()["answer"] == "mine"
 
     class TestScoping:
+        # GIVEN a tutor with a homework
+        # WHEN the tutor opens, changes and hands in a submission as a student does
+        # THEN the API answers 403 each time
         async def test_tutors_are_refused(self, client, homework, tutor):
             assert (await client.get(own_url(homework), headers=tutor)).status_code == 403
             assert (
@@ -809,6 +968,9 @@ class TestHomeworkSubmission:
             ).status_code == 403
             assert (await submit(client, homework, tutor, "x")).status_code == 403
 
+        # GIVEN a student who does not attend the class of the homework
+        # WHEN the student reserves an upload and hands in an answer
+        # THEN the API answers 404 both times
         async def test_a_student_outside_the_workspace_can_neither_start_nor_submit(
             self, client, homework, other_student
         ):
@@ -819,6 +981,9 @@ class TestHomeworkSubmission:
 
             assert (started.status_code, submitted.status_code) == (404, 404)
 
+        # GIVEN a student who attends another class of the same tutor
+        # WHEN the student attaches a link to the homework
+        # THEN the API answers 404
         async def test_a_student_of_another_workspace_of_the_tutor_cannot_reach_it(
             self, client, tutor, student, other_student
         ):
@@ -832,6 +997,9 @@ class TestHomeworkSubmission:
 
             assert response.status_code == 404
 
+        # GIVEN two students of one class, and a file in the submission of the first
+        # WHEN the second student opens the submission, downloads the file and removes it
+        # THEN the student sees no submission, both other answers are 404, and the file stays
         async def test_classmates_never_see_each_others_submission(
             self, client, homework, tutor, student, other_student, file_storage
         ):
@@ -853,6 +1021,9 @@ class TestHomeworkSubmission:
             own = (await client.get(own_url(homework), headers=student)).json()
             assert [item["id"] for item in own["attachments"]] == [attachment_id]
 
+        # GIVEN two students of one class
+        # WHEN one attaches a file and the other a link
+        # THEN each has a separate submission with only the own attachment
         async def test_a_classmates_own_submission_stays_separate(
             self, client, homework, tutor, student, other_student, file_storage
         ):
@@ -868,6 +1039,9 @@ class TestHomeworkSubmission:
             assert [item["kind"] for item in theirs["attachments"]] == ["LINK"]
 
     class TestArchivedWorkspace:
+        # GIVEN a student with a draft in a class that was archived
+        # WHEN the student changes the draft, hands it in and opens it
+        # THEN each change is answered with 409, and the draft is still readable
         async def test_a_student_reads_but_no_longer_changes_their_submission(
             self, client, homework, tutor, student
         ):
@@ -894,6 +1068,9 @@ class TestHomeworkSubmission:
             assert (body["status"], len(body["attachments"])) == ("DRAFT", 1)
 
     class TestLeavingTheWorkspace:
+        # GIVEN a student who has handed in a homework
+        # WHEN the tutor removes the student from the class
+        # THEN the API answers 409, and the submission stays
         async def test_a_student_with_submitted_work_cannot_be_removed(
             self, client, homework, tutor, student
         ):
@@ -946,6 +1123,9 @@ class TestHomeworkReview:
         return homework_id
 
     class TestList:
+        # GIVEN two students of a class, one of whom has handed in the homework
+        # WHEN the tutor opens the submissions
+        # THEN both students are listed, and only the first has a submission
         async def test_lists_every_member_with_their_submission_or_none(
             self, client, homework, tutor, student
         ):
@@ -960,6 +1140,9 @@ class TestHomeworkReview:
             assert by_email["john@lumen.io"]["status"] == "SUBMITTED_ON_TIME"
             assert by_email["john@lumen.io"]["grade"] is None
 
+        # GIVEN a student with a draft
+        # WHEN the tutor opens the submissions
+        # THEN the student is listed without a submission
         async def test_a_draft_counts_as_not_submitted(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
 
@@ -967,6 +1150,9 @@ class TestHomeworkReview:
 
             assert [item["submission"] for item in entries] == [None, None]
 
+        # GIVEN a submission that is already graded
+        # WHEN the tutor opens the submissions
+        # THEN it is listed as reviewed with its grade
         async def test_shows_the_current_grade(self, client, homework, tutor, student):
             submitted = await hand_in(client, homework, student)
             await grade(client, homework, submitted["id"], tutor, {"grade": 7})
@@ -976,11 +1162,17 @@ class TestHomeworkReview:
             graded = next(item["submission"] for item in entries if item["submission"])
             assert (graded["status"], graded["grade"]) == ("REVIEWED", 7)
 
+        # GIVEN a homework of another tutor
+        # WHEN its submissions are opened
+        # THEN the API answers 404
         async def test_hides_another_tutors_homework(self, client, homework, other_tutor):
             response = await client.get(review_url(homework), headers=other_tutor)
 
             assert response.status_code == 404
 
+        # GIVEN a student who has handed in a homework
+        # WHEN the student opens the list of the tutor and grades the submission
+        # THEN the API answers 403 both times
         async def test_rejects_a_student_caller(self, client, homework, student):
             submitted = await hand_in(client, homework, student)
 
@@ -990,6 +1182,9 @@ class TestHomeworkReview:
             assert (listed.status_code, graded.status_code) == (403, 403)
 
     class TestOpen:
+        # GIVEN a submission with an answer and a link
+        # WHEN the tutor opens it
+        # THEN the API returns the answer and the link
         async def test_shows_the_answer_and_attachments(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
             submitted = await hand_in(client, homework, student, "My essay")
@@ -1000,6 +1195,9 @@ class TestHomeworkReview:
             assert response.json()["answer"] == "My essay"
             assert [item["url"] for item in response.json()["attachments"]] == [ANSWER_LINK["url"]]
 
+        # GIVEN a student with a draft
+        # WHEN the tutor opens it by its id
+        # THEN the API answers 404
         async def test_hides_a_draft(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
             draft = (await client.get(own_url(homework), headers=student)).json()
@@ -1008,6 +1206,9 @@ class TestHomeworkReview:
 
             assert response.status_code == 404
 
+        # GIVEN a submission with a file
+        # WHEN the tutor downloads the file
+        # THEN the API returns a signed link
         async def test_signs_a_submitted_file(self, client, homework, tutor, student, file_storage):
             reserved = await client.post(
                 own_url(homework, "/attachments/uploads"),
@@ -1037,6 +1238,9 @@ class TestHomeworkReview:
             assert response.status_code == 200
             assert response.json()["url"]
 
+        # GIVEN a submission to a homework of another tutor
+        # WHEN it is opened
+        # THEN the API answers 404
         async def test_hides_a_submission_from_another_tutor(
             self, client, homework, other_tutor, student
         ):
@@ -1049,6 +1253,9 @@ class TestHomeworkReview:
             assert response.status_code == 404
 
     class TestGrade:
+        # GIVEN a submission that is handed in
+        # WHEN the tutor grades it with a comment
+        # THEN the submission is reviewed, and the student sees the grade and the comment
         async def test_the_student_sees_the_grade_and_feedback(
             self, client, homework, tutor, student
         ):
@@ -1064,6 +1271,9 @@ class TestHomeworkReview:
             assert (own["grade"], own["feedback"]) == (9, "Neat work")
             assert own["feedbackAt"] is not None
 
+        # GIVEN a submission that is already graded
+        # WHEN the tutor sends another grade and another comment
+        # THEN the student sees only the new ones
         async def test_a_revised_grade_replaces_the_old_one(self, client, homework, tutor, student):
             submitted = await hand_in(client, homework, student)
             await grade(
@@ -1077,6 +1287,9 @@ class TestHomeworkReview:
             own = (await client.get(own_url(homework), headers=student)).json()
             assert (own["grade"], own["feedback"]) == (8, "Better")
 
+        # GIVEN a submission that is already graded
+        # WHEN the student hands it in again
+        # THEN the API answers 409
         async def test_a_graded_submission_is_closed_to_the_student(
             self, client, homework, tutor, student
         ):
@@ -1089,6 +1302,9 @@ class TestHomeworkReview:
 
             assert response.status_code == 409
 
+        # GIVEN a submission that is handed in
+        # WHEN the tutor sends a grade below and above the scale
+        # THEN the API answers 400 both times
         async def test_rejects_a_grade_off_the_scale(self, client, homework, tutor, student):
             submitted = await hand_in(client, homework, student)
 
@@ -1101,6 +1317,9 @@ class TestHomeworkReview:
 
             assert codes == [400, 400]
 
+        # GIVEN a student with a draft
+        # WHEN the tutor grades it
+        # THEN the API answers 404
         async def test_cannot_grade_a_draft(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
             draft = (await client.get(own_url(homework), headers=student)).json()
@@ -1109,6 +1328,9 @@ class TestHomeworkReview:
 
             assert response.status_code == 404
 
+        # GIVEN a submission to a homework of another tutor
+        # WHEN it is graded
+        # THEN the API answers 404
         async def test_only_the_homeworks_tutor_can_grade(
             self, client, homework, other_tutor, student
         ):
@@ -1131,13 +1353,13 @@ class TestSubmissionLock:
         await upload(client, homework, student, file_storage)
         return await hand_in(client, homework, student)
 
+    # GIVEN a submission locked by a change that is not committed yet
+    # WHEN the student or the tutor opens it
+    # THEN the API answers without waiting for the lock
     @pytest.mark.parametrize("reader", ["student", "tutor"])
     async def test_opening_a_submission_does_not_wait_for_a_change_in_flight(
         self, client, homework, submitted, request, reader
     ):
-        """GIVEN a submission locked by a change that is not committed yet
-        WHEN the student or the tutor opens it
-        THEN the API answers without waiting for the lock"""
         own = reader == "student"
         url = own_url(homework) if own else review_url(homework, f"/{submitted['id']}")
 
@@ -1149,12 +1371,12 @@ class TestSubmissionLock:
         assert response.status_code == 200
         assert response.json()["id"] == submitted["id"]
 
+    # GIVEN a file uploaded for a submission
+    # WHEN it is attached and the storage is asked about it
+    # THEN another session can lock the submission at that moment
     async def test_storage_is_asked_about_a_file_while_the_submission_is_free(
         self, client, homework, student, file_storage, interrupt
     ):
-        """GIVEN a file uploaded for a submission
-        WHEN it is attached and the storage is asked about it
-        THEN another session can lock the submission at that moment"""
         key = (await reserve_answer(client, homework, student))["key"]
         file_storage.finish_upload(key)
         locked = []
@@ -1172,12 +1394,12 @@ class TestSubmissionLock:
 
         assert len(locked) == 1
 
+    # GIVEN a student attaching one more file to a submitted homework
+    # WHEN the tutor grades the submission while the storage is asked about the file
+    # THEN the file is refused and the grade stays
     async def test_a_submission_graded_while_storage_is_asked_takes_no_file(
         self, client, homework, submitted, student, tutor, file_storage, interrupt
     ):
-        """GIVEN a student attaching one more file to a submitted homework
-        WHEN the tutor grades the submission while the storage is asked about the file
-        THEN the file is refused and the grade stays"""
         key = (await reserve_answer(client, homework, student))["key"]
         file_storage.finish_upload(key)
         interrupt(
@@ -1196,13 +1418,13 @@ class TestSubmissionLock:
         assert response.status_code == 409
         assert (own["status"], own["grade"], len(own["attachments"])) == ("REVIEWED", 9, 1)
 
+    # GIVEN a tutor grading a submission, not committed yet
+    # WHEN the student changes that submission
+    # THEN the change is refused and the grade stays
     @pytest.mark.parametrize("change", ["attach", "detach", "submit", "reserve"])
     async def test_a_change_of_the_student_waits_for_the_grade_and_is_refused(
         self, client, homework, submitted, student, tutor, overlap, change
     ):
-        """GIVEN a tutor grading a submission, not committed yet
-        WHEN the student changes that submission
-        THEN the change is refused and the grade stays"""
         file_id = submitted["attachments"][0]["id"]
         method, tail, body = {
             "attach": ("POST", "/attachments", ANSWER_LINK),
@@ -1221,12 +1443,12 @@ class TestSubmissionLock:
         assert (own["status"], own["answer"], own["grade"]) == ("REVIEWED", "x = 4", 9)
         assert len(own["attachments"]) == 1
 
+    # GIVEN a student whose new link takes the submission back to a draft, not committed yet
+    # WHEN the tutor grades that submission
+    # THEN there is nothing to grade and the draft stays
     async def test_a_grade_waits_for_the_change_of_the_student_and_finds_a_draft(
         self, client, homework, submitted, student, tutor, overlap
     ):
-        """GIVEN a student whose new link takes the submission back to a draft, not committed yet
-        WHEN the tutor grades that submission
-        THEN there is nothing to grade and the draft stays"""
         attached, graded = await overlap(
             lambda: client.post(
                 own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student
@@ -1290,6 +1512,9 @@ class TestForeignIds:
         await enrol(client, homework_id, tutor, student)
         return homework_id
 
+    # GIVEN a homework with a submission that belongs to another tutor
+    # WHEN every route of a tutor is called with its id and with an unknown one
+    # THEN the answers are the same 404, and nothing changes
     async def test_another_tutor_reads_the_homework_exactly_like_a_missing_one(
         self, client, homework, tutor, student, other_tutor
     ):
@@ -1313,6 +1538,9 @@ class TestForeignIds:
         own = (await client.get(own_url(homework), headers=student)).json()
         assert (own["status"], own["grade"]) == ("SUBMITTED_ON_TIME", None)
 
+    # GIVEN a homework of a class that the student does not attend
+    # WHEN every route of a student is called with its id and with an unknown one
+    # THEN the answers are the same 404
     async def test_a_student_outside_the_workspace_reads_the_homework_like_a_missing_one(
         self, client, homework, tutor, student, other_student
     ):
@@ -1328,6 +1556,9 @@ class TestForeignIds:
         assert answered[0] == answered[1]
         assert set(answered[0].values()) == {(404, "Homework not found: <id>")}
 
+    # GIVEN a student who was removed from the class of the homework
+    # WHEN the student calls every route of a student
+    # THEN each answer is the same 404
     async def test_a_student_who_left_the_workspace_no_longer_reaches_its_homework(
         self, client, homework, tutor, student
     ):
@@ -1342,6 +1573,9 @@ class TestForeignIds:
         assert removed.status_code == 204
         assert set(answered.values()) == {(404, "Homework not found: <id>")}
 
+    # GIVEN a student whom the tutor has archived
+    # WHEN the student calls every route of a student
+    # THEN each answer is the same 404
     async def test_a_student_archived_by_the_tutor_no_longer_reaches_the_homework(
         self, client, homework, tutor, student
     ):
@@ -1353,6 +1587,9 @@ class TestForeignIds:
         assert archived.status_code == 204
         assert set(answered.values()) == {(404, "Homework not found: <id>")}
 
+    # GIVEN a class that the user has no access to
+    # WHEN homework is created in it or listed by its id and by an unknown one
+    # THEN the answers are the same 404 for a tutor and for a student
     async def test_a_foreign_workspace_reads_like_a_missing_one_when_creating_or_listing(
         self, client, homework, tutor, student, other_tutor, other_student
     ):
@@ -1371,6 +1608,9 @@ class TestForeignIds:
             assert set(as_tutor.values()) == {(404, "Workspace not found: <id>")}
             assert set(as_student.values()) == {(404, "Workspace not found: <id>")}
 
+    # GIVEN a link attached to another homework of the same tutor
+    # WHEN it is downloaded and detached through this homework, and so is an unknown id
+    # THEN the answers are the same, and the link stays where it is
     async def test_an_attachment_of_another_homework_reads_like_a_missing_one(
         self, client, homework, tutor
     ):
@@ -1389,6 +1629,9 @@ class TestForeignIds:
         kept = (await client.get(attachments_url(elsewhere), headers=tutor)).json()
         assert [item["id"] for item in kept] == [link_id]
 
+    # GIVEN a submission to another homework of the same tutor
+    # WHEN it and its attachment are requested through this homework, and so are unknown ids
+    # THEN the answers are the same 404 for the tutor and for the student
     async def test_a_submission_to_another_homework_reads_like_a_missing_one(
         self, client, homework, tutor, student
     ):
