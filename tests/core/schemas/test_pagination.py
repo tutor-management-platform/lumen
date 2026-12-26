@@ -5,6 +5,9 @@ from lumen.shared.pagination import PageRequest
 
 
 class TestPageResponse:
+    # GIVEN a page of 20 out of 41 elements
+    # WHEN its response is serialised
+    # THEN it has the content, the page and the totals in camel case
     def test_serialises_totals_as_camel_case(self):
         response = PageResponse.of(["a"], PageRequest(page=2, size=20), total_elements=41)
 
@@ -16,6 +19,9 @@ class TestPageResponse:
             "totalPages": 3,
         }
 
+    # GIVEN a page size of 20 and different totals
+    # WHEN the response is built
+    # THEN the number of pages is rounded up, and it is zero for an empty list
     @pytest.mark.parametrize(
         ("total", "expected_pages"),
         [(0, 0), (1, 1), (20, 1), (21, 2)],

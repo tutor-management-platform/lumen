@@ -26,6 +26,9 @@ def small(s3, settings) -> S3FileStorage:
 
 
 class TestFailures:
+    # GIVEN an S3 client that answers in one of the ways that mean a missing object
+    # WHEN the object is looked up
+    # THEN it is reported as not found
     @pytest.mark.parametrize(
         "error",
         [client_error("NoSuchKey", 404), client_error("404", 404), client_error("", 404)],
@@ -37,6 +40,9 @@ class TestFailures:
         with pytest.raises(ResourceNotFoundError):
             await storage.get_object_info(KEY)
 
+    # GIVEN an S3 client that refuses, cannot connect or times out
+    # WHEN an object is deleted
+    # THEN the storage is reported as unavailable
     @pytest.mark.parametrize(
         "error",
         [
@@ -52,6 +58,9 @@ class TestFailures:
         with pytest.raises(StorageUnavailableError):
             await storage.delete_object(KEY)
 
+    # GIVEN an object that does not exist
+    # WHEN a download link is requested
+    # THEN it is reported as not found, and no link is signed
     async def test_checks_the_object_exists_before_signing_a_download(self, storage, s3):
         s3.head_object.side_effect = client_error("NoSuchKey", 404)
 
@@ -62,12 +71,18 @@ class TestFailures:
 
 
 class TestLimits:
+    # GIVEN a storage with a limit of 10 bytes
+    # WHEN an object of 11 bytes is stored
+    # THEN the size is refused, and nothing is sent to S3
     async def test_refuses_an_object_over_the_size_limit(self, small, s3):
         with pytest.raises(InvalidInputError, match="size"):
             await small.put_object("materials", "a.pdf", "application/pdf", b"x" * 11)
 
         s3.put_object.assert_not_awaited()
 
+    # GIVEN a storage with a limit of 10 bytes
+    # WHEN an upload link is requested for a negative size or for 11 bytes
+    # THEN the size is refused, and no link is signed
     @pytest.mark.parametrize("size", [-1, 11], ids=["negative", "over-the-limit"])
     async def test_refuses_an_upload_outside_the_size_limit(self, small, s3, size):
         with pytest.raises(InvalidInputError, match="size"):
@@ -75,12 +90,18 @@ class TestLimits:
 
         s3.generate_presigned_url.assert_not_awaited()
 
+    # GIVEN a prefix that makes the key longer than 512 characters
+    # WHEN an object is stored under it
+    # THEN the key is refused, and nothing is sent to S3
     async def test_refuses_a_key_longer_than_the_column(self, storage, s3):
         with pytest.raises(InvalidInputError, match="512"):
             await storage.put_object("x" * 500, "a.pdf", "application/pdf", b"pdf")
 
         s3.put_object.assert_not_awaited()
 
+    # GIVEN a storage whose links live for at most 15 minutes
+    # WHEN a download link is requested with no lifetime, a shorter or a longer one
+    # THEN the link lives for the requested time, but never longer than the limit
     @pytest.mark.parametrize(
         ("requested", "seconds"),
         [(None, 900), (timedelta(minutes=5), 300), (timedelta(days=1), 900)],
@@ -91,6 +112,9 @@ class TestLimits:
 
         assert s3.generate_presigned_url.await_args.kwargs["ExpiresIn"] == seconds
 
+    # GIVEN a lifetime of zero or less
+    # WHEN a download link is requested with it
+    # THEN the lifetime is refused
     @pytest.mark.parametrize(
         "requested", [timedelta(), timedelta(seconds=-1)], ids=["zero", "negative"]
     )
@@ -100,6 +124,9 @@ class TestLimits:
 
 
 class TestOperations:
+    # GIVEN a file type and size
+    # WHEN an upload link is requested
+    # THEN the link is signed for exactly this type and size, and the client is told to send them
     async def test_signs_an_upload_for_the_exact_type_and_size(self, storage, s3, settings):
         upload = await storage.generate_presigned_upload_url(
             "materials", "a.pdf", "application/pdf", 3
@@ -115,6 +142,9 @@ class TestOperations:
         assert upload.url == "https://storage.test/signed"
         assert upload.required_headers == {"Content-Type": "application/pdf", "Content-Length": "3"}
 
+    # GIVEN a stored object and a file name
+    # WHEN an inline download link is requested
+    # THEN the link is signed for this object, and the browser shows it under this name
     async def test_signs_a_download_under_the_given_name(self, storage, s3, settings):
         url = await storage.generate_presigned_download_url(KEY, "notes.pdf", inline=True)
 
@@ -125,6 +155,9 @@ class TestOperations:
         assert params["ResponseContentDisposition"].startswith("inline")
         assert "notes.pdf" in params["ResponseContentDisposition"]
 
+    # GIVEN the content of a file
+    # WHEN it is stored
+    # THEN it is sent to the bucket with its type under a new key, and the key is returned
     async def test_stores_an_object_under_a_fresh_key(self, storage, s3, settings):
         key = await storage.put_object("materials", "a.pdf", "application/pdf", b"pdf")
 
@@ -133,6 +166,9 @@ class TestOperations:
         )
         assert key.startswith("materials/")
 
+    # GIVEN a stored object without a content type
+    # WHEN its details are read
+    # THEN the size is returned with the general binary type
     async def test_reads_the_size_and_type_of_an_object(self, storage, s3):
         s3.head_object.return_value = {"ContentLength": 7}
 
@@ -144,6 +180,9 @@ class TestOperations:
             "application/octet-stream",
         )
 
+    # GIVEN a list of objects that S3 returns in several pages, one of them empty
+    # WHEN the keys under a prefix are listed
+    # THEN the keys of all pages are returned
     async def test_lists_the_keys_of_every_page_under_the_prefix(self, storage, s3, settings):
         async def pages(**_):
             yield {"Contents": [{"Key": "materials/a.pdf"}, {"Size": 1}]}

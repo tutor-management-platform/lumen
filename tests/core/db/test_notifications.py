@@ -53,12 +53,18 @@ async def notify(url: sa.URL) -> None:
 
 
 class TestListening:
+    # GIVEN a channel without notifications and a long interval
+    # WHEN listening starts
+    # THEN the handler runs once at the start
     async def test_handles_once_on_start(self, url):
         handler = Handler()
 
         async with listening(url, CHANNEL, handler, LONG):
             await handler.wait_for(1)
 
+    # GIVEN a listener that has handled its start and has a long interval
+    # WHEN a notification comes to the channel
+    # THEN the handler runs again
     async def test_wakes_up_on_a_notification(self, url):
         handler = Handler()
 
@@ -67,12 +73,18 @@ class TestListening:
             await notify(url)
             await handler.wait_for(2)
 
+    # GIVEN a channel without notifications and a short interval
+    # WHEN listening goes on
+    # THEN the handler runs again after each interval
     async def test_wakes_up_without_a_notification_after_the_interval(self, url):
         handler = Handler()
 
         async with listening(url, CHANNEL, handler, SHORT):
             await handler.wait_for(3)
 
+    # GIVEN a handler that fails on its first call
+    # WHEN a notification comes after the failure
+    # THEN the failure is logged, and the handler runs again
     async def test_keeps_listening_after_a_failed_handler(self, url, caplog):
         handler = Handler(failures=1)
 

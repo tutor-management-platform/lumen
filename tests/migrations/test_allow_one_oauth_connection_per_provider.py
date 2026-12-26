@@ -41,10 +41,10 @@ async def stored_accounts(session) -> list[str]:
     )
 
 
+# GIVEN one user with two Google and two Zoom accounts and another with two Google accounts
+# WHEN the migration runs
+# THEN it fails, reports two users without any account data and keeps all six connections
 async def test_stops_when_users_have_several_connections_of_one_provider(session, alembic):
-    """GIVEN one user with two Google and two Zoom accounts and another with two Google accounts
-    WHEN the migration runs
-    THEN it fails, reports two users without any account data and keeps all six connections"""
     ada = await create_tutor(session, "ada@lumen.io")
     eve = await create_tutor(session, "eve@lumen.io")
     alembic("downgrade", PREVIOUS_REVISION)
@@ -72,10 +72,10 @@ async def test_stops_when_users_have_several_connections_of_one_provider(session
     assert await stored_accounts(session) == [f"account-{number}" for number in range(1, 7)]
 
 
+# GIVEN a user with Google and Zoom and another user with Google
+# WHEN the migration runs
+# THEN all three connections stay and a second Google account of the first user is refused
 async def test_keeps_one_connection_per_provider_and_refuses_the_next(session, alembic):
-    """GIVEN a user with Google and Zoom and another user with Google
-    WHEN the migration runs
-    THEN all three connections stay and a second Google account of the first user is refused"""
     ada = await create_tutor(session, "ada@lumen.io")
     eve = await create_tutor(session, "eve@lumen.io")
     alembic("downgrade", PREVIOUS_REVISION)
@@ -90,10 +90,10 @@ async def test_keeps_one_connection_per_provider_and_refuses_the_next(session, a
         await connect(session, ada, "GOOGLE", "account-4")
 
 
+# GIVEN a database migrated to the newest revision
+# WHEN the unique constraints of the connection table are read
+# THEN their names and columns are the ones of the model
 async def test_creates_the_unique_constraints_the_model_declares(session):
-    """GIVEN a database migrated to the newest revision
-    WHEN the unique constraints of the connection table are read
-    THEN their names and columns are the ones of the model"""
     connection = await session.connection()
 
     stored = await connection.run_sync(

@@ -30,6 +30,9 @@ def client_for(settings) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
+# GIVEN a route that allows two requests a minute
+# WHEN it is requested more than twice
+# THEN the API answers 429 in the usual error body and says when to try again
 async def test_throttles_with_retry_after_in_the_error_shape(settings):
     async with client_for(settings) as client:
         statuses = [(await client.get("/limited")).status_code for _ in range(3)]
@@ -42,6 +45,9 @@ async def test_throttles_with_retry_after_in_the_error_shape(settings):
     assert 0 < int(retry_after) <= 60
 
 
+# GIVEN a route that allows one request a minute for each caller
+# WHEN one caller requests it twice and another caller once
+# THEN only the second request of the first caller is refused
 async def test_counts_each_key_separately(settings):
     async with client_for(settings) as client:
         ann = [

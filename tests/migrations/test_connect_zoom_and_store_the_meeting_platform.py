@@ -16,6 +16,9 @@ async def create_tutor(session) -> User:
     return tutor
 
 
+# GIVEN a lesson with a Google Meet space and a lesson with a link typed by hand
+# WHEN the migration runs
+# THEN the first lesson has the Google Meet platform and its space, and the second has neither
 async def test_marks_every_stored_meet_space_as_google_meet(session, alembic):
     tutor = await create_tutor(session)
     alembic("downgrade", PREVIOUS_REVISION)
@@ -47,6 +50,9 @@ async def test_marks_every_stored_meet_space_as_google_meet(session, alembic):
     assert [tuple(row) for row in rows] == [("GOOGLE_MEET", "spaces/jQCFfuBOdN5z"), (None, None)]
 
 
+# GIVEN a lesson with a Zoom meeting and a Zoom connection
+# WHEN the migration is rolled back
+# THEN the lesson has no Meet space, and the Zoom connection is removed
 async def test_drops_zoom_data_on_the_way_down(session, alembic):
     tutor = await create_tutor(session)
     await session.execute(

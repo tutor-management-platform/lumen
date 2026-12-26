@@ -28,6 +28,9 @@ MESSAGE = EmailMessage(
 )
 
 
+# GIVEN a sender address in the settings
+# WHEN a message is sent
+# THEN SES gets the message with this sender
 async def test_sends_the_message_from_the_configured_sender(settings):
     client = FakeSesClient()
 
@@ -44,6 +47,9 @@ async def test_sends_the_message_from_the_configured_sender(settings):
     ]
 
 
+# GIVEN an SES client that refuses the message
+# WHEN the message is sent
+# THEN the log has the domain of the recipient and the reason, but not the full address
 async def test_logs_the_recipient_domain_not_the_address(settings, caplog):
     sender = build_sender(settings, FakeSesClient(ExternalServiceError("MessageRejected")))
 

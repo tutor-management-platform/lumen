@@ -34,6 +34,9 @@ def google(stub: GoogleStub) -> GoogleClient:
 
 
 class TestDownloadPhoto:
+    # GIVEN a photo that Google returns
+    # WHEN it is downloaded by its URL
+    # THEN its bytes and content type are returned
     async def test_returns_the_bytes_and_their_content_type(self):
         stub = GoogleStub(
             httpx.Response(200, headers={"content-type": "image/png"}, content=b"png-bytes")
@@ -44,11 +47,17 @@ class TestDownloadPhoto:
         assert photo == (b"png-bytes", "image/png")
         assert str(stub.requests[0].url) == "https://lh3.googleusercontent.com/ada"
 
+    # GIVEN a photo that Google does not find
+    # WHEN it is downloaded
+    # THEN an external service error is raised
     async def test_raises_when_google_refuses(self):
         with pytest.raises(ExternalServiceError):
             await google(GoogleStub(httpx.Response(404))).download_photo("https://lh3.test/a")
 
 
+# GIVEN an access token of a user
+# WHEN a Meet space is created
+# THEN an empty space is posted with this token, and the created one is returned
 async def test_create_meet_space_posts_an_empty_space_as_the_user_and_returns_it():
     stub = GoogleStub()
 
@@ -63,6 +72,9 @@ async def test_create_meet_space_posts_an_empty_space_as_the_user_and_returns_it
 
 
 class TestCalendars:
+    # GIVEN an access token of a user
+    # WHEN a calendar is created with a name and a time zone
+    # THEN both are posted with this token, and the created calendar is returned
     async def test_insert_calendar_posts_it_with_its_time_zone_and_returns_it(self):
         stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
 
@@ -75,6 +87,9 @@ class TestCalendars:
         assert json.loads(request.content) == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
         assert calendar == {"id": CALENDAR_ID}
 
+    # GIVEN a calendar id that contains an @ sign
+    # WHEN the calendar is read
+    # THEN the id is escaped in the path, and the token is sent
     async def test_get_calendar_reads_the_escaped_calendar(self):
         stub = GoogleStub(httpx.Response(200, json={"id": CALENDAR_ID}))
 
@@ -87,6 +102,9 @@ class TestCalendars:
 
 
 class TestEvents:
+    # GIVEN a calendar id that contains an @ sign
+    # WHEN an event is inserted
+    # THEN it is posted to the events of the escaped calendar
     async def test_inserts_into_the_escaped_calendar(self):
         stub = GoogleStub(httpx.Response(200, json=EVENT))
 
@@ -97,6 +115,9 @@ class TestEvents:
         assert str(request.url) == EVENTS_URL
         assert json.loads(request.content) == EVENT
 
+    # GIVEN an event in a calendar
+    # WHEN it is changed
+    # THEN the new fields are sent with PATCH to the path of this event
     async def test_patches_the_event(self):
         stub = GoogleStub(httpx.Response(200, json=EVENT))
 
@@ -107,6 +128,9 @@ class TestEvents:
         assert str(request.url) == f"{EVENTS_URL}/abc123"
         assert json.loads(request.content) == EVENT
 
+    # GIVEN an event in a calendar
+    # WHEN it is deleted
+    # THEN DELETE is sent to the path of this event with the token
     async def test_deletes_the_event(self):
         stub = GoogleStub(httpx.Response(204))
 
@@ -119,6 +143,9 @@ class TestEvents:
 
 
 class TestTokens:
+    # GIVEN a refresh token
+    # WHEN the access token is refreshed
+    # THEN the token and the app credentials are posted in the body, and the new token is returned
     async def test_refresh_posts_the_grant_with_the_app_credentials_and_returns_the_body(self):
         stub = GoogleStub(httpx.Response(200, json={"access_token": "ya29.fresh"}))
 
@@ -136,6 +163,9 @@ class TestTokens:
         }
         assert token == {"access_token": "ya29.fresh"}
 
+    # GIVEN a refresh token
+    # WHEN it is revoked
+    # THEN the token is sent in the body and not in the URL, and an empty answer is accepted
     async def test_revoke_posts_the_token_in_the_body_and_accepts_an_empty_answer(self):
         stub = GoogleStub(httpx.Response(200, text=""))
 
@@ -146,6 +176,9 @@ class TestTokens:
         assert str(request.url) == "https://oauth2.googleapis.com/revoke"
         assert parse_qs(request.content.decode()) == {"token": [REFRESH_TOKEN]}
 
+    # GIVEN a refresh token that Google no longer accepts
+    # WHEN the access token is refreshed
+    # THEN the error names Google and its reason and does not contain the token
     async def test_names_google_when_it_refuses_and_keeps_the_token_out(self):
         stub = GoogleStub(
             httpx.Response(

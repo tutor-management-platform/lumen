@@ -34,6 +34,9 @@ def acme(
 
 
 class TestAuthorization:
+    # GIVEN an access token
+    # WHEN a request is sent with it
+    # THEN it is in the header as a bearer token
     async def test_sends_a_bearer_token(self):
         requests: list[httpx.Request] = []
 
@@ -41,6 +44,9 @@ class TestAuthorization:
 
         assert requests[0].headers["Authorization"] == "Bearer token"
 
+    # GIVEN an app id and its secret
+    # WHEN a request is sent with them
+    # THEN they are in the header as basic credentials
     async def test_sends_basic_app_credentials(self):
         requests: list[httpx.Request] = []
 
@@ -53,6 +59,9 @@ class TestAuthorization:
 
 
 class TestErrors:
+    # GIVEN a provider that answers with an error, sends an unexpected body or cannot be reached
+    # WHEN a request is sent
+    # THEN the error names the provider, the request and the reason, but not the token
     @pytest.mark.parametrize(
         ("answer", "message"),
         [
@@ -105,6 +114,9 @@ class TestErrors:
         assert str(raised.value).startswith(f"Acme {message}")
         assert SECRET not in str(raised.value)
 
+    # GIVEN a provider that answers 410
+    # WHEN a request is sent
+    # THEN the error has this status code
     async def test_carries_the_status_code(self):
         answer = httpx.Response(410, json={"error": {"message": "Resource deleted"}})
 
@@ -113,6 +125,9 @@ class TestErrors:
 
         assert raised.value.status_code == 410
 
+    # GIVEN a provider that answers with the error "invalid_grant" or with a different one
+    # WHEN a request is sent
+    # THEN only "invalid_grant" is reported as a revoked grant
     @pytest.mark.parametrize(
         ("error", "revoked"),
         [("invalid_grant", True), ("invalid_client", False)],
@@ -124,6 +139,9 @@ class TestErrors:
 
         assert isinstance(raised.value, InvalidGrantError) is revoked
 
+    # GIVEN a provider that refuses a posted token
+    # WHEN the request is sent
+    # THEN the error does not contain the token
     async def test_keeps_a_posted_secret_out_of_the_error(self):
         with pytest.raises(ExternalServiceError) as raised:
             await acme(httpx.Response(400, json={"error": "invalid_grant"})).post({"token": SECRET})
