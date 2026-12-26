@@ -317,6 +317,23 @@ class TestUpdateLesson:
         assert body["scheduledStart"] == SCHEDULED_START
         assert body["durationMinutes"] == 60
 
+    async def test_stores_an_empty_description_and_a_zero_price(self, client, lesson):
+        """GIVEN a lesson with a description and a price
+        WHEN the tutor sends an empty description and a price of zero
+        THEN both are stored instead of the earlier values"""
+        path = f"/api/lessons/{lesson['id']}"
+        await client.patch(
+            path, json={"description": "Bring the workbook", "price": "150.00", "currency": "PLN"}
+        )
+
+        response = await client.patch(
+            path, json={"description": "", "price": "0.00", "currency": "PLN"}
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert (body["description"], body["price"], body["currency"]) == ("", "0.00", "PLN")
+
     async def test_clears_the_optional_fields_sent_as_null(self, client, workspace, payload):
         lesson = (
             await client.post(
