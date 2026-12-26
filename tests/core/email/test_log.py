@@ -1,3 +1,5 @@
+import logging
+
 from lumen.core.email import EmailMessage, LogEmailSender
 
 
@@ -12,7 +14,8 @@ async def test_writes_the_message_to_the_log(caplog):
         html="<p>Open the link</p>",
     )
 
-    await LogEmailSender().send(message)
+    with caplog.at_level(logging.INFO):
+        await LogEmailSender().send(message)
 
     assert "anna@example.com" in caplog.text
     assert "Invitation" in caplog.text

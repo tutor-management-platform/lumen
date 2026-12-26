@@ -239,7 +239,7 @@ class GetProviderAccessTokenUseCase:
         try:
             token = await self.token_refresher.refresh(connection.refresh_token)
         except InvalidGrantError:
-            log.warning(
+            log.info(
                 "%s no longer accepts the grant of user %s, forgetting it", self.provider, user_id
             )
             connection.clear_tokens()

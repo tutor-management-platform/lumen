@@ -8,7 +8,7 @@ log = logging.getLogger(__name__)
 
 class LogEmailSender(EmailSender):
     async def send(self, message: EmailMessage) -> None:
-        log.warning(
+        log.info(
             "email not sent (EMAIL_BACKEND=log) to %s: %s\n%s",
             message.to,
             message.subject,

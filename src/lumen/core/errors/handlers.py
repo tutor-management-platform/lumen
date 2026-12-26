@@ -46,9 +46,10 @@ def _error_response(
 
 
 def _handler(status_code: int, log_label: str) -> Handler:
+    level = logging.WARNING if status_code >= 500 else logging.INFO
 
     async def handle(request: Request, exc: Exception) -> JSONResponse:
-        log.warning("%s: %s", log_label, exc)
+        log.log(level, "%s: %s", log_label, exc)
         return _error_response(status_code, str(exc))
 
     return handle
@@ -71,31 +72,45 @@ async def _handle_validation(request: Request, exc: Exception) -> JSONResponse:
         raise exc
 
     errors = [_field_error(error) for error in exc.errors()]
-    log.warning("Validation error: %s", errors)
+    log.info("Validation error: %s", errors)
     return _error_response(status.HTTP_400_BAD_REQUEST, "Validation failed", errors=errors)
+
+
+async def _handle_already_exists(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, ResourceAlreadyExistsError):  # pragma: no cover - registration guard
+        raise exc
+
+    log.info("Already exists: %s", exc.resource)
+    return _error_response(status.HTTP_409_CONFLICT, str(exc))
 
 
 async def _handle_conflict(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ResourceConflictError):  # pragma: no cover - registration guard
         raise exc
 
-    log.warning("Conflict: %s", exc)
+    log.info("Conflict: %s", exc)
     return _error_response(status.HTTP_409_CONFLICT, str(exc), exc.conflicting_id)
 
 
+def _postgres_error(exc: Exception) -> tuple[str, str | None]:
+    error = getattr(exc, "orig", None)
+    sqlstate = getattr(error, "sqlstate", None) or ""
+    return sqlstate, getattr(getattr(error, "__cause__", None), "constraint_name", None)
+
+
 async def _handle_integrity(request: Request, exc: Exception) -> JSONResponse:
-    log.warning("Data integrity violation: %s", exc)
+    log.warning("Data integrity violation: SQLSTATE %s, constraint %s", *_postgres_error(exc))
     return _error_response(
         status.HTTP_409_CONFLICT, "Resource already exists or violates a constraint"
     )
 
 
 async def _handle_dbapi(request: Request, exc: Exception) -> JSONResponse:
-    sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None) or ""
+    sqlstate, _ = _postgres_error(exc)
     if not sqlstate.startswith(DATA_EXCEPTION_SQLSTATE_CLASS):
         return await _handle_unexpected(request, exc)
 
-    log.warning("Data exception %s: %s", sqlstate, exc)
+    log.warning("Data exception: SQLSTATE %s", sqlstate)
     return _error_response(status.HTTP_400_BAD_REQUEST, "A field value is out of the allowed range")
 
 
@@ -103,7 +118,7 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
     if not isinstance(exc, StarletteHTTPException):
         raise exc
 
-    log.warning("HTTP error %s: %s", exc.status_code, exc.detail)
+    log.info("HTTP error %s: %s", exc.status_code, exc.detail)
     return _error_response(exc.status_code, str(exc.detail))
 
 
@@ -164,9 +179,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         ResourceNotFoundError, _handler(status.HTTP_404_NOT_FOUND, "Not found")
     )
-    app.add_exception_handler(
-        ResourceAlreadyExistsError, _handler(status.HTTP_409_CONFLICT, "Already exists")
-    )
+    app.add_exception_handler(ResourceAlreadyExistsError, _handle_already_exists)
     app.add_exception_handler(ResourceConflictError, _handle_conflict)
     app.add_exception_handler(
         InvalidInputError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request")

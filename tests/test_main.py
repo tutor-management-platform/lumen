@@ -1,3 +1,5 @@
+import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -14,6 +16,24 @@ from lumen.main import create_app
 def client(settings) -> httpx.AsyncClient:
     app = create_app(settings)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+class TestLogging:
+    # GIVEN a process without log settings
+    # WHEN the application is created twice, and its module and a library log an event
+    # THEN the record of the module is printed once with time, level and name, the other is not
+    def test_prints_the_records_of_the_application(self, settings, monkeypatch, capsys):
+        monkeypatch.setattr(logging.getLogger(), "handlers", [])
+
+        create_app(settings)
+        create_app(settings)
+        logging.getLogger("lumen.core.outbox.relay").info("Message sent")
+        logging.getLogger("httpx").info("HTTP Request: GET https://example.com")
+
+        assert re.fullmatch(
+            r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} INFO lumen\.core\.outbox\.relay: Message sent\n",
+            capsys.readouterr().err,
+        )
 
 
 class TestHealth:
