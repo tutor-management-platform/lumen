@@ -1,6 +1,6 @@
 from zoneinfo import ZoneInfo
 
-from pydantic import ConfigDict, Field
+from pydantic import MISSING, ConfigDict, Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
@@ -58,11 +58,11 @@ class IntegrationResponse(BaseSchema):
 
 
 class UserUpdateRequest(BaseSchema):
-    full_name: str | None = Field(default=None, min_length=1, max_length=150)
-    phone_number: PhoneNumber | None = None
-    bio: str | None = Field(default=None, max_length=1000)
-    timezone: ZoneInfo | None = None
-    locale: LocaleCode | None = None
+    full_name: str | MISSING = Field(default=MISSING, min_length=1, max_length=150)
+    phone_number: PhoneNumber | MISSING | None = MISSING
+    bio: str | MISSING | None = Field(default=MISSING, max_length=1000)
+    timezone: ZoneInfo | MISSING = MISSING
+    locale: LocaleCode | MISSING = MISSING
 
 
 class UserResponse(BaseSchema):

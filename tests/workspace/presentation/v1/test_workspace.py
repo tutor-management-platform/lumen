@@ -335,22 +335,77 @@ class TestGetWorkspace:
 
 
 class TestUpdateWorkspace:
-    async def test_writes_the_fields_given_and_keeps_the_rest(self, client, workspace):
+    @pytest.mark.parametrize(
+        ("payload", "expected"),
+        [
+            ({"name": "Physics"}, ("Physics", "Evening group", "200.00", "PLN")),
+            ({"description": ""}, ("Math", "", "200.00", "PLN")),
+            ({"description": None}, ("Math", None, "200.00", "PLN")),
+            (
+                {"lessonPrice": "0.00", "currency": "PLN"},
+                ("Math", "Evening group", "0.00", "PLN"),
+            ),
+            ({"lessonPrice": None, "currency": None}, ("Math", "Evening group", None, None)),
+        ],
+        ids=[
+            "name",
+            "empty-description",
+            "description-as-null",
+            "zero-price",
+            "price-as-null",
+        ],
+    )
+    async def test_changes_only_the_fields_sent(self, client, workspace, payload, expected):
+        """GIVEN a workspace with a description and a price
+        WHEN the tutor sends some of the fields, with a value, empty or as null
+        THEN these fields are written or cleared, and the others keep their value"""
         path = f"/api/workspaces/{workspace['id']}"
-        first = await client.patch(
+        await client.patch(
             path, json={"description": "Evening group", "lessonPrice": "200.00", "currency": "PLN"}
         )
 
-        second = await client.patch(path, json={"name": "Physics"})
+        response = await client.patch(path, json=payload)
 
-        assert (first.status_code, second.status_code) == (200, 200)
-        body = second.json()
-        assert (body["name"], body["description"], body["lessonPrice"], body["currency"]) == (
-            "Physics",
-            "Evening group",
-            "200.00",
-            "PLN",
-        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body == (await client.get(path)).json()
+        assert (
+            body["name"],
+            body["description"],
+            body["lessonPrice"],
+            body["currency"],
+        ) == expected
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"lessonPrice": "200.00"},
+            {"currency": "PLN"},
+            {"lessonPrice": None},
+            {"currency": None},
+        ],
+        ids=[
+            "price-without-currency",
+            "currency-without-price",
+            "null-price-without-currency",
+            "null-currency-without-price",
+        ],
+    )
+    async def test_rejects_half_a_price(self, client, workspace, payload):
+        """GIVEN a workspace of the tutor
+        WHEN the tutor sends the price or the currency without the other, with a value or as null
+        THEN the API answers 400"""
+        response = await client.patch(f"/api/workspaces/{workspace['id']}", json=payload)
+
+        assert response.status_code == 400
+
+    async def test_rejects_a_name_sent_as_null(self, client, workspace):
+        """GIVEN a workspace of the tutor
+        WHEN the tutor sends its name as null
+        THEN the API answers 400"""
+        response = await client.patch(f"/api/workspaces/{workspace['id']}", json={"name": None})
+
+        assert response.status_code == 400
 
 
 class TestArchiveAndActivate:

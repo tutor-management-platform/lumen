@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import MISSING, Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import (
@@ -44,14 +44,15 @@ class CreateWorkspaceRequest(BaseSchema):
 
 
 class UpdateWorkspaceRequest(BaseSchema):
-    name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME_LENGTH)
-    description: str | None = None
-    lesson_price: MoneyAmount | None = None
-    currency: CurrencyCode | None = None
+    name: str | MISSING = Field(default=MISSING, min_length=1, max_length=MAX_NAME_LENGTH)
+    description: str | MISSING | None = MISSING
+    lesson_price: MoneyAmount | MISSING | None = MISSING
+    currency: CurrencyCode | MISSING | None = MISSING
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        if (self.lesson_price is None) != (self.currency is None):
+        half_sent = (self.lesson_price is MISSING) != (self.currency is MISSING)
+        if half_sent or (self.lesson_price is None) != (self.currency is None):
             raise ValueError("lessonPrice and currency must be given together")
         return self
 
@@ -59,7 +60,9 @@ class UpdateWorkspaceRequest(BaseSchema):
         return UpdateWorkspaceCommand(
             name=self.name,
             description=self.description,
-            lesson_price=Money.of(self.lesson_price, self.currency),
+            lesson_price=MISSING
+            if self.lesson_price is MISSING or self.currency is MISSING
+            else Money.of(self.lesson_price, self.currency),
         )
 
 

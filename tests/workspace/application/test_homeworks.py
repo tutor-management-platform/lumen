@@ -22,6 +22,7 @@ from lumen.workspace.application.homeworks import (
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 
 PAGE = PageRequest(page=0, size=10)
+DUE = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
 
 def create(title: str) -> CreateHomeworkCommand:
@@ -91,24 +92,51 @@ class TestUpdateHomework:
     async def test_changes_only_the_given_fields(
         self, use_case, homework_repo, uow, homework, tutor_id
     ):
-        due = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
-
+        """GIVEN a homework of the tutor
+        WHEN the tutor sends a title, a due date and a status
+        THEN these fields are stored, and the description keeps its value"""
         await use_case(
             tutor_id,
             homework.id,
             UpdateHomeworkCommand(
-                title="Irregular verbs", due_date=due, status=HomeworkStatus.COMPLETED
+                title="Irregular verbs", due_date=DUE, status=HomeworkStatus.COMPLETED
             ),
         )
 
         assert (homework.title, homework.description, homework.due_date, homework.status) == (
             "Irregular verbs",
             "Solve equations",
-            due,
+            DUE,
             HomeworkStatus.COMPLETED,
         )
         homework_repo.update.assert_awaited_once_with(homework)
         uow.commit.assert_awaited_once()
+
+    @pytest.mark.parametrize(
+        ("changes", "expected"),
+        [
+            ({}, ("Math Homework", "Solve equations", DUE, HomeworkStatus.TODO)),
+            ({"description": ""}, ("Math Homework", "", DUE, HomeworkStatus.TODO)),
+            ({"due_date": None}, ("Math Homework", "Solve equations", None, HomeworkStatus.TODO)),
+        ],
+        ids=["nothing", "empty-description", "due-date-as-null"],
+    )
+    async def test_changes_only_the_fields_sent(
+        self, use_case, homework, tutor_id, changes, expected
+    ):
+        """GIVEN a homework with a due date
+        WHEN the tutor sends no fields, an empty description or the due date as null
+        THEN only the field that was sent changes, and null removes the due date"""
+        homework.due_date = DUE
+
+        await use_case(tutor_id, homework.id, UpdateHomeworkCommand(**changes))
+
+        assert (
+            homework.title,
+            homework.description,
+            homework.due_date,
+            homework.status,
+        ) == expected
 
     @pytest.mark.usefixtures("foreign_homework")
     async def test_hides_a_homework_the_tutor_does_not_own(

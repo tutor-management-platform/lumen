@@ -9,28 +9,39 @@ PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 class TestUpdate:
-    def test_writes_the_fields_sent_and_keeps_the_ones_left_as_none(self, homework):
+    def test_writes_every_field(self, homework):
+        """GIVEN a homework that was changed long ago
+        WHEN all its fields are updated
+        THEN it has the new values and a new time of the last change"""
         due_date = datetime(2026, 12, 31, tzinfo=UTC)
         homework.updated_at = PAST
 
         homework.update(
             title="New Title",
-            description=None,
+            description="Read chapter 2",
             due_date=due_date,
             status=HomeworkStatus.IN_PROGRESS,
         )
 
         assert (homework.title, homework.description, homework.due_date, homework.status) == (
             "New Title",
-            "Solve equations",
+            "Read chapter 2",
             due_date,
             HomeworkStatus.IN_PROGRESS,
         )
         assert homework.updated_at > PAST
 
     def test_rejects_a_due_date_without_a_timezone(self, homework):
+        """GIVEN a homework
+        WHEN its due date is changed to a time without a timezone
+        THEN the change is refused"""
         with pytest.raises(ValidationError):
-            homework.update(None, None, datetime(2026, 12, 31, 18, 0), None)
+            homework.update(
+                homework.title,
+                homework.description,
+                datetime(2026, 12, 31, 18, 0),
+                homework.status,
+            )
 
 
 class TestEquality:

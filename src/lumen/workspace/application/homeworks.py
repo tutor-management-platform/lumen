@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import assert_never
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import StorageUnavailableError
@@ -36,10 +36,10 @@ class CreateHomeworkCommand(BaseModel):
 class UpdateHomeworkCommand(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=10000)
-    due_date: AwareDatetime | None = None
-    status: HomeworkStatus | None = None
+    title: str | MISSING = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING = Field(default=MISSING, max_length=10000)
+    due_date: AwareDatetime | MISSING | None = MISSING
+    status: HomeworkStatus | MISSING = MISSING
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,10 +76,12 @@ class UpdateHomeworkUseCase:
         homework = await self.homework_repo.get_for_tutor(tutor_id, homework_id)
 
         homework.update(
-            title=command.title,
-            description=command.description,
-            due_date=command.due_date,
-            status=command.status,
+            title=command.title if command.title is not MISSING else homework.title,
+            description=command.description
+            if command.description is not MISSING
+            else homework.description,
+            due_date=command.due_date if command.due_date is not MISSING else homework.due_date,
+            status=command.status if command.status is not MISSING else homework.status,
         )
 
         await self.homework_repo.update(homework)

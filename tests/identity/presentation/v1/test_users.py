@@ -87,10 +87,19 @@ class TestUpdateMe:
 
     @pytest.mark.parametrize(
         "payload",
-        [{"phoneNumber": "not-a-phone"}, {"timezone": "Mars/Olympus"}],
-        ids=["unparsable-phone", "unknown-timezone"],
+        [
+            {"phoneNumber": "not-a-phone"},
+            {"timezone": "Mars/Olympus"},
+            {"fullName": None},
+            {"timezone": None},
+            {"locale": None},
+        ],
+        ids=["unparsable-phone", "unknown-timezone", "no-name", "no-timezone", "no-locale"],
     )
     async def test_rejects_an_invalid_field(self, client, signed_in, payload):
+        """GIVEN a signed-in user
+        WHEN they send a value that is not valid, or null for a field that cannot be empty
+        THEN the API answers 400"""
         response = await client.put("/api/users/me", json=payload)
 
         assert response.status_code == 400

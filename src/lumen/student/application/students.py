@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
@@ -16,8 +16,8 @@ from lumen.student.domain.student import MAX_NOTES_LENGTH, StudentStatus, TutorS
 class UpdateStudentCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_lesson_price: Money | None = None
+    notes: str | MISSING | None = Field(default=MISSING, max_length=MAX_NOTES_LENGTH)
+    custom_lesson_price: Money | MISSING | None = MISSING
 
 
 class StudentEntry(BaseModel):
@@ -71,7 +71,13 @@ class UpdateStudentUseCase:
         self, tutor_id: UserId, tutor_student_id: TutorStudentId, command: UpdateStudentCommand
     ) -> None:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
-        entry.update(notes=command.notes, custom_lesson_price=command.custom_lesson_price)
+
+        entry.update(
+            notes=command.notes if command.notes is not MISSING else entry.notes,
+            custom_lesson_price=command.custom_lesson_price
+            if command.custom_lesson_price is not MISSING
+            else entry.custom_lesson_price,
+        )
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()
 

@@ -6,7 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
-    "pydantic[email]>=2.10",
+    "pydantic[email]>=2.14",
     "pydantic-settings>=2.7",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
@@ -35,7 +35,7 @@ dev = [
     "pytest-cov>=6.0",
     "testcontainers[postgres,redis]>=4.9",
     "ruff>=0.9",
-    "mypy>=1.14",
+    "mypy>=2.5",
     "import-linter>=2.1",
     "psycopg2-binary>=2.9.12",
     "types-aioboto3[s3,sesv2]>=15.5.0",

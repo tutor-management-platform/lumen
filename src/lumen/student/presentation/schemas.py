@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import MISSING, Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
@@ -13,19 +13,23 @@ from lumen.student.domain.student import MAX_NOTES_LENGTH, StudentStatus
 
 
 class UpdateStudentRequest(BaseSchema):
-    notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
-    custom_lesson_price: MoneyAmount | None = None
-    currency: CurrencyCode | None = None
+    notes: str | MISSING | None = Field(default=MISSING, max_length=MAX_NOTES_LENGTH)
+    custom_lesson_price: MoneyAmount | MISSING | None = MISSING
+    currency: CurrencyCode | MISSING | None = MISSING
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        if (self.custom_lesson_price is None) != (self.currency is None):
+        half_sent = (self.custom_lesson_price is MISSING) != (self.currency is MISSING)
+        if half_sent or (self.custom_lesson_price is None) != (self.currency is None):
             raise ValueError("customLessonPrice and currency must be given together")
         return self
 
     def to_command(self) -> UpdateStudentCommand:
         return UpdateStudentCommand(
-            notes=self.notes, custom_lesson_price=Money.of(self.custom_lesson_price, self.currency)
+            notes=self.notes,
+            custom_lesson_price=MISSING
+            if self.custom_lesson_price is MISSING or self.currency is MISSING
+            else Money.of(self.custom_lesson_price, self.currency),
         )
 
 

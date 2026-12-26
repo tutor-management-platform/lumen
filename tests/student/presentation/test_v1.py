@@ -131,24 +131,55 @@ class TestUpdateStudent:
         assert body["customLessonPrice"] == "120.00"
         assert body["currency"] == "PLN"
 
-    async def test_clears_the_fields_left_out(self, client, roster_entry):
+    @pytest.mark.parametrize(
+        ("payload", "expected"),
+        [
+            ({}, ("Prefers evenings", "120.00", "PLN")),
+            ({"notes": "Prefers mornings"}, ("Prefers mornings", "120.00", "PLN")),
+            ({"notes": ""}, ("", "120.00", "PLN")),
+            ({"notes": None}, (None, "120.00", "PLN")),
+            (
+                {"customLessonPrice": "0.00", "currency": "PLN"},
+                ("Prefers evenings", "0.00", "PLN"),
+            ),
+            ({"customLessonPrice": None, "currency": None}, ("Prefers evenings", None, None)),
+        ],
+        ids=["nothing", "notes", "empty-notes", "notes-as-null", "zero-price", "price-as-null"],
+    )
+    async def test_changes_only_the_fields_sent(self, client, roster_entry, payload, expected):
+        """GIVEN a student with notes and a price of their own
+        WHEN the tutor sends some of the fields, with a value, empty or as null
+        THEN these fields are written or cleared, and the others keep their value"""
         await client.patch(
             f"/api/students/{roster_entry['id']}",
             json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
         )
 
-        await client.patch(f"/api/students/{roster_entry['id']}", json={})
+        response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
 
+        assert response.status_code == 204
         body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
-        assert body["notes"] is None
-        assert body["customLessonPrice"] is None
+        assert (body["notes"], body["customLessonPrice"], body["currency"]) == expected
 
     @pytest.mark.parametrize(
         "payload",
-        [{"customLessonPrice": "120.00"}, {"currency": "PLN"}],
-        ids=["price-without-currency", "currency-without-price"],
+        [
+            {"customLessonPrice": "120.00"},
+            {"currency": "PLN"},
+            {"customLessonPrice": None},
+            {"currency": None},
+        ],
+        ids=[
+            "price-without-currency",
+            "currency-without-price",
+            "null-price-without-currency",
+            "null-currency-without-price",
+        ],
     )
     async def test_rejects_half_a_price(self, client, roster_entry, payload):
+        """GIVEN a student of the tutor
+        WHEN the tutor sends the price or the currency without the other, with a value or as null
+        THEN the API answers 400"""
         response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
 
         assert response.status_code == 400
