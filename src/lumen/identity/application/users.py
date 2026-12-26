@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from typing import Self
 from zoneinfo import ZoneInfo
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
@@ -31,11 +31,11 @@ RETENTION_PERIOD = timedelta(days=30)
 class UpdateUserCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    full_name: str | None = Field(default=None, min_length=1, max_length=150)
-    phone_number: PhoneNumber | None = None
-    bio: str | None = Field(default=None, max_length=1000)
-    timezone: ZoneInfo | None = None
-    locale: LocaleCode | None = None
+    full_name: str | MISSING = Field(default=MISSING, min_length=1, max_length=150)
+    phone_number: PhoneNumber | MISSING | None = MISSING
+    bio: str | MISSING | None = Field(default=MISSING, max_length=1000)
+    timezone: ZoneInfo | MISSING = MISSING
+    locale: LocaleCode | MISSING = MISSING
 
 
 class ChangePasswordCommand(BaseModel):
@@ -148,13 +148,12 @@ class UpdateUserUseCase:
         if user is None:
             raise ResourceNotFoundError("User", user_id)
 
-        sent = command.model_fields_set
         user.update_profile(
-            full_name=command.full_name if command.full_name is not None else user.full_name,
-            phone=command.phone_number if "phone_number" in sent else user.phone,
-            bio=command.bio if "bio" in sent else user.bio,
-            timezone=command.timezone if command.timezone is not None else user.timezone,
-            locale=command.locale if command.locale is not None else user.locale,
+            full_name=command.full_name if command.full_name is not MISSING else user.full_name,
+            phone=command.phone_number if command.phone_number is not MISSING else user.phone,
+            bio=command.bio if command.bio is not MISSING else user.bio,
+            timezone=command.timezone if command.timezone is not MISSING else user.timezone,
+            locale=command.locale if command.locale is not MISSING else user.locale,
         )
         await self.user_repo.update(user)
         await self.uow.commit()
