@@ -95,6 +95,7 @@ ignore_missing_imports = true
 
 [tool.importlinter]
 root_package = "lumen"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layers inside a module point down to the domain"
@@ -125,6 +126,67 @@ layers = [
     "shared",
 ]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "The domain does not know the framework and the database"
+type = "forbidden"
+source_modules = [
+    "lumen.finance.domain",
+    "lumen.identity.domain",
+    "lumen.material.domain",
+    "lumen.scheduling.domain",
+    "lumen.student.domain",
+    "lumen.workspace.domain",
+]
+forbidden_modules = ["lumen.core", "fastapi", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "The domain of a module does not know other modules"
+type = "independence"
+modules = [
+    "lumen.finance.domain",
+    "lumen.identity.domain",
+    "lumen.material.domain",
+    "lumen.scheduling.domain",
+    "lumen.student.domain",
+    "lumen.workspace.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use finance without its internals"
+type = "protected"
+protected_modules = ["lumen.finance.infrastructure", "lumen.finance.presentation.*"]
+allowed_importers = ["lumen.finance", "lumen.main"]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use identity without its internals"
+type = "protected"
+protected_modules = ["lumen.identity.infrastructure", "lumen.identity.presentation.*"]
+allowed_importers = ["lumen.identity", "lumen.main"]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use material without its internals"
+type = "protected"
+protected_modules = ["lumen.material.infrastructure", "lumen.material.presentation.*"]
+allowed_importers = ["lumen.material", "lumen.main"]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use scheduling without its internals"
+type = "protected"
+protected_modules = ["lumen.scheduling.infrastructure", "lumen.scheduling.presentation.*"]
+allowed_importers = ["lumen.scheduling", "lumen.main"]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use student without its internals"
+type = "protected"
+protected_modules = ["lumen.student.infrastructure", "lumen.student.presentation.*"]
+allowed_importers = ["lumen.student", "lumen.main"]
+
+[[tool.importlinter.contracts]]
+name = "Other modules use workspace without its internals"
+type = "protected"
+protected_modules = ["lumen.workspace.infrastructure", "lumen.workspace.presentation.*"]
+allowed_importers = ["lumen.workspace", "lumen.main"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
