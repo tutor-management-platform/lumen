@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -149,6 +150,35 @@ class TestStatusMapping:
 
         assert response.status_code == expected_status
         assert response.json()["status"] == expected_status
+
+
+class TestLogLevel:
+    # GIVEN a route that raises an error of each kind
+    # WHEN it is requested
+    # THEN a refused request is logged as information, and a failure of a service as a warning
+    @pytest.mark.parametrize(
+        ("kind", "level"),
+        [
+            ("not-found", logging.INFO),
+            ("exists", logging.INFO),
+            ("conflict", logging.INFO),
+            ("input", logging.INFO),
+            ("state", logging.INFO),
+            ("denied", logging.INFO),
+            ("external", logging.WARNING),
+            ("integrity", logging.WARNING),
+            ("overflow", logging.WARNING),
+            ("boom", logging.ERROR),
+        ],
+    )
+    async def test_depends_on_whose_problem_it_is(self, client, caplog, kind, level):
+        with caplog.at_level(logging.INFO, "lumen"):
+            async with client:
+                await client.get(f"/raise/{kind}")
+
+        assert [record.levelno for record in caplog.records if record.name[:5] == "lumen"] == [
+            level
+        ]
 
 
 class TestMessages:
