@@ -12,6 +12,9 @@ WARSAW = ZoneInfo("Europe/Warsaw")
 
 
 class TestGetBalances:
+    # GIVEN charged lessons, an excused absence, a cancelled lesson and a payment
+    # WHEN the tutor opens the balances of everyone and of this student
+    # THEN both show the same balance, where only the two charged lessons count
     async def test_balances_payments_against_charged_lessons_only(
         self, client, payload, roster_entry, schedule, charged_lessons
     ):
@@ -48,11 +51,17 @@ class TestGetBalances:
         assert everyone[0]["lastChargedOn"] is not None
         assert narrowed == everyone
 
+    # GIVEN a lesson that took place before the student joined the workspace
+    # WHEN the tutor opens the balances
+    # THEN the list is empty
     async def test_skips_lessons_before_the_student_joined(self, client, schedule, workspace):
         await schedule(3)
 
         assert (await client.get("/api/balances")).json() == []
 
+    # GIVEN a payment of the tutor
+    # WHEN another tutor opens the balances
+    # THEN the list is empty
     async def test_hides_the_balances_of_another_tutor(self, client, payload, other_tutor):
         await client.post("/api/payments", json=payload)
         await client.post("/api/auth/login", json=other_tutor)
@@ -61,6 +70,9 @@ class TestGetBalances:
 
 
 class TestGetMonthlyFigures:
+    # GIVEN two charged lessons and a payment of 100 PLN
+    # WHEN the tutor opens the figures for a year and for three months
+    # THEN the months go in order with the right totals and end with the current month
     async def test_sets_the_received_against_the_earned_month_by_month(
         self, client, payload, charged_lessons
     ):
@@ -78,9 +90,15 @@ class TestGetMonthlyFigures:
         assert sum(Decimal(row["received"]) for row in year) == Decimal("100.00")
         assert (len(quarter), quarter[-1]["month"]) == (3, current_month)
 
+    # GIVEN a tutor without lessons and payments
+    # WHEN the tutor opens the monthly figures
+    # THEN the list is empty
     async def test_answers_nothing_without_money(self, client, signed_in):
         assert (await client.get("/api/finance/monthly")).json() == []
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor asks for the figures of 0 or 25 months
+    # THEN the API answers 400
     async def test_rejects_an_unusable_number_of_months(self, client, signed_in):
         codes = [
             (await client.get("/api/finance/monthly", params={"months": months})).status_code
@@ -89,12 +107,18 @@ class TestGetMonthlyFigures:
 
         assert codes == [400, 400]
 
+    # GIVEN a payment of the tutor
+    # WHEN another tutor opens the monthly figures
+    # THEN the list is empty
     async def test_hides_the_figures_of_another_tutor(self, client, payload, other_tutor):
         await client.post("/api/payments", json=payload)
         await client.post("/api/auth/login", json=other_tutor)
 
         assert (await client.get("/api/finance/monthly")).json() == []
 
+    # GIVEN a signed-in student
+    # WHEN the student opens the monthly figures and the balances
+    # THEN the API answers 403 to both
     async def test_is_tutor_only(self, client, roster_entry, student_credentials):
         await client.post("/api/auth/login", json=student_credentials)
 
@@ -113,6 +137,9 @@ async def record(client, payload, **overrides) -> dict:
 
 
 class TestAccess:
+    # GIVEN a recorded payment of the tutor
+    # WHEN another tutor records one for the same student, lists the payments and deletes it
+    # THEN the API answers 404, an empty list and 404, and the payment stays
     async def test_hides_the_payments_from_another_tutor(
         self, client, signed_in, payload, other_tutor
     ):
@@ -129,6 +156,9 @@ class TestAccess:
             payment["id"]
         ]
 
+    # GIVEN a payment for a student of the tutor
+    # WHEN another tutor filters by this student and by an unknown one
+    # THEN both answers are the same
     @pytest.mark.parametrize("path", ["/api/payments", "/api/balances"])
     async def test_a_foreign_student_filters_like_an_unknown_one(
         self, client, payload, roster_entry, other_tutor, path
@@ -143,6 +173,9 @@ class TestAccess:
 
         assert (foreign.status_code, foreign.json()) == (200, unknown.json())
 
+    # GIVEN a signed-in student
+    # WHEN the student records, lists and deletes payments
+    # THEN the API answers 403 to all three
     async def test_is_tutor_only(self, client, payload, student_credentials):
         await client.post("/api/auth/login", json=student_credentials)
 
@@ -156,6 +189,9 @@ class TestAccess:
 
 
 class TestRecordPayment:
+    # GIVEN a student of the tutor
+    # WHEN the tutor records a payment with a note and one with an empty note
+    # THEN the first is returned with every field, and the second has no note
     async def test_records_a_payment_and_stores_an_empty_note_as_none(
         self, client, payload, roster_entry
     ):
@@ -175,11 +211,17 @@ class TestRecordPayment:
         assert body["createdAt"].endswith("Z")
         assert without_note["note"] is None
 
+    # GIVEN an archived student
+    # WHEN the tutor records a payment for this student
+    # THEN the payment is created
     async def test_records_a_payment_for_an_archived_student(self, client, payload, roster_entry):
         await client.patch(f"/api/students/{roster_entry}/archive")
 
         await record(client, payload)
 
+    # GIVEN a student of the tutor
+    # WHEN the tutor sends a payment with a wrong amount, method or date
+    # THEN the API answers 400 to each, and nothing is stored
     async def test_rejects_an_invalid_payment(self, client, payload):
         future = (utcnow() + timedelta(days=2)).date().isoformat()
         invalid = {
@@ -200,6 +242,9 @@ class TestRecordPayment:
 
 
 class TestGetPayments:
+    # GIVEN two payments with different dates
+    # WHEN the tutor lists the payments
+    # THEN the newer one comes first, and the total is two
     async def test_lists_the_newest_payment_first(self, client, payload):
         older = await record(client, payload, paidOn="2026-11-01")
         newer = await record(client, payload, paidOn="2026-11-09")
@@ -209,6 +254,9 @@ class TestGetPayments:
         assert [item["id"] for item in body["content"]] == [newer["id"], older["id"]]
         assert body["totalElements"] == 2
 
+    # GIVEN payments that differ in the date or the method
+    # WHEN the tutor filters by the student, a range of dates and a method
+    # THEN only the payment that matches is returned
     async def test_filters_by_range_and_method(self, client, payload, roster_entry):
         match = await record(client, payload, paidOn="2026-11-05", method="CARD")
         await record(client, payload, paidOn="2026-10-30", method="CARD")
@@ -228,6 +276,9 @@ class TestGetPayments:
 
         assert [item["id"] for item in body["content"]] == [match["id"]]
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor asks for the payments of a range that ends before it starts
+    # THEN the API answers 400
     async def test_rejects_an_inverted_range(self, client, signed_in):
         response = await client.get(
             "/api/payments", params={"from": "2026-11-30", "to": "2026-11-01"}
@@ -237,6 +288,9 @@ class TestGetPayments:
 
 
 class TestDeletePayment:
+    # GIVEN a recorded payment
+    # WHEN the tutor deletes it
+    # THEN the API answers 204, and the list is empty
     async def test_removes_the_payment(self, client, payload):
         payment = await record(client, payload)
 
