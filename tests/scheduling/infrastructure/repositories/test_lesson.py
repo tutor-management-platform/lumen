@@ -31,11 +31,17 @@ def list_day(lessons, tutor_id):
 
 
 class TestSave:
+    # GIVEN a lesson outside a class
+    # WHEN it is stored and read back
+    # THEN the stored lesson is the same
     async def test_round_trips_a_standalone_lesson(self, lessons, lesson):
         await lessons.create(lesson)
 
         assert await lessons.get_by_id(lesson.id) == lesson
 
+    # GIVEN a lesson with every field filled
+    # WHEN it is stored and read back
+    # THEN the stored lesson is the same
     async def test_round_trips_every_field(self, lessons, make_lesson, workspace):
         lesson = make_lesson(
             workspace_id=workspace.id,
@@ -49,6 +55,9 @@ class TestSave:
 
         assert await lessons.get_by_id(lesson.id) == lesson
 
+    # GIVEN a stored lesson
+    # WHEN it is cancelled with a charge and updated
+    # THEN the status and the charge are read back
     async def test_round_trips_the_outcome(self, lessons, lesson):
         await lessons.create(lesson)
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
@@ -59,6 +68,9 @@ class TestSave:
         assert loaded.status is LessonStatus.CANCELLED
         assert loaded.chargeable is True
 
+    # GIVEN a lesson with a meeting generated in Google Meet or Zoom
+    # WHEN it is stored and read back
+    # THEN the platform and the id of the meeting are the same
     @pytest.mark.parametrize(
         ("platform", "meeting_id"),
         [(MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"), (MeetingPlatform.ZOOM, "857460")],
@@ -75,6 +87,9 @@ class TestSave:
         assert loaded.meeting_platform is platform
         assert loaded.meeting_id == meeting_id
 
+    # GIVEN a stored lesson with a Zoom meeting
+    # WHEN its other fields are changed and updated
+    # THEN the platform and the id of the meeting stay
     async def test_an_update_keeps_the_generated_meeting(self, lessons, make_lesson):
         lesson = make_lesson(meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
         await lessons.create(lesson)
@@ -95,6 +110,9 @@ class TestSave:
         assert loaded.meeting_platform is MeetingPlatform.ZOOM
         assert loaded.meeting_id == "85746065432"
 
+    # GIVEN a stored lesson
+    # WHEN its title is changed and updated
+    # THEN the new title is read back, and there is still one lesson
     async def test_updates_an_existing_lesson_instead_of_inserting(self, lessons, lesson, list_day):
         await lessons.create(lesson)
 
@@ -104,16 +122,25 @@ class TestSave:
         assert (await lessons.get_by_id(lesson.id)).title == "Renamed"
         assert len(await list_day()) == 1
 
+    # GIVEN an id that belongs to no lesson
+    # WHEN it is read
+    # THEN nothing is returned
     async def test_answers_none_for_an_unknown_id(self, lessons):
         assert await lessons.get_by_id(LessonId(uuid4())) is None
 
 
 class TestGetForTutor:
+    # GIVEN a stored lesson of the tutor
+    # WHEN the tutor reads it by id
+    # THEN the lesson is returned
     async def test_answers_the_lesson_of_the_tutor(self, lessons, lesson, tutor_id):
         await lessons.create(lesson)
 
         assert await lessons.get_for_tutor(tutor_id, lesson.id) == lesson
 
+    # GIVEN a lesson that does not exist or belongs to another tutor
+    # WHEN the tutor reads it by id
+    # THEN the error is the same "not found" in both cases
     @pytest.mark.parametrize("owner", ["missing", "foreign"])
     async def test_raises_one_error_for_a_missing_and_a_foreign_lesson(
         self, lessons, make_lesson, tutor_id, other_tutor_id, owner
@@ -130,6 +157,9 @@ class TestGetForTutor:
 
 
 class TestDelete:
+    # GIVEN a stored lesson
+    # WHEN it is deleted
+    # THEN it can no longer be read
     async def test_removes_the_lesson(self, lessons, lesson):
         await lessons.create(lesson)
 
@@ -137,6 +167,9 @@ class TestDelete:
 
         assert await lessons.get_by_id(lesson.id) is None
 
+    # GIVEN two stored lessons
+    # WHEN one of them is deleted
+    # THEN the other stays
     async def test_keeps_the_other_lessons(self, lessons, make_lesson, list_day):
         removed = make_lesson()
         kept = make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=2))
@@ -147,11 +180,17 @@ class TestDelete:
 
         assert await list_day() == [kept]
 
+    # GIVEN an id that belongs to no lesson
+    # WHEN it is deleted
+    # THEN nothing happens and no error is raised
     async def test_stays_quiet_for_an_unknown_id(self, lessons):
         await lessons.delete(LessonId(uuid4()))
 
 
 class TestListInRange:
+    # GIVEN two lessons stored in the wrong order
+    # WHEN the lessons of a range are listed
+    # THEN they are ordered by their start
     async def test_orders_the_lessons_by_start(self, lessons, make_lesson, tutor_id):
         later = make_lesson(scheduled_start=SCHEDULED_START + timedelta(days=1))
         earlier = make_lesson(scheduled_start=SCHEDULED_START - timedelta(days=1))
@@ -168,6 +207,9 @@ class TestListInRange:
 
         assert found == [earlier, later]
 
+    # GIVEN a lesson of the tutor and one of another tutor at the same time
+    # WHEN the tutor lists the lessons of the day
+    # THEN only the own lesson is returned
     async def test_skips_the_lessons_of_another_tutor(
         self, lessons, make_lesson, other_tutor_id, list_day
     ):
@@ -177,12 +219,18 @@ class TestListInRange:
 
         assert await list_day() == [mine]
 
+    # GIVEN a lesson before the day and a lesson after it
+    # WHEN the lessons of the day are listed
+    # THEN the list is empty
     async def test_skips_the_lessons_outside_the_range(self, lessons, make_lesson, list_day):
         await lessons.create(make_lesson(scheduled_start=SCHEDULED_START - timedelta(days=3)))
         await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + timedelta(days=3)))
 
         assert await list_day() == []
 
+    # GIVEN a lesson that starts exactly at the end of the range
+    # WHEN the lessons of the range are listed
+    # THEN the list is empty
     async def test_excludes_a_lesson_starting_exactly_at_the_end(
         self, lessons, make_lesson, tutor_id
     ):
@@ -190,6 +238,9 @@ class TestListInRange:
 
         assert await lessons.list_in_range(tutor_id, DAY_START, DAY_END, None, None) == []
 
+    # GIVEN a lesson that starts before the range and ends inside it
+    # WHEN the lessons of the range are listed
+    # THEN the lesson is returned
     async def test_includes_a_lesson_running_into_the_range(self, lessons, make_lesson, list_day):
         crossing = make_lesson(
             scheduled_start=DAY_START - timedelta(minutes=30), duration_minutes=60
@@ -198,11 +249,17 @@ class TestListInRange:
 
         assert await list_day() == [crossing]
 
+    # GIVEN a tutor without lessons
+    # WHEN the lessons of the day are listed
+    # THEN the list is empty
     async def test_answers_an_empty_list_for_a_tutor_without_lessons(self, list_day):
         assert await list_day() == []
 
 
 class TestFilters:
+    # GIVEN a lesson of a class and a lesson outside it
+    # WHEN the lessons are filtered by this class
+    # THEN only the lesson of the class is returned
     async def test_keeps_only_the_lessons_of_the_given_workspace(
         self, lessons, make_lesson, workspace, list_day
     ):
@@ -212,6 +269,9 @@ class TestFilters:
 
         assert await list_day(workspace_id=workspace.id) == [attached]
 
+    # GIVEN a lesson outside a class
+    # WHEN the lessons are filtered by a class without lessons
+    # THEN the list is empty
     async def test_answers_an_empty_list_for_a_workspace_without_lessons(
         self, lessons, make_lesson, list_day
     ):
@@ -219,6 +279,9 @@ class TestFilters:
 
         assert await list_day(workspace_id=WorkspaceId(uuid4())) == []
 
+    # GIVEN a cancelled lesson and one that is not
+    # WHEN the lessons are filtered by the status "cancelled"
+    # THEN only the cancelled one is returned
     async def test_keeps_only_the_lessons_with_the_given_status(
         self, lessons, make_lesson, list_day
     ):
@@ -228,6 +291,9 @@ class TestFilters:
 
         assert await list_day(status=LessonStatus.CANCELLED) == [cancelled]
 
+    # GIVEN a finished lesson of a class and one outside it
+    # WHEN the lessons are filtered by the status "completed" and by the class
+    # THEN only the lesson of the class is returned
     async def test_combines_both_filters(self, lessons, make_lesson, workspace, list_day):
         attached = make_lesson(workspace_id=workspace.id)
         await lessons.create(attached)
@@ -267,16 +333,25 @@ class TestReportedStatusFilter:
         await lessons.create(lesson)
         return lesson
 
+    # GIVEN a finished, an upcoming and a running lesson, none of them completed by hand
+    # WHEN the lessons are filtered by the status "completed"
+    # THEN only the finished one is returned
     async def test_treats_a_finished_lesson_as_completed(
         self, list_around_now, finished, upcoming, running
     ):
         assert await list_around_now(LessonStatus.COMPLETED) == [finished]
 
+    # GIVEN a finished, a running and an upcoming lesson
+    # WHEN the lessons are filtered by the status "scheduled"
+    # THEN the running and the upcoming ones are returned
     async def test_keeps_the_unfinished_lessons_scheduled(
         self, list_around_now, finished, running, upcoming
     ):
         assert await list_around_now(LessonStatus.SCHEDULED) == [running, upcoming]
 
+    # GIVEN an upcoming lesson that the tutor completed by hand
+    # WHEN the lessons are filtered by "completed" and by "scheduled"
+    # THEN it is among the completed and not among the scheduled
     async def test_includes_a_lesson_completed_ahead_of_time(
         self, lessons, list_around_now, upcoming
     ):
@@ -286,6 +361,9 @@ class TestReportedStatusFilter:
         assert await list_around_now(LessonStatus.COMPLETED) == [upcoming]
         assert await list_around_now(LessonStatus.SCHEDULED) == []
 
+    # GIVEN a cancelled lesson whose time has passed
+    # WHEN the lessons are filtered by "completed" and by "cancelled"
+    # THEN it is among the cancelled and not among the completed
     async def test_keeps_a_finished_cancelled_lesson_out_of_the_completed(
         self, lessons, list_around_now, finished
     ):
@@ -297,6 +375,9 @@ class TestReportedStatusFilter:
 
 
 class TestWorkspaceLink:
+    # GIVEN a lesson of a class
+    # WHEN the class is deleted in the database
+    # THEN the lesson stays without a class
     async def test_detaches_the_lesson_when_the_workspace_is_deleted(
         self, lessons, session, make_lesson, workspace
     ):
@@ -309,6 +390,9 @@ class TestWorkspaceLink:
 
 
 class TestListBillable:
+    # GIVEN two billable lessons, and others without a class, price or charge, or after the cutoff
+    # WHEN the billable lessons before the cutoff are listed
+    # THEN only the two billable ones are returned, a charged cancellation among them
     async def test_lists_the_priced_lessons_of_a_workspace_before_the_cutoff(
         self, lessons, make_lesson, workspace, tutor_id
     ):
@@ -338,6 +422,9 @@ class TestListBillable:
 
         assert [lesson.id for lesson in listed] == [billable.id, chargeable_cancellation.id]
 
+    # GIVEN a billable lesson of the tutor
+    # WHEN the billable lessons of another tutor are listed
+    # THEN the list is empty
     async def test_skips_the_lessons_of_another_tutor(
         self, lessons, make_lesson, workspace, other_tutor_id
     ):
@@ -347,6 +434,9 @@ class TestListBillable:
 
 
 class TestListUpcomingIds:
+    # GIVEN an upcoming and a running lesson
+    # WHEN the ids of the upcoming lessons are listed
+    # THEN both are returned
     async def test_lists_the_lessons_still_ahead(self, lessons, make_lesson, tutor_id):
         upcoming = make_lesson(scheduled_start=utcnow() + timedelta(days=1))
         running = make_lesson(scheduled_start=utcnow() - timedelta(minutes=30))
@@ -357,6 +447,9 @@ class TestListUpcomingIds:
             [upcoming.id, running.id]
         )
 
+    # GIVEN a lesson that has ended and a cancelled one
+    # WHEN the ids of the upcoming lessons are listed
+    # THEN the list is empty
     async def test_skips_ended_and_cancelled_lessons(self, lessons, make_lesson, tutor_id):
         await lessons.create(make_lesson(scheduled_start=utcnow() - timedelta(days=1)))
         cancelled = make_lesson(scheduled_start=utcnow() + timedelta(days=1))
@@ -366,6 +459,9 @@ class TestListUpcomingIds:
 
         assert await lessons.list_upcoming_ids(tutor_id) == []
 
+    # GIVEN an upcoming lesson of the tutor
+    # WHEN the ids of the upcoming lessons of another tutor are listed
+    # THEN the list is empty
     async def test_skips_lessons_of_other_tutors(self, lessons, make_lesson, other_tutor_id):
         await lessons.create(make_lesson(scheduled_start=utcnow() + timedelta(days=1)))
 
@@ -373,6 +469,9 @@ class TestListUpcomingIds:
 
 
 class TestOverlap:
+    # GIVEN a stored lesson
+    # WHEN another lesson is stored at the same time
+    # THEN it is refused, and the error names the stored lesson
     async def test_rejects_a_lesson_on_the_same_slot(self, lessons, make_lesson):
         booked = make_lesson()
         await lessons.create(booked)
@@ -382,6 +481,9 @@ class TestOverlap:
 
         assert error.value.conflicting_id == booked.id
 
+    # GIVEN a stored lesson of one hour
+    # WHEN another lesson is stored that starts in the middle of it
+    # THEN it is refused, and the error names the stored lesson
     async def test_rejects_a_lesson_running_into_another(self, lessons, make_lesson):
         booked = make_lesson()
         await lessons.create(booked)
@@ -393,6 +495,9 @@ class TestOverlap:
 
         assert error.value.conflicting_id == booked.id
 
+    # GIVEN a stored lesson
+    # WHEN one lesson is stored right after it and one right before it
+    # THEN all three are kept
     async def test_allows_a_lesson_starting_when_another_ends(self, lessons, make_lesson, list_day):
         await lessons.create(make_lesson())
         await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + timedelta(minutes=60)))
@@ -400,6 +505,9 @@ class TestOverlap:
 
         assert len(await list_day()) == 3
 
+    # GIVEN a cancelled lesson
+    # WHEN another lesson is stored at the same time
+    # THEN both are kept
     async def test_lets_a_cancelled_lesson_free_its_slot(self, lessons, make_lesson, list_day):
         cancelled = make_lesson()
         await lessons.create(cancelled)
@@ -410,6 +518,9 @@ class TestOverlap:
 
         assert len(await list_day()) == 2
 
+    # GIVEN a cancelled lesson and a new lesson at the same time
+    # WHEN the cancelled one is scheduled again
+    # THEN it is refused, and the error names the new lesson
     async def test_rejects_restoring_a_cancelled_lesson_onto_a_taken_slot(
         self, lessons, make_lesson
     ):
@@ -426,6 +537,9 @@ class TestOverlap:
 
         assert error.value.conflicting_id == booked.id
 
+    # GIVEN a stored lesson of the tutor
+    # WHEN another tutor stores a lesson at the same time
+    # THEN the database accepts it
     async def test_allows_another_tutor_on_the_same_slot(
         self, lessons, make_lesson, other_tutor_id
     ):
@@ -433,6 +547,9 @@ class TestOverlap:
 
         await lessons.create(make_lesson(tutor_id=other_tutor_id))
 
+    # GIVEN two lessons at different times
+    # WHEN one of them is moved into the time of the other
+    # THEN it is refused, and the error names the other lesson
     async def test_rejects_moving_a_lesson_onto_another(self, lessons, make_lesson):
         booked = make_lesson()
         moved = make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=2))
@@ -445,6 +562,9 @@ class TestOverlap:
 
         assert error.value.conflicting_id == booked.id
 
+    # GIVEN two lessons one right after the other
+    # WHEN the first one is made longer
+    # THEN it is refused, and the error names the second lesson
     async def test_rejects_stretching_a_lesson_over_the_next_one(self, lessons, make_lesson):
         stretched = make_lesson()
         following = make_lesson(scheduled_start=SCHEDULED_START + timedelta(minutes=60))
@@ -457,6 +577,9 @@ class TestOverlap:
 
         assert error.value.conflicting_id == following.id
 
+    # GIVEN a stored lesson
+    # WHEN it is made shorter at the same time
+    # THEN it is accepted, because a lesson does not overlap with itself
     async def test_lets_a_lesson_be_updated_in_place(self, lessons, make_lesson):
         lesson = make_lesson()
         await lessons.create(lesson)
@@ -466,6 +589,9 @@ class TestOverlap:
 
         assert (await lessons.get_by_id(lesson.id)).duration_minutes == 45
 
+    # GIVEN a free time
+    # WHEN two transactions store a lesson at this time at once
+    # THEN one lesson is kept, and the other is refused
     async def test_keeps_one_of_two_concurrent_bookings(self, session, make_lesson, list_day):
         await session.commit()
 

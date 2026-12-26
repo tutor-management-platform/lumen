@@ -59,6 +59,9 @@ def make_absence(stored_lesson, tutor_student_id):
 
 
 class TestSave:
+    # GIVEN a lesson and a student of the tutor
+    # WHEN an absence is stored and read back
+    # THEN the stored absence is the same
     async def test_round_trips_an_absence(self, attendances, make_absence, stored_lesson):
         absence = make_absence()
 
@@ -66,6 +69,9 @@ class TestSave:
 
         assert await attendances.list_by_lesson(stored_lesson.id) == [absence]
 
+    # GIVEN a stored absence that is free of charge
+    # WHEN the same student is marked again with other flags
+    # THEN there is one mark with the new flags and the old creation time
     async def test_overwrites_the_flags_of_an_existing_mark(
         self, attendances, make_absence, stored_lesson
     ):
@@ -79,12 +85,18 @@ class TestSave:
         assert stored.notified is False
         assert stored.created_at == first.created_at
 
+    # GIVEN a mark with the status "attended"
+    # WHEN it is stored
+    # THEN the database refuses it, because only absences are kept
     async def test_rejects_a_stored_attended_mark(self, attendances, make_absence):
         with pytest.raises(IntegrityError):
             await attendances.save(make_absence(status=AttendanceStatus.ATTENDED))
 
 
 class TestDelete:
+    # GIVEN a stored absence
+    # WHEN it is deleted
+    # THEN the lesson has no marks
     async def test_removes_the_mark(
         self, attendances, make_absence, stored_lesson, tutor_student_id
     ):
@@ -94,6 +106,9 @@ class TestDelete:
 
         assert await attendances.list_by_lesson(stored_lesson.id) == []
 
+    # GIVEN a lesson with the absences of two students
+    # WHEN the absence of one of them is deleted
+    # THEN the absence of the other stays
     async def test_keeps_the_marks_of_other_students(
         self, attendances, make_absence, stored_lesson, tutor_student_id, stored_roster_entries
     ):
@@ -105,11 +120,17 @@ class TestDelete:
 
         assert await attendances.list_by_lesson(stored_lesson.id) == [other]
 
+    # GIVEN a lesson without marks
+    # WHEN the mark of a student is deleted
+    # THEN nothing happens and no error is raised
     async def test_stays_quiet_without_a_mark(self, attendances, stored_lesson, tutor_student_id):
         await attendances.delete(stored_lesson.id, tutor_student_id)
 
 
 class TestListByLesson:
+    # GIVEN two lessons with an absence in each
+    # WHEN the marks of one lesson are listed
+    # THEN only its own mark is returned
     async def test_keeps_only_the_given_lesson(
         self, attendances, lessons, make_lesson, make_absence, stored_lesson
     ):
@@ -123,6 +144,9 @@ class TestListByLesson:
 
 
 class TestCascade:
+    # GIVEN a lesson with a stored absence
+    # WHEN the lesson is deleted
+    # THEN the mark is removed too
     async def test_drops_the_marks_with_the_lesson(
         self, attendances, lessons, make_absence, stored_lesson
     ):
@@ -132,6 +156,9 @@ class TestCascade:
 
         assert await attendances.list_by_lesson(stored_lesson.id) == []
 
+    # GIVEN a student with a stored absence
+    # WHEN the roster entry of the student is deleted in the database
+    # THEN the mark is removed too
     async def test_drops_the_marks_with_the_roster_entry(
         self, attendances, session, make_absence, stored_lesson, tutor_student_id
     ):
@@ -145,6 +172,9 @@ class TestCascade:
 
 
 class TestListUnchargedForTutor:
+    # GIVEN an absence that is free of charge and one that is charged
+    # WHEN the absences without a charge are listed
+    # THEN only the free one is returned
     async def test_lists_only_the_absences_without_charge(
         self, attendances, make_absence, stored_roster_entries, tutor_id
     ):
@@ -158,6 +188,9 @@ class TestListUnchargedForTutor:
 
         assert await attendances.list_uncharged_for_tutor(tutor_id) == [excused]
 
+    # GIVEN an absence in a lesson of the tutor
+    # WHEN the absences of another tutor are listed
+    # THEN the list is empty
     async def test_skips_the_lessons_of_another_tutor(
         self, attendances, make_absence, other_tutor_id
     ):

@@ -49,6 +49,9 @@ async def lesson(client, signed_in, payload) -> dict:
 
 
 class TestCreateLesson:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a lesson with only a start and a duration
+    # THEN the API returns a scheduled lesson, and its other fields are null
     async def test_creates_a_standalone_lesson(self, client, signed_in, payload):
         response = await client.post("/api/lessons", json=payload)
 
@@ -66,6 +69,9 @@ class TestCreateLesson:
         assert body["createdAt"].endswith("Z")
         assert body["updatedAt"].endswith("Z")
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor creates a lesson with the class and all optional fields
+    # THEN the API returns all of them
     async def test_keeps_the_optional_fields(self, client, workspace, payload):
         response = await client.post(
             "/api/lessons",
@@ -88,6 +94,9 @@ class TestCreateLesson:
         assert body["price"] == "150.00"
         assert body["currency"] == "PLN"
 
+    # GIVEN a class with a price
+    # WHEN the tutor creates a lesson in it without a price
+    # THEN the lesson has the price of the class
     async def test_inherits_the_workspace_price(self, client, signed_in, payload):
         workspace = (
             await client.post(
@@ -102,11 +111,17 @@ class TestCreateLesson:
         assert body["price"] == "90.00"
         assert body["currency"] == "PLN"
 
+    # GIVEN an id that belongs to no class
+    # WHEN the tutor creates a lesson with it
+    # THEN the API answers 404
     async def test_answers_404_for_an_unknown_workspace(self, client, signed_in, payload):
         response = await client.post("/api/lessons", json=payload | {"workspaceId": str(uuid4())})
 
         assert response.status_code == 404
 
+    # GIVEN a class of the tutor
+    # WHEN another tutor creates a lesson in it and in a class that does not exist
+    # THEN both answers are the same 404
     async def test_hides_another_tutors_workspace(self, client, workspace, another_tutor, payload):
         for workspace_id in (workspace["id"], str(uuid4())):
             response = await client.post(
@@ -119,6 +134,9 @@ class TestCreateLesson:
                 "message": f"Workspace not found: {workspace_id}",
             }
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a lesson with a price without a currency or with a duration of zero
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "change",
         [{"price": "150.00"}, {"durationMinutes": 0}],
@@ -129,6 +147,9 @@ class TestCreateLesson:
 
         assert response.status_code == 400
 
+    # GIVEN a lesson of one hour
+    # WHEN the tutor creates another one that starts in the middle of it
+    # THEN the API answers 409 and names the first lesson
     async def test_rejects_a_double_booking_naming_the_lesson_in_the_way(
         self, client, lesson, payload
     ):
@@ -141,6 +162,9 @@ class TestCreateLesson:
 
 
 class TestGetLessons:
+    # GIVEN a lesson inside the range and one a month later
+    # WHEN the tutor lists the lessons of the range
+    # THEN only the one inside is returned
     async def test_lists_the_lessons_inside_the_range(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload | {"title": "Inside"})
         await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-10-01T17:00:00Z"})
@@ -153,6 +177,9 @@ class TestGetLessons:
         body = response.json()
         assert [lesson["title"] for lesson in body] == ["Inside"]
 
+    # GIVEN two lessons of one day created in the wrong order
+    # WHEN the tutor lists the lessons of the day
+    # THEN they are ordered by their start
     async def test_orders_the_lessons_by_start(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-01T18:00:00Z"})
         await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-01T09:00:00Z"})
@@ -169,6 +196,9 @@ class TestGetLessons:
             "2099-09-01T18:00:00Z",
         ]
 
+    # GIVEN a lesson in September
+    # WHEN the tutor lists the lessons of a day in October
+    # THEN the list is empty
     async def test_answers_an_empty_list_for_a_quiet_range(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload)
 
@@ -181,6 +211,9 @@ class TestGetLessons:
 
         assert body == []
 
+    # GIVEN a lesson of a class and an attempt to create another one at the same time
+    # WHEN the tutor filters the lessons by the class
+    # THEN only the lesson of the class is returned
     async def test_filters_by_workspace(self, client, workspace, payload):
         await client.post("/api/lessons", json=payload | {"workspaceId": workspace["id"]})
         await client.post("/api/lessons", json=payload)
@@ -198,6 +231,9 @@ class TestGetLessons:
 
         assert [lesson["workspaceId"] for lesson in body] == [workspace["id"]]
 
+    # GIVEN a lesson in a class of the tutor
+    # WHEN another tutor filters the lessons by this class and by one that does not exist
+    # THEN both answers are an empty list
     async def test_lists_nothing_for_another_tutors_workspace(
         self, client, group_lesson, another_tutor, payload
     ):
@@ -216,6 +252,9 @@ class TestGetLessons:
             assert response.status_code == 200
             assert response.json() == []
 
+    # GIVEN a scheduled lesson
+    # WHEN the tutor filters the lessons by the status "scheduled"
+    # THEN the lesson is returned
     async def test_filters_by_status(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload)
 
@@ -232,6 +271,9 @@ class TestGetLessons:
 
         assert len(body) == 1
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor lists the lessons of a range that ends before it starts
+    # THEN the API answers 400
     async def test_rejects_a_reversed_range(self, client, signed_in):
         response = await client.get(
             "/api/lessons", params={"from": "2099-09-02T00:00:00Z", "to": "2099-09-01T00:00:00Z"}
@@ -239,6 +281,9 @@ class TestGetLessons:
 
         assert response.status_code == 400
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor lists the lessons of a range without a time zone
+    # THEN the API answers 400
     async def test_rejects_a_naive_range(self, client, signed_in):
         response = await client.get(
             "/api/lessons", params={"from": "2099-09-01T00:00:00", "to": "2099-09-02T00:00:00"}
@@ -246,6 +291,9 @@ class TestGetLessons:
 
         assert response.status_code == 400
 
+    # GIVEN a lesson with a description
+    # WHEN the tutor lists the lessons
+    # THEN the API returns only the fields that the calendar needs
     async def test_answers_the_calendar_shape_only(self, client, signed_in, payload):
         await client.post("/api/lessons", json=payload | {"description": "Bring the workbook"})
 
@@ -268,6 +316,9 @@ class TestGetLessons:
 
 
 class TestGetLesson:
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor opens it by id
+    # THEN the API returns the same lesson
     async def test_answers_the_lesson(self, client, lesson):
         response = await client.get(f"/api/lessons/{lesson['id']}")
 
@@ -276,6 +327,9 @@ class TestGetLesson:
 
 
 class TestUpdateLesson:
+    # GIVEN two lessons at different times
+    # WHEN the tutor moves one of them into the time of the other
+    # THEN the API answers 409 and names the other lesson
     async def test_rejects_moving_onto_another_lesson(self, client, lesson, payload):
         later = (
             await client.post(
@@ -290,6 +344,9 @@ class TestUpdateLesson:
         assert response.status_code == 409
         assert response.json()["conflictingId"] == lesson["id"]
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor sends a new title, duration and price
+    # THEN the API returns the new values
     async def test_writes_the_fields_given(self, client, lesson):
         response = await client.patch(
             f"/api/lessons/{lesson['id']}",
@@ -308,6 +365,9 @@ class TestUpdateLesson:
         assert body["price"] == "150.00"
         assert body["currency"] == "PLN"
 
+    # GIVEN a lesson with a title
+    # WHEN the tutor sends no fields
+    # THEN the title, the start and the duration stay
     async def test_keeps_the_fields_left_out(self, client, lesson):
         await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Past simple"})
 
@@ -317,19 +377,19 @@ class TestUpdateLesson:
         assert body["scheduledStart"] == SCHEDULED_START
         assert body["durationMinutes"] == 60
 
+    # GIVEN a lesson
+    # WHEN the tutor sends its start or its duration as null
+    # THEN the API answers 400
     @pytest.mark.parametrize("field", ["scheduledStart", "durationMinutes"])
     async def test_rejects_a_schedule_sent_as_null(self, client, lesson, field):
-        """GIVEN a lesson
-        WHEN the tutor sends its start or its duration as null
-        THEN the API answers 400"""
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={field: None})
 
         assert response.status_code == 400
 
+    # GIVEN a lesson with a description and a price
+    # WHEN the tutor sends an empty description and a price of zero
+    # THEN both are stored instead of the earlier values
     async def test_stores_an_empty_description_and_a_zero_price(self, client, lesson):
-        """GIVEN a lesson with a description and a price
-        WHEN the tutor sends an empty description and a price of zero
-        THEN both are stored instead of the earlier values"""
         path = f"/api/lessons/{lesson['id']}"
         await client.patch(
             path, json={"description": "Bring the workbook", "price": "150.00", "currency": "PLN"}
@@ -343,6 +403,9 @@ class TestUpdateLesson:
         body = response.json()
         assert (body["description"], body["price"], body["currency"]) == ("", "0.00", "PLN")
 
+    # GIVEN a lesson with every optional field filled
+    # WHEN the tutor sends all of them as null
+    # THEN all of them are cleared
     async def test_clears_the_optional_fields_sent_as_null(self, client, workspace, payload):
         lesson = (
             await client.post(
@@ -380,6 +443,9 @@ class TestUpdateLesson:
         assert body["price"] is None
         assert body["currency"] is None
 
+    # GIVEN a lesson outside a class
+    # WHEN the tutor moves it to a class
+    # THEN the lesson belongs to this class
     async def test_moves_the_lesson_to_the_workspace(self, client, workspace, payload):
         lesson = (await client.post("/api/lessons", json=payload)).json()
 
@@ -391,6 +457,9 @@ class TestUpdateLesson:
 
         assert body["workspaceId"] == workspace["id"]
 
+    # GIVEN an id that belongs to no class
+    # WHEN the tutor moves a lesson to it
+    # THEN the API answers 404
     async def test_answers_404_for_an_unknown_workspace(self, client, lesson):
         response = await client.patch(
             f"/api/lessons/{lesson['id']}", json={"workspaceId": str(uuid4())}
@@ -398,6 +467,9 @@ class TestUpdateLesson:
 
         assert response.status_code == 404
 
+    # GIVEN a class of the tutor
+    # WHEN another tutor moves a lesson to it and to a class that does not exist
+    # THEN both answers are the same 404
     async def test_hides_another_tutors_workspace(self, client, workspace, another_tutor, payload):
         lesson = (await client.post("/api/lessons", json=payload)).json()
 
@@ -412,6 +484,9 @@ class TestUpdateLesson:
                 "message": f"Workspace not found: {workspace_id}",
             }
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor sends the price as null without the currency
+    # THEN the API answers 400
     async def test_rejects_clearing_the_price_without_the_currency(self, client, lesson):
         response = await client.patch(f"/api/lessons/{lesson['id']}", json={"price": None})
 
@@ -419,6 +494,9 @@ class TestUpdateLesson:
 
 
 class TestDeleteLesson:
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor deletes it
+    # THEN the API answers 204, and the lesson is no longer found
     async def test_removes_the_lesson(self, client, lesson):
         response = await client.delete(f"/api/lessons/{lesson['id']}")
 
@@ -588,6 +666,9 @@ async def lesson_count() -> int:
 
 
 class TestCreateLessonWithAGeneratedMeeting:
+    # GIVEN a tutor with Google Meet connected
+    # WHEN the tutor creates a lesson without a link
+    # THEN the lesson has no link, and Google is not called
     async def test_never_asks_google_for_a_link(self, client, meet_connected, meet, payload):
         response = await client.post("/api/lessons", json=payload)
 
@@ -595,11 +676,17 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert response.json()["meetingUrl"] is None
         assert meet.tokens == []
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a lesson with a blank link
+    # THEN the lesson has no link
     async def test_saves_a_blank_link_as_none(self, client, signed_in, payload):
         body = (await client.post("/api/lessons", json=payload | {"meetingUrl": "   "})).json()
 
         assert body["meetingUrl"] is None
 
+    # GIVEN a Google Meet link generated for the form
+    # WHEN the tutor creates a lesson with it
+    # THEN the lesson has the link, and the Meet space is stored
     async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, payload
     ):
@@ -610,6 +697,9 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert body["meetingUrl"] == MEET
         assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
+    # GIVEN a Zoom link generated for the form
+    # WHEN the tutor creates a lesson with it
+    # THEN the lesson has the link, and the id of the Zoom meeting is stored
     async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, payload
     ):
@@ -620,6 +710,9 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert body["meetingUrl"] == ZOOM
         assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
 
+    # GIVEN a lesson with a generated meeting
+    # WHEN the API returns it
+    # THEN the answer has neither the platform nor the id of the meeting
     async def test_keeps_the_meeting_out_of_the_response(self, client, signed_in, payload):
         body = (
             await client.post(
@@ -632,6 +725,9 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert "meetingPlatform" not in body
         assert "meetingId" not in body
 
+    # GIVEN a link typed by hand
+    # WHEN the tutor creates a lesson with it
+    # THEN the lesson has the link, and no meeting is stored
     async def test_keeps_a_typed_link_without_a_meeting(self, client, signed_in, payload):
         body = (
             await client.post("/api/lessons", json=payload | {"meetingUrl": "https://zoom.us/j/1"})
@@ -640,6 +736,9 @@ class TestCreateLessonWithAGeneratedMeeting:
         assert body["meetingUrl"] == "https://zoom.us/j/1"
         assert await stored_meeting(body["id"]) == (None, None)
 
+    # GIVEN a meeting with a missing part, a wrong id or an unknown platform
+    # WHEN the tutor creates a lesson with it
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "meeting",
         [
@@ -660,6 +759,9 @@ class TestCreateLessonWithAGeneratedMeeting:
 
 
 class TestUpdateLessonWithAGeneratedMeeting:
+    # GIVEN a Google Meet link generated for the form
+    # WHEN the tutor updates a lesson with it
+    # THEN the lesson has the link, and the Meet space is stored
     async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, lesson
     ):
@@ -670,6 +772,9 @@ class TestUpdateLessonWithAGeneratedMeeting:
         assert body["meetingUrl"] == MEET
         assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
+    # GIVEN a Zoom link generated for the form
+    # WHEN the tutor updates a lesson with it
+    # THEN the lesson has the link, and the id of the Zoom meeting is stored
     async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, lesson
     ):
@@ -680,6 +785,9 @@ class TestUpdateLessonWithAGeneratedMeeting:
         assert body["meetingUrl"] == ZOOM
         assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
 
+    # GIVEN a lesson with a generated Zoom meeting
+    # WHEN the tutor replaces its link with another one
+    # THEN the stored platform and id are cleared
     async def test_forgets_the_meeting_once_a_typed_link_replaces_it(
         self, client, zoom_connected, zoom, lesson
     ):
@@ -690,6 +798,9 @@ class TestUpdateLessonWithAGeneratedMeeting:
 
         assert await stored_meeting(lesson["id"]) == (None, None)
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor sends a link and a platform without the id of the meeting
+    # THEN the API answers 400
     async def test_rejects_a_platform_without_an_id(self, client, lesson):
         response = await client.patch(
             f"/api/lessons/{lesson['id']}", json={"meetingUrl": ZOOM, "meetingPlatform": "ZOOM"}
@@ -699,6 +810,9 @@ class TestUpdateLessonWithAGeneratedMeeting:
 
 
 class TestCreateMeeting:
+    # GIVEN a tutor with Google Meet connected
+    # WHEN the tutor asks for a Meet link
+    # THEN the API returns the link, the platform and the id of the space
     async def test_returns_a_fresh_meet_link(self, client, meet_connected, meet):
         response = await client.post("/api/lessons/meetings", json=GENERATE_MEET)
 
@@ -709,6 +823,9 @@ class TestCreateMeeting:
             "meetingId": "spaces/jQCFfuBOdN5z",
         }
 
+    # GIVEN a tutor with a stored Google token
+    # WHEN the tutor asks for a Meet link
+    # THEN the space is created with this token
     async def test_creates_the_meeting_with_the_tutors_stored_token(
         self, client, meet_connected, meet
     ):
@@ -716,11 +833,17 @@ class TestCreateMeeting:
 
         assert meet.tokens == ["ya29.access"]
 
+    # GIVEN a tutor without lessons
+    # WHEN the tutor asks for a Meet link
+    # THEN no lesson is created
     async def test_touches_no_lesson(self, client, meet_connected, meet):
         await client.post("/api/lessons/meetings", json=GENERATE_MEET)
 
         assert await lesson_count() == 0
 
+    # GIVEN a Google token that has expired
+    # WHEN the tutor asks for a Meet link
+    # THEN the token is refreshed, used and stored
     async def test_saves_a_refreshed_token(self, app, client, store_connection, meet, test_env):
         await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
         refreshing(app, FakeTokenRefresher("ya29.refreshed", MEET_SCOPE))
@@ -731,6 +854,9 @@ class TestCreateMeeting:
         assert meet.tokens == ["ya29.refreshed"]
         assert (await stored_tokens(test_env, OAuthProvider.GOOGLE))[0] == "ya29.refreshed"
 
+    # GIVEN a tutor without Google Meet connected
+    # WHEN the tutor asks for a Meet link
+    # THEN the API answers 409, and Google is not called
     async def test_refuses_a_tutor_without_meet_access(self, client, signed_in, meet):
         response = await client.post("/api/lessons/meetings", json=GENERATE_MEET)
 
@@ -738,6 +864,9 @@ class TestCreateMeeting:
         assert response.json()["message"] == "Google Meet is not connected"
         assert meet.tokens == []
 
+    # GIVEN a tutor who turned Google Meet off
+    # WHEN the tutor asks for a Meet link
+    # THEN the API answers 409, and Google is not called
     async def test_refuses_after_the_tutor_turned_meet_off(self, app, client, meet_connected, meet):
         app.dependency_overrides[get_token_revokers] = lambda: {
             OAuthProvider.GOOGLE: FakeTokenRevoker()
@@ -749,6 +878,9 @@ class TestCreateMeeting:
         assert response.status_code == 409
         assert meet.tokens == []
 
+    # GIVEN an expired token whose access was taken back in Google
+    # WHEN the tutor asks for a Meet link
+    # THEN the API answers 409, and the permissions are shown as turned off
     async def test_forgets_a_grant_google_revoked(self, app, client, store_connection, meet):
         await store_connection(token_expires_at=utcnow() - timedelta(minutes=5))
         refreshing(app, RevokedTokenRefresher())
@@ -762,6 +894,9 @@ class TestCreateMeeting:
             {"permission": "CALENDAR", "enabled": False},
         ]
 
+    # GIVEN a tutor with Google Meet connected
+    # WHEN another tutor asks for a Meet link
+    # THEN the API answers 409, and Google is not called
     async def test_never_borrows_another_tutors_google_account(self, client, meet_connected, meet):
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
@@ -772,6 +907,9 @@ class TestCreateMeeting:
         assert response.status_code == 409
         assert meet.tokens == []
 
+    # GIVEN Google that is unavailable
+    # WHEN the tutor asks for a Meet link
+    # THEN the API answers 502 without the details of Google
     async def test_answers_502_when_google_fails(self, client, meet_connected, meet):
         meet.failure = ExternalServiceError(
             "Google answered 503 on POST https://meet.googleapis.com/v2/spaces: Backend Error"
@@ -783,6 +921,9 @@ class TestCreateMeeting:
         assert response.json()["message"] == "Google Meet could not create a link"
         assert "googleapis" not in response.text
 
+    # GIVEN a tutor with Google Meet connected
+    # WHEN the tutor asks for a link without a platform or with an unknown one
+    # THEN the API answers 400, and Google is not called
     @pytest.mark.parametrize("body", [None, {}, {"platform": "TEAMS"}])
     async def test_rejects_a_missing_or_unknown_platform(self, client, meet_connected, meet, body):
         response = await client.post("/api/lessons/meetings", json=body)
@@ -790,6 +931,9 @@ class TestCreateMeeting:
         assert response.status_code == 400
         assert meet.tokens == []
 
+    # GIVEN a signed-in student
+    # WHEN the student asks for a Meet link
+    # THEN the API answers 403
     async def test_rejects_a_student(self, client, meet):
         sam = {"email": "sam@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=sam | {"fullName": "Sam", "role": "STUDENT"})
@@ -797,6 +941,9 @@ class TestCreateMeeting:
 
         assert (await client.post("/api/lessons/meetings", json=GENERATE_MEET)).status_code == 403
 
+    # GIVEN a tutor who has already asked for 20 links
+    # WHEN the tutor asks for one more
+    # THEN the API answers 429
     async def test_limits_how_often_a_tutor_asks(self, client, meet_connected, meet):
         for _ in range(20):
             response = await client.post("/api/lessons/meetings", json=GENERATE_MEET)
@@ -806,6 +953,9 @@ class TestCreateMeeting:
 
 
 class TestCreateZoomMeeting:
+    # GIVEN a tutor with Zoom connected
+    # WHEN the tutor asks for a Zoom link
+    # THEN the API returns the link, the platform and the id of the meeting
     async def test_returns_a_fresh_zoom_link(self, client, zoom_connected, zoom):
         response = await client.post("/api/lessons/meetings", json=GENERATE_ZOOM)
 
@@ -816,6 +966,9 @@ class TestCreateZoomMeeting:
             "meetingId": "85746065432",
         }
 
+    # GIVEN a tutor with Google and Zoom connected
+    # WHEN the tutor asks for a Zoom link
+    # THEN the meeting is created with the Zoom token, and Google is not called
     async def test_creates_the_meeting_with_the_tutors_zoom_token(
         self, client, meet_connected, zoom_connected, meet, zoom
     ):
@@ -824,6 +977,9 @@ class TestCreateZoomMeeting:
         assert zoom.tokens == ["zoom-access"]
         assert meet.tokens == []
 
+    # GIVEN a tutor with only Google connected
+    # WHEN the tutor asks for a Zoom link
+    # THEN the API answers 409 and names Zoom
     async def test_refuses_a_tutor_with_only_google_connected(self, client, meet_connected, zoom):
         response = await client.post("/api/lessons/meetings", json=GENERATE_ZOOM)
 
@@ -831,6 +987,9 @@ class TestCreateZoomMeeting:
         assert response.json()["message"] == "Zoom is not connected"
         assert zoom.tokens == []
 
+    # GIVEN a Zoom token that has expired
+    # WHEN the tutor asks for a Zoom link
+    # THEN the new access token is used, and both new tokens are stored
     async def test_saves_the_rotated_zoom_tokens(
         self, app, client, store_zoom_connection, zoom, test_env
     ):
@@ -846,6 +1005,9 @@ class TestCreateZoomMeeting:
             "zoom-refresh-rotated",
         )
 
+    # GIVEN Zoom that is unavailable
+    # WHEN the tutor asks for a Zoom link
+    # THEN the API answers 502 without the details of Zoom
     async def test_answers_502_when_zoom_fails(self, client, zoom_connected, zoom):
         zoom.failure = ExternalServiceError(
             "Zoom answered 429 on POST https://api.zoom.us/v2/users/me/meetings: Too many"
@@ -869,6 +1031,9 @@ async def another_tutor(client) -> None:
     await client.post("/api/auth/login", json=eve)
 
 
+# GIVEN a lesson of the tutor
+# WHEN another tutor requests one of the lesson routes for it and for a lesson that does not exist
+# THEN both answers are the same 404
 @pytest.mark.parametrize(
     ("method", "suffix", "body"),
     [
@@ -933,10 +1098,16 @@ async def group_lesson(client, workspace, rostered_student, payload) -> dict:
 
 
 class TestReportedStatus:
+    # GIVEN a lesson that starts tomorrow
+    # WHEN the API returns it
+    # THEN it is scheduled and not chargeable
     async def test_reports_an_upcoming_lesson_as_scheduled(self, upcoming_lesson):
         assert upcoming_lesson["status"] == "SCHEDULED"
         assert upcoming_lesson["chargeable"] is False
 
+    # GIVEN a lesson that ended an hour ago
+    # WHEN the API returns it
+    # THEN it is completed and chargeable
     async def test_reports_a_finished_lesson_as_completed_and_chargeable(self, finished_lesson):
         assert finished_lesson["status"] == "COMPLETED"
         assert finished_lesson["chargeable"] is True
@@ -946,6 +1117,9 @@ class TestChangeLessonStatus:
     async def change(self, client, lesson, **body):
         return await client.patch(f"/api/lessons/{lesson['id']}/status", json=body)
 
+    # GIVEN an upcoming lesson
+    # WHEN the tutor cancels it with a charge
+    # THEN it is cancelled and chargeable
     async def test_cancels_with_a_charge(self, client, upcoming_lesson):
         response = await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=True)
 
@@ -953,6 +1127,9 @@ class TestChangeLessonStatus:
         assert response.json()["status"] == "CANCELLED"
         assert response.json()["chargeable"] is True
 
+    # GIVEN an upcoming lesson
+    # WHEN the tutor cancels it without a charge
+    # THEN it is cancelled and not chargeable
     async def test_cancels_free_of_charge(self, client, upcoming_lesson):
         body = (
             await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=False)
@@ -961,12 +1138,18 @@ class TestChangeLessonStatus:
         assert body["status"] == "CANCELLED"
         assert body["chargeable"] is False
 
+    # GIVEN an upcoming lesson
+    # WHEN the tutor marks it as completed
+    # THEN it is completed and chargeable
     async def test_completes_a_lesson_ahead_of_time(self, client, upcoming_lesson):
         body = (await self.change(client, upcoming_lesson, status="COMPLETED")).json()
 
         assert body["status"] == "COMPLETED"
         assert body["chargeable"] is True
 
+    # GIVEN a lesson cancelled with a charge
+    # WHEN the tutor schedules it again
+    # THEN it is scheduled and not chargeable
     async def test_reverts_a_cancellation(self, client, upcoming_lesson):
         await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=True)
 
@@ -975,6 +1158,9 @@ class TestChangeLessonStatus:
         assert body["status"] == "SCHEDULED"
         assert body["chargeable"] is False
 
+    # GIVEN a cancelled lesson
+    # WHEN the tutor opens it again
+    # THEN it is still cancelled
     async def test_keeps_the_outcome(self, client, upcoming_lesson):
         await self.change(client, upcoming_lesson, status="CANCELLED", chargeable=False)
 
@@ -982,6 +1168,9 @@ class TestChangeLessonStatus:
 
         assert body["status"] == "CANCELLED"
 
+    # GIVEN an upcoming lesson
+    # WHEN the tutor cancels it without saying anything about the charge
+    # THEN the API answers 400
     async def test_requires_the_charge_to_cancel(self, client, upcoming_lesson):
         response = await self.change(client, upcoming_lesson, status="CANCELLED")
 
@@ -1005,6 +1194,9 @@ class TestStatusFilter:
         )
         return {"COMPLETED": finished, "SCHEDULED": upcoming, "CANCELLED": cancelled}
 
+    # GIVEN a finished, an upcoming and a cancelled lesson
+    # WHEN the tutor filters the lessons by one of the statuses
+    # THEN only the lesson with this status is returned
     @pytest.mark.parametrize("status", ["COMPLETED", "SCHEDULED", "CANCELLED"])
     async def test_filters_by_the_reported_status(self, client, lessons, status):
         body = (
@@ -1026,6 +1218,9 @@ class TestLessonAttendance:
         base = f"/api/lessons/{lesson['id']}/attendance"
         return f"{base}/{tutor_student_id}" if tutor_student_id else base
 
+    # GIVEN a lesson of a class without attendance marks
+    # WHEN the tutor opens the attendance
+    # THEN the member is shown as attended and charged
     async def test_lists_the_members_as_attended(self, client, group_lesson, rostered_student):
         response = await client.get(self.url(group_lesson))
 
@@ -1037,6 +1232,9 @@ class TestLessonAttendance:
         assert participant["chargeable"] is True
         assert participant["notified"] is False
 
+    # GIVEN a lesson of a class
+    # WHEN the tutor marks a member absent
+    # THEN the attendance shows the absence with its flags
     async def test_marks_a_member_absent(self, client, group_lesson, rostered_student):
         response = await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
 
@@ -1047,6 +1245,9 @@ class TestLessonAttendance:
         assert participant["chargeable"] is False
         assert participant["notified"] is True
 
+    # GIVEN a member marked absent without a charge
+    # WHEN the tutor marks the same member again with other flags
+    # THEN the attendance shows the new flags
     async def test_changes_an_existing_mark(self, client, group_lesson, rostered_student):
         await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
 
@@ -1059,6 +1260,9 @@ class TestLessonAttendance:
         assert participant["chargeable"] is True
         assert participant["notified"] is False
 
+    # GIVEN a member marked absent
+    # WHEN the tutor resets the mark
+    # THEN the member is shown as attended
     async def test_resets_a_member_to_attended(self, client, group_lesson, rostered_student):
         await client.put(self.url(group_lesson, rostered_student), json=ABSENT_MARK)
 
@@ -1068,11 +1272,17 @@ class TestLessonAttendance:
         [participant] = (await client.get(self.url(group_lesson))).json()
         assert participant["status"] == "ATTENDED"
 
+    # GIVEN a student who is not in the class of the lesson
+    # WHEN the tutor marks the student absent
+    # THEN the API answers 404
     async def test_answers_404_for_a_student_outside_the_workspace(self, client, group_lesson):
         response = await client.put(self.url(group_lesson, str(uuid4())), json=ABSENT_MARK)
 
         assert response.status_code == 404
 
+    # GIVEN a lesson of a class
+    # WHEN the tutor marks a member with the status "attended"
+    # THEN the API answers 400
     async def test_rejects_an_attended_mark(self, client, group_lesson, rostered_student):
         response = await client.put(
             self.url(group_lesson, rostered_student), json=ABSENT_MARK | {"status": "ATTENDED"}
@@ -1080,12 +1290,21 @@ class TestLessonAttendance:
 
         assert response.status_code == 400
 
+    # GIVEN a lesson outside a class
+    # WHEN the tutor opens the attendance
+    # THEN the list is empty
     async def test_answers_no_one_for_a_standalone_lesson(self, client, lesson):
         assert (await client.get(self.url(lesson))).json() == []
 
+    # GIVEN a lesson of a class of the tutor
+    # WHEN another tutor opens the attendance
+    # THEN the API answers 404
     async def test_hides_another_tutors_lesson(self, client, group_lesson, another_tutor):
         assert (await client.get(self.url(group_lesson))).status_code == 404
 
+    # GIVEN a student in the roster of the tutor
+    # WHEN another tutor marks this student and an unknown one absent in an own lesson
+    # THEN both answers are the same 404
     async def test_hides_another_tutors_student(
         self, client, rostered_student, another_tutor, payload
     ):
@@ -1103,6 +1322,9 @@ class TestLessonAttendance:
                 "message": f"Lesson participant not found: {tutor_student_id}",
             }
 
+    # GIVEN a student marked absent in a lesson of the tutor
+    # WHEN another tutor resets this student and an unknown one in an own lesson
+    # THEN the API answers 204 both times, and the mark of the first tutor stays
     async def test_resetting_another_tutors_student_changes_nothing(
         self,
         client,
@@ -1148,6 +1370,9 @@ async def queued_calendar_changes() -> list[UUID]:
 
 
 class TestCalendarQueue:
+    # GIVEN a tutor without a calendar
+    # WHEN the tutor creates a lesson
+    # THEN nothing is queued for the calendar
     async def test_leaves_the_queue_empty_without_a_synced_calendar(
         self, client, signed_in, payload
     ):
@@ -1155,6 +1380,9 @@ class TestCalendarQueue:
 
         assert await queued_calendar_changes() == []
 
+    # GIVEN a tutor with an active calendar
+    # WHEN the tutor creates a lesson
+    # THEN the lesson is queued for the calendar
     async def test_queues_a_created_lesson(self, client, signed_in, payload):
         await sync_calendar_of_every_user()
 
@@ -1162,6 +1390,9 @@ class TestCalendarQueue:
 
         assert await queued_calendar_changes() == [UUID(created["id"])]
 
+    # GIVEN a tutor with an active calendar and a lesson
+    # WHEN the tutor updates the lesson
+    # THEN the lesson is queued for the calendar
     async def test_queues_an_updated_lesson(self, client, lesson):
         await sync_calendar_of_every_user()
 
@@ -1169,6 +1400,9 @@ class TestCalendarQueue:
 
         assert await queued_calendar_changes() == [UUID(lesson["id"])]
 
+    # GIVEN a tutor with an active calendar and a lesson
+    # WHEN the tutor cancels the lesson
+    # THEN the lesson is queued for the calendar
     async def test_queues_a_cancelled_lesson(self, client, lesson):
         await sync_calendar_of_every_user()
 
@@ -1179,6 +1413,9 @@ class TestCalendarQueue:
 
         assert await queued_calendar_changes() == [UUID(lesson["id"])]
 
+    # GIVEN a tutor with an active calendar and a lesson
+    # WHEN the tutor deletes the lesson
+    # THEN the lesson is queued for the calendar
     async def test_queues_a_deleted_lesson(self, client, lesson):
         await sync_calendar_of_every_user()
 

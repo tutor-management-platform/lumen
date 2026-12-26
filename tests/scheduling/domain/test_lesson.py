@@ -30,6 +30,9 @@ def unchanged(lesson) -> dict:
 
 
 class TestUpdate:
+    # GIVEN a lesson with only a start and a duration
+    # WHEN every field is updated
+    # THEN the lesson has the new values
     def test_writes_every_field(self, lesson, unchanged):
         workspace_id = WorkspaceId(uuid4())
 
@@ -56,6 +59,9 @@ class TestUpdate:
         assert lesson.duration_minutes == 90
         assert lesson.price == PRICE
 
+    # GIVEN a lesson that was changed long ago
+    # WHEN it is updated
+    # THEN it has a new time of the last change
     def test_bumps_the_update_timestamp(self, lesson, unchanged):
         before = lesson.updated_at = PAST
 
@@ -63,6 +69,9 @@ class TestUpdate:
 
         assert lesson.updated_at > before
 
+    # GIVEN a scheduled lesson
+    # WHEN its title is updated
+    # THEN the lesson stays scheduled
     def test_leaves_the_status_alone(self, lesson, unchanged):
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
@@ -78,6 +87,9 @@ class TestUpdateWithAGeneratedMeeting:
             meeting_id="spaces/jQCFfuBOdN5z",
         )
 
+    # GIVEN a lesson with a generated meeting
+    # WHEN its link is replaced or removed
+    # THEN the platform and the id of the meeting are cleared
     @pytest.mark.parametrize("meeting_url", ["https://meet.lumen.io/abc", None])
     def test_forgets_the_meeting_once_the_link_changes(self, lesson, unchanged, meeting_url):
         lesson.update(**(unchanged | {"meeting_url": meeting_url}))
@@ -85,12 +97,18 @@ class TestUpdateWithAGeneratedMeeting:
         assert lesson.meeting_platform is None
         assert lesson.meeting_id is None
 
+    # GIVEN a lesson with a generated meeting
+    # WHEN its title is updated and the link stays the same
+    # THEN the platform and the id of the meeting stay
     def test_keeps_the_meeting_while_the_link_stays(self, lesson, unchanged):
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
         assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
         assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
 
+    # GIVEN a lesson with a Google Meet meeting
+    # WHEN it gets a new link generated in Zoom
+    # THEN it has the platform and the id of the Zoom meeting
     def test_remembers_the_meeting_of_a_new_generated_link(self, lesson, unchanged):
         lesson.update(
             **(unchanged | {"meeting_url": "https://us05web.zoom.us/j/85746065432?pwd=abc"}),
@@ -101,12 +119,18 @@ class TestUpdateWithAGeneratedMeeting:
         assert lesson.meeting_platform is MeetingPlatform.ZOOM
         assert lesson.meeting_id == "85746065432"
 
+    # GIVEN a lesson with a Google Meet meeting
+    # WHEN a Zoom meeting is sent together with the old link
+    # THEN the lesson keeps the Google Meet meeting
     def test_ignores_a_meeting_while_the_link_stays(self, lesson, unchanged):
         lesson.update(**unchanged, meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
 
         assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
         assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
 
+    # GIVEN a lesson with a generated meeting
+    # WHEN its link is removed and a Zoom meeting is sent
+    # THEN the lesson has no meeting
     def test_ignores_a_meeting_without_a_link(self, lesson, unchanged):
         lesson.update(
             **(unchanged | {"meeting_url": None}),
@@ -119,6 +143,9 @@ class TestUpdateWithAGeneratedMeeting:
 
 
 class TestAssignment:
+    # GIVEN a lesson
+    # WHEN a field gets a bad title, a duration that is not positive or a start without a time zone
+    # THEN the value is refused
     @pytest.mark.parametrize(
         ("field", "value"),
         [
@@ -144,23 +171,38 @@ class TestAssignment:
 
 
 class TestScheduledEnd:
+    # GIVEN a lesson that starts at 17:00 and lasts 60 minutes
+    # WHEN its end is read
+    # THEN it is 18:00
     def test_adds_the_duration_to_the_start(self, lesson):
         assert lesson.scheduled_end == LESSON_END
 
 
 class TestStatusAt:
+    # GIVEN a scheduled lesson
+    # WHEN its status is read one second before its end
+    # THEN it is still scheduled
     def test_stays_scheduled_until_the_lesson_ends(self, lesson):
         assert lesson.status_at(LESSON_END - timedelta(seconds=1)) is LessonStatus.SCHEDULED
 
+    # GIVEN a scheduled lesson
+    # WHEN its status is read at its end or later
+    # THEN it is completed
     @pytest.mark.parametrize("now", [LESSON_END, LESSON_END + timedelta(days=30)])
     def test_reports_a_finished_lesson_as_completed(self, lesson, now):
         assert lesson.status_at(now) is LessonStatus.COMPLETED
 
+    # GIVEN a lesson that the tutor completed by hand
+    # WHEN its status is read before its start
+    # THEN it is completed
     def test_keeps_a_lesson_completed_by_hand_before_it_starts(self, lesson):
         lesson.change_status(LessonStatus.COMPLETED)
 
         assert lesson.status_at(BEFORE_START) is LessonStatus.COMPLETED
 
+    # GIVEN a cancelled lesson
+    # WHEN its status is read after its end
+    # THEN it is still cancelled
     def test_keeps_a_cancelled_lesson_cancelled_after_its_end(self, lesson):
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
 
@@ -168,17 +210,29 @@ class TestStatusAt:
 
 
 class TestIsChargeableAt:
+    # GIVEN a scheduled lesson
+    # WHEN it is checked for a charge before its start
+    # THEN it is not charged
     def test_charges_nothing_before_the_lesson_ends(self, lesson):
         assert lesson.is_chargeable_at(BEFORE_START) is False
 
+    # GIVEN a scheduled lesson
+    # WHEN it is checked for a charge at its end
+    # THEN it is charged
     def test_charges_a_finished_lesson(self, lesson):
         assert lesson.is_chargeable_at(LESSON_END) is True
 
+    # GIVEN a lesson that the tutor completed by hand
+    # WHEN it is checked for a charge before its start
+    # THEN it is charged
     def test_charges_a_lesson_completed_by_hand_at_once(self, lesson):
         lesson.change_status(LessonStatus.COMPLETED)
 
         assert lesson.is_chargeable_at(BEFORE_START) is True
 
+    # GIVEN a lesson cancelled with or without a charge
+    # WHEN it is checked for a charge
+    # THEN the answer is what the tutor chose
     @pytest.mark.parametrize("chargeable", [True, False])
     def test_charges_a_cancelled_lesson_as_the_tutor_chose(self, lesson, chargeable):
         lesson.change_status(LessonStatus.CANCELLED, chargeable=chargeable)
@@ -187,17 +241,26 @@ class TestIsChargeableAt:
 
 
 class TestChangeStatus:
+    # GIVEN a scheduled lesson
+    # WHEN it is cancelled with a charge
+    # THEN it is cancelled and chargeable
     def test_cancels_with_the_charge_given(self, lesson):
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
 
         assert lesson.status is LessonStatus.CANCELLED
         assert lesson.chargeable is True
 
+    # GIVEN a scheduled lesson
+    # WHEN it is cancelled without saying anything about the charge
+    # THEN it is not chargeable
     def test_cancels_free_of_charge_by_default(self, lesson):
         lesson.change_status(LessonStatus.CANCELLED)
 
         assert lesson.chargeable is False
 
+    # GIVEN a lesson cancelled with a charge
+    # WHEN it is scheduled again or completed
+    # THEN the charge for the cancellation is dropped
     @pytest.mark.parametrize("status", [LessonStatus.SCHEDULED, LessonStatus.COMPLETED])
     def test_drops_the_cancellation_charge_outside_a_cancellation(self, lesson, status):
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
@@ -207,6 +270,9 @@ class TestChangeStatus:
         assert lesson.status is status
         assert lesson.chargeable is False
 
+    # GIVEN a lesson that was changed long ago
+    # WHEN its status is changed
+    # THEN it has a new time of the last change
     def test_bumps_the_update_timestamp(self, lesson):
         before = lesson.updated_at = PAST
 

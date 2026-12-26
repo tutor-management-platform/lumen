@@ -22,6 +22,9 @@ def connected(get_google_access_token):
 
 
 class TestCreateMeeting:
+    # GIVEN a tutor with Google connected
+    # WHEN the tutor creates a meeting
+    # THEN it is created with the token of this tutor, and a refreshed token is saved
     async def test_creates_the_meeting_with_the_tutor_token_and_commits(
         self, use_case, connected, meeting_provider, uow, tutor_id
     ):
@@ -34,6 +37,9 @@ class TestCreateMeeting:
         meeting_provider.create_meeting.assert_awaited_once_with("ya29.access")
         uow.commit.assert_awaited_once()
 
+    # GIVEN a tutor without Google connected
+    # WHEN the tutor creates a meeting
+    # THEN the request is refused, and Google is not called
     async def test_refuses_without_access(self, use_case, meeting_provider, uow, tutor_id):
         with pytest.raises(InvalidStateError, match="Google Meet is not connected"):
             await use_case(tutor_id)
@@ -41,6 +47,9 @@ class TestCreateMeeting:
         meeting_provider.create_meeting.assert_not_awaited()
         uow.commit.assert_awaited_once()
 
+    # GIVEN Google failing to create a meeting
+    # WHEN the tutor creates a meeting
+    # THEN the error says only that the link could not be created
     async def test_hides_provider_details_when_the_provider_fails(
         self, use_case, connected, meeting_provider, uow, tutor_id
     ):
@@ -52,6 +61,9 @@ class TestCreateMeeting:
         assert str(raised.value) == "Google Meet could not create a link"
         uow.commit.assert_awaited_once()
 
+    # GIVEN an access token that cannot be refreshed
+    # WHEN the tutor creates a meeting
+    # THEN the error says that the link could not be created, and no meeting is requested
     async def test_reports_a_failed_token_refresh(
         self, use_case, get_google_access_token, meeting_provider, tutor_id
     ):
@@ -64,6 +76,9 @@ class TestCreateMeeting:
 
         meeting_provider.create_meeting.assert_not_awaited()
 
+    # GIVEN Google failing to create a meeting
+    # WHEN the tutor creates a meeting
+    # THEN the log has the id of the tutor and the reason of the failure
     async def test_logs_the_failure_with_the_tutor_and_the_reason(
         self, use_case, connected, meeting_provider, tutor_id, caplog
     ):
@@ -77,6 +92,9 @@ class TestCreateMeeting:
 
 
 class TestPlatformName:
+    # GIVEN Zoom that is not connected or fails
+    # WHEN the tutor creates a Zoom meeting
+    # THEN the error names Zoom and not Google
     @pytest.mark.parametrize(
         ("token", "failure", "message"),
         [

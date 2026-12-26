@@ -177,6 +177,9 @@ def event_id(lesson: dict) -> str:
 
 
 class TestFirstSync:
+    # GIVEN a tutor who gave access to the calendar
+    # WHEN the outbox is processed
+    # THEN a calendar named Lumen is created in the time zone of the tutor and is active
     async def test_creates_the_lumen_calendar(
         self, relay, google_calendar, calendar_connected, lesson, permissions_changed
     ):
@@ -188,10 +191,16 @@ class TestFirstSync:
         assert json.loads(created.content) == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
         assert await scalar("SELECT calendar_id FROM calendar_sync WHERE active") == CALENDAR_ID
 
+    # GIVEN a tutor with an upcoming lesson who gave access to the calendar
+    # WHEN the outbox is processed
+    # THEN the lesson is in the calendar, and no messages are left
     async def test_sends_the_upcoming_lessons(self, google_calendar, synced, lesson):
         assert google_calendar.events[event_id(lesson)]["summary"] == "Past simple"
         assert await open_messages() == 0
 
+    # GIVEN a tutor with a lesson who gave no access to the calendar
+    # WHEN the outbox is processed
+    # THEN Google is not called, and no sync is stored
     async def test_skips_a_tutor_without_calendar_access(
         self, relay, google_calendar, lesson, permissions_changed
     ):
@@ -202,6 +211,9 @@ class TestFirstSync:
         assert google_calendar.requests == []
         assert await scalar("SELECT count(*) FROM calendar_sync") == 0
 
+    # GIVEN a tutor with access to the calendar
+    # WHEN the permissions of Zoom change and the outbox is processed
+    # THEN Google is not called, and no messages are left
     async def test_ignores_a_change_of_another_provider(
         self, relay, google_calendar, calendar_connected, permissions_changed
     ):
@@ -213,6 +225,9 @@ class TestFirstSync:
         assert await scalar("SELECT count(*) FROM calendar_sync") == 0
         assert await open_messages() == 0
 
+    # GIVEN a tutor who gave access to the calendar
+    # WHEN the message about it is handled
+    # THEN Google is not called yet, and a separate message to set up the calendar waits
     async def test_leaves_the_set_up_to_a_calendar_task(
         self, relay, google_calendar, calendar_connected, permissions_changed, user_id
     ):
@@ -228,6 +243,9 @@ class TestFirstSync:
 
 
 class TestLaterChanges:
+    # GIVEN a lesson in the calendar
+    # WHEN the tutor changes its title and the outbox is processed
+    # THEN its event has the new title
     async def test_updates_the_event_of_an_edited_lesson(
         self, relay, google_calendar, synced, client, lesson
     ):
@@ -238,6 +256,9 @@ class TestLaterChanges:
         assert len(google_calendar.calls("PATCH")) == 1
         assert google_calendar.events[event_id(lesson)]["summary"] == "Present perfect"
 
+    # GIVEN a lesson in the calendar
+    # WHEN the tutor deletes it and the outbox is processed
+    # THEN its event is removed
     async def test_removes_the_event_of_a_deleted_lesson(
         self, relay, google_calendar, synced, client, lesson
     ):
@@ -247,6 +268,9 @@ class TestLaterChanges:
 
         assert event_id(lesson) not in google_calendar.events
 
+    # GIVEN a lesson in the calendar
+    # WHEN the tutor cancels it and the outbox is processed
+    # THEN its event is removed
     async def test_removes_the_event_of_a_cancelled_lesson(
         self, relay, google_calendar, synced, client, lesson
     ):
@@ -259,6 +283,9 @@ class TestLaterChanges:
 
         assert event_id(lesson) not in google_calendar.events
 
+    # GIVEN a lesson in the calendar and no changes since
+    # WHEN the outbox is processed again
+    # THEN Google is not called
     async def test_leaves_google_alone_when_nothing_changed(self, relay, google_calendar, synced):
         sent = len(google_calendar.requests)
 
@@ -268,6 +295,9 @@ class TestLaterChanges:
 
 
 class TestDeletedCalendar:
+    # GIVEN a calendar that the tutor deleted in Google
+    # WHEN a lesson is changed and the outbox is processed
+    # THEN a new calendar is active and has the lesson
     async def test_moves_the_lessons_into_a_new_calendar(
         self, relay, google_calendar, synced, client, lesson
     ):
@@ -283,6 +313,9 @@ class TestDeletedCalendar:
 
 
 class TestRevokedAccess:
+    # GIVEN a tutor who took back the access to the calendar
+    # WHEN the change of permissions is processed
+    # THEN the sync is paused, and Google is not called
     async def test_pauses_the_sync_without_calling_google(
         self, relay, google_calendar, synced, permissions_changed
     ):
@@ -295,6 +328,9 @@ class TestRevokedAccess:
         assert len(google_calendar.requests) == sent
         assert await scalar("SELECT active FROM calendar_sync") is False
 
+    # GIVEN an access to the calendar that is lost without a message about it
+    # WHEN a lesson is changed and the outbox is processed
+    # THEN the sync is paused, and Google is not called
     async def test_pauses_on_the_next_lesson_change_too(
         self, relay, google_calendar, synced, client, lesson
     ):
@@ -307,6 +343,9 @@ class TestRevokedAccess:
         assert len(google_calendar.requests) == sent
         assert await scalar("SELECT active FROM calendar_sync") is False
 
+    # GIVEN a paused sync and a lesson changed during the pause
+    # WHEN the tutor gives the access again
+    # THEN the same calendar is used, and its event has the new title
     async def test_resumes_into_the_same_calendar(
         self, relay, google_calendar, synced, client, lesson, permissions_changed
     ):
@@ -325,12 +364,12 @@ class TestRevokedAccess:
 
 
 class TestReplacedGoogleAccount:
+    # GIVEN an upcoming lesson in the calendar of the Google account connected first
+    # WHEN a sign-in replaces that account and the tutor enables the calendar for the new one
+    # THEN the lesson is in a calendar of the new account without being edited
     async def test_enabling_the_calendar_again_fills_the_calendar_of_the_new_account(
         self, relay, google_calendar, synced, client, lesson, new_google_account
     ):
-        """GIVEN an upcoming lesson in the calendar of the Google account connected first
-        WHEN a sign-in replaces that account and the tutor enables the calendar for the new one
-        THEN the lesson is in a calendar of the new account without being edited"""
         new_google_account(SIGN_IN_SCOPE)
         await client.get("/api/auth/callback/google")
         await relay()
