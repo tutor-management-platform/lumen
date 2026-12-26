@@ -65,16 +65,26 @@ class TestHomework:
             }
 
         # GIVEN a tutor with a class
-        # WHEN the tutor creates a homework with an empty title
-        # THEN the API answers 400
-        async def test_rejects_an_empty_title(self, client, tutor, workspace):
+        # WHEN the tutor creates a homework with an empty title or an impossible due date
+        # THEN the API answers 400 and names the field
+        @pytest.mark.parametrize(
+            ("field", "value"),
+            [
+                ("title", ""),
+                ("title", "   "),
+                ("dueDate", "0001-01-01T00:00:00Z"),
+                ("dueDate", "9999-12-31T23:59:59-01:00"),
+            ],
+        )
+        async def test_rejects_an_invalid_homework(self, client, tutor, workspace, field, value):
+            body = {"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"}
+
             response = await client.post(
-                "/api/homeworks",
-                json={"workspaceId": workspace["id"], "title": "", "description": "Write it"},
-                headers=tutor,
+                "/api/homeworks", json=body | {field: value}, headers=tutor
             )
 
             assert response.status_code == 400
+            assert [error["field"] for error in response.json()["errors"]] == [field]
 
         # GIVEN a class of another tutor
         # WHEN a homework is created in it
@@ -175,12 +185,21 @@ class TestHomework:
             assert stored["dueDate"] == due_date
 
         # GIVEN a homework of the tutor
-        # WHEN the tutor sends a field that cannot be empty as null
+        # WHEN the tutor sends null for a required field, a title of spaces or an impossible date
         # THEN the API answers 400
-        @pytest.mark.parametrize("field", ["title", "description", "status"])
-        async def test_rejects_a_required_field_sent_as_null(self, client, tutor, homework, field):
+        @pytest.mark.parametrize(
+            "change",
+            [
+                {"title": None},
+                {"description": None},
+                {"status": None},
+                {"title": "   "},
+                {"dueDate": "9999-12-31T23:59:59-01:00"},
+            ],
+        )
+        async def test_rejects_an_invalid_change(self, client, tutor, homework, change):
             response = await client.patch(
-                f"/api/homeworks/{homework['id']}", json={field: None}, headers=tutor
+                f"/api/homeworks/{homework['id']}", json=change, headers=tutor
             )
 
             assert response.status_code == 400
@@ -354,6 +373,7 @@ class TestHomeworkAttachments:
             "payload",
             [
                 {"kind": "LINK", "url": "ftp://example.com/a"},
+                {"kind": "LINK", "url": "http://[::1"},
                 {"kind": "LINK", "url": "https://example.com/" + "a" * 2048},
                 {"kind": "LINK"},
                 {"kind": "FILE", "fileName": "a.pdf"},

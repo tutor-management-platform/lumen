@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import MISSING, ConfigDict, Field
 
-from lumen.core.schemas.base import BaseSchema, UtcTimestamp
+from lumen.core.schemas.base import BaseSchema, RequestTimestamp, UtcTimestamp
 from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
@@ -29,7 +29,7 @@ from lumen.workspace.application.submissions import (
     SubmissionView,
     SubmitHomeworkCommand,
 )
-from lumen.workspace.domain.attachment import MAX_URL_LENGTH, AttachmentKind, AttachmentSource
+from lumen.workspace.domain.attachment import AttachmentKind, AttachmentSource, LinkUrl
 from lumen.workspace.domain.homework import Homework, HomeworkStatus
 from lumen.workspace.domain.submission import (
     MAX_GRADE,
@@ -41,17 +41,21 @@ from lumen.workspace.domain.submission import (
 
 
 class CreateHomeworkRequest(BaseSchema):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     workspace_id: WorkspaceId
     title: str = Field(min_length=1, max_length=255)
     description: str = Field(max_length=10000)
-    due_date: UtcTimestamp | None = None
+    due_date: RequestTimestamp | None = None
     status: HomeworkStatus = HomeworkStatus.TODO
 
 
 class UpdateHomeworkRequest(BaseSchema):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     title: str | MISSING = Field(default=MISSING, min_length=1, max_length=255)
     description: str | MISSING = Field(default=MISSING, max_length=10000)
-    due_date: UtcTimestamp | MISSING | None = MISSING
+    due_date: RequestTimestamp | MISSING | None = MISSING
     status: HomeworkStatus | MISSING = MISSING
 
 
@@ -112,7 +116,7 @@ class AttachLinkRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     kind: Literal["LINK"]
-    url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
+    url: LinkUrl
     name: str | None = Field(default=None, min_length=1, max_length=255)
 
     def to_command(self) -> AttachLinkCommand:
@@ -158,7 +162,7 @@ class AddSubmissionLinkRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     kind: Literal["LINK"]
-    url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
+    url: LinkUrl
     name: str | None = Field(default=None, min_length=1, max_length=255)
 
     def to_command(self) -> AddSubmissionLinkCommand:

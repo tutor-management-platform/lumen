@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Self
 
-from pydantic import MISSING, Field, model_validator
+from pydantic import MISSING, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.shared.domain.ids import (
@@ -20,11 +20,11 @@ from lumen.workspace.application.workspaces import (
     StudentWorkspace,
     UpdateWorkspaceCommand,
 )
-from lumen.workspace.domain.workspace import MAX_NAME_LENGTH, Workspace, WorkspaceStatus
+from lumen.workspace.domain.workspace import Workspace, WorkspaceName, WorkspaceStatus
 
 
 class CreateWorkspaceRequest(BaseSchema):
-    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    name: WorkspaceName
     description: str | None = None
     lesson_price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
@@ -44,7 +44,7 @@ class CreateWorkspaceRequest(BaseSchema):
 
 
 class UpdateWorkspaceRequest(BaseSchema):
-    name: str | MISSING = Field(default=MISSING, min_length=1, max_length=MAX_NAME_LENGTH)
+    name: WorkspaceName | MISSING = MISSING
     description: str | MISSING | None = MISSING
     lesson_price: MoneyAmount | MISSING | None = MISSING
     currency: CurrencyCode | MISSING | None = MISSING

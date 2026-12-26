@@ -2,9 +2,9 @@ import re
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import MISSING, AwareDatetime, ConfigDict, Field, model_validator
+from pydantic import MISSING, ConfigDict, Field, model_validator
 
-from lumen.core.schemas.base import BaseSchema, UtcTimestamp
+from lumen.core.schemas.base import BaseSchema, RequestTimestamp, UtcTimestamp
 from lumen.scheduling.application.attendance import LessonParticipant, SetLessonAttendanceCommand
 from lumen.scheduling.application.lessons import (
     ChangeLessonStatusCommand,
@@ -27,7 +27,7 @@ class CreateLessonRequest(BaseSchema):
     meeting_url: str | None = None
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
-    scheduled_start: AwareDatetime
+    scheduled_start: RequestTimestamp
     duration_minutes: int = Field(gt=0)
     price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
@@ -66,7 +66,7 @@ class UpdateLessonRequest(BaseSchema):
     meeting_url: str | MISSING | None = MISSING
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
-    scheduled_start: AwareDatetime | MISSING = MISSING
+    scheduled_start: RequestTimestamp | MISSING = MISSING
     duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
     price: MoneyAmount | MISSING | None = MISSING
     currency: CurrencyCode | MISSING | None = MISSING

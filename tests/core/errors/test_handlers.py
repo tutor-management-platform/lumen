@@ -65,6 +65,10 @@ def build_app() -> FastAPI:
     app = FastAPI()
     register_exception_handlers(app)
 
+    @app.get("/raise/model")
+    async def build_a_model() -> None:
+        Contact.model_validate({"phone": 42})
+
     @app.get("/raise/{kind}")
     async def raise_error(kind: str) -> None:
         errors = {
@@ -75,8 +79,9 @@ def build_app() -> FastAPI:
             "state": InvalidStateError("Cannot archive an archived workspace"),
             "denied": AccessDeniedError("Not your workspace"),
             "external": ExternalServiceError("Google Meet could not create a link"),
-            "value": ValueError("Invalid email: nope"),
-            "integrity": IntegrityError("INSERT", {}, Exception("duplicate key")),
+            "value": ValueError("badly formed UUID string"),
+            "duplicate": IntegrityError("INSERT", {}, PostgresError("duplicate key", "23505")),
+            "foreign-key": IntegrityError("INSERT", {}, PostgresError("missing parent", "23503")),
             "overflow": DBAPIError("INSERT", {}, PostgresError("numeric field overflow", "22003")),
             "driver": DBAPIError("SELECT", {}, PostgresError("connection lost", None)),
             "boom": RuntimeError("something exploded"),
@@ -137,8 +142,10 @@ class TestStatusMapping:
             ("state", 409),
             ("denied", 403),
             ("external", 502),
-            ("value", 400),
-            ("integrity", 409),
+            ("duplicate", 409),
+            ("foreign-key", 500),
+            ("value", 500),
+            ("model", 500),
             ("overflow", 400),
             ("driver", 500),
             ("boom", 500),
@@ -166,7 +173,9 @@ class TestLogLevel:
             ("state", logging.INFO),
             ("denied", logging.INFO),
             ("external", logging.WARNING),
-            ("integrity", logging.WARNING),
+            ("duplicate", logging.INFO),
+            ("foreign-key", logging.ERROR),
+            ("value", logging.ERROR),
             ("overflow", logging.WARNING),
             ("boom", logging.ERROR),
         ],
@@ -211,26 +220,37 @@ class TestMessages:
         assert body["message"] == "Lesson overlaps a lesson"
         assert body["conflictingId"] == str(CONFLICTING_ID)
 
-    # GIVEN a route that raises a database constraint error
+    # GIVEN a route that raises an error about a value that is already in the database
     # WHEN it is requested
     # THEN the message is general and does not contain the SQL statement
     async def test_integrity_error_does_not_leak_database_details(self, client):
         async with client:
-            response = await client.get("/raise/integrity")
+            response = await client.get("/raise/duplicate")
 
         message = response.json()["message"]
-        assert message == "Resource already exists or violates a constraint"
+        assert message == "Resource already exists"
         assert "INSERT" not in message
 
-    # GIVEN a route that raises an unexpected error
+    # GIVEN a route that raises an unexpected error, a wrong value in the code among them
     # WHEN it is requested
-    # THEN the message is general and does not contain the text of the error
-    async def test_unexpected_error_does_not_leak_internals(self, client):
+    # THEN the message is general, and the text of the error is only in the log, with a traceback
+    @pytest.mark.parametrize(
+        ("kind", "text"),
+        [
+            ("boom", "something exploded"),
+            ("value", "badly formed UUID string"),
+            ("model", "1 validation error for Contact"),
+            ("foreign-key", "missing parent"),
+        ],
+    )
+    async def test_unexpected_error_does_not_leak_internals(self, client, caplog, kind, text):
         async with client:
-            response = await client.get("/raise/boom")
+            response = await client.get(f"/raise/{kind}")
 
         assert response.json()["message"] == "Internal server error"
-        assert "exploded" not in response.text
+        assert text not in response.text
+        assert text in caplog.text
+        assert "Traceback" in caplog.text
 
     # GIVEN a route that raises a database error about a value out of range
     # WHEN it is requested

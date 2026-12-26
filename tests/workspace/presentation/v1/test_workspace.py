@@ -199,13 +199,17 @@ class TestCreateWorkspace:
         assert body["createdAt"].endswith("Z")
         assert body["updatedAt"].endswith("Z")
 
-    # GIVEN a blank name, or a price without a currency
+    # GIVEN a blank name, a price without a currency or with a code that is not a currency
     # WHEN the tutor creates a class with it
     # THEN the API answers 400
     @pytest.mark.parametrize(
         "body",
-        [{"name": "   "}, {"name": "Math", "lessonPrice": "150.00"}],
-        ids=["blank-name", "price-without-currency"],
+        [
+            {"name": "   "},
+            {"name": "Math", "lessonPrice": "150.00"},
+            {"name": "Math", "lessonPrice": "150.00", "currency": "XYZ"},
+        ],
+        ids=["blank-name", "price-without-currency", "unknown-currency"],
     )
     async def test_rejects_an_invalid_body(self, client, signed_in, body):
         assert (await client.post("/api/workspaces", json=body)).status_code == 400

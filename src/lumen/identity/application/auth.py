@@ -34,7 +34,7 @@ class LoginCommand(BaseModel):
 class RefreshTokenCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    refresh_token: str = Field(min_length=1)
+    refresh_token: str
 
 
 class TokenPair(BaseModel):

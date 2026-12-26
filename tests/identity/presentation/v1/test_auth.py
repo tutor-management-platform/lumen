@@ -168,11 +168,12 @@ class TestRefresh:
 
         assert response.status_code == 400
 
-    # GIVEN a refresh cookie that the API did not issue
+    # GIVEN a refresh cookie that is empty or that the API did not issue
     # WHEN the session is refreshed
     # THEN the API answers 401
-    async def test_rejects_a_token_that_is_not_ours(self, client):
-        client.cookies.set("refresh_token", "not.a.token", path="/api/auth")
+    @pytest.mark.parametrize("token", ["", "not.a.token"])
+    async def test_rejects_a_token_that_is_not_ours(self, client, token):
+        client.cookies.set("refresh_token", token, path="/api/auth")
 
         response = await client.post("/api/auth/refresh")
 
