@@ -20,7 +20,7 @@ async def student_account(client, signed_in, student_credentials) -> str:
         json=student_credentials | {"fullName": "John Doe", "role": "STUDENT"},
     )
     await client.post("/api/auth/login", json=student_credentials)
-    student_id = (await client.get("/api/users/me")).json()["id"]
+    student_id = (await client.get("/api/users/me")).json()["data"]["id"]
 
     await client.post("/api/auth/login", json=signed_in)
     return student_id
@@ -34,7 +34,7 @@ async def rostered_student(student_account, student_credentials, add_to_roster) 
 @pytest.fixture
 async def workspace(client, signed_in) -> dict:
     response = await client.post("/api/workspaces", json={"name": "Math"})
-    return response.json()
+    return response.json()["data"]
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ async def material(client, signed_in) -> dict:
             "fileSizeBytes": 24_576,
         },
     )
-    return response.json()["material"]
+    return response.json()["data"]["material"]
 
 
 @pytest.fixture
@@ -113,19 +113,19 @@ async def outcomes(client, table, hidden_id: str, headers=None) -> dict[str, tup
 async def homework_of(client, headers, due: datetime | None = None) -> str:
     workspace = (
         await client.post("/api/workspaces", json={"name": "Math"}, headers=headers)
-    ).json()
+    ).json()["data"]
     body = {"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"}
     if due is not None:
         body["dueDate"] = due.isoformat()
     response = await client.post("/api/homeworks", json=body, headers=headers)
-    return response.json()["id"]
+    return response.json()["data"]["id"]
 
 
 async def enrol(client, homework_id: str, tutor, student) -> None:
-    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["data"]["content"]
     workspace_id = next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
-    tutor_id = (await client.get("/api/users/me", headers=tutor)).json()["id"]
-    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
+    tutor_id = (await client.get("/api/users/me", headers=tutor)).json()["data"]["id"]
+    student_id = (await client.get("/api/users/me", headers=student)).json()["data"]["id"]
     async with get_session_factory()() as session:
         repo = SqlAlchemyTutorStudentRepository(session)
         if not await repo.exists(tutor_id=UserId(tutor_id), student_id=UserId(student_id)):
@@ -135,7 +135,7 @@ async def enrol(client, homework_id: str, tutor, student) -> None:
             await session.commit()
     tutor_student_id = next(
         item["id"]
-        for item in (await client.get("/api/students", headers=tutor)).json()["content"]
+        for item in (await client.get("/api/students", headers=tutor)).json()["data"]["content"]
         if item["studentId"] == student_id
     )
     response = await client.post(

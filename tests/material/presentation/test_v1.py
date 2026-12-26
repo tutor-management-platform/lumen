@@ -20,7 +20,7 @@ MINIMAL_PAYLOAD = {
 
 @pytest.fixture
 async def material(client, signed_in) -> dict:
-    return (await client.post("/api/materials", json=MATERIAL_PAYLOAD)).json()["material"]
+    return (await client.post("/api/materials", json=MATERIAL_PAYLOAD)).json()["data"]["material"]
 
 
 def material_routes(material_id) -> list[tuple[str, str, dict | None]]:
@@ -34,7 +34,7 @@ def material_routes(material_id) -> list[tuple[str, str, dict | None]]:
 
 @pytest.fixture
 async def category(client, signed_in) -> dict:
-    return (await client.post("/api/material-categories", json={"name": "Grammar"})).json()
+    return (await client.post("/api/material-categories", json={"name": "Grammar"})).json()["data"]
 
 
 def category_routes(category_id) -> list[tuple[str, str, dict | None]]:
@@ -58,10 +58,10 @@ class TestMaterialAccess:
         await sign_in_as("eve@lumen.io", "TUTOR")
         actual, expected = await answers(material_routes(material["id"]), 404)
         assert actual == expected
-        assert (await client.get("/api/materials")).json()["totalElements"] == 0
+        assert (await client.get("/api/materials")).json()["data"]["totalElements"] == 0
 
         await client.post("/api/auth/login", json=signed_in)
-        assert (await client.get(f"/api/materials/{material['id']}")).json() == material
+        assert (await client.get(f"/api/materials/{material['id']}")).json()["data"] == material
         assert file_storage.deleted == []
 
     # GIVEN a material of the tutor
@@ -87,7 +87,7 @@ class TestCreateMaterial:
         response = await client.post("/api/materials", json=MATERIAL_PAYLOAD)
 
         assert response.status_code == 201
-        body = response.json()
+        body = response.json()["data"]
         assert body["material"] == {
             "id": ANY,
             "tutorId": ANY,
@@ -117,8 +117,8 @@ class TestGetMaterials:
     # WHEN the tutor lists the materials and opens this one
     # THEN the list has one material, and the opened one has the same fields
     async def test_lists_and_returns_the_material(self, client, material):
-        listed = (await client.get("/api/materials")).json()
-        single = (await client.get(f"/api/materials/{material['id']}")).json()
+        listed = (await client.get("/api/materials")).json()["data"]
+        single = (await client.get(f"/api/materials/{material['id']}")).json()["data"]
 
         assert listed["totalElements"] == 1
         assert listed["content"][0]["description"] == "Bring the workbook"
@@ -134,9 +134,9 @@ class TestUpdateMaterial:
     ):
         path = f"/api/materials/{material['id']}"
 
-        described = (await client.patch(path, json={"description": "Updated note"})).json()
-        retitled = (await client.patch(path, json={"title": "Past simple"})).json()
-        cleared = (await client.patch(path, json={"description": None})).json()
+        described = (await client.patch(path, json={"description": "Updated note"})).json()["data"]
+        retitled = (await client.patch(path, json={"title": "Past simple"})).json()["data"]
+        cleared = (await client.patch(path, json={"description": None})).json()["data"]
 
         assert (described["title"], described["description"]) == (
             "Present perfect",
@@ -144,7 +144,7 @@ class TestUpdateMaterial:
         )
         assert (retitled["title"], retitled["description"]) == ("Past simple", "Updated note")
         assert (cleared["title"], cleared["description"]) == ("Past simple", None)
-        listed = (await client.get("/api/materials")).json()["content"][0]
+        listed = (await client.get("/api/materials")).json()["data"]["content"][0]
         assert (listed["title"], listed["description"]) == ("Past simple", None)
 
     # GIVEN a material
@@ -164,7 +164,7 @@ class TestDownloadUrl:
         response = await client.get(f"/api/materials/{material['id']}/download-url")
 
         assert response.status_code == 200
-        assert response.json()["url"].startswith("https://storage.test/")
+        assert response.json()["data"]["url"].startswith("https://storage.test/")
 
 
 class TestDeleteMaterial:
@@ -177,7 +177,7 @@ class TestDeleteMaterial:
         assert response.status_code == 204
         assert len(file_storage.deleted) == 1
         assert file_storage.deleted == list(file_storage.reserved)
-        assert (await client.get("/api/materials")).json()["totalElements"] == 0
+        assert (await client.get("/api/materials")).json()["data"]["totalElements"] == 0
 
 
 class TestCategoryAccess:
@@ -197,14 +197,14 @@ class TestCategoryAccess:
             "/api/materials", json=MINIMAL_PAYLOAD | {"categoryId": category["id"]}
         )
         assert filed.status_code == 404
-        own = (await client.post("/api/materials", json=MINIMAL_PAYLOAD)).json()["material"]
+        own = (await client.post("/api/materials", json=MINIMAL_PAYLOAD)).json()["data"]["material"]
         moved = await client.patch(
             f"/api/materials/{own['id']}", json={"categoryId": category["id"]}
         )
         assert moved.status_code == 404
 
         await client.post("/api/auth/login", json=signed_in)
-        assert (await client.get("/api/material-categories")).json() == [category]
+        assert (await client.get("/api/material-categories")).json()["data"] == [category]
 
     # GIVEN a category of the tutor with a material in it
     # WHEN another tutor filters the materials by this category and by an unknown one
@@ -220,7 +220,7 @@ class TestCategoryAccess:
             for category_id in (category["id"], uuid4())
         ]
 
-        assert (foreign.status_code, foreign.json()) == (200, unknown.json())
+        assert (foreign.status_code, foreign.json()["data"]) == (200, unknown.json()["data"])
 
     # GIVEN a category of the tutor
     # WHEN a student requests every category route
@@ -248,10 +248,13 @@ class TestCreateMaterialCategory:
         )
 
         assert (grammar.status_code, history.status_code) == (201, 201)
-        assert (grammar.json()["color"], history.json()["color"]) == ("SLATE", "TEAL")
-        assert (await client.get("/api/material-categories")).json() == [
-            history.json(),
-            grammar.json(),
+        assert (grammar.json()["data"]["color"], history.json()["data"]["color"]) == (
+            "SLATE",
+            "TEAL",
+        )
+        assert (await client.get("/api/material-categories")).json()["data"] == [
+            history.json()["data"],
+            grammar.json()["data"],
         ]
 
     # GIVEN a category named Grammar
@@ -284,7 +287,7 @@ class TestGetMaterialCategory:
         response = await client.get(f"/api/material-categories/{category['id']}")
 
         assert response.status_code == 200
-        assert response.json() == category
+        assert response.json()["data"] == category
 
 
 class TestUpdateMaterialCategory:
@@ -296,14 +299,17 @@ class TestUpdateMaterialCategory:
             await client.post(
                 "/api/material-categories", json={"name": "Grammar", "color": "AMBER"}
             )
-        ).json()
+        ).json()["data"]
 
         response = await client.patch(
             f"/api/material-categories/{created['id']}", json={"name": "Vocabulary"}
         )
 
         assert response.status_code == 200
-        assert (response.json()["name"], response.json()["color"]) == ("Vocabulary", "AMBER")
+        assert (response.json()["data"]["name"], response.json()["data"]["color"]) == (
+            "Vocabulary",
+            "AMBER",
+        )
 
     # GIVEN a category named Grammar
     # WHEN the tutor changes only its colour
@@ -314,7 +320,10 @@ class TestUpdateMaterialCategory:
         )
 
         assert response.status_code == 200
-        assert (response.json()["name"], response.json()["color"]) == ("Grammar", "PINK")
+        assert (response.json()["data"]["name"], response.json()["data"]["color"]) == (
+            "Grammar",
+            "PINK",
+        )
 
     # GIVEN a material category
     # WHEN the tutor sends its name or its colour as null
@@ -348,5 +357,5 @@ class TestDeleteMaterialCategory:
         response = await client.delete(f"/api/material-categories/{category['id']}")
 
         assert response.status_code == 204
-        assert (await client.get("/api/material-categories")).json() == []
+        assert (await client.get("/api/material-categories")).json()["data"] == []
         assert (await client.get(f"/api/material-categories/{category['id']}")).status_code == 404

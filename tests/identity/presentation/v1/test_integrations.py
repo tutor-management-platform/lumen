@@ -35,7 +35,7 @@ def store_connection(client, signed_in, test_env):
     encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
 
     async def store(**overrides) -> None:
-        user_id = (await client.get("/api/users/me")).json()["id"]
+        user_id = (await client.get("/api/users/me")).json()["data"]["id"]
         defaults = {
             "user_id": user_id,
             "provider": OAuthProvider.GOOGLE,
@@ -115,7 +115,7 @@ class TestListIntegrations:
         response = await client.get("/api/integrations")
 
         assert response.status_code == 200
-        assert google(response.json()) == {
+        assert google(response.json()["data"]) == {
             "provider": "GOOGLE",
             "connected": False,
             "accountEmail": None,
@@ -132,7 +132,7 @@ class TestListIntegrations:
 
         response = await client.get("/api/integrations")
 
-        assert google(response.json()) == {
+        assert google(response.json()["data"]) == {
             "provider": "GOOGLE",
             "connected": True,
             "accountEmail": "ada@gmail.com",
@@ -148,7 +148,7 @@ class TestListIntegrations:
     async def test_reports_a_google_sign_in_without_meet(self, client, store_connection):
         await store_connection(scope="openid email profile")
 
-        entry = google((await client.get("/api/integrations")).json())
+        entry = google((await client.get("/api/integrations")).json()["data"])
 
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
@@ -223,7 +223,7 @@ class TestConnect:
     async def test_keeps_the_consent_apart_from_other_providers(
         self, offline_google, client, signed_in
     ):
-        user_id = (await client.get("/api/users/me")).json()["id"]
+        user_id = (await client.get("/api/users/me")).json()["data"]["id"]
 
         await client.get(CONNECT, params={"permission": "MEET"})
 
@@ -310,7 +310,7 @@ class TestCallback:
         assert (row.provider_user_id, row.scope) == ("108371829371", meet_info.scope)
         assert users == 1
         assert await announced_events() == ["IntegrationPermissionsChanged"]
-        me = (await client.get("/api/users/me")).json()
+        me = (await client.get("/api/users/me")).json()["data"]
         assert me["email"] == integration_consent_started["email"]
 
     # GIVEN a Google account connected by another tutor
@@ -408,7 +408,7 @@ class TestDisablePermission:
         response = await client.delete(MEET_PERMISSION)
 
         row = await stored_tokens()
-        entry = google((await client.get("/api/integrations")).json())
+        entry = google((await client.get("/api/integrations")).json()["data"])
         assert response.status_code == 204
         assert revoker.tokens == ["1//0e-refresh"]
         assert await announced_events() == ["IntegrationPermissionsChanged"]
@@ -503,7 +503,7 @@ class TestZoom:
     # WHEN the tutor opens the integrations
     # THEN Zoom is listed after Google and is not connected
     async def test_offers_zoom_next_to_google(self, client, signed_in):
-        body = (await client.get("/api/integrations")).json()
+        body = (await client.get("/api/integrations")).json()["data"]
 
         assert [entry["provider"] for entry in body] == ["GOOGLE", "ZOOM"]
         assert zoom(body) == {
@@ -542,7 +542,7 @@ class TestZoom:
         response = await client.get(ZOOM_CALLBACK)
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?connected=ZOOM"
-        entry = zoom((await client.get("/api/integrations")).json())
+        entry = zoom((await client.get("/api/integrations")).json()["data"])
         assert entry["connected"] is True
         assert entry["accountEmail"] == "ada@zoom.example"
         assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": True}]
@@ -558,7 +558,7 @@ class TestZoom:
 
         await client.get(ZOOM_CALLBACK)
 
-        body = (await client.get("/api/integrations")).json()
+        body = (await client.get("/api/integrations")).json()["data"]
         assert {"permission": "MEET", "enabled": True} in google(body)["permissions"]
         assert zoom(body)["connected"] is True
 
@@ -574,7 +574,7 @@ class TestZoom:
 
         assert response.status_code == 302
         assert response.headers["location"].startswith(f"{SETTINGS_PAGE}?error=")
-        assert zoom((await client.get("/api/integrations")).json())["connected"] is False
+        assert zoom((await client.get("/api/integrations")).json()["data"])["connected"] is False
 
     # GIVEN a tutor with Zoom connected
     # WHEN the tutor turns the permission for meetings off
@@ -595,5 +595,5 @@ class TestZoom:
 
         assert response.status_code == 204
         assert fake.tokens == ["zoom-refresh"]
-        entry = zoom((await client.get("/api/integrations")).json())
+        entry = zoom((await client.get("/api/integrations")).json()["data"])
         assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": False}]

@@ -136,9 +136,9 @@ class TestCallbackSuccess:
     # THEN both sessions belong to the same account
     async def test_signing_in_twice_reuses_the_same_account(self, google_account, client):
         await client.get("/api/auth/callback/google")
-        first = (await client.get("/api/users/me")).json()["id"]
+        first = (await client.get("/api/users/me")).json()["data"]["id"]
         await client.get("/api/auth/callback/google")
-        second = (await client.get("/api/users/me")).json()["id"]
+        second = (await client.get("/api/users/me")).json()["data"]["id"]
 
         assert first == second
 
@@ -204,7 +204,7 @@ class TestSignupWithARole:
         assert response.status_code == 302
         assert response.headers["location"] == FRONTEND
         assert cookie_attributes(response, "access_token")["value"]
-        assert (await client.get("/api/users/me")).json()["role"] == "STUDENT"
+        assert (await client.get("/api/users/me")).json()["data"]["role"] == "STUDENT"
 
     # GIVEN a tutor who signed up with Google
     # WHEN the tutor signs in and chooses the role of a student
@@ -217,7 +217,7 @@ class TestSignupWithARole:
 
         await client.get("/api/auth/callback/google")
 
-        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+        assert (await client.get("/api/users/me")).json()["data"]["role"] == "TUTOR"
 
     # GIVEN a Google account without an account in Lumen
     # WHEN its owner signs in without a role
@@ -249,7 +249,7 @@ class TestPendingSignup:
         response = await client.get("/api/auth/google/signup")
 
         assert response.status_code == 200
-        assert response.json() == {
+        assert response.json()["data"] == {
             "email": "ada@gmail.com",
             "fullName": "Ada Lovelace",
             "photoUrl": "https://lh3.googleusercontent.com/ada",
@@ -274,7 +274,7 @@ class TestCompletingTheSignup:
     ):
         response = await client.post("/api/auth/google/signup", json={"role": role})
 
-        me = (await client.get("/api/users/me")).json()
+        me = (await client.get("/api/users/me")).json()["data"]
         assert response.status_code == 204
         assert cookie_attributes(response, "access_token")["value"]
         assert cookie_attributes(response, "refresh_token")["value"]
@@ -315,7 +315,7 @@ class TestCompletingTheSignup:
         response = await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
 
         assert response.status_code == 401
-        assert (await client.get("/api/users/me")).json()["role"] == "TUTOR"
+        assert (await client.get("/api/users/me")).json()["data"]["role"] == "TUTOR"
 
     # GIVEN a visitor who has not signed in with Google
     # WHEN the visitor completes a sign-up
@@ -368,7 +368,7 @@ class TestCallbackLinking:
 
         await client.get("/api/auth/callback/google")
 
-        me = (await client.get("/api/users/me")).json()
+        me = (await client.get("/api/users/me")).json()["data"]
         assert (me["email"], me["fullName"], me["photoUrl"]) == (
             registered["email"],
             "Ada Lovelace",
@@ -387,7 +387,7 @@ class TestCallbackLinking:
 
         me = await client.get("/api/users/me")
         assert me.status_code == 200
-        assert me.json()["email"] == registered["email"]
+        assert me.json()["data"]["email"] == registered["email"]
 
 
 class TestOwnerTakesBackAnAccountRegisteredByAStranger:
@@ -407,7 +407,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         connected = await client.get("/api/integrations/GOOGLE/callback")
         assert connected.headers["location"].endswith("connected=GOOGLE")
         session = {
-            "user_id": (await client.get("/api/users/me")).json()["id"],
+            "user_id": (await client.get("/api/users/me")).json()["data"]["id"],
             "refresh_token": client.cookies.get("refresh_token"),
         }
         client.cookies.clear()
@@ -442,7 +442,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         me = await client.get("/api/users/me")
 
         assert taken_back.headers["location"] == FRONTEND
-        assert me.json()["id"] == stranger["user_id"]
+        assert me.json()["data"]["id"] == stranger["user_id"]
 
     # GIVEN an owner who took the account back with Google
     # WHEN their browser refreshes the session
@@ -502,7 +502,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         response = await client.get("/api/integrations")
 
         assert response.status_code == 200
-        [google] = [item for item in response.json() if item["provider"] == "GOOGLE"]
+        [google] = [item for item in response.json()["data"] if item["provider"] == "GOOGLE"]
         assert (google["connected"], google["accountEmail"]) == (True, stranger["email"])
         assert [item["enabled"] for item in google["permissions"]] == [False, False]
 
@@ -577,7 +577,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
 
         await owner_signs_in()
 
-        assert (await client.get("/api/users/me")).json()["bio"] == "Mathematician"
+        assert (await client.get("/api/users/me")).json()["data"]["bio"] == "Mathematician"
 
     # GIVEN the owner replacing the Google account of the stranger, not committed yet
     # WHEN the stranger signs in with the Google account that is being replaced

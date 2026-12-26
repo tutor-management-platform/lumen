@@ -10,7 +10,7 @@ class TestGetMe:
     async def test_returns_the_full_profile(self, client, signed_in):
         response = await client.get("/api/users/me")
 
-        body = response.json()
+        body = response.json()["data"]
         assert response.status_code == 200
         assert re.fullmatch(r"[0-9a-f-]{36}", body.pop("id"))
         assert body.pop("createdAt").endswith("Z")
@@ -77,8 +77,8 @@ class TestUpdateMe:
         )
 
         assert response.status_code == 200
-        assert {key: response.json()[key] for key in fields} == fields
-        stored = (await client.get("/api/users/me")).json()
+        assert {key: response.json()["data"][key] for key in fields} == fields
+        stored = (await client.get("/api/users/me")).json()["data"]
         assert {key: stored[key] for key in fields} == fields
 
     # GIVEN a user with a bio
@@ -87,7 +87,7 @@ class TestUpdateMe:
     async def test_keeps_what_the_payload_leaves_out(self, client, signed_in):
         await client.put("/api/users/me", json={"bio": "Mathematician"})
 
-        body = (await client.put("/api/users/me", json={"fullName": "Ada King"})).json()
+        body = (await client.put("/api/users/me", json={"fullName": "Ada King"})).json()["data"]
 
         assert body["fullName"] == "Ada King"
         assert body["bio"] == "Mathematician"
@@ -100,7 +100,8 @@ class TestUpdateMe:
             "/api/users/me", json={"phoneNumber": "+48221234567", "bio": "Mathematician"}
         )
 
-        body = (await client.put("/api/users/me", json={"phoneNumber": None, "bio": None})).json()
+        response = await client.put("/api/users/me", json={"phoneNumber": None, "bio": None})
+        body = response.json()["data"]
 
         assert body["phone"] is None
         assert body["bio"] is None
@@ -133,7 +134,7 @@ class TestDeactivateMe:
     async def test_closes_the_account_and_locks_the_password_out(self, client, signed_in):
         response = await client.delete("/api/users/me")
 
-        me = (await client.get("/api/users/me")).json()
+        me = (await client.get("/api/users/me")).json()["data"]
         login = await client.post("/api/auth/login", json=signed_in)
 
         assert response.status_code == 204
@@ -159,7 +160,7 @@ class TestReactivateMe:
         response = await client.post("/api/users/me/reactivate")
 
         assert response.status_code == 204
-        assert (await client.get("/api/users/me")).json()["isActive"] is True
+        assert (await client.get("/api/users/me")).json()["data"]["isActive"] is True
         assert (await client.post("/api/auth/login", json=signed_in)).status_code == 204
 
     # GIVEN an active user
@@ -176,7 +177,7 @@ class TestAvatar:
             json={"mimeType": "image/png", "fileSizeBytes": 1024},
         )
         assert response.status_code == 201
-        key: str = response.json()["key"]
+        key: str = response.json()["data"]["key"]
         file_storage.finish_upload(key)
         return key
 
@@ -189,8 +190,10 @@ class TestAvatar:
         response = await client.put("/api/users/me/avatar", json={"key": key})
 
         assert response.status_code == 200
-        assert response.json()["photoUrl"] == f"https://storage.test/{key}?signature=download"
-        assert (await client.get("/api/users/me")).json()["photoUrl"] is not None
+        assert (
+            response.json()["data"]["photoUrl"] == f"https://storage.test/{key}?signature=download"
+        )
+        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is not None
 
     # GIVEN a signed-in user
     # WHEN the user reserves an upload for a file that is not an image
@@ -224,5 +227,5 @@ class TestAvatar:
         response = await client.delete("/api/users/me/avatar")
 
         assert response.status_code == 204
-        assert (await client.get("/api/users/me")).json()["photoUrl"] is None
+        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is None
         assert key in file_storage.deleted

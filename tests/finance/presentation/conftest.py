@@ -19,7 +19,7 @@ async def student_account(client, signed_in, student_credentials) -> str:
         json=student_credentials | {"fullName": "John Doe", "role": "STUDENT"},
     )
     await client.post("/api/auth/login", json=student_credentials)
-    student_id = (await client.get("/api/users/me")).json()["id"]
+    student_id = (await client.get("/api/users/me")).json()["data"]["id"]
 
     await client.post("/api/auth/login", json=signed_in)
     return student_id
@@ -66,7 +66,7 @@ async def workspace(client, roster_entry) -> dict:
         await client.post(
             "/api/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
         )
-    ).json()
+    ).json()["data"]
     await client.post(
         f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": roster_entry}
     )
@@ -80,7 +80,7 @@ def schedule(client, workspace):
         payload = {"workspaceId": workspace["id"], "scheduledStart": start, "durationMinutes": 60}
         response = await client.post("/api/lessons", json=payload | overrides)
         assert response.status_code == 201, response.text
-        return response.json()
+        return response.json()["data"]
 
     return run
 

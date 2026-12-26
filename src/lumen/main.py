@@ -1,9 +1,10 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
+from typing import Any
 
 import httpx
 from authlib.integrations.starlette_client import OAuth
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute
@@ -14,10 +15,11 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.email import LogEmailSender, SesClient, SesEmailSender
-from lumen.core.errors import register_exception_handlers
+from lumen.core.errors import ErrorResponse, register_exception_handlers
 from lumen.core.google.deps import get_google_client
 from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
+from lumen.core.schemas.envelope import EnvelopeResponse, enveloped
 from lumen.core.storage import S3FileStorage, open_client
 from lumen.finance.presentation import router as finance_router
 from lumen.identity.presentation import router as identity_router
@@ -39,6 +41,11 @@ OPENAPI_URL = "/openapi.json"
 
 def operation_id(route: APIRoute) -> str:
     return to_camel(route.name)
+
+
+class LumenAPI(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        return enveloped(super().openapi(), API_PREFIX)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -65,7 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await stack.enter_async_context(relaying(settings, handlers))
             yield
 
-    app = FastAPI(
+    app = LumenAPI(
         title="Lumen API",
         version="0.1.0",
         openapi_url=OPENAPI_URL,
@@ -100,12 +107,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.forwarded_allow_ips)
 
-    app.include_router(finance_router, prefix=API_PREFIX)
-    app.include_router(identity_router, prefix=API_PREFIX)
-    app.include_router(material_router, prefix=API_PREFIX)
-    app.include_router(scheduling_router, prefix=API_PREFIX)
-    app.include_router(student_router, prefix=API_PREFIX)
-    app.include_router(workspace_router, prefix=API_PREFIX)
+    api = APIRouter(
+        prefix=API_PREFIX,
+        default_response_class=EnvelopeResponse,
+        responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
+    )
+    api.include_router(finance_router)
+    api.include_router(identity_router)
+    api.include_router(material_router)
+    api.include_router(scheduling_router)
+    api.include_router(student_router)
+    api.include_router(workspace_router)
+    app.include_router(api)
 
     @app.get(DOCS_URL, include_in_schema=False)
     async def scalar_docs() -> HTMLResponse:
