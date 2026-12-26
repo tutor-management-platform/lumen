@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
@@ -26,9 +26,9 @@ class CreateMaterialCommand(BaseModel):
 class UpdateMaterialCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    category_id: MaterialCategoryId | None = None
+    title: str | MISSING = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING | None = MISSING
+    category_id: MaterialCategoryId | MISSING | None = MISSING
 
 
 class MaterialSummary(BaseModel):
@@ -143,16 +143,21 @@ class UpdateMaterialUseCase:
     ) -> Material:
         material = await self.get_material(tutor_id, material_id)
 
-        if command.category_id is not None and not await self.category_repo.exists(
-            tutor_id, command.category_id
+        if (
+            command.category_id is not MISSING
+            and command.category_id is not None
+            and not await self.category_repo.exists(tutor_id, command.category_id)
         ):
             raise ResourceNotFoundError("Material category", command.category_id)
 
-        changes = command.model_dump(exclude_unset=True)
         material.update(
-            title=changes.get("title") or material.title,
-            description=changes.get("description", material.description),
-            category_id=changes.get("category_id", material.category_id),
+            title=command.title if command.title is not MISSING else material.title,
+            description=command.description
+            if command.description is not MISSING
+            else material.description,
+            category_id=command.category_id
+            if command.category_id is not MISSING
+            else material.category_id,
         )
         await self.material_repo.update(material)
         await self.uow.commit()

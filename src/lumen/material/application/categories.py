@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceAlreadyExistsError
@@ -19,8 +19,8 @@ class CreateMaterialCategoryCommand(BaseModel):
 class UpdateMaterialCategoryCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    color: MaterialCategoryColor | None = None
+    name: str | MISSING = Field(default=MISSING, min_length=1, max_length=100)
+    color: MaterialCategoryColor | MISSING = MISSING
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,15 +71,15 @@ class UpdateMaterialCategoryUseCase:
     ) -> MaterialCategory:
         category = await self.get_category(tutor_id, category_id)
 
-        changes = command.model_dump(exclude_unset=True)
-        name = changes.get("name") or category.name
-
+        name = command.name if command.name is not MISSING else category.name
         if name.lower() != category.name.lower() and await self.category_repo.exists_with_name(
             tutor_id, name
         ):
             raise ResourceAlreadyExistsError("Material category", name)
 
-        category.update(name=name, color=changes.get("color") or category.color)
+        category.update(
+            name=name, color=command.color if command.color is not MISSING else category.color
+        )
         await self.category_repo.update(category)
         await self.uow.commit()
 

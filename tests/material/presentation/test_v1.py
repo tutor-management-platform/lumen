@@ -129,6 +129,14 @@ class TestUpdateMaterial:
         listed = (await client.get("/api/materials")).json()["content"][0]
         assert (listed["title"], listed["description"]) == ("Past simple", None)
 
+    async def test_rejects_a_title_sent_as_null(self, client, material):
+        """GIVEN a material
+        WHEN the tutor sends its title as null
+        THEN the API answers 400"""
+        response = await client.patch(f"/api/materials/{material['id']}", json={"title": None})
+
+        assert response.status_code == 400
+
 
 class TestDownloadUrl:
     async def test_signs_a_link_for_the_stored_file(self, client, material):
@@ -256,6 +264,17 @@ class TestUpdateMaterialCategory:
 
         assert response.status_code == 200
         assert (response.json()["name"], response.json()["color"]) == ("Grammar", "PINK")
+
+    @pytest.mark.parametrize("field", ["name", "color"])
+    async def test_rejects_a_field_sent_as_null(self, client, category, field):
+        """GIVEN a material category
+        WHEN the tutor sends its name or its colour as null
+        THEN the API answers 400"""
+        response = await client.patch(
+            f"/api/material-categories/{category['id']}", json={field: None}
+        )
+
+        assert response.status_code == 400
 
     async def test_rejects_a_name_another_category_already_uses(self, client, category):
         await client.post("/api/material-categories", json={"name": "Vocabulary"})

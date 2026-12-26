@@ -1,6 +1,6 @@
 from typing import Self
 
-from pydantic import ConfigDict, Field
+from pydantic import MISSING, ConfigDict, Field
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.material.application.categories import (
@@ -40,12 +40,14 @@ class CreateMaterialRequest(BaseSchema):
 class UpdateMaterialRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    category_id: MaterialCategoryId | None = None
+    title: str | MISSING = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING | None = MISSING
+    category_id: MaterialCategoryId | MISSING | None = MISSING
 
     def to_command(self) -> UpdateMaterialCommand:
-        return UpdateMaterialCommand(**self.model_dump(exclude_unset=True))
+        return UpdateMaterialCommand(
+            title=self.title, description=self.description, category_id=self.category_id
+        )
 
 
 class MaterialSummaryResponse(BaseSchema):
@@ -107,11 +109,11 @@ class CreateMaterialCategoryRequest(BaseSchema):
 class UpdateMaterialCategoryRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    color: MaterialCategoryColor | None = None
+    name: str | MISSING = Field(default=MISSING, min_length=1, max_length=100)
+    color: MaterialCategoryColor | MISSING = MISSING
 
     def to_command(self) -> UpdateMaterialCategoryCommand:
-        return UpdateMaterialCategoryCommand(**self.model_dump(exclude_unset=True))
+        return UpdateMaterialCategoryCommand(name=self.name, color=self.color)
 
 
 class MaterialCategoryResponse(BaseSchema):

@@ -198,20 +198,24 @@ class TestUpdateMaterial:
         material_repo.update.assert_awaited_once_with(updated)
         uow.commit.assert_awaited_once()
 
-    async def test_keeps_the_fields_left_out_and_a_title_sent_as_null(
-        self, use_case, material_repo, tutor_id, material, category
+    async def test_keeps_the_fields_left_out(
+        self, use_case, material_repo, category_repo, tutor_id, material, category
     ):
+        """GIVEN a material with a description and a category
+        WHEN the tutor sends no fields
+        THEN every field keeps its value, and the category is not looked up"""
         material_repo.get_for_tutor.return_value = material.model_copy(
             update={"description": "Bring the workbook", "category_id": category.id}
         )
 
-        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand(title=None))
+        updated = await use_case(tutor_id, material.id, UpdateMaterialCommand())
 
         assert (updated.title, updated.description, updated.category_id) == (
             material.title,
             "Bring the workbook",
             category.id,
         )
+        category_repo.exists.assert_not_awaited()
 
     @pytest.mark.parametrize(
         ("field", "stored"),
