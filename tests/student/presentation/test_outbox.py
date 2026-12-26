@@ -23,11 +23,17 @@ async def revoked(client) -> list[dict]:
 
 
 class TestSendInvitationEmail:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor invites a student
+    # THEN the message in the outbox carries neither the token nor the text of the email
     async def test_queues_no_token_and_no_body(self, client, signed_in):
         await invite(client)
 
         assert await scalar("SELECT payload::text FROM outbox") == "{}"
 
+    # GIVEN an invitation that the tutor revoked before its email was sent
+    # WHEN the outbox is processed
+    # THEN no email is sent, and the message is done
     async def test_a_revoked_invitation_is_never_emailed(self, client, signed_in, email_sender):
         invitation_id = (await invite(client)).json()["id"]
         await client.delete(f"/api/students/invitations/{invitation_id}")
@@ -37,6 +43,9 @@ class TestSendInvitationEmail:
         assert email_sender.messages == []
         assert await scalar("SELECT status FROM outbox") == "DONE"
 
+    # GIVEN an invitation whose email cannot be sent and has one attempt left
+    # WHEN the outbox is processed
+    # THEN the outbox gives up, and the invitation shows the time of the failure
     async def test_giving_up_marks_the_invitation_failed(self, client, signed_in, email_sender):
         await invite(client)
         email_sender.fail = True
@@ -52,6 +61,9 @@ class TestSendInvitationEmail:
         assert invitation["sendFailedAt"] is not None
         assert invitation["lastSentAt"] is None
 
+    # GIVEN an invitation whose email could not be sent
+    # WHEN the tutor invites the same address again after the email service recovers
+    # THEN the email is sent, and the failure mark is gone
     async def test_a_failed_invitation_can_be_invited_again(self, client, signed_in, email_sender):
         await invite(client)
         email_sender.fail = True
@@ -81,12 +93,12 @@ class TestSendInvitationEmail:
             before=True,
         )
 
+    # GIVEN an invitation that the tutor revokes while its email is being sent
+    # WHEN the send succeeds
+    # THEN it stays revoked, the link in the email is unknown and nothing is sent again
     async def test_an_invitation_revoked_during_the_send_stays_revoked(
         self, revoked_during_the_send, client, email_sender
     ):
-        """GIVEN an invitation that the tutor revokes while its email is being sent
-        WHEN the send succeeds
-        THEN it stays revoked, the link in the email is unknown and nothing is sent again"""
         await email_sender.deliver()
         await email_sender.deliver()
 
@@ -97,12 +109,12 @@ class TestSendInvitationEmail:
         assert len(email_sender.messages) == 1
         assert await scalar("SELECT status FROM outbox") == "DONE"
 
+    # GIVEN an invitation that the tutor revokes during the last attempt to send its email
+    # WHEN that attempt fails
+    # THEN it stays revoked without a failure mark and the outbox gives up
     async def test_an_invitation_revoked_during_the_last_failed_send_stays_revoked(
         self, revoked_during_the_send, client, email_sender
     ):
-        """GIVEN an invitation that the tutor revokes during the last attempt to send its email
-        WHEN that attempt fails
-        THEN it stays revoked without a failure mark and the outbox gives up"""
         email_sender.fail = True
         async with get_engine().begin() as connection:
             await connection.execute(

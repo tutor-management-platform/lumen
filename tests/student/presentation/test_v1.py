@@ -35,17 +35,26 @@ async def student_headers(
 
 
 class TestAddStudent:
+    # GIVEN a registered student
+    # WHEN the tutor adds the student directly, without an invitation
+    # THEN the API answers 405
     async def test_adding_a_student_directly_is_gone(self, client, student_account):
         response = await client.post("/api/students", json={"studentId": student_account})
 
         assert response.status_code == 405
 
+    # GIVEN a student who accepted an invitation
+    # WHEN the API returns the new roster entry
+    # THEN its times are in UTC
     async def test_an_accepted_invitation_serialises_the_timestamps_as_utc(self, roster_entry):
         assert roster_entry["createdAt"].endswith("Z")
         assert roster_entry["updatedAt"].endswith("Z")
 
 
 class TestGetStudents:
+    # GIVEN a tutor with one student
+    # WHEN the tutor lists the students
+    # THEN the API returns the first page with this student and the default page size
     async def test_returns_a_page(self, client, roster_entry):
         response = await client.get("/api/students")
 
@@ -59,6 +68,9 @@ class TestGetStudents:
         }
         assert [entry["id"] for entry in body["content"]] == [roster_entry["id"]]
 
+    # GIVEN a tutor with one active student
+    # WHEN the tutor filters the students by status in different letter cases
+    # THEN the student is found by "active" in any case and not found by "archived"
     async def test_filters_by_status_in_any_casing(self, client, roster_entry):
         totals = {
             value: (await client.get("/api/students", params={"status": value})).json()[
@@ -69,9 +81,15 @@ class TestGetStudents:
 
         assert totals == {"ACTIVE": 1, "active": 1, "Active": 1, "ARCHIVED": 0}
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor filters the students by an unknown status
+    # THEN the API answers 400
     async def test_rejects_an_unknown_status(self, client, signed_in):
         assert (await client.get("/api/students", params={"status": "GONE"})).status_code == 400
 
+    # GIVEN a tutor with one student
+    # WHEN the tutor asks for the second page with one student per page
+    # THEN the page is empty, and the total is still one
     async def test_honours_the_page_size(self, client, roster_entry):
         body = (await client.get("/api/students", params={"page": 1, "size": 1})).json()
 
@@ -80,6 +98,9 @@ class TestGetStudents:
 
 
 class TestGetStudent:
+    # GIVEN a student in the roster of the tutor
+    # WHEN the tutor opens the entry
+    # THEN the API returns this entry
     async def test_returns_the_entry(self, client, roster_entry):
         response = await client.get(f"/api/students/{roster_entry['id']}")
 
@@ -88,6 +109,9 @@ class TestGetStudent:
 
 
 class TestTenantIsolation:
+    # GIVEN an id that belongs to no entry
+    # WHEN the tutor requests every student route with it
+    # THEN the API answers 404 each time
     async def test_unknown_ids_answer_404(self, client, signed_in):
         statuses = {
             f"{method} {url}": (
@@ -98,6 +122,9 @@ class TestTenantIsolation:
 
         assert statuses == {f"{method} {url}": 404 for method, url in ROUTES}
 
+    # GIVEN a student in the roster of the tutor
+    # WHEN another tutor requests every student route with the id of the entry
+    # THEN the API answers 404 each time, and the entry stays active
     async def test_another_tutors_entry_answers_404_and_stays_unchanged(
         self, client, signed_in, roster_entry
     ):
@@ -119,6 +146,9 @@ class TestTenantIsolation:
 
 
 class TestUpdateStudent:
+    # GIVEN a student in the roster of the tutor
+    # WHEN the tutor sends notes and a price with its currency
+    # THEN all three are returned when the entry is opened again
     async def test_writes_the_notes_and_price(self, client, roster_entry):
         response = await client.patch(
             f"/api/students/{roster_entry['id']}",
@@ -131,6 +161,9 @@ class TestUpdateStudent:
         assert body["customLessonPrice"] == "120.00"
         assert body["currency"] == "PLN"
 
+    # GIVEN a student with notes and a price of their own
+    # WHEN the tutor sends some of the fields, with a value, empty or as null
+    # THEN these fields are written or cleared, and the others keep their value
     @pytest.mark.parametrize(
         ("payload", "expected"),
         [
@@ -147,9 +180,6 @@ class TestUpdateStudent:
         ids=["nothing", "notes", "empty-notes", "notes-as-null", "zero-price", "price-as-null"],
     )
     async def test_changes_only_the_fields_sent(self, client, roster_entry, payload, expected):
-        """GIVEN a student with notes and a price of their own
-        WHEN the tutor sends some of the fields, with a value, empty or as null
-        THEN these fields are written or cleared, and the others keep their value"""
         await client.patch(
             f"/api/students/{roster_entry['id']}",
             json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
@@ -161,6 +191,9 @@ class TestUpdateStudent:
         body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
         assert (body["notes"], body["customLessonPrice"], body["currency"]) == expected
 
+    # GIVEN a student of the tutor
+    # WHEN the tutor sends the price or the currency without the other, with a value or as null
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "payload",
         [
@@ -177,15 +210,15 @@ class TestUpdateStudent:
         ],
     )
     async def test_rejects_half_a_price(self, client, roster_entry, payload):
-        """GIVEN a student of the tutor
-        WHEN the tutor sends the price or the currency without the other, with a value or as null
-        THEN the API answers 400"""
         response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
 
         assert response.status_code == 400
 
 
 class TestArchiveAndActivate:
+    # GIVEN an active student in the roster of the tutor
+    # WHEN the tutor archives the student twice and then activates the student twice
+    # THEN the first request of each kind changes the status, and the second answers 409
     async def test_archives_and_reactivates_the_entry(self, client, roster_entry):
         url = f"/api/students/{roster_entry['id']}"
 
@@ -209,6 +242,9 @@ class TestArchiveAndActivate:
 
 
 class TestInvite:
+    # GIVEN a registered student who is not in the roster
+    # WHEN the tutor invites the student
+    # THEN the API answers 202 at once, and one email is sent later by the outbox
     async def test_inviting_answers_202_and_queues_one_email(
         self, client, student_account, email_sender
     ):
@@ -228,6 +264,9 @@ class TestInvite:
         assert listed[0]["sendFailedAt"] is None
         assert listed[0]["expired"] is False
 
+    # GIVEN an address that has no account or belongs to a tutor
+    # WHEN the tutor invites it
+    # THEN the API answers 202 and sends the email, as for a student
     @pytest.mark.parametrize(
         "email", ["nobody@lumen.io", "ada@lumen.io"], ids=["unknown-address", "tutor-address"]
     )
@@ -240,6 +279,9 @@ class TestInvite:
         assert response.status_code == 202
         assert [message.to for message in email_sender.messages] == [email]
 
+    # GIVEN an email service that fails
+    # WHEN the tutor invites a student and the first attempt to send fails
+    # THEN the invitation is marked neither as sent nor as failed, because attempts are left
     async def test_a_failed_send_keeps_the_invitation_sending(
         self, client, student_account, email_sender
     ):
@@ -253,6 +295,9 @@ class TestInvite:
         assert listed[0]["sendFailedAt"] is None
         assert listed[0]["lastSentAt"] is None
 
+    # GIVEN an invitation whose email is still queued
+    # WHEN the tutor invites the same student again
+    # THEN the API answers 409, and only one email is sent
     async def test_reinviting_while_the_email_is_on_its_way_conflicts(
         self, client, student_account, email_sender
     ):
@@ -265,9 +310,15 @@ class TestInvite:
         assert "already on its way" in response.json()["message"]
         assert len(email_sender.messages) == 1
 
+    # GIVEN an invitation whose email was delivered
+    # WHEN the tutor invites the same student again
+    # THEN the API answers 409
     async def test_reinviting_a_delivered_invitation_conflicts(self, client, invited):
         assert (await invite(client)).status_code == 409
 
+    # GIVEN an expired invitation whose email was delivered
+    # WHEN the tutor invites the same student again
+    # THEN a new link is sent, and the old one is no longer found
     async def test_reinviting_an_expired_invitation_sends_a_new_link(
         self, client, invited, email_sender, session
     ):
@@ -286,6 +337,9 @@ class TestInvite:
         assert fresh != invited
         assert (await client.get(f"/api/invitations/{fresh}")).status_code == 200
 
+    # GIVEN a student who accepted the invitation of the tutor
+    # WHEN the tutor invites the same student again
+    # THEN the API answers 409
     async def test_a_student_already_in_the_roster_conflicts(
         self, client, invited, student_headers
     ):
@@ -293,6 +347,9 @@ class TestInvite:
 
         assert (await invite(client)).status_code == 409
 
+    # GIVEN a signed-in student
+    # WHEN the student sends an invitation
+    # THEN the API answers 403
     async def test_a_student_cannot_invite(self, client, student_account, student_headers):
         response = await invite(client, "eve@lumen.io", headers=student_headers)
 
@@ -300,12 +357,18 @@ class TestInvite:
 
 
 class TestList:
+    # GIVEN a tutor without invitations
+    # WHEN the tutor lists the invitations
+    # THEN the API returns an empty list and does not take the path for the id of a student
     async def test_listing_does_not_collide_with_the_student_detail_route(self, client, signed_in):
         response = await client.get("/api/students/invitations")
 
         assert response.status_code == 200
         assert response.json()["content"] == []
 
+    # GIVEN a pending invitation of the tutor
+    # WHEN another tutor lists the invitations and revokes this one by id
+    # THEN the list is empty, and the API answers 404
     async def test_another_tutor_cannot_see_or_revoke_the_invitation(
         self, client, invited, sign_in_elsewhere
     ):
@@ -322,6 +385,9 @@ class TestList:
 
 
 class TestPreview:
+    # GIVEN a delivered invitation and a visitor who is not signed in
+    # WHEN the visitor opens the link
+    # THEN the API returns the name of the tutor, the address and the status of the invitation
     async def test_preview_needs_no_session(self, client, invited):
         client.cookies.clear()
 
@@ -334,11 +400,17 @@ class TestPreview:
         assert body["status"] == "PENDING"
         assert body["expired"] is False
 
+    # GIVEN a token that belongs to no invitation
+    # WHEN it is opened
+    # THEN the API answers 404
     async def test_an_unknown_token_is_not_found(self, client):
         assert (await client.get("/api/invitations/unknown")).status_code == 404
 
 
 class TestAccept:
+    # GIVEN a delivered invitation
+    # WHEN the invited student accepts it
+    # THEN the student is in the roster of the tutor, and no pending invitations are left
     async def test_accept_adds_the_student_to_the_roster(self, client, invited, student_headers):
         response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
 
@@ -348,6 +420,9 @@ class TestAccept:
         assert [entry["email"] for entry in roster] == ["john@lumen.io"]
         assert (await pending(client)) == []
 
+    # GIVEN a delivered invitation for another student
+    # WHEN a student with a different address accepts it
+    # THEN the API answers 403
     async def test_accept_by_another_student_is_forbidden(self, client, invited, sign_in_elsewhere):
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
         await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "STUDENT"})
@@ -358,6 +433,9 @@ class TestAccept:
 
         assert response.status_code == 403
 
+    # GIVEN a delivered invitation
+    # WHEN a tutor accepts it
+    # THEN the API answers 403
     async def test_accept_by_a_tutor_is_forbidden(self, client, invited, sign_in_elsewhere):
         response = await client.post(
             f"/api/invitations/{invited}/accept", headers=await sign_in_elsewhere(TUTOR)
@@ -365,6 +443,9 @@ class TestAccept:
 
         assert response.status_code == 403
 
+    # GIVEN an invitation that the student already accepted
+    # WHEN the student accepts it again
+    # THEN the API answers 409
     async def test_accept_twice_conflicts(self, client, invited, student_headers):
         await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
 
@@ -374,6 +455,9 @@ class TestAccept:
 
 
 class TestDeclineAndRevoke:
+    # GIVEN a delivered invitation and a visitor who is not signed in
+    # WHEN the visitor declines it
+    # THEN the API answers 204, and the invitation is declined
     async def test_decline_needs_no_session(self, client, invited):
         client.cookies.clear()
 
@@ -382,6 +466,9 @@ class TestDeclineAndRevoke:
         assert response.status_code == 204
         assert (await client.get(f"/api/invitations/{invited}")).json()["status"] == "DECLINED"
 
+    # GIVEN a declined invitation
+    # WHEN the invited student accepts it
+    # THEN the API answers 409
     async def test_a_declined_invitation_cannot_be_accepted(self, client, invited, student_headers):
         await client.post(f"/api/invitations/{invited}/decline")
 
@@ -389,6 +476,9 @@ class TestDeclineAndRevoke:
 
         assert response.status_code == 409
 
+    # GIVEN a delivered invitation
+    # WHEN the tutor revokes it
+    # THEN the API answers 204, and the link shows that it is revoked
     async def test_revoke_closes_the_invitation(self, client, invited):
         invitation_id = (await pending(client))[0]["id"]
 
@@ -397,6 +487,9 @@ class TestDeclineAndRevoke:
         assert response.status_code == 204
         assert (await client.get(f"/api/invitations/{invited}")).json()["status"] == "REVOKED"
 
+    # GIVEN an expired invitation
+    # WHEN the tutor revokes it
+    # THEN the API answers 204, and no pending invitations are left
     async def test_an_expired_invitation_can_be_revoked(self, client, invited, session):
         await session.execute(
             sa.text("UPDATE student_invitation SET expires_at = now() - interval '1 minute'")
