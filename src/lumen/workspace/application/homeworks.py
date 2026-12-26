@@ -76,10 +76,14 @@ class UpdateHomeworkUseCase:
         homework = await self.homework_repo.get_for_tutor(tutor_id, homework_id)
 
         homework.update(
-            title=command.title,
-            description=command.description,
-            due_date=command.due_date,
-            status=command.status,
+            title=command.title if command.title is not None else homework.title,
+            description=command.description
+            if command.description is not None
+            else homework.description,
+            due_date=command.due_date
+            if "due_date" in command.model_fields_set
+            else homework.due_date,
+            status=command.status if command.status is not None else homework.status,
         )
 
         await self.homework_repo.update(homework)

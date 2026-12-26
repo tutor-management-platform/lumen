@@ -26,19 +26,15 @@ class Homework(TimestampMixin):
 
     def update(
         self,
-        title: str | None,
-        description: str | None,
+        title: str,
+        description: str,
         due_date: AwareDatetime | None,
-        status: HomeworkStatus | None,
+        status: HomeworkStatus,
     ) -> None:
-        if title is not None:
-            self.title = title
-        if description is not None:
-            self.description = description
-        if due_date is not None:
-            self.due_date = due_date
-        if status is not None:
-            self.status = status
+        self.title = title
+        self.description = description
+        self.due_date = due_date
+        self.status = status
         self.updated_at = utcnow()
 
     def __eq__(self, other: object) -> bool:

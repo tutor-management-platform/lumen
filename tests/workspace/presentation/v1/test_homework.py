@@ -131,6 +131,25 @@ class TestHomework:
             assert response.status_code == 204
             assert await titles(client, tutor) == [("Irregular verbs", "COMPLETED")]
 
+        @pytest.mark.parametrize(
+            ("payload", "due_date"),
+            [({"title": "Irregular verbs"}, "2026-11-20T18:00:00Z"), ({"dueDate": None}, None)],
+            ids=["left-out", "sent-as-null"],
+        )
+        async def test_removes_the_due_date_only_when_it_is_sent_as_null(
+            self, client, tutor, homework, payload, due_date
+        ):
+            """GIVEN a homework with a due date
+            WHEN the tutor updates it with the due date left out or sent as null
+            THEN the due date stays when it is left out and is removed when it is null"""
+            response = await client.patch(
+                f"/api/homeworks/{homework['id']}", json=payload, headers=tutor
+            )
+
+            assert response.status_code == 204
+            [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+            assert stored["dueDate"] == due_date
+
         async def test_answers_404_for_another_tutors_homework(self, client, homework, other_tutor):
             response = await client.patch(
                 f"/api/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor

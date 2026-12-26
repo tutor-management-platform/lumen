@@ -77,14 +77,11 @@ class UpdateWorkspaceUseCase:
     ) -> Workspace:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
+        sent = command.model_fields_set
         workspace.update(
             name=command.name if command.name is not None else workspace.name,
-            description=command.description
-            if command.description is not None
-            else workspace.description,
-            lesson_price=command.lesson_price
-            if command.lesson_price is not None
-            else workspace.lesson_price,
+            description=command.description if "description" in sent else workspace.description,
+            lesson_price=command.lesson_price if "lesson_price" in sent else workspace.lesson_price,
         )
         await self.workspace_repo.update(workspace)
         await self.uow.commit()
