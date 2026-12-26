@@ -2,7 +2,7 @@ from lumen.core.config import Settings
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import OutboxHandler, OutboxMessage
-from lumen.identity.presentation.dependencies.adapters import get_user_repository
+from lumen.identity.presentation import get_user_repository
 from lumen.shared.domain.ids import StudentInvitationId
 from lumen.student.application.invitations import SendInvitationEmail, SendInvitationEmailUseCase
 from lumen.student.presentation.dependencies import get_invitation_repository

@@ -1,5 +1,9 @@
-from lumen.identity.presentation.dependencies.adapters import UserRepositoryDep
+from lumen.identity.presentation.dependencies.adapters import (
+    UserRepositoryDep,
+    get_user_repository,
+)
 from lumen.identity.presentation.dependencies.guards import (
+    CurrentClaims,
     CurrentStudentId,
     CurrentTutorId,
     CurrentUserId,
@@ -8,14 +12,17 @@ from lumen.identity.presentation.dependencies.guards import (
 from lumen.identity.presentation.dependencies.integrations import (
     GetGoogleAccessTokenUseCaseDep,
     GetZoomAccessTokenUseCaseDep,
+    get_google_calendar_token_use_case,
 )
 from lumen.identity.presentation.dependencies.users import (
     GetCurrentUserUseCaseDep,
     GetTutorProfileUseCaseDep,
+    get_current_user_use_case,
 )
 from lumen.identity.presentation.router import router
 
 __all__ = [
+    "CurrentClaims",
     "CurrentStudentId",
     "CurrentTutorId",
     "CurrentUserId",
@@ -24,6 +31,9 @@ __all__ = [
     "GetTutorProfileUseCaseDep",
     "GetZoomAccessTokenUseCaseDep",
     "UserRepositoryDep",
+    "get_current_user_use_case",
+    "get_google_calendar_token_use_case",
+    "get_user_repository",
     "router",
     "user_rate_limit_key",
 ]

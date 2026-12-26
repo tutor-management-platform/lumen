@@ -3,19 +3,13 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import OutboxHandler, OutboxMessage
 from lumen.core.outbox.deps import get_outbox
-from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
 from lumen.identity.application.oauth import IntegrationPermissionsChanged
 from lumen.identity.domain.oauth import OAuthProvider
-from lumen.identity.presentation.dependencies.adapters import (
-    get_oauth_connection_repository,
-    get_token_encryptor,
+from lumen.identity.presentation import (
+    get_current_user_use_case,
+    get_google_calendar_token_use_case,
     get_user_repository,
 )
-from lumen.identity.presentation.dependencies.integrations import (
-    get_google_calendar_token_use_case,
-    get_integration_catalog,
-)
-from lumen.identity.presentation.dependencies.users import get_current_user_use_case
 from lumen.scheduling.application.calendar import (
     SetUpCalendar,
     SetUpCalendarUseCase,
@@ -29,22 +23,11 @@ from lumen.scheduling.presentation.dependencies import (
     get_lesson_repository,
 )
 from lumen.shared.domain.ids import LessonId, UserId
-from lumen.workspace.presentation.dependencies.adapters import get_workspace_repository
-from lumen.workspace.presentation.dependencies.workspace import get_workspace_use_case
+from lumen.workspace.presentation import get_workspace_repository, get_workspace_use_case
 
 
 def get_calendar_provider(google: GoogleClient) -> CalendarProvider:
     return GoogleCalendarProvider(google)
-
-
-def get_calendar_token_use_case(
-    uow: UnitOfWork, google: GoogleClient, settings: Settings
-) -> GetProviderAccessTokenUseCase:
-    return get_google_calendar_token_use_case(
-        get_oauth_connection_repository(uow.session, get_token_encryptor(settings)),
-        google,
-        get_integration_catalog(settings),
-    )
 
 
 def get_sync_lesson_calendar_use_case(
@@ -56,7 +39,7 @@ def get_sync_lesson_calendar_use_case(
         get_lesson_repository(uow.session),
         get_outbox(uow.session),
         get_workspace_use_case(get_workspace_repository(uow.session)),
-        get_calendar_token_use_case(uow, google, settings),
+        get_google_calendar_token_use_case(uow.session, google, settings),
         get_calendar_provider(google),
     )
 
@@ -69,7 +52,7 @@ def get_set_up_calendar_use_case(
         get_calendar_sync_repository(uow.session),
         get_lesson_repository(uow.session),
         get_outbox(uow.session),
-        get_calendar_token_use_case(uow, google, settings),
+        get_google_calendar_token_use_case(uow.session, google, settings),
         get_current_user_use_case(get_user_repository(uow.session)),
         get_calendar_provider(google),
     )
