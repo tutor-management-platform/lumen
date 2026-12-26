@@ -46,6 +46,9 @@ jobs:
       - name: Type check
         run: uv run mypy src
 
+      - name: Check architecture
+        run: uv run lint-imports
+
       - name: Test
         run: uv run pytest --junitxml=test-results.xml
 
