@@ -114,7 +114,7 @@ class TestMessages:
     # GIVEN a route that raises a "not found" error
     # WHEN it is requested
     # THEN the message names the resource and its id
-    async def test_not_found_message_matches_the_java_format(self, client):
+    async def test_not_found_message_names_the_resource_and_its_id(self, client):
         async with client:
             response = await client.get("/raise/not-found")
 
@@ -123,7 +123,7 @@ class TestMessages:
     # GIVEN a route that raises an "already exists" error
     # WHEN it is requested
     # THEN the message names the resource and its value
-    async def test_already_exists_message_matches_the_java_format(self, client):
+    async def test_already_exists_message_names_the_resource_and_its_value(self, client):
         async with client:
             response = await client.get("/raise/exists")
 
@@ -221,7 +221,7 @@ class TestBody:
     # GIVEN a route that raises an error
     # WHEN it is requested
     # THEN the body has exactly the status, the message and the timestamp
-    async def test_shape_matches_the_java_error_response(self, client):
+    async def test_has_the_status_the_message_and_the_timestamp(self, client):
         async with client:
             response = await client.get("/raise/not-found")
 

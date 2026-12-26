@@ -157,7 +157,7 @@ class TestPyJWTService:
         # GIVEN a user with an address and a role
         # WHEN an access token is created
         # THEN it carries the id, the address, the role and its type
-        def test_carries_the_claims_the_java_backend_issued(self, tokens, user_id):
+        def test_carries_the_id_the_email_the_role_and_the_type(self, tokens, user_id):
             claims = decode(tokens.create_access_token(user_id, "tutor@lumen.io", Role.TUTOR))
 
             assert {key: claims[key] for key in ("sub", "email", "role", "type")} == {
