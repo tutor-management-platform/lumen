@@ -4,13 +4,13 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.identity.application.users import GetCurrentUserUseCase
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidInputError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import GetStudentDetailUseCase
 

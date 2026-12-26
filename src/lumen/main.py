@@ -16,7 +16,8 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.email import LogEmailSender, SesClient, SesEmailSender
-from lumen.core.errors import ErrorResponse, register_exception_handlers
+from lumen.core.errors.handlers import register_exception_handlers
+from lumen.core.errors.schemas import ErrorResponse
 from lumen.core.google.deps import get_google_client
 from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage

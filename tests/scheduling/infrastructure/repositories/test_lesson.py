@@ -7,12 +7,12 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.core.errors import ResourceConflictError, ResourceNotFoundError
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceConflictError, ResourceNotFoundError
 
 from ..conftest import SCHEDULED_START
 

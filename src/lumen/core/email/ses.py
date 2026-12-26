@@ -4,7 +4,7 @@ from lumen.core.config import Settings
 from lumen.core.email.message import EmailMessage
 from lumen.core.email.sender import EmailSender
 from lumen.core.email.ses_client import SesClient
-from lumen.core.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError
 
 log = logging.getLogger(__name__)
 

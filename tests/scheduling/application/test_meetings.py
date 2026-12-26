@@ -1,9 +1,9 @@
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidStateError
 from lumen.scheduling.application.meetings import CreateMeetingUseCase
 from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
+from lumen.shared.errors import ExternalServiceError, InvalidStateError
 
 GOOGLE_FAILURE = "Google answered 503 on POST https://meet.googleapis.com/v2/spaces: Backend Error"
 

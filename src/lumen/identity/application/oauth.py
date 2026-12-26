@@ -4,12 +4,6 @@ from dataclasses import dataclass
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import (
-    ExternalServiceError,
-    InvalidInputError,
-    ResourceNotFoundError,
-    StorageUnavailableError,
-)
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage
@@ -25,6 +19,12 @@ from lumen.identity.domain.ports import (
 from lumen.identity.domain.user import AVATAR_EXTENSIONS, Role, TutorProfile, User, avatar_mime_type
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import (
+    ExternalServiceError,
+    InvalidInputError,
+    ResourceNotFoundError,
+    StorageUnavailableError,
+)
 
 log = logging.getLogger(__name__)
 

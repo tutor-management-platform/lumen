@@ -3,11 +3,11 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
 from lumen.core.config import Settings
-from lumen.core.errors import AuthenticationError
 from lumen.core.zoom import ZoomClient
 from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.domain.oauth import OAuthProvider
 from lumen.identity.presentation.oauth_consent import OAuthConsentClient, token_expiry
+from lumen.shared.errors import AuthenticationError
 
 PROVIDER_NAME = "zoom"
 

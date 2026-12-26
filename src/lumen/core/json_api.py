@@ -2,7 +2,7 @@ from typing import Any, ClassVar
 
 import httpx
 
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
+from lumen.shared.errors import ExternalServiceError, InvalidGrantError
 
 INVALID_GRANT = "invalid_grant"
 

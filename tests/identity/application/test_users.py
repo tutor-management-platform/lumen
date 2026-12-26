@@ -4,7 +4,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lumen.core.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.users import (
@@ -27,6 +26,7 @@ from lumen.identity.domain.exceptions import (
 )
 from lumen.identity.domain.user import TutorProfile
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
 
 
 @pytest.fixture

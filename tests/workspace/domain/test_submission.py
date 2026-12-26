@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId
+from lumen.shared.errors import InvalidStateError
 from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionStatus
 
 DUE = datetime(2026, 10, 20, 18, 0, tzinfo=UTC)

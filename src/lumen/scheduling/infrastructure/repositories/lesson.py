@@ -17,12 +17,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.core.errors import ResourceConflictError, ResourceNotFoundError
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceConflictError, ResourceNotFoundError
 
 EXCLUSION_VIOLATION = "23P01"
 SCHEDULED_END = LessonModel.scheduled_start + func.make_interval(

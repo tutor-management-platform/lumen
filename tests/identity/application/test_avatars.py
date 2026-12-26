@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock
 import pytest
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import ObjectInfo
 from lumen.core.storage.objects import build_key
 from lumen.identity.application.avatars import (
@@ -14,6 +13,7 @@ from lumen.identity.application.avatars import (
     ReserveAvatarUploadUseCase,
 )
 from lumen.identity.application.users import GetCurrentUserUseCase, GetUserProfileUseCase
+from lumen.shared.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 
 
 @pytest.fixture

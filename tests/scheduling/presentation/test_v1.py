@@ -6,7 +6,6 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.session import get_engine
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.identity.application.ports import ProviderAccessToken
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
@@ -22,6 +21,7 @@ from lumen.scheduling.presentation.dependencies import (
     get_zoom_meeting_provider,
 )
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ExternalServiceError, InvalidGrantError
 
 SCHEDULED_START = "2099-09-01T17:00:00Z"
 ABSENT_MARK = {"status": "ABSENT", "chargeable": False, "notified": True}

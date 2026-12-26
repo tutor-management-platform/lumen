@@ -5,11 +5,11 @@ import pytest
 from authlib.integrations.starlette_client import OAuth
 from pydantic import SecretStr
 
-from lumen.core.errors import AuthenticationError
 from lumen.core.zoom import ZoomClient
 from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.domain.oauth import OAuthProvider
 from lumen.identity.presentation.zoom_oauth import ZoomOAuthClient, register_zoom
+from lumen.shared.errors import AuthenticationError
 
 TOKEN = {
     "access_token": "zoom-access",

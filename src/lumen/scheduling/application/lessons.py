@@ -4,13 +4,13 @@ from datetime import datetime, timedelta
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidInputError
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
 MAX_RANGE = timedelta(days=62)

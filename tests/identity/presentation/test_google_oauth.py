@@ -3,10 +3,10 @@ from datetime import UTC, datetime
 import pytest
 from authlib.integrations.starlette_client import OAuth
 
-from lumen.core.errors import AuthenticationError
 from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.domain.oauth import OAuthProvider
 from lumen.identity.presentation.google_oauth import register_google, to_user_info
+from lumen.shared.errors import AuthenticationError
 
 CLAIMS = {
     "sub": "108371829371",

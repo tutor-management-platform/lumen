@@ -3,7 +3,7 @@ from datetime import timedelta
 import httpx
 from fastapi import APIRouter, FastAPI, Request
 
-from lumen.core.errors import register_exception_handlers
+from lumen.core.errors.handlers import register_exception_handlers
 from lumen.core.ratelimit import bind_storage
 from lumen.core.ratelimit.decorators import limit
 

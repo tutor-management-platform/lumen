@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
-from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import (
     HomeworkAttachmentId,
     HomeworkId,
@@ -14,6 +13,7 @@ from lumen.shared.domain.ids import (
     UserId,
     WorkspaceId,
 )
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus, StudentHomework

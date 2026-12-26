@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.shared.domain.ids import (
     HomeworkId,
@@ -15,6 +14,7 @@ from lumen.shared.domain.ids import (
 )
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 from lumen.workspace.application.attachments import ReserveUploadCommand, uploaded_object
 from lumen.workspace.application.homeworks import GetStudentHomeworkUseCase
 from lumen.workspace.domain.attachment import MAX_URL_LENGTH, AttachmentKind

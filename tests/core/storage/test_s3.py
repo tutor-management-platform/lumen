@@ -3,8 +3,8 @@ from datetime import timedelta
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage.s3 import S3FileStorage
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 
 KEY = "materials/a.pdf"
 

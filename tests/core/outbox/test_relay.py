@@ -7,9 +7,9 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ExternalServiceError
 from lumen.core.outbox import OutboxMessage, OutboxRelay, OutboxStatus, SqlAlchemyOutbox
 from lumen.core.outbox.message import MAX_ATTEMPTS
+from lumen.shared.errors import ExternalServiceError
 
 
 class Pinged(BaseModel):

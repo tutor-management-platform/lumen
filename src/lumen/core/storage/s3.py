@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING
 from botocore.exceptions import BotoCoreError, ClientError
 
 from lumen.core.config import Settings
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage.file_storage import FileStorage
 from lumen.core.storage.objects import ObjectInfo, PresignedUpload, build_key, content_disposition
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client

@@ -8,7 +8,6 @@ import jwt
 import pytest
 from cryptography.fernet import Fernet
 
-from lumen.core.errors import AuthenticationError, InvalidStateError
 from lumen.identity.domain.exceptions import TokenExpiredError
 from lumen.identity.domain.user import Role
 from lumen.identity.infrastructure import security
@@ -18,6 +17,7 @@ from lumen.identity.infrastructure.security import (
     PyJWTService,
 )
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import AuthenticationError, InvalidStateError
 
 SECRET = "a-test-secret-that-is-long-enough-for-hs256"
 KEY = "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI="

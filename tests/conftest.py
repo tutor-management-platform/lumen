@@ -21,7 +21,6 @@ from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailMessage, EmailSender
-from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
@@ -30,6 +29,7 @@ from lumen.identity.infrastructure import security
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.student.domain.student import TutorStudent
 from lumen.student.infrastructure.repositories import SqlAlchemyTutorStudentRepository
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers

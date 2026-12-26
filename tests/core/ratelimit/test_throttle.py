@@ -5,7 +5,7 @@ import pytest
 from fastapi import APIRouter, FastAPI, Request
 from limits import parse
 
-from lumen.core.errors import register_exception_handlers
+from lumen.core.errors.handlers import register_exception_handlers
 from lumen.core.ratelimit import bind_storage, limiter, per_window
 
 router = APIRouter()

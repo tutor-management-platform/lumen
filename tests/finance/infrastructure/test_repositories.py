@@ -5,11 +5,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 EVERYTHING = PaymentFilter()

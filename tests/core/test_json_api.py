@@ -4,8 +4,8 @@ from typing import Any
 import httpx
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.core.json_api import JsonApiClient
+from lumen.shared.errors import ExternalServiceError, InvalidGrantError
 
 SECRET = "ya29.secret-token"
 

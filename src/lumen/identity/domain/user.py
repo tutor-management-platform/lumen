@@ -4,10 +4,10 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, Money, PhoneNumber
+from lumen.shared.errors import InvalidInputError, InvalidStateError
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
 AVATAR_EXTENSIONS = {

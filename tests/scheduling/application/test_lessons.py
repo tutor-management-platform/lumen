@@ -5,7 +5,6 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.identity.domain.user import TutorProfile
 from lumen.scheduling.application.lessons import (
     MAX_RANGE,
@@ -22,6 +21,7 @@ from lumen.scheduling.application.lessons import (
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)

@@ -14,7 +14,7 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 ## Architecture
 
 Clean architecture inside each module: `src/lumen/<module>/{domain,application,infrastructure,presentation}`.
-Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`. Shared: `core` (config, db, errors, deps), `shared` (ids, cross-module value objects).
+Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`. Shared: `core` (config, db, error handlers, deps), `shared` (ids, errors, cross-module value objects).
 
 | Layer | Holds | May import |
 |---|---|---|
@@ -30,11 +30,17 @@ The import rules are contracts in `pyproject.toml` (`[tool.importlinter]`), and 
 - inside a module: `presentation`, `infrastructure`, `application`, `domain`;
 - between modules: `finance`, `scheduling`, `workspace`, then `material` and `student`, then `identity`, `core`, `shared`. `material` and `student` do not import each other.
 
+Three more rules are checked:
+
+- `domain` does not import `core`, FastAPI, SQLAlchemy or the domain of another module, also not through a third file;
+- a module does not import the `infrastructure` of another module;
+- a module takes the dependencies of another module only from its `presentation/__init__.py`.
+
 A new module, or a new package inside a module, fails the check until the contracts name it. When the check fails, fix the import and do not add an exception.
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
-Use case shape: `@dataclass(frozen=True, slots=True)` with `UnitOfWork` + repositories/ports as fields and no hand-written `__init__`; a value derived from a field is a property or is computed where it is used. `async def __call__` does the work, raises `core.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`. A paged list is one repository method that returns `Page[T]` through `core.db.pagination.fetch_page` with a unique last sort key; only `presentation` builds `PageResponse`.
+Use case shape: `@dataclass(frozen=True, slots=True)` with `UnitOfWork` + repositories/ports as fields and no hand-written `__init__`; a value derived from a field is a property or is computed where it is used. `async def __call__` does the work, raises `shared.errors` types, commits through the UoW. HTTP schemas live in `presentation/schemas.py` and never leak into `application`. A paged list is one repository method that returns `Page[T]` through `core.db.pagination.fetch_page` with a unique last sort key; only `presentation` builds `PageResponse`.
 
 Tenant isolation: a use case that takes an id from the client loads the resource with the repository's `get_for_tutor(tutor_id, id)` or `get_for_student(tutor_student_ids, id)`. The owner is a condition of the query, and no row raises `ResourceNotFoundError`, so a foreign id is indistinguishable from a missing one. No use case compares `tutor_id` after loading. `get_by_id` is only for ids that do not come from a client, such as an outbox message.
 

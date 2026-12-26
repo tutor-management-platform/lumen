@@ -1,12 +1,12 @@
 from typing import Any
 
-from lumen.core.errors import ExternalServiceError
 from lumen.core.google import GoogleClient
 from lumen.scheduling.application.ports import (
     CalendarEvent,
     CalendarNotFoundError,
     CalendarProvider,
 )
+from lumen.shared.errors import ExternalServiceError
 
 GONE = (404, 410)
 

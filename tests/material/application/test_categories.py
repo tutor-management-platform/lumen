@@ -1,6 +1,5 @@
 import pytest
 
-from lumen.core.errors import ResourceAlreadyExistsError, ResourceNotFoundError
 from lumen.material.application.categories import (
     CreateMaterialCategoryCommand,
     CreateMaterialCategoryUseCase,
@@ -11,6 +10,7 @@ from lumen.material.application.categories import (
     UpdateMaterialCategoryUseCase,
 )
 from lumen.material.domain.category import MaterialCategoryColor
+from lumen.shared.errors import ResourceAlreadyExistsError, ResourceNotFoundError
 
 
 class TestCreateMaterialCategory:

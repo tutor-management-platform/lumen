@@ -4,10 +4,10 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.application.homeworks import (
     CreateHomeworkCommand,

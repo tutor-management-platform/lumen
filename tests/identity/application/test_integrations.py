@@ -4,12 +4,6 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import (
-    ExternalServiceError,
-    InvalidGrantError,
-    InvalidInputError,
-    ResourceNotFoundError,
-)
 from lumen.core.outbox import Outbox
 from lumen.identity.application.integrations import (
     DisableIntegrationPermissionUseCase,
@@ -31,6 +25,12 @@ from lumen.identity.domain.exceptions import OAuthAccountConflictError
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthConnection, OAuthProvider
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import (
+    ExternalServiceError,
+    InvalidGrantError,
+    InvalidInputError,
+    ResourceNotFoundError,
+)
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"

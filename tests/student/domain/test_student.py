@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from lumen.core.errors import InvalidStateError
+from lumen.shared.errors import InvalidStateError
 from lumen.student.domain.student import StudentStatus, TutorStudent
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)

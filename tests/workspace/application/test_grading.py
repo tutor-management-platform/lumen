@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.shared.domain.ids import SubmissionAttachmentId
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
 from lumen.workspace.application.grading import (
     GetHomeworkSubmissionsUseCase,
     GetReviewableAttachmentDownloadUrlUseCase,

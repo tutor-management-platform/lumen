@@ -5,9 +5,9 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.material.infrastructure.models import MaterialModel
 from lumen.shared.domain.ids import HomeworkId
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
 from lumen.workspace.domain.homework import Homework, HomeworkStatus

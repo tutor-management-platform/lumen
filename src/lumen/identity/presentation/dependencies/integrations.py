@@ -2,7 +2,9 @@ from collections.abc import Mapping
 from typing import Annotated
 
 from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from lumen.core.config import Settings
 from lumen.core.deps import UowDep
 from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
@@ -17,13 +19,14 @@ from lumen.identity.application.integrations import (
 )
 from lumen.identity.application.ports import ProviderTokenRefresher, ProviderTokenRevoker
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
-from lumen.identity.domain.ports import OAuthConnectionRepository
 from lumen.identity.infrastructure.oauth import OAuthTokenRefresher
 from lumen.identity.presentation.dependencies.adapters import (
     GoogleOAuthClientDep,
     OAuthConnectionRepositoryDep,
     SettingsDep,
     ZoomOAuthClientDep,
+    get_oauth_connection_repository,
+    get_token_encryptor,
 )
 from lumen.identity.presentation.oauth_consent import OAuthConsentClient
 
@@ -97,15 +100,15 @@ GetZoomAccessTokenUseCaseDep = Annotated[
 
 
 def get_google_calendar_token_use_case(
-    oauth_connection_repo: OAuthConnectionRepository,
-    google: GoogleClient,
-    catalog: IntegrationCatalog,
+    session: AsyncSession, google: GoogleClient, settings: Settings
 ) -> GetProviderAccessTokenUseCase:
     return GetProviderAccessTokenUseCase(
-        oauth_connection_repo,
+        get_oauth_connection_repository(session, get_token_encryptor(settings)),
         OAuthTokenRefresher(google),
         OAuthProvider.GOOGLE,
-        catalog.get(OAuthProvider.GOOGLE).scopes_of(IntegrationPermission.CALENDAR),
+        get_integration_catalog(settings)
+        .get(OAuthProvider.GOOGLE)
+        .scopes_of(IntegrationPermission.CALENDAR),
     )
 
 

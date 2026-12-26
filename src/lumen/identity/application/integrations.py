@@ -8,12 +8,6 @@ from pydantic import BaseModel
 
 from lumen.core.config import Settings
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import (
-    ExternalServiceError,
-    InvalidGrantError,
-    InvalidInputError,
-    ResourceNotFoundError,
-)
 from lumen.core.outbox import Outbox
 from lumen.identity.application.oauth import IntegrationPermissionsChanged, OAuthUserInfo
 from lumen.identity.application.ports import ProviderTokenRefresher, ProviderTokenRevoker
@@ -23,6 +17,12 @@ from lumen.identity.domain.ports import OAuthConnectionRepository
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import (
+    ExternalServiceError,
+    InvalidGrantError,
+    InvalidInputError,
+    ResourceNotFoundError,
+)
 
 log = logging.getLogger(__name__)
 

@@ -5,8 +5,7 @@ from fastapi import APIRouter, Query, Response, status
 from lumen.core.deps import PageRequestDep
 from lumen.core.schemas.pagination import PageResponse
 from lumen.identity.domain.user import Role
-from lumen.identity.presentation import CurrentTutorId
-from lumen.identity.presentation.dependencies.guards import CurrentClaims
+from lumen.identity.presentation import CurrentClaims, CurrentTutorId
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, WorkspaceId
 from lumen.workspace.domain.workspace import WorkspaceStatus
 from lumen.workspace.presentation.dependencies.workspace import (

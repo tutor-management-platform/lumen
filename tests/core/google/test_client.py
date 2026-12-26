@@ -4,8 +4,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.core.google import GoogleClient
+from lumen.shared.errors import ExternalServiceError, InvalidGrantError
 
 ACCESS_TOKEN = "ya29.access"
 REFRESH_TOKEN = "1//0e-refresh"

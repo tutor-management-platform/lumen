@@ -4,11 +4,11 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 from lumen.material.domain.material import Material
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 FIRST_PAGE = PageRequest(page=0, size=10)

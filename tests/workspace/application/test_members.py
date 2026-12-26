@@ -2,13 +2,13 @@ from datetime import timedelta
 
 import pytest
 
-from lumen.core.errors import (
+from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import (
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.shared.domain.mixins import utcnow
 from lumen.workspace.application.members import (
     AddStudentToWorkspaceUseCase,
     GetMembershipHistoryUseCase,

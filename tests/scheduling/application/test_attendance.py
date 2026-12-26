@@ -2,7 +2,6 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.scheduling.application.attendance import (
     GetLessonAttendanceUseCase,
     ResetLessonAttendanceUseCase,
@@ -11,6 +10,7 @@ from lumen.scheduling.application.attendance import (
 )
 from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.shared.domain.ids import TutorStudentId
+from lumen.shared.errors import ResourceNotFoundError
 
 ABSENT = SetLessonAttendanceCommand(chargeable=True, notified=False)
 

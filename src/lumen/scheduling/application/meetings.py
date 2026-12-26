@@ -2,11 +2,11 @@ import logging
 from dataclasses import dataclass
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ExternalServiceError, InvalidStateError
 from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import ExternalServiceError, InvalidStateError
 
 log = logging.getLogger(__name__)
 

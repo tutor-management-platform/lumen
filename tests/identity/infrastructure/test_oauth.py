@@ -3,11 +3,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ExternalServiceError, InvalidGrantError
 from lumen.core.google import GoogleClient
 from lumen.core.zoom import ZoomClient
 from lumen.identity.infrastructure.oauth import OAuthTokenRefresher
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ExternalServiceError, InvalidGrantError
 
 REFRESH_TOKEN = "stored-refresh"
 SCOPE = "user:read:user meeting:write:meeting"

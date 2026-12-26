@@ -5,10 +5,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.identity.domain.user import MAX_AVATAR_BYTES, TutorProfile, avatar_mime_type
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidInputError, InvalidStateError
 
 
 # GIVEN a user without a password hash

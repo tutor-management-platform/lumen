@@ -3,9 +3,9 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import InvalidStateError
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
 
 

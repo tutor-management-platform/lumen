@@ -5,11 +5,11 @@ from datetime import timedelta
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import InvalidStateError
 
 INVITATION_LIFETIME = timedelta(days=7)
 

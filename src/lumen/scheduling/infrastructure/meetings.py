@@ -1,7 +1,7 @@
-from lumen.core.errors import ExternalServiceError
 from lumen.core.google import GoogleClient
 from lumen.core.zoom import ZoomClient
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
+from lumen.shared.errors import ExternalServiceError
 
 
 class GoogleMeetProvider(MeetingProvider):

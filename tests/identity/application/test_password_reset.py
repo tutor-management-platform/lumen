@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from lumen.core.email import EmailMessage, EmailRenderer, EmailSender
-from lumen.core.errors import AuthenticationError, ExternalServiceError
 from lumen.core.outbox import Outbox
 from lumen.identity.application.password_reset import (
     TEMPLATES,
@@ -18,6 +17,7 @@ from lumen.identity.application.password_reset import (
 )
 from lumen.identity.application.ports import PasswordResetClaims
 from lumen.identity.domain.exceptions import InvalidResetTokenError, TokenExpiredError
+from lumen.shared.errors import AuthenticationError, ExternalServiceError
 
 FRONTEND_URL = "https://lumenapp.lol/"
 
