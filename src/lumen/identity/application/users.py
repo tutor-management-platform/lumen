@@ -10,7 +10,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
-from lumen.core.usecase import UseCase
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.ports import PasswordHasher, TokenService
 from lumen.identity.domain.exceptions import (
@@ -119,7 +118,7 @@ class GetTutorProfileUseCase:
 
 @dataclass(frozen=True, slots=True)
 class GetUserProfileUseCase:
-    get_current_user: UseCase[[UserId], User]
+    get_current_user: GetCurrentUserUseCase
     storage: FileStorage
 
     async def __call__(self, user_id: UserId) -> UserProfile:
@@ -142,7 +141,7 @@ class GetUserProfileUseCase:
 class UpdateUserUseCase:
     uow: UnitOfWork
     user_repo: UserRepository
-    get_user_profile: UseCase[[UserId], UserProfile]
+    get_user_profile: GetUserProfileUseCase
 
     async def __call__(self, user_id: UserId, command: UpdateUserCommand) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)

@@ -3,22 +3,17 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
-from lumen.core.usecase import UseCase
 from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
 from lumen.finance.application.payments import (
     DeletePaymentUseCase,
     GetPaymentsUseCase,
-    RecordPaymentCommand,
     RecordPaymentUseCase,
 )
-from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigure
-from lumen.finance.domain.payment import Payment, PaymentFilter
+from lumen.finance.domain.balance import BalanceCalculator
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
 from lumen.identity.presentation import CurrentUserUseCaseDep
 from lumen.scheduling.presentation import BillableLessonsUseCaseDep
-from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
-from lumen.shared.pagination import Page, PageRequest
 from lumen.student.presentation import StudentDetailUseCaseDep
 from lumen.workspace.presentation import MembershipHistoryUseCaseDep
 
@@ -39,20 +34,14 @@ def get_record_payment_use_case(
     return RecordPaymentUseCase(uow, payment_repo, get_student, get_user)
 
 
-RecordPaymentUseCaseDep = Annotated[
-    UseCase[[UserId, RecordPaymentCommand], Payment],
-    Depends(get_record_payment_use_case),
-]
+RecordPaymentUseCaseDep = Annotated[RecordPaymentUseCase, Depends(get_record_payment_use_case)]
 
 
 def get_payments_use_case(payment_repo: PaymentRepositoryDep) -> GetPaymentsUseCase:
     return GetPaymentsUseCase(payment_repo)
 
 
-GetPaymentsUseCaseDep = Annotated[
-    UseCase[[UserId, PaymentFilter, PageRequest], Page[Payment]],
-    Depends(get_payments_use_case),
-]
+GetPaymentsUseCaseDep = Annotated[GetPaymentsUseCase, Depends(get_payments_use_case)]
 
 
 def get_delete_payment_use_case(
@@ -61,10 +50,7 @@ def get_delete_payment_use_case(
     return DeletePaymentUseCase(uow, payment_repo)
 
 
-DeletePaymentUseCaseDep = Annotated[
-    UseCase[[UserId, PaymentId], None],
-    Depends(get_delete_payment_use_case),
-]
+DeletePaymentUseCaseDep = Annotated[DeletePaymentUseCase, Depends(get_delete_payment_use_case)]
 
 
 def get_balances_use_case(
@@ -78,10 +64,7 @@ def get_balances_use_case(
     )
 
 
-GetBalancesUseCaseDep = Annotated[
-    UseCase[[UserId, TutorStudentId | None], list[Balance]],
-    Depends(get_balances_use_case),
-]
+GetBalancesUseCaseDep = Annotated[GetBalancesUseCase, Depends(get_balances_use_case)]
 
 
 def get_monthly_figures_use_case(
@@ -96,6 +79,5 @@ def get_monthly_figures_use_case(
 
 
 GetMonthlyFiguresUseCaseDep = Annotated[
-    UseCase[[UserId, int], list[MonthlyFigure]],
-    Depends(get_monthly_figures_use_case),
+    GetMonthlyFiguresUseCase, Depends(get_monthly_figures_use_case)
 ]

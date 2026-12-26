@@ -6,7 +6,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
-from lumen.core.usecase import UseCase
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
@@ -123,7 +122,7 @@ class GetMaterialsByIdsUseCase:
 @dataclass(frozen=True, slots=True)
 class GetMaterialDownloadUrlUseCase:
     storage: FileStorage
-    get_material: UseCase[[UserId, MaterialId], Material]
+    get_material: GetMaterialUseCase
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> str:
         material = await self.get_material(tutor_id, material_id)
@@ -137,7 +136,7 @@ class UpdateMaterialUseCase:
     uow: UnitOfWork
     material_repo: MaterialRepository
     category_repo: MaterialCategoryRepository
-    get_material: UseCase[[UserId, MaterialId], Material]
+    get_material: GetMaterialUseCase
 
     async def __call__(
         self, tutor_id: UserId, material_id: MaterialId, command: UpdateMaterialCommand
@@ -166,7 +165,7 @@ class DeleteMaterialUseCase:
     uow: UnitOfWork
     material_repo: MaterialRepository
     storage: FileStorage
-    get_material: UseCase[[UserId, MaterialId], Material]
+    get_material: GetMaterialUseCase
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> None:
         material = await self.get_material(tutor_id, material_id)

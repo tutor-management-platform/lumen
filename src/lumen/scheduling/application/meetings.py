@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ExternalServiceError, InvalidStateError
-from lumen.core.usecase import UseCase
+from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.shared.domain.ids import UserId
@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True)
 class CreateMeetingUseCase:
     uow: UnitOfWork
-    get_access_token: UseCase[[UserId], str | None]
+    get_access_token: GetProviderAccessTokenUseCase
     meeting_provider: MeetingProvider
     platform: MeetingPlatform
 

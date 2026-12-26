@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceAlreadyExistsError
-from lumen.core.usecase import UseCase
 from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 from lumen.material.domain.ports import MaterialCategoryRepository
 from lumen.shared.domain.ids import MaterialCategoryId, UserId
@@ -62,7 +61,7 @@ class GetMaterialCategoriesUseCase:
 class UpdateMaterialCategoryUseCase:
     uow: UnitOfWork
     category_repo: MaterialCategoryRepository
-    get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory]
+    get_category: GetMaterialCategoryUseCase
 
     async def __call__(
         self,
@@ -91,7 +90,7 @@ class UpdateMaterialCategoryUseCase:
 class DeleteMaterialCategoryUseCase:
     uow: UnitOfWork
     category_repo: MaterialCategoryRepository
-    get_category: UseCase[[UserId, MaterialCategoryId], MaterialCategory]
+    get_category: GetMaterialCategoryUseCase
 
     async def __call__(self, tutor_id: UserId, category_id: MaterialCategoryId) -> None:
         await self.get_category(tutor_id, category_id)

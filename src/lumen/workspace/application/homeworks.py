@@ -7,11 +7,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import StorageUnavailableError
 from lumen.core.storage import FileStorage
-from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
 from lumen.shared.pagination import Page, PageRequest
+from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.workspace.domain.homework import (
     Homework,
     HomeworkAccess,
@@ -110,7 +110,7 @@ class DeleteHomeworkUseCase:
 class GetHomeworksUseCase:
     homework_repo: HomeworkRepository
     workspace_repo: WorkspaceRepository
-    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(
         self,
@@ -138,7 +138,7 @@ class GetHomeworksUseCase:
 @dataclass(frozen=True, slots=True)
 class GetStudentHomeworkUseCase:
     homework_repo: HomeworkRepository
-    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(self, student_id: UserId, homework_id: HomeworkId) -> StudentHomework:
         return await self.homework_repo.get_for_student(

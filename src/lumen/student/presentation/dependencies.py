@@ -4,17 +4,12 @@ from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
 from lumen.core.outbox.deps import OutboxDep
-from lumen.core.usecase import UseCase
 from lumen.identity.presentation import UserRepositoryDep
-from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
-from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
     GetInvitationPreviewUseCase,
     GetInvitationsUseCase,
-    InvitationPreview,
-    InviteStudentCommand,
     InviteStudentUseCase,
     RevokeInvitationUseCase,
 )
@@ -24,13 +19,9 @@ from lumen.student.application.students import (
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
     GetTutorStudentIdsByStudentUseCase,
-    StudentEntry,
-    UpdateStudentCommand,
     UpdateStudentUseCase,
 )
-from lumen.student.domain.invitation import InvitationStatus, StudentInvitation
 from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
-from lumen.student.domain.student import StudentStatus
 from lumen.student.infrastructure.repositories import (
     SqlAlchemyStudentInvitationRepository,
     SqlAlchemyTutorStudentRepository,
@@ -52,8 +43,7 @@ def get_student_directory_use_case(
 
 
 StudentDirectoryUseCaseDep = Annotated[
-    UseCase[[UserId, StudentStatus | None, PageRequest], Page[StudentEntry]],
-    Depends(get_student_directory_use_case),
+    GetStudentDirectoryUseCase, Depends(get_student_directory_use_case)
 ]
 
 
@@ -64,10 +54,7 @@ def get_student_detail_use_case(
     return GetStudentDetailUseCase(tutor_student_repo, user_repo)
 
 
-StudentDetailUseCaseDep = Annotated[
-    UseCase[[UserId, TutorStudentId], StudentEntry],
-    Depends(get_student_detail_use_case),
-]
+StudentDetailUseCaseDep = Annotated[GetStudentDetailUseCase, Depends(get_student_detail_use_case)]
 
 
 def get_tutor_student_ids_by_student_use_case(
@@ -77,8 +64,7 @@ def get_tutor_student_ids_by_student_use_case(
 
 
 GetTutorStudentIdsByStudentUseCaseDep = Annotated[
-    UseCase[[UserId], list[TutorStudentId]],
-    Depends(get_tutor_student_ids_by_student_use_case),
+    GetTutorStudentIdsByStudentUseCase, Depends(get_tutor_student_ids_by_student_use_case)
 ]
 
 
@@ -89,10 +75,7 @@ def get_update_student_use_case(
     return UpdateStudentUseCase(uow, tutor_student_repo)
 
 
-UpdateStudentUseCaseDep = Annotated[
-    UseCase[[UserId, TutorStudentId, UpdateStudentCommand], None],
-    Depends(get_update_student_use_case),
-]
+UpdateStudentUseCaseDep = Annotated[UpdateStudentUseCase, Depends(get_update_student_use_case)]
 
 
 def get_archive_student_use_case(
@@ -102,10 +85,7 @@ def get_archive_student_use_case(
     return ArchiveStudentUseCase(uow, tutor_student_repo)
 
 
-ArchiveStudentUseCaseDep = Annotated[
-    UseCase[[UserId, TutorStudentId], None],
-    Depends(get_archive_student_use_case),
-]
+ArchiveStudentUseCaseDep = Annotated[ArchiveStudentUseCase, Depends(get_archive_student_use_case)]
 
 
 def get_activate_student_use_case(
@@ -116,8 +96,7 @@ def get_activate_student_use_case(
 
 
 ActivateStudentUseCaseDep = Annotated[
-    UseCase[[UserId, TutorStudentId], None],
-    Depends(get_activate_student_use_case),
+    ActivateStudentUseCase, Depends(get_activate_student_use_case)
 ]
 
 
@@ -138,10 +117,7 @@ def get_invite_student_use_case(
     return InviteStudentUseCase(uow, invitation_repo, tutor_student_repo, user_repo, outbox)
 
 
-InviteStudentUseCaseDep = Annotated[
-    UseCase[[UserId, InviteStudentCommand], StudentInvitation],
-    Depends(get_invite_student_use_case),
-]
+InviteStudentUseCaseDep = Annotated[InviteStudentUseCase, Depends(get_invite_student_use_case)]
 
 
 def get_revoke_invitation_use_case(
@@ -151,8 +127,7 @@ def get_revoke_invitation_use_case(
 
 
 RevokeInvitationUseCaseDep = Annotated[
-    UseCase[[UserId, StudentInvitationId], None],
-    Depends(get_revoke_invitation_use_case),
+    RevokeInvitationUseCase, Depends(get_revoke_invitation_use_case)
 ]
 
 
@@ -160,10 +135,7 @@ def get_invitations_use_case(invitation_repo: InvitationRepositoryDep) -> GetInv
     return GetInvitationsUseCase(invitation_repo)
 
 
-InvitationsUseCaseDep = Annotated[
-    UseCase[[UserId, InvitationStatus | None, PageRequest], Page[StudentInvitation]],
-    Depends(get_invitations_use_case),
-]
+InvitationsUseCaseDep = Annotated[GetInvitationsUseCase, Depends(get_invitations_use_case)]
 
 
 def get_invitation_preview_use_case(
@@ -173,8 +145,7 @@ def get_invitation_preview_use_case(
 
 
 InvitationPreviewUseCaseDep = Annotated[
-    UseCase[[str], InvitationPreview],
-    Depends(get_invitation_preview_use_case),
+    GetInvitationPreviewUseCase, Depends(get_invitation_preview_use_case)
 ]
 
 
@@ -188,8 +159,7 @@ def get_accept_invitation_use_case(
 
 
 AcceptInvitationUseCaseDep = Annotated[
-    UseCase[[UserId, str], StudentEntry],
-    Depends(get_accept_invitation_use_case),
+    AcceptInvitationUseCase, Depends(get_accept_invitation_use_case)
 ]
 
 
@@ -200,6 +170,5 @@ def get_decline_invitation_use_case(
 
 
 DeclineInvitationUseCaseDep = Annotated[
-    UseCase[[str], None],
-    Depends(get_decline_invitation_use_case),
+    DeclineInvitationUseCase, Depends(get_decline_invitation_use_case)
 ]

@@ -5,13 +5,13 @@ from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.core.usecase import UseCase
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
+from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
 from lumen.shared.pagination import Page, PageRequest
+from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import WorkspaceMembershipRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import Workspace, WorkspaceName, WorkspaceStatus
@@ -106,7 +106,7 @@ class GetStudentWorkspaceUseCase:
     membership_repo: WorkspaceMembershipRepository
     tutor_student_repo: TutorStudentRepository
     user_repo: UserRepository
-    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(self, student_id: UserId, workspace_id: WorkspaceId) -> StudentWorkspace:
         workspace = await self.workspace_repo.get_for_student(
@@ -144,7 +144,7 @@ class GetStudentWorkspaceUseCase:
 @dataclass(frozen=True, slots=True)
 class GetWorkspacesUseCase:
     workspace_repo: WorkspaceRepository
-    get_tutor_student_ids: UseCase[[UserId], list[TutorStudentId]]
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(
         self, claims: AccessClaims, status: WorkspaceStatus | None, page: PageRequest
