@@ -42,7 +42,7 @@ def get_student_directory_use_case(
     return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
 
 
-StudentDirectoryUseCaseDep = Annotated[
+GetStudentDirectoryUseCaseDep = Annotated[
     GetStudentDirectoryUseCase, Depends(get_student_directory_use_case)
 ]
 
@@ -54,7 +54,9 @@ def get_student_detail_use_case(
     return GetStudentDetailUseCase(tutor_student_repo, user_repo)
 
 
-StudentDetailUseCaseDep = Annotated[GetStudentDetailUseCase, Depends(get_student_detail_use_case)]
+GetStudentDetailUseCaseDep = Annotated[
+    GetStudentDetailUseCase, Depends(get_student_detail_use_case)
+]
 
 
 def get_tutor_student_ids_by_student_use_case(
@@ -135,7 +137,7 @@ def get_invitations_use_case(invitation_repo: InvitationRepositoryDep) -> GetInv
     return GetInvitationsUseCase(invitation_repo)
 
 
-InvitationsUseCaseDep = Annotated[GetInvitationsUseCase, Depends(get_invitations_use_case)]
+GetInvitationsUseCaseDep = Annotated[GetInvitationsUseCase, Depends(get_invitations_use_case)]
 
 
 def get_invitation_preview_use_case(
@@ -144,7 +146,7 @@ def get_invitation_preview_use_case(
     return GetInvitationPreviewUseCase(invitation_repo, user_repo)
 
 
-InvitationPreviewUseCaseDep = Annotated[
+GetInvitationPreviewUseCaseDep = Annotated[
     GetInvitationPreviewUseCase, Depends(get_invitation_preview_use_case)
 ]
 

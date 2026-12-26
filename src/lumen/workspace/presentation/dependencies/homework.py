@@ -80,7 +80,7 @@ def get_delete_homework_use_case(
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
 
 
-def get_get_homeworks_use_case(
+def get_homeworks_use_case(
     homework_repo: HomeworkRepositoryDep,
     workspace_repo: WorkspaceRepositoryDep,
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
@@ -88,7 +88,7 @@ def get_get_homeworks_use_case(
     return GetHomeworksUseCase(homework_repo, workspace_repo, get_tutor_student_ids)
 
 
-GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_get_homeworks_use_case)]
+GetHomeworksUseCaseDep = Annotated[GetHomeworksUseCase, Depends(get_homeworks_use_case)]
 
 
 def get_student_homework_use_case(

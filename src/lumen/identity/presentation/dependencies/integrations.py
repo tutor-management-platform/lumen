@@ -40,7 +40,7 @@ LinkProviderAccountUseCaseDep = Annotated[
 
 
 def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
-    return IntegrationCatalog.build_integration_catalog(settings)
+    return IntegrationCatalog.build(settings)
 
 
 IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]

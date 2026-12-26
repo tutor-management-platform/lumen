@@ -12,10 +12,10 @@ from lumen.finance.application.payments import (
 from lumen.finance.domain.balance import BalanceCalculator
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.repositories import SqlAlchemyPaymentRepository
-from lumen.identity.presentation import CurrentUserUseCaseDep
-from lumen.scheduling.presentation import BillableLessonsUseCaseDep
-from lumen.student.presentation import StudentDetailUseCaseDep
-from lumen.workspace.presentation import MembershipHistoryUseCaseDep
+from lumen.identity.presentation import GetCurrentUserUseCaseDep
+from lumen.scheduling.presentation import GetBillableLessonsUseCaseDep
+from lumen.student.presentation import GetStudentDetailUseCaseDep
+from lumen.workspace.presentation import GetMembershipHistoryUseCaseDep
 
 
 def get_payment_repository(session: SessionDep) -> PaymentRepository:
@@ -28,8 +28,8 @@ PaymentRepositoryDep = Annotated[PaymentRepository, Depends(get_payment_reposito
 def get_record_payment_use_case(
     uow: UowDep,
     payment_repo: PaymentRepositoryDep,
-    get_student: StudentDetailUseCaseDep,
-    get_user: CurrentUserUseCaseDep,
+    get_student: GetStudentDetailUseCaseDep,
+    get_user: GetCurrentUserUseCaseDep,
 ) -> RecordPaymentUseCase:
     return RecordPaymentUseCase(uow, payment_repo, get_student, get_user)
 
@@ -55,9 +55,9 @@ DeletePaymentUseCaseDep = Annotated[DeletePaymentUseCase, Depends(get_delete_pay
 
 def get_balances_use_case(
     payment_repo: PaymentRepositoryDep,
-    get_billable_lessons: BillableLessonsUseCaseDep,
-    get_membership_history: MembershipHistoryUseCaseDep,
-    get_user: CurrentUserUseCaseDep,
+    get_billable_lessons: GetBillableLessonsUseCaseDep,
+    get_membership_history: GetMembershipHistoryUseCaseDep,
+    get_user: GetCurrentUserUseCaseDep,
 ) -> GetBalancesUseCase:
     return GetBalancesUseCase(
         payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()
@@ -69,9 +69,9 @@ GetBalancesUseCaseDep = Annotated[GetBalancesUseCase, Depends(get_balances_use_c
 
 def get_monthly_figures_use_case(
     payment_repo: PaymentRepositoryDep,
-    get_billable_lessons: BillableLessonsUseCaseDep,
-    get_membership_history: MembershipHistoryUseCaseDep,
-    get_user: CurrentUserUseCaseDep,
+    get_billable_lessons: GetBillableLessonsUseCaseDep,
+    get_membership_history: GetMembershipHistoryUseCaseDep,
+    get_user: GetCurrentUserUseCaseDep,
 ) -> GetMonthlyFiguresUseCase:
     return GetMonthlyFiguresUseCase(
         payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()

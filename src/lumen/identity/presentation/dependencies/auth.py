@@ -49,7 +49,7 @@ def get_login_use_case(
     return LoginUserUseCase(uow, user_repo, password_hasher, token_service)
 
 
-LoginUseCaseDep = Annotated[LoginUserUseCase, Depends(get_login_use_case)]
+LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(get_login_use_case)]
 
 
 def get_refresh_token_use_case(

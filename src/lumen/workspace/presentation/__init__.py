@@ -1,13 +1,13 @@
 from lumen.workspace.presentation.dependencies.workspace import (
+    GetMembershipHistoryUseCaseDep,
+    GetWorkspaceMembersUseCaseDep,
     GetWorkspaceUseCaseDep,
-    MembershipHistoryUseCaseDep,
-    WorkspaceMembersUseCaseDep,
 )
 from lumen.workspace.presentation.router import router
 
 __all__ = [
+    "GetMembershipHistoryUseCaseDep",
+    "GetWorkspaceMembersUseCaseDep",
     "GetWorkspaceUseCaseDep",
-    "MembershipHistoryUseCaseDep",
-    "WorkspaceMembersUseCaseDep",
     "router",
 ]

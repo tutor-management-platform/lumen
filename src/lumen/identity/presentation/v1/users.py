@@ -10,10 +10,10 @@ from lumen.identity.presentation.dependencies.users import (
     ConfirmAvatarUploadUseCaseDep,
     DeactivateUserUseCaseDep,
     DeleteAvatarUseCaseDep,
+    GetUserProfileUseCaseDep,
     ReactivateUserUseCaseDep,
     ReserveAvatarUploadUseCaseDep,
     UpdateUserUseCaseDep,
-    UserProfileUseCaseDep,
 )
 from lumen.identity.presentation.schemas import (
     AvatarConfirmRequest,
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.get("/me")
 async def get_me(
     user_id: CurrentUserId,
-    use_case: UserProfileUseCaseDep,
+    use_case: GetUserProfileUseCaseDep,
 ) -> UserResponse:
     return UserResponse.model_validate(await use_case(user_id))
 

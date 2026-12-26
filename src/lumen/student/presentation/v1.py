@@ -15,12 +15,12 @@ from lumen.student.presentation.dependencies import (
     ActivateStudentUseCaseDep,
     ArchiveStudentUseCaseDep,
     DeclineInvitationUseCaseDep,
-    InvitationPreviewUseCaseDep,
-    InvitationsUseCaseDep,
+    GetInvitationPreviewUseCaseDep,
+    GetInvitationsUseCaseDep,
+    GetStudentDetailUseCaseDep,
+    GetStudentDirectoryUseCaseDep,
     InviteStudentUseCaseDep,
     RevokeInvitationUseCaseDep,
-    StudentDetailUseCaseDep,
-    StudentDirectoryUseCaseDep,
     UpdateStudentUseCaseDep,
 )
 from lumen.student.presentation.schemas import (
@@ -49,7 +49,7 @@ async def invite_student(
 async def get_invitations(
     tutor_id: CurrentTutorId,
     page_request: PageRequestDep,
-    use_case: InvitationsUseCaseDep,
+    use_case: GetInvitationsUseCaseDep,
     status_filter: Annotated[InvitationStatus, Query(alias="status")] = InvitationStatus.PENDING,
 ) -> PageResponse[InvitationResponse]:
     page = await use_case(tutor_id, status_filter, page_request)
@@ -75,7 +75,7 @@ public_router = APIRouter(prefix="/invitations", tags=["invitations"])
 @public_router.get("/{token}")
 @limit(requests=30, window=timedelta(minutes=1))
 async def get_invitation_preview(
-    request: Request, token: str, use_case: InvitationPreviewUseCaseDep
+    request: Request, token: str, use_case: GetInvitationPreviewUseCaseDep
 ) -> InvitationPreviewResponse:
     return InvitationPreviewResponse.of(await use_case(token))
 
@@ -106,7 +106,7 @@ student_router = APIRouter(prefix="/students", tags=["students"])
 async def get_students(
     tutor_id: CurrentTutorId,
     page_request: PageRequestDep,
-    use_case: StudentDirectoryUseCaseDep,
+    use_case: GetStudentDirectoryUseCaseDep,
     status_filter: Annotated[StudentStatus | None, Query(alias="status")] = None,
 ) -> PageResponse[StudentResponse]:
     page = await use_case(tutor_id, status_filter, page_request)
@@ -119,7 +119,7 @@ async def get_students(
 async def get_student(
     tutor_student_id: TutorStudentId,
     tutor_id: CurrentTutorId,
-    use_case: StudentDetailUseCaseDep,
+    use_case: GetStudentDetailUseCaseDep,
 ) -> StudentResponse:
     return StudentResponse.of(await use_case(tutor_id, tutor_student_id))
 

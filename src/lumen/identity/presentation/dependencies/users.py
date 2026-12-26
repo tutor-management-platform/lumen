@@ -42,7 +42,7 @@ def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUse
     return GetCurrentUserUseCase(user_repo)
 
 
-CurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
+GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
 
 
 def get_tutor_profile_use_case(
@@ -51,20 +51,20 @@ def get_tutor_profile_use_case(
     return GetTutorProfileUseCase(profile_repo)
 
 
-TutorProfileUseCaseDep = Annotated[GetTutorProfileUseCase, Depends(get_tutor_profile_use_case)]
+GetTutorProfileUseCaseDep = Annotated[GetTutorProfileUseCase, Depends(get_tutor_profile_use_case)]
 
 
 def get_user_profile_use_case(
-    get_current_user: CurrentUserUseCaseDep, storage: FileStorageDep
+    get_current_user: GetCurrentUserUseCaseDep, storage: FileStorageDep
 ) -> GetUserProfileUseCase:
     return GetUserProfileUseCase(get_current_user, storage)
 
 
-UserProfileUseCaseDep = Annotated[GetUserProfileUseCase, Depends(get_user_profile_use_case)]
+GetUserProfileUseCaseDep = Annotated[GetUserProfileUseCase, Depends(get_user_profile_use_case)]
 
 
 def get_update_user_use_case(
-    uow: UowDep, user_repo: UserRepositoryDep, get_user_profile: UserProfileUseCaseDep
+    uow: UowDep, user_repo: UserRepositoryDep, get_user_profile: GetUserProfileUseCaseDep
 ) -> UpdateUserUseCase:
     return UpdateUserUseCase(uow, user_repo, get_user_profile)
 
@@ -87,7 +87,7 @@ def get_confirm_avatar_upload_use_case(
     uow: UowDep,
     user_repo: UserRepositoryDep,
     storage: FileStorageDep,
-    get_user_profile: UserProfileUseCaseDep,
+    get_user_profile: GetUserProfileUseCaseDep,
 ) -> ConfirmAvatarUploadUseCase:
     return ConfirmAvatarUploadUseCase(uow, user_repo, storage, get_user_profile)
 

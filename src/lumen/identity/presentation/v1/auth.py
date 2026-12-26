@@ -12,7 +12,7 @@ from lumen.identity.application.password_reset import (
 from lumen.identity.application.users import ChangePasswordCommand
 from lumen.identity.presentation.dependencies.adapters import CookieManagerDep
 from lumen.identity.presentation.dependencies.auth import (
-    LoginUseCaseDep,
+    LoginUserUseCaseDep,
     RefreshTokenUseCaseDep,
     RegisterUserUseCaseDep,
     RequestPasswordResetUseCaseDep,
@@ -50,7 +50,7 @@ async def register(
 async def login(
     request: Request,
     body: LoginRequest,
-    use_case: LoginUseCaseDep,
+    use_case: LoginUserUseCaseDep,
     cookie_manager: CookieManagerDep,
 ) -> Response:
     tokens = await use_case(LoginCommand(**body.model_dump()))

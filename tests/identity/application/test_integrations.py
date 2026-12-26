@@ -146,7 +146,10 @@ class TestIntegrationCatalog:
                 IntegrationCatalog([]).get(OAuthProvider.GOOGLE)
 
         def test_builds_google_then_zoom_from_the_settings(self, settings):
-            catalog = IntegrationCatalog.build_integration_catalog(settings)
+            """GIVEN the application settings
+            WHEN the catalog is built from them
+            THEN it holds Google and then Zoom, each with its scopes from the settings"""
+            catalog = IntegrationCatalog.build(settings)
 
             assert list(catalog) == [
                 Integration(

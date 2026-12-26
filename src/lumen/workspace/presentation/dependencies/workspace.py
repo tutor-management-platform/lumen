@@ -157,7 +157,7 @@ def get_workspace_members_use_case(
     )
 
 
-WorkspaceMembersUseCaseDep = Annotated[
+GetWorkspaceMembersUseCaseDep = Annotated[
     GetWorkspaceMembersUseCase, Depends(get_workspace_members_use_case)
 ]
 
@@ -168,7 +168,7 @@ def get_membership_history_use_case(
     return GetMembershipHistoryUseCase(membership_repo)
 
 
-MembershipHistoryUseCaseDep = Annotated[
+GetMembershipHistoryUseCaseDep = Annotated[
     GetMembershipHistoryUseCase, Depends(get_membership_history_use_case)
 ]
 
@@ -208,6 +208,6 @@ def get_workspace_materials_use_case(
     return GetWorkspaceMaterialsUseCase(workspace_repo, attachment_repo, get_materials_by_ids)
 
 
-WorkspaceMaterialsUseCaseDep = Annotated[
+GetWorkspaceMaterialsUseCaseDep = Annotated[
     GetWorkspaceMaterialsUseCase, Depends(get_workspace_materials_use_case)
 ]
