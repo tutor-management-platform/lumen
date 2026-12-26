@@ -18,7 +18,7 @@ from lumen.core.errors import register_exception_handlers
 from lumen.core.google.deps import get_google_client
 from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
-from lumen.core.storage import ObjectStorage, open_client
+from lumen.core.storage import S3FileStorage, open_client
 from lumen.finance.presentation import router as finance_router
 from lumen.identity.presentation import router as identity_router
 from lumen.identity.presentation.google_oauth import register_google
@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
             client = await stack.enter_async_context(open_client(settings))
-            app.state.storage = ObjectStorage(client, settings)
+            app.state.storage = S3FileStorage(client, settings)
             if settings.email_backend == "ses":
                 ses = await stack.enter_async_context(SesClient(settings))
                 app.state.email = SesEmailSender(ses, settings)

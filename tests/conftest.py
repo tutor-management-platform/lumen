@@ -25,7 +25,7 @@ from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
-from lumen.core.storage.models import build_key
+from lumen.core.storage.objects import build_key
 from lumen.identity.infrastructure import security
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app

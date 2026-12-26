@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 from types_aiobotocore_s3 import S3Client
 
-from lumen.core.storage.service import ObjectStorage
+from lumen.core.storage.s3 import S3FileStorage
 
 
 @pytest.fixture
@@ -15,5 +15,5 @@ def s3() -> MagicMock:
 
 
 @pytest.fixture
-def storage(s3, settings) -> ObjectStorage:
-    return ObjectStorage(s3, settings)
+def storage(s3, settings) -> S3FileStorage:
+    return S3FileStorage(s3, settings)

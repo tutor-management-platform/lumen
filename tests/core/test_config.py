@@ -65,10 +65,11 @@ class TestStorageSettings:
 
         assert getattr(Settings(_env_file=None), absent.lower()) is None
 
-    @pytest.mark.parametrize(
-        "blank", ["S3_ENDPOINT_URL", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]
-    )
+    @pytest.mark.parametrize("blank", ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"])
     def test_a_blank_value_counts_as_unset(self, env, blank):
+        """GIVEN an environment where a storage key is present but empty
+        WHEN the settings are read
+        THEN the key counts as not set"""
         env.setenv(blank, "")
 
         assert getattr(Settings(_env_file=None), blank.lower()) is None

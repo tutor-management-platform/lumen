@@ -95,7 +95,6 @@ class Settings(DatabaseSettings):
     session_secret: SecretStr = Field(min_length=32)
 
     # Object storage
-    s3_endpoint_url: Annotated[str | None, Unset] = None
     s3_access_key_id: Annotated[str | None, Unset] = None
     s3_secret_access_key: Annotated[SecretStr | None, Unset] = None
     s3_bucket: str

@@ -1,12 +1,12 @@
-from lumen.core.storage.client import open_client
-from lumen.core.storage.interface import FileStorage
-from lumen.core.storage.models import ObjectInfo, PresignedUpload
-from lumen.core.storage.service import ObjectStorage
+from lumen.core.storage.file_storage import FileStorage
+from lumen.core.storage.objects import ObjectInfo, PresignedUpload
+from lumen.core.storage.s3 import S3FileStorage
+from lumen.core.storage.s3_client import open_client
 
 __all__ = [
     "FileStorage",
     "ObjectInfo",
-    "ObjectStorage",
     "PresignedUpload",
+    "S3FileStorage",
     "open_client",
 ]

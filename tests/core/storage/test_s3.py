@@ -4,7 +4,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
-from lumen.core.storage.service import ObjectStorage
+from lumen.core.storage.s3 import S3FileStorage
 
 KEY = "materials/a.pdf"
 
@@ -16,8 +16,8 @@ def client_error(code: str, status: int) -> ClientError:
 
 
 @pytest.fixture
-def small(s3, settings) -> ObjectStorage:
-    return ObjectStorage(
+def small(s3, settings) -> S3FileStorage:
+    return S3FileStorage(
         s3,
         settings.model_copy(
             update={"s3_max_upload_bytes": 10, "s3_presigned_url_max_age": timedelta(minutes=15)}
