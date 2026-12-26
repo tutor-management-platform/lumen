@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, PlainSerializer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PlainSerializer
 from pydantic.alias_generators import to_camel
 
 
@@ -10,6 +10,10 @@ def _to_utc_iso(value: datetime) -> str:
 
 
 UtcTimestamp = Annotated[AwareDatetime, PlainSerializer(_to_utc_iso, return_type=str)]
+RequestTimestamp = Annotated[
+    AwareDatetime,
+    Field(ge=datetime(2000, 1, 1, tzinfo=UTC), lt=datetime(2100, 1, 1, tzinfo=UTC)),
+]
 
 
 class BaseSchema(BaseModel):

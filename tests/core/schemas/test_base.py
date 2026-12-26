@@ -1,6 +1,9 @@
 from datetime import UTC, datetime, timedelta, timezone
 
-from lumen.core.schemas.base import BaseSchema, UtcTimestamp
+import pytest
+from pydantic import TypeAdapter, ValidationError
+
+from lumen.core.schemas.base import BaseSchema, RequestTimestamp, UtcTimestamp
 
 
 class Sample(BaseSchema):
@@ -51,3 +54,29 @@ class TestUtcTimestamp:
         stamped = Stamped(happened_at=datetime(2026, 8, 2, 12, 30, 0, 123456, tzinfo=UTC))
 
         assert stamped.model_dump(by_alias=True)["happenedAt"] == "2026-08-02T12:30:00.123456Z"
+
+
+class TestRequestTimestamp:
+    # GIVEN the first and the last moment that a request can have
+    # WHEN they are validated
+    # THEN they are accepted
+    @pytest.mark.parametrize("raw", ["2000-01-01T00:00:00Z", "2099-12-31T23:59:59.999999Z"])
+    def test_accepts_the_limits(self, raw):
+        assert TypeAdapter(RequestTimestamp).validate_json(f'"{raw}"')
+
+    # GIVEN a time outside the limits, at the edge of the calendar or without an offset
+    # WHEN it is validated
+    # THEN it is refused
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "1999-12-31T23:59:59Z",
+            "2100-01-01T00:00:00Z",
+            "0001-01-01T00:00:00+14:00",
+            "9999-12-31T23:59:59-01:00",
+            "2026-08-02T12:30:00",
+        ],
+    )
+    def test_refuses_other_times(self, raw):
+        with pytest.raises(ValidationError):
+            TypeAdapter(RequestTimestamp).validate_json(f'"{raw}"')

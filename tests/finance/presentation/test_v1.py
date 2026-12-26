@@ -220,7 +220,7 @@ class TestRecordPayment:
         await record(client, payload)
 
     # GIVEN a student of the tutor
-    # WHEN the tutor sends a payment with a wrong amount, method or date
+    # WHEN the tutor sends a payment with a wrong amount, currency, method or date
     # THEN the API answers 400 to each, and nothing is stored
     async def test_rejects_an_invalid_payment(self, client, payload):
         future = (utcnow() + timedelta(days=2)).date().isoformat()
@@ -228,6 +228,7 @@ class TestRecordPayment:
             "zero-amount": {"amount": "0"},
             "negative-amount": {"amount": "-5.00"},
             "fractional-cent": {"amount": "1.001"},
+            "unknown-currency": {"currency": "XYZ"},
             "unknown-method": {"method": "BLIK"},
             "future-date": {"paidOn": future},
         }

@@ -60,7 +60,7 @@ class TestMoney:
     # GIVEN a currency code that is empty, too short, too long or unknown
     # WHEN money is created
     # THEN the currency is refused
-    @pytest.mark.parametrize("code", ["", "PL", "PLNN", "XYZ", "123"])
+    @pytest.mark.parametrize("code", ["", "PL", "PLNN", "XYZ", "123", "ßbc"])
     def test_rejects_unknown_currency(self, code):
         with pytest.raises(ValidationError):
             Money(amount=Decimal("1.00"), currency=code)

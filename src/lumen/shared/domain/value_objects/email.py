@@ -1,10 +1,10 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BeforeValidator, EmailStr
+from pydantic import BeforeValidator, EmailStr
 
 
-def _strip(value: str) -> str:
-    return value.strip() if isinstance(value, str) else value
+def _normalise(value: object) -> object:
+    return value.strip().lower() if isinstance(value, str) else value
 
 
-Email = Annotated[EmailStr, BeforeValidator(_strip), AfterValidator(str.lower)]
+Email = Annotated[EmailStr, BeforeValidator(_normalise)]

@@ -1,7 +1,7 @@
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 ISO_4217_CODES = frozenset(
     """
@@ -26,8 +26,16 @@ ISO_4217_CODES = frozenset(
 )
 
 
+def _check_currency(value: str) -> str:
+    if value not in ISO_4217_CODES:
+        raise ValueError(f"Invalid currency code: {value}")
+    return value
+
+
 CurrencyCode = Annotated[
-    str, StringConstraints(strip_whitespace=True, to_upper=True, min_length=3, max_length=3)
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, min_length=3, max_length=3),
+    AfterValidator(_check_currency),
 ]
 
 MAX_AMOUNT = Decimal("9999999999.99")
@@ -46,12 +54,6 @@ class Money(BaseModel):
         if amount is None or currency is None:
             return None
         return cls(amount=amount, currency=currency)
-
-    @model_validator(mode="after")
-    def _check_currency(self) -> Self:
-        if self.currency not in ISO_4217_CODES:
-            raise ValueError(f"Invalid currency code: {self.currency}")
-        return self
 
     def __str__(self) -> str:
         return f"{self.amount} {self.currency}"

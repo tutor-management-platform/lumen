@@ -31,3 +31,10 @@ class TestEmail:
     # THEN it is in lower case and without the spaces
     def test_normalises_case_and_surrounding_space(self):
         assert email.validate_python("  Tutor@Lumen.IO  ") == "tutor@lumen.io"
+
+    # GIVEN an address that is short enough only until it is in lower case
+    # WHEN it is validated
+    # THEN it is refused at once and not when it is validated again
+    def test_measures_the_address_in_lower_case(self):
+        with pytest.raises(ValidationError):
+            email.validate_python("İ" * 81 + "@example.com")

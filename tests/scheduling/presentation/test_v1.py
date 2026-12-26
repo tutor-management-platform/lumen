@@ -135,18 +135,29 @@ class TestCreateLesson:
             }
 
     # GIVEN a signed-in tutor
-    # WHEN the tutor creates a lesson with a price without a currency or with a duration of zero
-    # THEN the API answers 400 and names the duration, but no field for the rule about the price
+    # WHEN the tutor creates a lesson with half a price, a wrong currency, duration or start
+    # THEN the API answers 400 and names the field, but no field for the rule about the price
     @pytest.mark.parametrize(
         ("change", "error"),
         [
             ({"price": "150.00"}, {"message": "price and currency must be given together"}),
             (
+                {"price": "150.00", "currency": "XYZ"},
+                {"field": "currency", "message": "Invalid currency code: XYZ"},
+            ),
+            (
                 {"durationMinutes": 0},
                 {"field": "durationMinutes", "message": "Input should be greater than 0"},
             ),
+            (
+                {"scheduledStart": "9999-12-31T23:59:59Z"},
+                {
+                    "field": "scheduledStart",
+                    "message": "Input should be less than 2100-01-01T00:00:00Z",
+                },
+            ),
         ],
-        ids=["price-without-currency", "zero-duration"],
+        ids=["price-without-currency", "unknown-currency", "zero-duration", "end-of-calendar"],
     )
     async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change, error):
         response = await client.post("/api/lessons", json=payload | change)
@@ -385,11 +396,19 @@ class TestUpdateLesson:
         assert body["durationMinutes"] == 60
 
     # GIVEN a lesson
-    # WHEN the tutor sends its start or its duration as null
+    # WHEN the tutor sends its start or its duration as null, or a start in the year 1
     # THEN the API answers 400
-    @pytest.mark.parametrize("field", ["scheduledStart", "durationMinutes"])
-    async def test_rejects_a_schedule_sent_as_null(self, client, lesson, field):
-        response = await client.patch(f"/api/lessons/{lesson['id']}", json={field: None})
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"scheduledStart": None},
+            {"durationMinutes": None},
+            {"scheduledStart": "0001-01-01T00:00:00Z"},
+        ],
+        ids=["no-start", "no-duration", "start-of-calendar"],
+    )
+    async def test_rejects_an_invalid_schedule(self, client, lesson, change):
+        response = await client.patch(f"/api/lessons/{lesson['id']}", json=change)
 
         assert response.status_code == 400
 

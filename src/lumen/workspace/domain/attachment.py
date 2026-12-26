@@ -1,7 +1,15 @@
-from typing import Self
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 from uuid6 import uuid7
 
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
@@ -9,6 +17,20 @@ from lumen.shared.domain.ids import HomeworkAttachmentId, HomeworkId, MaterialId
 from lumen.shared.domain.mixins import utcnow
 
 MAX_URL_LENGTH = 2048
+
+
+def _check_web_address(value: str) -> str:
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("A link must be an http or https url")
+    return value
+
+
+LinkUrl = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=MAX_URL_LENGTH),
+    AfterValidator(_check_web_address),
+]
 
 
 class AttachmentKind(CaseInsensitiveStrEnum):
@@ -26,7 +48,7 @@ class Attachment(BaseModel):
 
     kind: AttachmentKind
     name: str | None = Field(default=None, min_length=1, max_length=255)
-    url: str | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    url: LinkUrl | None = None
     s3_object_key: str | None = Field(default=None, min_length=1, max_length=512)
     mime_type: str | None = Field(default=None, min_length=1, max_length=100)
     file_size_bytes: int | None = Field(default=None, gt=0)
@@ -39,12 +61,8 @@ class Attachment(BaseModel):
                 raise ValueError(
                     "A file needs a name, a storage key, a type and a size, and no url"
                 )
-        else:
-            if self.url is None or any(column is not None for column in file_columns):
-                raise ValueError("A link needs a url and no file details")
-            parts = urlsplit(self.url)
-            if parts.scheme not in {"http", "https"} or not parts.netloc:
-                raise ValueError("A link must be an http or https url")
+        elif self.url is None or any(column is not None for column in file_columns):
+            raise ValueError("A link needs a url and no file details")
         return self
 
 
