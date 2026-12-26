@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -135,6 +135,28 @@ class TestWorkspaceEquality:
         assert (same_id, hash(same_id)) == (workspace, hash(workspace))
         assert workspace != make_workspace()
         assert workspace != "not a workspace"
+
+
+class TestCovers:
+    # GIVEN a student who joined or left the class around some moment
+    # WHEN the membership is asked about this moment
+    # THEN it covers the moment from the joining on and until the removal, without its last moment
+    @pytest.mark.parametrize(
+        ("period", "covered"),
+        [
+            ({}, True),
+            ({"added_at": PAST + timedelta(hours=1)}, False),
+            ({"added_at": PAST}, True),
+            ({"removed_at": PAST - timedelta(days=1)}, False),
+            ({"removed_at": PAST}, False),
+            ({"removed_at": PAST + timedelta(hours=2)}, True),
+        ],
+        ids=["active", "added-after", "added-at", "removed-before", "removed-at", "removed-after"],
+    )
+    def test_covers_a_moment_between_joining_and_removal(self, membership, period, covered):
+        joined = {"added_at": PAST - timedelta(days=30)}
+
+        assert membership.model_copy(update=joined | period).covers(PAST) is covered
 
 
 class TestRemove:

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from lumen.scheduling.domain.lesson import LessonStatus
-from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
+from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
@@ -23,13 +23,13 @@ class BillableLesson(BaseModel):
 @dataclass(frozen=True, slots=True)
 class GetBillableLessonsUseCase:
     lesson_repo: LessonRepository
-    attendance_repo: LessonAttendanceRepository
+    absence_repo: LessonAbsenceRepository
 
     async def __call__(self, tutor_id: UserId) -> list[BillableLesson]:
         now = utcnow()
         lessons = await self.lesson_repo.list_billable(tutor_id, now)
         excused: dict[LessonId, set[TutorStudentId]] = defaultdict(set)
-        for absence in await self.attendance_repo.list_uncharged_for_tutor(tutor_id):
+        for absence in await self.absence_repo.list_uncharged_for_tutor(tutor_id):
             excused[absence.lesson_id].add(absence.tutor_student_id)
 
         return [

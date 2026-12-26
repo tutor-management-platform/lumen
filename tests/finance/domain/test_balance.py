@@ -114,25 +114,6 @@ class TestChargesFor:
 
         assert [charge.tutor_student_id for charge in charges] == [other_student]
 
-    # GIVEN a member who joined or left around the start of the lesson
-    # WHEN the charges are calculated
-    # THEN the lesson is charged only when it starts while the student is a member
-    @pytest.mark.parametrize(
-        ("period", "charged"),
-        [
-            ({"added_at": START + timedelta(hours=1)}, False),
-            ({"added_at": START}, True),
-            ({"removed_at": START - timedelta(days=1)}, False),
-            ({"removed_at": START}, False),
-            ({"removed_at": START + timedelta(hours=2)}, True),
-        ],
-        ids=["added-after", "added-at", "removed-before", "removed-at", "removed-after"],
-    )
-    def test_charges_only_inside_the_membership(
-        self, calculator, make_lesson, make_period, period, charged
-    ):
-        assert bool(calculator.charges([make_lesson()], [make_period(**period)])) is charged
-
     # GIVEN a student who left the workspace and was added again
     # WHEN the lessons before, between and after are charged
     # THEN the lesson between the two memberships is free

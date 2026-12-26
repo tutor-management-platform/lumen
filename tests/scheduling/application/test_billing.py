@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.scheduling.application.billing import BillableLesson, GetBillableLessonsUseCase
-from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendance
+from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.shared.domain.ids import TutorStudentId
 from lumen.shared.domain.mixins import utcnow
@@ -34,11 +34,10 @@ def absent() -> TutorStudentId:
 
 @pytest.fixture
 def excuse(absent):
-    def build(lesson) -> LessonAttendance:
-        return LessonAttendance(
+    def build(lesson) -> LessonAbsence:
+        return LessonAbsence(
             lesson_id=lesson.id,
             tutor_student_id=absent,
-            status=AttendanceStatus.ABSENT,
             chargeable=False,
             notified=True,
         )
@@ -47,9 +46,9 @@ def excuse(absent):
 
 
 @pytest.fixture
-def use_case(lesson_repo, attendance_repo) -> GetBillableLessonsUseCase:
-    attendance_repo.list_uncharged_for_tutor.return_value = []
-    return GetBillableLessonsUseCase(lesson_repo, attendance_repo)
+def use_case(lesson_repo, absence_repo) -> GetBillableLessonsUseCase:
+    absence_repo.list_uncharged_for_tutor.return_value = []
+    return GetBillableLessonsUseCase(lesson_repo, absence_repo)
 
 
 class TestGetBillableLessons:
@@ -76,11 +75,11 @@ class TestGetBillableLessons:
     # WHEN the billable lessons are requested
     # THEN the student is excused from this lesson
     async def test_excuses_an_absence_without_charge(
-        self, use_case, lesson_repo, attendance_repo, make_past_lesson, excuse, absent, tutor_id
+        self, use_case, lesson_repo, absence_repo, make_past_lesson, excuse, absent, tutor_id
     ):
         lesson = make_past_lesson()
         lesson_repo.list_billable.return_value = [lesson]
-        attendance_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
+        absence_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
 
         [billable] = await use_case(tutor_id)
 
@@ -90,11 +89,11 @@ class TestGetBillableLessons:
     # WHEN the billable lessons are requested
     # THEN nobody is excused, because a charged cancellation applies to all
     async def test_charges_every_member_of_a_late_cancellation(
-        self, use_case, lesson_repo, attendance_repo, make_past_lesson, excuse, tutor_id
+        self, use_case, lesson_repo, absence_repo, make_past_lesson, excuse, tutor_id
     ):
         lesson = make_past_lesson(status=LessonStatus.CANCELLED, chargeable=True)
         lesson_repo.list_billable.return_value = [lesson]
-        attendance_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
+        absence_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
 
         [billable] = await use_case(tutor_id)
 

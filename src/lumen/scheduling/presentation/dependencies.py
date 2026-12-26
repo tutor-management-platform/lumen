@@ -31,13 +31,11 @@ from lumen.scheduling.application.ports import MeetingProvider
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.domain.ports import (
     CalendarSyncRepository,
-    LessonAttendanceRepository,
+    LessonAbsenceRepository,
     LessonRepository,
 )
 from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider, ZoomMeetingProvider
-from lumen.scheduling.infrastructure.repositories.attendance import (
-    SqlAlchemyLessonAttendanceRepository,
-)
+from lumen.scheduling.infrastructure.repositories.absence import SqlAlchemyLessonAbsenceRepository
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarSyncRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
@@ -51,12 +49,12 @@ def get_lesson_repository(session: SessionDep) -> LessonRepository:
 LessonRepositoryDep = Annotated[LessonRepository, Depends(get_lesson_repository)]
 
 
-def get_lesson_attendance_repository(session: SessionDep) -> LessonAttendanceRepository:
-    return SqlAlchemyLessonAttendanceRepository(session)
+def get_lesson_absence_repository(session: SessionDep) -> LessonAbsenceRepository:
+    return SqlAlchemyLessonAbsenceRepository(session)
 
 
-LessonAttendanceRepositoryDep = Annotated[
-    LessonAttendanceRepository, Depends(get_lesson_attendance_repository)
+LessonAbsenceRepositoryDep = Annotated[
+    LessonAbsenceRepository, Depends(get_lesson_absence_repository)
 ]
 
 
@@ -174,10 +172,10 @@ ChangeLessonStatusUseCaseDep = Annotated[
 
 def get_lesson_attendance_use_case(
     lesson_repo: LessonRepositoryDep,
-    attendance_repo: LessonAttendanceRepositoryDep,
+    absence_repo: LessonAbsenceRepositoryDep,
     get_members: GetWorkspaceMembersUseCaseDep,
 ) -> GetLessonAttendanceUseCase:
-    return GetLessonAttendanceUseCase(lesson_repo, attendance_repo, get_members)
+    return GetLessonAttendanceUseCase(lesson_repo, absence_repo, get_members)
 
 
 GetLessonAttendanceUseCaseDep = Annotated[
@@ -188,10 +186,10 @@ GetLessonAttendanceUseCaseDep = Annotated[
 def get_set_lesson_attendance_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
-    attendance_repo: LessonAttendanceRepositoryDep,
+    absence_repo: LessonAbsenceRepositoryDep,
     get_members: GetWorkspaceMembersUseCaseDep,
 ) -> SetLessonAttendanceUseCase:
-    return SetLessonAttendanceUseCase(uow, lesson_repo, attendance_repo, get_members)
+    return SetLessonAttendanceUseCase(uow, lesson_repo, absence_repo, get_members)
 
 
 SetLessonAttendanceUseCaseDep = Annotated[
@@ -202,9 +200,9 @@ SetLessonAttendanceUseCaseDep = Annotated[
 def get_reset_lesson_attendance_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
-    attendance_repo: LessonAttendanceRepositoryDep,
+    absence_repo: LessonAbsenceRepositoryDep,
 ) -> ResetLessonAttendanceUseCase:
-    return ResetLessonAttendanceUseCase(uow, lesson_repo, attendance_repo)
+    return ResetLessonAttendanceUseCase(uow, lesson_repo, absence_repo)
 
 
 ResetLessonAttendanceUseCaseDep = Annotated[
@@ -213,9 +211,9 @@ ResetLessonAttendanceUseCaseDep = Annotated[
 
 
 def get_billable_lessons_use_case(
-    lesson_repo: LessonRepositoryDep, attendance_repo: LessonAttendanceRepositoryDep
+    lesson_repo: LessonRepositoryDep, absence_repo: LessonAbsenceRepositoryDep
 ) -> GetBillableLessonsUseCase:
-    return GetBillableLessonsUseCase(lesson_repo, attendance_repo)
+    return GetBillableLessonsUseCase(lesson_repo, absence_repo)
 
 
 GetBillableLessonsUseCaseDep = Annotated[

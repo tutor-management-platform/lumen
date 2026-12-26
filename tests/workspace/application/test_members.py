@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 
 from lumen.core.errors import (
@@ -6,6 +8,7 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
+from lumen.shared.domain.mixins import utcnow
 from lumen.workspace.application.members import (
     AddStudentToWorkspaceUseCase,
     GetMembershipHistoryUseCase,
@@ -214,6 +217,39 @@ class TestGetWorkspaceMembers:
         assert len(members) == 1
         assert members[0].membership == membership
         assert members[0].student.full_name == "John Doe"
+
+    # GIVEN a student who left the class and came back, and one who joined later
+    # WHEN the members at a moment before the first student left are requested
+    # THEN only the first student is returned, once and with the membership of that time
+    async def test_returns_the_members_of_a_given_moment(
+        self,
+        use_case,
+        membership_repo,
+        workspace,
+        tutor_id,
+        roster_entry,
+        other_roster_entry,
+    ):
+        moment = utcnow() - timedelta(days=10)
+        left, again, later = (
+            WorkspaceMembership(
+                workspace_id=workspace.id,
+                tutor_student_id=entry.id,
+                added_at=moment + timedelta(days=added),
+                removed_at=removed and moment + timedelta(days=removed),
+            )
+            for entry, added, removed in (
+                (roster_entry, -5, 1),
+                (roster_entry, 3, None),
+                (other_roster_entry, 2, None),
+            )
+        )
+        membership_repo.list_by_workspace.return_value = [left, later, again]
+
+        members = await use_case(tutor_id, workspace.id, moment)
+
+        assert [member.membership for member in members] == [left]
+        membership_repo.list_by_workspace.assert_awaited_once_with(workspace.id)
 
     # GIVEN a class without students
     # WHEN the tutor opens the members
