@@ -274,14 +274,6 @@ class TestUpdateLesson:
 
         assert getattr(updated, field) is None
 
-    async def test_keeps_the_schedule_sent_as_none(self, use_case, tutor_id, lesson):
-        command = UpdateLessonCommand(scheduled_start=None, duration_minutes=None)
-
-        updated = await use_case(tutor_id, lesson.id, command)
-
-        assert updated.scheduled_start == datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
-        assert updated.duration_minutes == 60
-
     async def test_rejects_a_workspace_the_tutor_does_not_have(
         self, use_case, lesson_repo, get_workspace, uow, tutor_id, lesson, workspace
     ):

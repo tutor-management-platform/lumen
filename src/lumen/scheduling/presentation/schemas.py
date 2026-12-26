@@ -2,7 +2,7 @@ import re
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import AwareDatetime, ConfigDict, Field, model_validator
+from pydantic import MISSING, AwareDatetime, ConfigDict, Field, model_validator
 
 from lumen.core.schemas.base import BaseSchema, UtcTimestamp
 from lumen.scheduling.application.attendance import LessonParticipant, SetLessonAttendanceCommand
@@ -60,20 +60,20 @@ class CreateLessonRequest(BaseSchema):
 class UpdateLessonRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    workspace_id: WorkspaceId | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    meeting_url: str | None = None
+    workspace_id: WorkspaceId | MISSING | None = MISSING
+    title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING | None = MISSING
+    meeting_url: str | MISSING | None = MISSING
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
-    scheduled_start: AwareDatetime | None = None
-    duration_minutes: int | None = Field(default=None, gt=0)
-    price: MoneyAmount | None = None
-    currency: CurrencyCode | None = None
+    scheduled_start: AwareDatetime | MISSING = MISSING
+    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
+    price: MoneyAmount | MISSING | None = MISSING
+    currency: CurrencyCode | MISSING | None = MISSING
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        half_sent = len({"price", "currency"} & self.model_fields_set) == 1
+        half_sent = (self.price is MISSING) != (self.currency is MISSING)
         if half_sent or (self.price is None) != (self.currency is None):
             raise ValueError("price and currency must be given together")
         return self
@@ -84,10 +84,19 @@ class UpdateLessonRequest(BaseSchema):
         return self
 
     def to_command(self) -> UpdateLessonCommand:
-        changes = self.model_dump(exclude_unset=True, exclude={"price", "currency"})
-        if "price" in self.model_fields_set:
-            changes["price"] = Money.of(self.price, self.currency)
-        return UpdateLessonCommand(**changes)
+        return UpdateLessonCommand(
+            workspace_id=self.workspace_id,
+            title=self.title,
+            description=self.description,
+            meeting_url=self.meeting_url,
+            meeting_platform=self.meeting_platform,
+            meeting_id=self.meeting_id,
+            scheduled_start=self.scheduled_start,
+            duration_minutes=self.duration_minutes,
+            price=MISSING
+            if self.price is MISSING or self.currency is MISSING
+            else Money.of(self.price, self.currency),
+        )
 
 
 def _check_meeting(platform: MeetingPlatform | None, meeting_id: str | None) -> None:

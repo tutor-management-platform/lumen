@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError
@@ -33,15 +33,15 @@ class CreateLessonCommand(BaseModel):
 class UpdateLessonCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    workspace_id: WorkspaceId | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    meeting_url: str | None = None
+    workspace_id: WorkspaceId | MISSING | None = MISSING
+    title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
+    description: str | MISSING | None = MISSING
+    meeting_url: str | MISSING | None = MISSING
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
-    scheduled_start: AwareDatetime | None = None
-    duration_minutes: int | None = Field(default=None, gt=0)
-    price: Money | None = None
+    scheduled_start: AwareDatetime | MISSING = MISSING
+    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
+    price: Money | MISSING | None = MISSING
 
 
 class ChangeLessonStatusCommand(BaseModel):
@@ -100,18 +100,27 @@ class UpdateLessonUseCase:
     ) -> Lesson:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
-        if command.workspace_id is not None:
+        if command.workspace_id is not MISSING and command.workspace_id is not None:
             await self.get_workspace(tutor_id, command.workspace_id)
 
-        changes = {field: getattr(command, field) for field in command.model_fields_set}
         lesson.update(
-            workspace_id=changes.get("workspace_id", lesson.workspace_id),
-            title=changes.get("title", lesson.title),
-            description=changes.get("description", lesson.description),
-            meeting_url=changes.get("meeting_url", lesson.meeting_url),
-            scheduled_start=command.scheduled_start or lesson.scheduled_start,
-            duration_minutes=command.duration_minutes or lesson.duration_minutes,
-            price=changes.get("price", lesson.price),
+            workspace_id=command.workspace_id
+            if command.workspace_id is not MISSING
+            else lesson.workspace_id,
+            title=command.title if command.title is not MISSING else lesson.title,
+            description=command.description
+            if command.description is not MISSING
+            else lesson.description,
+            meeting_url=command.meeting_url
+            if command.meeting_url is not MISSING
+            else lesson.meeting_url,
+            scheduled_start=command.scheduled_start
+            if command.scheduled_start is not MISSING
+            else lesson.scheduled_start,
+            duration_minutes=command.duration_minutes
+            if command.duration_minutes is not MISSING
+            else lesson.duration_minutes,
+            price=command.price if command.price is not MISSING else lesson.price,
             meeting_platform=command.meeting_platform,
             meeting_id=command.meeting_id,
         )
