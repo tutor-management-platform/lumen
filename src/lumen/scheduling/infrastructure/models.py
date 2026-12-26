@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
+from lumen.core.db.versioning import VersionColumn
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 
 LESSON_PERIOD = (
@@ -23,7 +24,7 @@ LESSON_PERIOD = (
 )
 
 
-class LessonModel(Base):
+class LessonModel(VersionColumn, Base):
     __tablename__ = "lesson"
     __table_args__ = (
         CheckConstraint("status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED')", name="status"),

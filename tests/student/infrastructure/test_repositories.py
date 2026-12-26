@@ -6,7 +6,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
+from lumen.core.errors import DataChangedError, ResourceNotFoundError
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.mixins import utcnow
@@ -252,7 +252,35 @@ class TestSaveInvitation:
 
         found = await invitations.get_by_id(sending.id)
         assert found is not None
-        assert found.model_dump() == sending.model_dump() | {"expires_at": renewed.expires_at}
+        assert found.model_dump() == sending.model_dump() | {
+            "expires_at": renewed.expires_at,
+            "version": renewed.version + 1,
+        }
+
+    async def test_refuses_an_answer_that_was_read_before_a_send_was_recorded(
+        self, invitations, make_invitation
+    ):
+        """GIVEN a student who has opened an invitation before the send of its email was recorded
+        WHEN they accept what they have read
+        THEN the answer is refused, the invitation stays pending and the recorded send stays"""
+        sending = make_invitation()
+        await invitations.create(sending)
+        answered = sending.model_copy()
+        sending.new_link()
+        sending.mark_sent()
+        await invitations.record_send_if_pending(sending)
+
+        answered.accept()
+        with pytest.raises(DataChangedError):
+            await invitations.update(answered)
+
+        found = await invitations.get_by_id(sending.id)
+        assert found is not None
+        assert (found.status, found.token_hash, found.last_sent_at) == (
+            InvitationStatus.PENDING,
+            sending.token_hash,
+            sending.last_sent_at,
+        )
 
     @pytest.mark.parametrize("answer", ["accept", "decline", "revoke"])
     async def test_does_not_record_a_send_of_an_answered_invitation(

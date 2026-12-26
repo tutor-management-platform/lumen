@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.versioning import update_versioned
 from lumen.identity.application.ports import TokenEncryptor
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.domain.ports import (
@@ -43,6 +44,7 @@ class TutorProfileMapper(BaseMapper[TutorProfile, TutorProfileModel]):
             default_lesson_price=Money.of(model.default_lesson_price, model.currency),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: TutorProfile) -> dict[str, Any]:
@@ -104,9 +106,8 @@ class SqlAlchemyUserRepository(UserRepository):
 
     async def update(self, user: User) -> None:
         values = user_mapper.to_dict(user)
-        await self.session.execute(
-            update(UserModel).where(UserModel.id == values.pop("id")).values(**values)
-        )
+        del values["last_login_at"]
+        await update_versioned(self.session, UserModel, user, values)
 
     async def record_login(self, user: User) -> None:
         await self.session.execute(
@@ -178,11 +179,8 @@ class SqlAlchemyTutorProfileRepository(TutorProfileRepository):
         )
 
     async def update(self, profile: TutorProfile) -> None:
-        values = tutor_profile_mapper.to_dict(profile)
-        await self.session.execute(
-            update(TutorProfileModel)
-            .where(TutorProfileModel.user_id == values.pop("user_id"))
-            .values(**values)
+        await update_versioned(
+            self.session, TutorProfileModel, profile, tutor_profile_mapper.to_dict(profile)
         )
 
     async def get_by_user_id(self, user_id: UserId) -> TutorProfile | None:

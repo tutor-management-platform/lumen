@@ -5,7 +5,7 @@ from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
 
@@ -20,7 +20,7 @@ class MeetingPlatform(StrEnum):
     ZOOM = "ZOOM"
 
 
-class Lesson(TimestampMixin):
+class Lesson(TimestampMixin, VersionMixin):
     model_config = ConfigDict(
         from_attributes=True, str_strip_whitespace=True, validate_assignment=True
     )

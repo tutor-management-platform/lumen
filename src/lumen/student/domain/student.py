@@ -4,7 +4,7 @@ from uuid6 import uuid7
 from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import TutorStudentId, UserId
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
 MAX_NOTES_LENGTH = 10_000
@@ -15,7 +15,7 @@ class StudentStatus(CaseInsensitiveStrEnum):
     ARCHIVED = "ARCHIVED"
 
 
-class TutorStudent(TimestampMixin):
+class TutorStudent(TimestampMixin, VersionMixin):
     model_config = ConfigDict(from_attributes=True)
 
     id: TutorStudentId = Field(default_factory=lambda: TutorStudentId(uuid7()))

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
+from lumen.core.db.versioning import update_versioned
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import (
     HomeworkAttachmentId,
@@ -49,6 +50,7 @@ class HomeworkMapper(BaseMapper[Homework, HomeworkModel]):
             status=HomeworkStatus(model.status),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: Homework) -> dict[str, Any]:
@@ -151,9 +153,9 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         await self.session.flush()
 
     async def update(self, homework: Homework) -> None:
-        model = HomeworkModel(**homework_mapper.to_dict(homework))
-        await self.session.merge(model)
-        await self.session.flush()
+        await update_versioned(
+            self.session, HomeworkModel, homework, homework_mapper.to_dict(homework)
+        )
 
     async def delete(self, homework_id: HomeworkId) -> None:
         stmt = delete(HomeworkModel).where(HomeworkModel.id == homework_id)

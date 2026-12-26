@@ -1,10 +1,11 @@
 from typing import Any
 
-from sqlalchemy import Select, delete, insert, select, update
+from sqlalchemy import Select, delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
+from lumen.core.db.versioning import update_versioned
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
@@ -41,6 +42,7 @@ class WorkspaceMapper(BaseMapper[Workspace, WorkspaceModel]):
             status=WorkspaceStatus(model.status),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: Workspace) -> dict[str, Any]:
@@ -74,9 +76,8 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         )
 
     async def update(self, workspace: Workspace) -> None:
-        values = workspace_mapper.to_dict(workspace)
-        await self.session.execute(
-            update(WorkspaceModel).where(WorkspaceModel.id == values.pop("id")).values(**values)
+        await update_versioned(
+            self.session, WorkspaceModel, workspace, workspace_mapper.to_dict(workspace)
         )
 
     async def get_for_tutor(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace:
@@ -136,11 +137,11 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         )
 
     async def update(self, membership: WorkspaceMembership) -> None:
-        values = membership_mapper.to_dict(membership)
-        await self.session.execute(
-            update(WorkspaceMembershipModel)
-            .where(WorkspaceMembershipModel.id == values.pop("id"))
-            .values(**values)
+        await update_versioned(
+            self.session,
+            WorkspaceMembershipModel,
+            membership,
+            membership_mapper.to_dict(membership),
         )
 
     async def get_active(
