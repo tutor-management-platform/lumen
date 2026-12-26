@@ -19,14 +19,16 @@ class UpdateStudentRequest(BaseSchema):
 
     @model_validator(mode="after")
     def _check_price_is_complete(self) -> Self:
-        if (self.custom_lesson_price is None) != (self.currency is None):
+        half_sent = len({"custom_lesson_price", "currency"} & self.model_fields_set) == 1
+        if half_sent or (self.custom_lesson_price is None) != (self.currency is None):
             raise ValueError("customLessonPrice and currency must be given together")
         return self
 
     def to_command(self) -> UpdateStudentCommand:
-        return UpdateStudentCommand(
-            notes=self.notes, custom_lesson_price=Money.of(self.custom_lesson_price, self.currency)
-        )
+        changes = self.model_dump(exclude_unset=True, exclude={"custom_lesson_price", "currency"})
+        if "custom_lesson_price" in self.model_fields_set:
+            changes["custom_lesson_price"] = Money.of(self.custom_lesson_price, self.currency)
+        return UpdateStudentCommand(**changes)
 
 
 class StudentResponse(BaseSchema):

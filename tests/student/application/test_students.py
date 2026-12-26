@@ -19,6 +19,7 @@ from lumen.student.application.students import (
 from lumen.student.domain.student import StudentStatus
 
 PRICE = Money(amount=Decimal("120.00"), currency="PLN")
+FREE = Money(amount=Decimal("0.00"), currency="PLN")
 
 
 @pytest.fixture
@@ -156,12 +157,28 @@ class TestUpdateStudent:
         tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
-    async def test_clears_the_fields_left_out(self, use_case, tutor_student, tutor_id):
+    @pytest.mark.parametrize(
+        ("changes", "expected"),
+        [
+            ({}, ("Prefers evenings", PRICE)),
+            ({"notes": "Prefers mornings"}, ("Prefers mornings", PRICE)),
+            ({"custom_lesson_price": FREE}, ("Prefers evenings", FREE)),
+            ({"notes": None}, (None, PRICE)),
+            ({"custom_lesson_price": None}, ("Prefers evenings", None)),
+        ],
+        ids=["nothing", "notes", "price", "notes-as-null", "price-as-null"],
+    )
+    async def test_changes_only_the_fields_sent(
+        self, use_case, tutor_student, tutor_id, changes, expected
+    ):
+        """GIVEN a student with notes and a price of their own
+        WHEN the tutor sends some of the fields, with a value or as null
+        THEN these fields are written or cleared, and the others keep their value"""
         tutor_student.update(notes="Prefers evenings", custom_lesson_price=PRICE)
 
-        await use_case(tutor_id, tutor_student.id, UpdateStudentCommand())
+        await use_case(tutor_id, tutor_student.id, UpdateStudentCommand(**changes))
 
-        assert (tutor_student.notes, tutor_student.custom_lesson_price) == (None, None)
+        assert (tutor_student.notes, tutor_student.custom_lesson_price) == expected
 
     async def test_writes_nothing_when_the_tutor_has_no_such_entry(
         self, use_case, tutor_student_repo, uow, tutor_student, tutor_id

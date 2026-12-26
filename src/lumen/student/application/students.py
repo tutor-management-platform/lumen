@@ -71,7 +71,14 @@ class UpdateStudentUseCase:
         self, tutor_id: UserId, tutor_student_id: TutorStudentId, command: UpdateStudentCommand
     ) -> None:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
-        entry.update(notes=command.notes, custom_lesson_price=command.custom_lesson_price)
+
+        sent = command.model_fields_set
+        entry.update(
+            notes=command.notes if "notes" in sent else entry.notes,
+            custom_lesson_price=command.custom_lesson_price
+            if "custom_lesson_price" in sent
+            else entry.custom_lesson_price,
+        )
         await self.tutor_student_repo.update(entry)
         await self.uow.commit()
 
