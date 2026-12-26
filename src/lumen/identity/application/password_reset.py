@@ -7,13 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailMessage, EmailRenderer, EmailSender
-from lumen.core.errors import AuthenticationError
 from lumen.core.outbox import Outbox
 from lumen.identity.application.ports import PasswordHasher, PasswordResetClaims, TokenService
 from lumen.identity.domain.exceptions import InvalidResetTokenError
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import AuthenticationError
 
 log = logging.getLogger(__name__)
 

@@ -1,7 +1,7 @@
 import pytest
 
 from lumen.core.email import EmailMessage, SesEmailSender
-from lumen.core.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError
 
 
 class FakeSesClient:

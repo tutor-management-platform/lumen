@@ -4,14 +4,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from lumen.core.errors import (
+from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import (
     AccessDeniedError,
     ExternalServiceError,
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.shared.domain.mixins import utcnow
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,

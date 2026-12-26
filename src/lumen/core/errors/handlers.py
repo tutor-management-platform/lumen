@@ -12,7 +12,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from lumen.core.errors.exceptions import (
+from lumen.core.errors.schemas import ErrorResponse, FieldError
+from lumen.shared.errors import (
     AccessDeniedError,
     AuthenticationError,
     ExternalServiceError,
@@ -23,7 +24,6 @@ from lumen.core.errors.exceptions import (
     ResourceNotFoundError,
     StorageUnavailableError,
 )
-from lumen.core.errors.schemas import ErrorResponse, FieldError
 
 log = logging.getLogger(__name__)
 

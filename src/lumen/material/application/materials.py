@@ -4,11 +4,11 @@ from typing import Self
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 

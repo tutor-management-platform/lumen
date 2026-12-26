@@ -2,10 +2,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ExternalServiceError
 from lumen.core.google import GoogleClient
 from lumen.core.zoom import ZoomClient
 from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider, ZoomMeetingProvider
+from lumen.shared.errors import ExternalServiceError
 
 GOOGLE_ACCESS_TOKEN = "ya29.access"
 ZOOM_ACCESS_TOKEN = "zoom-access"

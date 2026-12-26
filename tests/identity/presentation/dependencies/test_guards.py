@@ -4,7 +4,6 @@ import pytest
 from starlette.requests import Request
 
 from lumen.core.config import get_settings
-from lumen.core.errors import AccessDeniedError
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.identity.presentation.dependencies.adapters import get_token_service
@@ -15,6 +14,7 @@ from lumen.identity.presentation.dependencies.guards import (
     user_rate_limit_key,
 )
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import AccessDeniedError
 
 
 class TestCurrentIds:

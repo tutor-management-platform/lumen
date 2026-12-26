@@ -1,7 +1,6 @@
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import (
     HomeworkId,
@@ -10,6 +9,7 @@ from lumen.shared.domain.ids import (
     TutorStudentId,
 )
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.errors import InvalidStateError
 from lumen.workspace.domain.attachment import Attachment
 
 MIN_GRADE = 1

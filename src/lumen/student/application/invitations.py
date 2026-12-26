@@ -4,17 +4,17 @@ from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
-from lumen.core.errors import (
-    AccessDeniedError,
-    ExternalServiceError,
-    ResourceAlreadyExistsError,
-    ResourceNotFoundError,
-)
 from lumen.core.outbox import Outbox
 from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import (
+    AccessDeniedError,
+    ExternalServiceError,
+    ResourceAlreadyExistsError,
+    ResourceNotFoundError,
+)
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.emails import issue_invitation_email
 from lumen.student.application.students import StudentEntry

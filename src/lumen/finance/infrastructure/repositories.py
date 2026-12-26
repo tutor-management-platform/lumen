@@ -6,13 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
-from lumen.core.errors import ResourceNotFoundError
 from lumen.finance.domain.balance import MonthTotal, PaymentTotal
 from lumen.finance.domain.payment import Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
 from lumen.finance.infrastructure.models import PaymentModel
 from lumen.shared.domain.ids import PaymentId, UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 

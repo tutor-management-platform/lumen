@@ -5,11 +5,11 @@ from typing import assert_never
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
+from lumen.shared.errors import StorageUnavailableError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.workspace.domain.homework import (

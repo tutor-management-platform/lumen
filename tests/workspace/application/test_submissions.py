@@ -4,13 +4,13 @@ from unittest.mock import AsyncMock
 import pytest
 from uuid6 import uuid7
 
-from lumen.core.errors import (
+from lumen.core.storage import ObjectInfo
+from lumen.shared.errors import (
     InvalidInputError,
     InvalidStateError,
     ResourceNotFoundError,
     StorageUnavailableError,
 )
-from lumen.core.storage import ObjectInfo
 from lumen.workspace.application.attachments import ReserveUploadCommand
 from lumen.workspace.application.submissions import (
     AddSubmissionAttachmentUseCase,

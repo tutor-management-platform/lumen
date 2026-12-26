@@ -3,11 +3,11 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
 from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.workspace.application.members import GetWorkspaceMembersUseCase, WorkspaceMember
 
 

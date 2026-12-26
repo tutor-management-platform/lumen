@@ -10,7 +10,6 @@ from argon2.exceptions import Argon2Error
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import ValidationError
 
-from lumen.core.errors import AuthenticationError, InvalidStateError
 from lumen.identity.application.ports import (
     AccessClaims,
     PasswordHasher,
@@ -23,6 +22,7 @@ from lumen.identity.domain.exceptions import TokenExpiredError
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import AuthenticationError, InvalidStateError
 
 MEMORY_COST = 19456
 TIME_COST = 2

@@ -9,9 +9,9 @@ from lumen.core.config import Settings
 from lumen.core.db.notifications import listening
 from lumen.core.db.session import get_session_factory
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ExternalServiceError
 from lumen.core.outbox.message import OutboxMessage, OutboxStatus
 from lumen.core.outbox.repository import OUTBOX_CHANNEL, SqlAlchemyOutbox
+from lumen.shared.errors import ExternalServiceError
 
 log = logging.getLogger(__name__)
 

@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import InvalidInputError, ResourceNotFoundError
 from lumen.finance.application.payments import (
     DeletePaymentUseCase,
     GetPaymentsUseCase,
@@ -14,6 +13,7 @@ from lumen.finance.application.payments import (
 from lumen.finance.domain.payment import PaymentFilter, PaymentMethod
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 AMOUNT = Money(amount=Decimal("200.00"), currency="PLN")

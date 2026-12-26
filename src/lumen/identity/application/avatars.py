@@ -5,17 +5,17 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import (
-    InvalidInputError,
-    InvalidStateError,
-    ResourceNotFoundError,
-    StorageUnavailableError,
-)
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.application.users import GetUserProfileUseCase, UserProfile
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import AVATAR_EXTENSIONS, avatar_mime_type
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import (
+    InvalidInputError,
+    InvalidStateError,
+    ResourceNotFoundError,
+    StorageUnavailableError,
+)
 
 log = logging.getLogger(__name__)
 

@@ -2,10 +2,10 @@ from decimal import Decimal
 
 import pytest
 
-from lumen.core.errors import InvalidStateError, ResourceNotFoundError
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.student import TutorStudent
 from lumen.workspace.application.workspaces import (

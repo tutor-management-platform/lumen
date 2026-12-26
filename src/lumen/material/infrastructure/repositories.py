@@ -3,12 +3,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
-from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.material.infrastructure.models import MaterialCategoryModel, MaterialModel
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 

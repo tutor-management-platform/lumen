@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceAlreadyExistsError
 from lumen.material.domain.category import MaterialCategory, MaterialCategoryColor
 from lumen.material.domain.ports import MaterialCategoryRepository
 from lumen.shared.domain.ids import MaterialCategoryId, UserId
+from lumen.shared.errors import ResourceAlreadyExistsError
 
 
 class CreateMaterialCategoryCommand(BaseModel):

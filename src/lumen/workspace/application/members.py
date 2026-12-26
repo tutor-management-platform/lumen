@@ -4,15 +4,15 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import (
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.ports import UserRepository
+from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
+from lumen.shared.errors import (
     InvalidInputError,
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.identity.application.users import UserSummary
-from lumen.identity.domain.ports import UserRepository
-from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import (
     HomeworkSubmissionRepository,

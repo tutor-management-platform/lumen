@@ -4,7 +4,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
 from lumen.core.email import SesClient
-from lumen.core.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError
 
 
 class FakeBotoClient:

@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from lumen.core.errors import AuthenticationError, ResourceAlreadyExistsError
 from lumen.identity.application.auth import (
     LoginCommand,
     LoginUserUseCase,
@@ -20,6 +19,7 @@ from lumen.identity.domain.exceptions import (
     UserDeactivatedError,
 )
 from lumen.identity.domain.user import Role, TutorProfile
+from lumen.shared.errors import AuthenticationError, ResourceAlreadyExistsError
 
 
 @pytest.fixture

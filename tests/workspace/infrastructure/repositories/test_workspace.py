@@ -6,9 +6,9 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.workspace import WorkspaceMaterial, WorkspaceMembership, WorkspaceStatus
 

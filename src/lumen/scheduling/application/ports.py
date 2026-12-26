@@ -3,7 +3,7 @@ from typing import Protocol
 
 from pydantic import AwareDatetime, BaseModel
 
-from lumen.core.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError
 
 
 class CalendarEvent(BaseModel):

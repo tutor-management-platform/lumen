@@ -6,7 +6,6 @@ from fastapi import APIRouter, Query, Request, status
 from starlette.responses import RedirectResponse
 
 from lumen.core.deps import UowDep
-from lumen.core.errors import InvalidStateError
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
 from lumen.identity.presentation.dependencies.adapters import SettingsDep
 from lumen.identity.presentation.dependencies.guards import CurrentTutorId
@@ -20,6 +19,7 @@ from lumen.identity.presentation.dependencies.integrations import (
 from lumen.identity.presentation.schemas import IntegrationResponse
 from lumen.identity.presentation.v1.oauth import failure_redirect, redirect_to
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import InvalidStateError
 
 log = logging.getLogger(__name__)
 

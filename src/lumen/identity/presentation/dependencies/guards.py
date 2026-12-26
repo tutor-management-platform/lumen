@@ -3,12 +3,12 @@ from typing import Annotated
 from fastapi import Cookie, Depends, Header, Request
 
 from lumen.core.config import get_settings
-from lumen.core.errors import AccessDeniedError, AuthenticationError
 from lumen.core.ratelimit.deps import get_client_ip
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.identity.presentation.dependencies.adapters import TokenServiceDep, get_token_service
 from lumen.shared.domain.ids import UserId
+from lumen.shared.errors import AccessDeniedError, AuthenticationError
 
 BEARER_PREFIX = "Bearer "
 

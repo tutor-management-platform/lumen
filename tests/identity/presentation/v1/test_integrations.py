@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
-from lumen.core.errors import ExternalServiceError
 from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
@@ -20,6 +19,7 @@ from lumen.identity.presentation.dependencies.adapters import get_zoom_oauth_cli
 from lumen.identity.presentation.dependencies.integrations import get_token_revokers
 from lumen.main import OAUTH_SESSION_COOKIE
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ExternalServiceError
 
 SETTINGS_PAGE = "http://localhost:5173/settings/integrations"
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"

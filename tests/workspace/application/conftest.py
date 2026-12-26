@@ -5,12 +5,12 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role, User
 from lumen.shared.domain.ids import TutorStudentId
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.homework import HomeworkAccess, StudentHomework

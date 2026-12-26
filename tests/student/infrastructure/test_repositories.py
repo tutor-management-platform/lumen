@@ -6,11 +6,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.domain.invitation import InvitationStatus, StudentInvitation, hash_token
 from lumen.student.domain.student import StudentStatus, TutorStudent

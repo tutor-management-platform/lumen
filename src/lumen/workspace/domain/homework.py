@@ -2,10 +2,10 @@ from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import HomeworkId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.errors import InvalidStateError
 
 
 class HomeworkStatus(CaseInsensitiveStrEnum):

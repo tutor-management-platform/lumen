@@ -1,4 +1,4 @@
-from lumen.core.errors import AuthenticationError, InvalidInputError, InvalidStateError
+from lumen.shared.errors import AuthenticationError, InvalidInputError, InvalidStateError
 
 
 class InvalidCredentialsError(AuthenticationError):

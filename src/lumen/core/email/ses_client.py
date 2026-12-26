@@ -10,7 +10,7 @@ from aiobotocore.config import AioConfig
 from botocore.exceptions import BotoCoreError, ClientError
 
 from lumen.core.config import Settings
-from lumen.core.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError
 
 if TYPE_CHECKING:
     from types_aiobotocore_sesv2 import SESV2Client

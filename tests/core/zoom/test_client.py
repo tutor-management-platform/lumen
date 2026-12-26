@@ -5,8 +5,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from lumen.core.errors import InvalidGrantError
 from lumen.core.zoom import ZoomClient
+from lumen.shared.errors import InvalidGrantError
 
 ACCESS_TOKEN = "zoom-access"
 REFRESH_TOKEN = "zoom-refresh"

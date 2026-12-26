@@ -10,7 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import Field, model_validator
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from lumen.core.errors import (
+from lumen.core.errors.handlers import register_exception_handlers
+from lumen.core.schemas.base import BaseSchema
+from lumen.shared.errors import (
     AccessDeniedError,
     ExternalServiceError,
     InvalidInputError,
@@ -18,9 +20,7 @@ from lumen.core.errors import (
     ResourceAlreadyExistsError,
     ResourceConflictError,
     ResourceNotFoundError,
-    register_exception_handlers,
 )
-from lumen.core.schemas.base import BaseSchema
 
 CONFLICTING_ID = UUID("0195f3a0-0000-7000-8000-000000000001")
 

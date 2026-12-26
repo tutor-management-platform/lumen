@@ -8,7 +8,6 @@ from zoneinfo import ZoneInfo
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.core.storage import FileStorage
 from lumen.identity.application.auth import TokenPair
 from lumen.identity.application.ports import PasswordHasher, TokenService
@@ -22,6 +21,7 @@ from lumen.identity.domain.user import Role, TutorProfile, User
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, PhoneNumber
+from lumen.shared.errors import ResourceNotFoundError, StorageUnavailableError
 
 log = logging.getLogger(__name__)
 

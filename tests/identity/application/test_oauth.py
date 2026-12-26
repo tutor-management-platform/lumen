@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from lumen.core.errors import ExternalServiceError, ResourceNotFoundError, StorageUnavailableError
 from lumen.core.google import GoogleClient
 from lumen.core.outbox import Outbox
 from lumen.identity.application.auth import TokenPair
@@ -16,6 +15,7 @@ from lumen.identity.domain.exceptions import RoleRequiredError, UserDeactivatedE
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.domain.user import Role, TutorProfile
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ExternalServiceError, ResourceNotFoundError, StorageUnavailableError
 
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 

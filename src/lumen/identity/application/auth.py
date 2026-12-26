@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceAlreadyExistsError
 from lumen.identity.application.ports import PasswordHasher, TokenService
 from lumen.identity.domain.exceptions import (
     InvalidCredentialsError,
@@ -13,6 +12,7 @@ from lumen.identity.domain.exceptions import (
 from lumen.identity.domain.ports import TutorProfileRepository, UserRepository
 from lumen.identity.domain.user import Role, TutorProfile, User
 from lumen.shared.domain.value_objects import Email
+from lumen.shared.errors import ResourceAlreadyExistsError
 
 
 class RegisterUserCommand(BaseModel):

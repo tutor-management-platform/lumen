@@ -1,10 +1,10 @@
 from datetime import timedelta
 
-from lumen.core.errors import ExternalServiceError
 from lumen.core.google import GoogleClient
 from lumen.core.zoom import ZoomClient
 from lumen.identity.application.ports import ProviderAccessToken, ProviderTokenRefresher
 from lumen.shared.domain.mixins import utcnow
+from lumen.shared.errors import ExternalServiceError
 
 
 class OAuthTokenRefresher(ProviderTokenRefresher):

@@ -2,7 +2,6 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.core.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.material.application.materials import (
     CreateMaterialCommand,
     CreateMaterialUseCase,
@@ -15,6 +14,7 @@ from lumen.material.application.materials import (
     UpdateMaterialUseCase,
 )
 from lumen.shared.domain.ids import MaterialCategoryId
+from lumen.shared.errors import ResourceNotFoundError, StorageUnavailableError
 from lumen.shared.pagination import Page, PageRequest
 
 

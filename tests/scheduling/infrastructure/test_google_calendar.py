@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from lumen.core.errors import ExternalServiceError
 from lumen.core.google import GoogleClient
 from lumen.scheduling.application.ports import CalendarEvent, CalendarNotFoundError
 from lumen.scheduling.infrastructure.google_calendar import GoogleCalendarProvider
+from lumen.shared.errors import ExternalServiceError
 
 ACCESS_TOKEN = "ya29.access"
 CALENDAR_ID = "lumen@group.calendar.google.com"

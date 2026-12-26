@@ -4,12 +4,12 @@ from typing import assert_never
 from pydantic import MISSING, BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ResourceNotFoundError
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.student.domain.ports import TutorStudentRepository

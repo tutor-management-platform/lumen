@@ -1,11 +1,11 @@
 from pydantic import ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.core.errors import InvalidStateError
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import InvalidStateError
 
 MAX_NOTES_LENGTH = 10_000
 
