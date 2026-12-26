@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -1239,6 +1239,27 @@ class TestStatusFilter:
         assert [lesson["id"] for lesson in body] == [lessons[status]]
 
 
+async def store_memberships(workspace, tutor_student_id: str, start: datetime, periods) -> None:
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            sa.text(
+                "INSERT INTO workspace_student "
+                "(id, workspace_id, tutor_student_id, added_at, removed_at) "
+                "VALUES (:id, :workspace_id, :tutor_student_id, :added_at, :removed_at)"
+            ),
+            [
+                {
+                    "id": uuid4(),
+                    "workspace_id": workspace["id"],
+                    "tutor_student_id": tutor_student_id,
+                    "added_at": start + timedelta(hours=added),
+                    "removed_at": None if removed is None else start + timedelta(hours=removed),
+                }
+                for added, removed in periods
+            ],
+        )
+
+
 class TestLessonAttendance:
     def url(self, lesson, tutor_student_id: str = "") -> str:
         base = f"/api/lessons/{lesson['id']}/attendance"
@@ -1305,6 +1326,47 @@ class TestLessonAttendance:
         response = await client.put(self.url(group_lesson, str(uuid4())), json=ABSENT_MARK)
 
         assert response.status_code == 404
+
+    # GIVEN a student who joined or left the class around the start of a past lesson
+    # WHEN the tutor opens the attendance and marks the student absent
+    # THEN both work only for a student who was in the class when the lesson started
+    @pytest.mark.parametrize(
+        ("periods", "took_part"),
+        [
+            ([(-24, None)], True),
+            ([(-24, 1)], True),
+            ([(-24, 0)], False),
+            ([(1, None)], False),
+            ([(-24, 1), (2, None)], True),
+            ([(-24, -2), (2, None)], False),
+        ],
+        ids=[
+            "still-a-member",
+            "removed-after",
+            "removed-at-the-start",
+            "added-after",
+            "added-again",
+            "away-at-the-time",
+        ],
+    )
+    async def test_goes_by_the_members_at_the_start_of_the_lesson(
+        self, client, workspace, rostered_student, payload, periods, took_part
+    ):
+        start = utcnow() - timedelta(days=3)
+        await store_memberships(workspace, rostered_student, start, periods)
+        lesson = (
+            await client.post(
+                "/api/lessons",
+                json=payload
+                | {"workspaceId": workspace["id"], "scheduledStart": start.isoformat()},
+            )
+        ).json()["data"]
+
+        listed = (await client.get(self.url(lesson))).json()["data"]
+        marked = await client.put(self.url(lesson, rostered_student), json=ABSENT_MARK)
+
+        assert [item["tutorStudentId"] for item in listed] == [rostered_student] * took_part
+        assert marked.status_code == (200 if took_part else 404)
 
     # GIVEN a lesson of a class
     # WHEN the tutor marks a member with the status "attended"

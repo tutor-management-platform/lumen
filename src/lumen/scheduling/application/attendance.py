@@ -35,7 +35,7 @@ class GetLessonAttendanceUseCase:
         if lesson.workspace_id is None:
             return []
 
-        members = await self.get_members(tutor_id, lesson.workspace_id)
+        members = await self.get_members(tutor_id, lesson.workspace_id, lesson.scheduled_start)
         absences = await self.attendance_repo.list_by_lesson(lesson.id)
         absence_by_student = {absence.tutor_student_id: absence for absence in absences}
 
@@ -81,7 +81,9 @@ class SetLessonAttendanceUseCase:
         self, tutor_id: UserId, lesson: Lesson, tutor_student_id: TutorStudentId
     ) -> WorkspaceMember:
         if lesson.workspace_id is not None:
-            for member in await self.get_members(tutor_id, lesson.workspace_id):
+            for member in await self.get_members(
+                tutor_id, lesson.workspace_id, lesson.scheduled_start
+            ):
                 if member.membership.tutor_student_id == tutor_student_id:
                     return member
 

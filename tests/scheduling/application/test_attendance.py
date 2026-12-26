@@ -26,15 +26,15 @@ class TestGetLessonAttendance:
 
     # GIVEN a lesson of a class with one member and no attendance marks
     # WHEN the tutor opens the attendance
-    # THEN the member is listed without a mark
-    async def test_lists_every_member_of_the_workspace(
+    # THEN the members at the start of the lesson are listed, without a mark
+    async def test_lists_the_members_at_the_start_of_the_lesson(
         self, use_case, get_members, tutor_id, workspace, lesson, member
     ):
         participants = await use_case(tutor_id, lesson.id)
 
         assert [participant.member for participant in participants] == [member]
         assert participants[0].attendance is None
-        get_members.assert_awaited_once_with(tutor_id, workspace.id)
+        get_members.assert_awaited_once_with(tutor_id, workspace.id, lesson.scheduled_start)
 
     # GIVEN a class with two members, one of them marked absent
     # WHEN the tutor opens the attendance
@@ -96,11 +96,11 @@ class TestSetLessonAttendance:
     def lesson(self, make_lesson, workspace):
         return make_lesson(workspace_id=workspace.id)
 
-    # GIVEN a member of the class of the lesson
-    # WHEN the tutor marks the member absent
+    # GIVEN a student who was in the class at the start of the lesson
+    # WHEN the tutor marks the student absent
     # THEN the absence is stored with its flags and returned with the member
     async def test_marks_the_member_absent(
-        self, use_case, attendance_repo, uow, tutor_id, lesson, member
+        self, use_case, attendance_repo, get_members, uow, tutor_id, workspace, lesson, member
     ):
         tutor_student_id = member.membership.tutor_student_id
 
@@ -113,6 +113,7 @@ class TestSetLessonAttendance:
         assert attendance.chargeable is True
         assert attendance.notified is False
         assert participant.member == member
+        get_members.assert_awaited_once_with(tutor_id, workspace.id, lesson.scheduled_start)
         assert participant.attendance == attendance
         uow.commit.assert_awaited_once()
 

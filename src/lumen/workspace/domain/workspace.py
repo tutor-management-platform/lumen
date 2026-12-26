@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
@@ -76,6 +77,9 @@ class WorkspaceMembership(BaseModel):
     tutor_student_id: TutorStudentId
     added_at: AwareDatetime = Field(default_factory=utcnow)
     removed_at: AwareDatetime | None = None
+
+    def covers(self, moment: datetime) -> bool:
+        return self.added_at <= moment and (self.removed_at is None or self.removed_at > moment)
 
     def remove(self) -> None:
         self.removed_at = utcnow()

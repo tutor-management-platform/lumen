@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 
 from pydantic import BaseModel
 
@@ -90,10 +91,16 @@ class GetWorkspaceMembersUseCase:
     tutor_student_repo: TutorStudentRepository
     user_repo: UserRepository
 
-    async def __call__(self, tutor_id: UserId, workspace_id: WorkspaceId) -> list[WorkspaceMember]:
+    async def __call__(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, moment: datetime | None = None
+    ) -> list[WorkspaceMember]:
         await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
 
-        memberships = await self.membership_repo.list_active(workspace_id)
+        if moment is None:
+            memberships = await self.membership_repo.list_active(workspace_id)
+        else:
+            history = await self.membership_repo.list_by_workspace(workspace_id)
+            memberships = [membership for membership in history if membership.covers(moment)]
         if not memberships:
             return []
 

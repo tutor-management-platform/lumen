@@ -59,6 +59,26 @@ class TestGetBalances:
 
         assert (await client.get("/api/balances")).json()["data"] == []
 
+    # GIVEN a student who was charged for two lessons and then removed from the class
+    # WHEN the tutor marks the student absent without a charge at one of them
+    # THEN the charge for this lesson is gone from the balance and from the monthly figures
+    async def test_excuses_a_student_who_has_left_the_class(
+        self, client, roster_entry, workspace, charged_lessons
+    ):
+        await client.delete(f"/api/workspaces/{workspace['id']}/students/{roster_entry}")
+        [before] = (await client.get("/api/balances")).json()["data"]
+
+        response = await client.put(
+            f"/api/lessons/{charged_lessons[0]['id']}/attendance/{roster_entry}",
+            json={"status": "ABSENT", "chargeable": False, "notified": True},
+        )
+
+        assert response.status_code == 200
+        [after] = (await client.get("/api/balances")).json()["data"]
+        months = (await client.get("/api/finance/monthly")).json()["data"]
+        assert (before["charged"], after["charged"]) == ("180.00", "90.00")
+        assert sum(Decimal(row["earned"]) for row in months) == Decimal("90.00")
+
     # GIVEN a payment of the tutor
     # WHEN another tutor opens the balances
     # THEN the list is empty

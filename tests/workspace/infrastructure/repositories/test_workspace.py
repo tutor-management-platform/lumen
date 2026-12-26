@@ -507,6 +507,34 @@ class TestListActive:
         assert await memberships.list_active(stored_workspace.id) == [remaining]
 
 
+class TestListMembershipsByWorkspace:
+    # GIVEN a class with a removed student and an active one, and another class with a student
+    # WHEN the memberships of the first class are listed
+    # THEN both its students are returned with the times of joining and removal
+    async def test_keeps_the_removed_members_of_the_class(
+        self,
+        memberships,
+        workspaces,
+        make_workspace,
+        make_membership,
+        removed_membership,
+        stored_workspace,
+        other_roster_entry,
+    ):
+        active = make_membership(tutor_student_id=other_roster_entry.id)
+        await memberships.create(active)
+        elsewhere = make_workspace(name="Physics")
+        await workspaces.create(elsewhere)
+        await memberships.create(make_membership(workspace_id=elsewhere.id))
+
+        listed = await memberships.list_by_workspace(stored_workspace.id)
+
+        assert [item.model_dump() for item in listed] == [
+            removed_membership.model_dump(),
+            active.model_dump(),
+        ]
+
+
 class TestHistory:
     # GIVEN a student who was removed from the class
     # WHEN the student is added again

@@ -174,6 +174,20 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
         )
         return [membership_mapper.to_domain(model) for model in models]
 
+    async def list_by_workspace(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]:
+        models = (
+            (
+                await self.session.execute(
+                    select(WorkspaceMembershipModel)
+                    .where(WorkspaceMembershipModel.workspace_id == workspace_id)
+                    .order_by(WorkspaceMembershipModel.added_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [membership_mapper.to_domain(model) for model in models]
+
     async def list_for_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]:
         models = (
             (

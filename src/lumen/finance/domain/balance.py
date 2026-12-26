@@ -76,11 +76,7 @@ class MembershipPeriod(Protocol):
     @property
     def tutor_student_id(self) -> TutorStudentId: ...
 
-    @property
-    def added_at(self) -> datetime: ...
-
-    @property
-    def removed_at(self) -> datetime | None: ...
+    def covers(self, moment: datetime) -> bool: ...
 
 
 class Charge(BaseModel):
@@ -109,7 +105,7 @@ class BalanceCalculator:
             )
             for lesson in lessons
             for period in periods[lesson.workspace_id]
-            if self._covers(period, lesson.scheduled_start)
+            if period.covers(lesson.scheduled_start)
             and period.tutor_student_id not in lesson.excused
         ]
 
@@ -179,9 +175,3 @@ class BalanceCalculator:
     def _shift(month: date, offset: int) -> date:
         index = month.year * 12 + month.month - 1 + offset
         return date(index // 12, index % 12 + 1, 1)
-
-    @staticmethod
-    def _covers(period: MembershipPeriod, moment: datetime) -> bool:
-        return period.added_at <= moment and (
-            period.removed_at is None or period.removed_at > moment
-        )

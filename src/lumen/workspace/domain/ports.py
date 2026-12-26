@@ -68,6 +68,9 @@ class WorkspaceMembershipRepository(Protocol):
     async def list_active(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]: ...
 
     @abstractmethod
+    async def list_by_workspace(self, workspace_id: WorkspaceId) -> list[WorkspaceMembership]: ...
+
+    @abstractmethod
     async def list_for_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]: ...
 
 
