@@ -8,7 +8,7 @@ from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.user import Role
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
-from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
+from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.workspace.application.members import WorkspaceMember
 from lumen.workspace.domain.workspace import WorkspaceMembership
@@ -33,8 +33,8 @@ def calendar_queue() -> AsyncMock:
 
 
 @pytest.fixture
-def attendance_repo() -> AsyncMock:
-    repo = AsyncMock(spec=LessonAttendanceRepository)
+def absence_repo() -> AsyncMock:
+    repo = AsyncMock(spec=LessonAbsenceRepository)
     repo.list_by_lesson.return_value = []
     return repo
 

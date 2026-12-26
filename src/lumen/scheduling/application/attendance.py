@@ -4,9 +4,9 @@ from pydantic import BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import ResourceNotFoundError
-from lumen.scheduling.domain.attendance import AttendanceStatus, LessonAttendance
+from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson
-from lumen.scheduling.domain.ports import LessonAttendanceRepository, LessonRepository
+from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId
 from lumen.workspace.application.members import GetWorkspaceMembersUseCase, WorkspaceMember
 
@@ -14,20 +14,19 @@ from lumen.workspace.application.members import GetWorkspaceMembersUseCase, Work
 class SetLessonAttendanceCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: AttendanceStatus
     chargeable: bool
     notified: bool
 
 
 class LessonParticipant(BaseModel):
     member: WorkspaceMember
-    attendance: LessonAttendance | None
+    absence: LessonAbsence | None
 
 
 @dataclass(frozen=True, slots=True)
 class GetLessonAttendanceUseCase:
     lesson_repo: LessonRepository
-    attendance_repo: LessonAttendanceRepository
+    absence_repo: LessonAbsenceRepository
     get_members: GetWorkspaceMembersUseCase
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> list[LessonParticipant]:
@@ -36,13 +35,13 @@ class GetLessonAttendanceUseCase:
             return []
 
         members = await self.get_members(tutor_id, lesson.workspace_id, lesson.scheduled_start)
-        absences = await self.attendance_repo.list_by_lesson(lesson.id)
+        absences = await self.absence_repo.list_by_lesson(lesson.id)
         absence_by_student = {absence.tutor_student_id: absence for absence in absences}
 
         return [
             LessonParticipant(
                 member=member,
-                attendance=absence_by_student.get(member.membership.tutor_student_id),
+                absence=absence_by_student.get(member.membership.tutor_student_id),
             )
             for member in members
         ]
@@ -52,7 +51,7 @@ class GetLessonAttendanceUseCase:
 class SetLessonAttendanceUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
-    attendance_repo: LessonAttendanceRepository
+    absence_repo: LessonAbsenceRepository
     get_members: GetWorkspaceMembersUseCase
 
     async def __call__(
@@ -65,17 +64,16 @@ class SetLessonAttendanceUseCase:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         member = await self._find_participant(tutor_id, lesson, tutor_student_id)
-        attendance = LessonAttendance(
+        absence = LessonAbsence(
             lesson_id=lesson.id,
             tutor_student_id=tutor_student_id,
-            status=command.status,
             chargeable=command.chargeable,
             notified=command.notified,
         )
-        await self.attendance_repo.save(attendance)
+        await self.absence_repo.save(absence)
         await self.uow.commit()
 
-        return LessonParticipant(member=member, attendance=attendance)
+        return LessonParticipant(member=member, absence=absence)
 
     async def _find_participant(
         self, tutor_id: UserId, lesson: Lesson, tutor_student_id: TutorStudentId
@@ -94,12 +92,12 @@ class SetLessonAttendanceUseCase:
 class ResetLessonAttendanceUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
-    attendance_repo: LessonAttendanceRepository
+    absence_repo: LessonAbsenceRepository
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, tutor_student_id: TutorStudentId
     ) -> None:
         await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
-        await self.attendance_repo.delete(lesson_id, tutor_student_id)
+        await self.absence_repo.delete(lesson_id, tutor_student_id)
         await self.uow.commit()

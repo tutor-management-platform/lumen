@@ -1,5 +1,6 @@
 import re
 from decimal import Decimal
+from enum import StrEnum
 from typing import Literal, Self
 
 from pydantic import MISSING, ConfigDict, Field, model_validator
@@ -11,7 +12,6 @@ from lumen.scheduling.application.lessons import (
     CreateLessonCommand,
     UpdateLessonCommand,
 )
-from lumen.scheduling.domain.attendance import AttendanceStatus
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -124,15 +124,18 @@ class ChangeLessonStatusRequest(BaseSchema):
         return ChangeLessonStatusCommand(status=self.status, chargeable=bool(self.chargeable))
 
 
+class AttendanceStatus(StrEnum):
+    ATTENDED = "ATTENDED"
+    ABSENT = "ABSENT"
+
+
 class SetLessonAttendanceRequest(BaseSchema):
     status: Literal[AttendanceStatus.ABSENT]
     chargeable: bool
     notified: bool
 
     def to_command(self) -> SetLessonAttendanceCommand:
-        return SetLessonAttendanceCommand(
-            status=self.status, chargeable=self.chargeable, notified=self.notified
-        )
+        return SetLessonAttendanceCommand(chargeable=self.chargeable, notified=self.notified)
 
 
 class LessonSummaryResponse(BaseSchema):
@@ -207,16 +210,16 @@ class LessonParticipantResponse(BaseSchema):
 
     @classmethod
     def of(cls, participant: LessonParticipant) -> Self:
-        attendance = participant.attendance
+        absence = participant.absence
         student = participant.member.student
         return cls(
             tutor_student_id=participant.member.membership.tutor_student_id,
             student_id=student.id,
             full_name=student.full_name,
             photo_url=student.photo_url,
-            status=attendance.status if attendance else AttendanceStatus.ATTENDED,
-            chargeable=attendance.chargeable if attendance else True,
-            notified=attendance.notified if attendance else False,
+            status=AttendanceStatus.ABSENT if absence else AttendanceStatus.ATTENDED,
+            chargeable=absence.chargeable if absence else True,
+            notified=absence.notified if absence else False,
         )
 
 
