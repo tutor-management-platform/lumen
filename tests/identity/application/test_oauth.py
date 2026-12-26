@@ -22,8 +22,13 @@ MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 
 @pytest.fixture
 def user_repo(user_repo):
+    def stored(user_id):
+        created = user_repo.create.await_args
+        return created.args[0] if created else user_repo.get_by_email.return_value
+
     user_repo.exists_by_email.return_value = False
     user_repo.get_by_email.return_value = None
+    user_repo.get_for_update.side_effect = stored
     return user_repo
 
 
@@ -288,7 +293,9 @@ class TestLinkingAnExistingAccount:
 
         await use_case(info.model_copy(update={"refresh_token": None}))
 
-        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(user.id, OAuthProvider.GOOGLE)
+        oauth_connection_repo.get_by_user_id.assert_awaited_once_with(
+            user.id, OAuthProvider.GOOGLE, for_update=True
+        )
         oauth_connection_repo.create.assert_not_awaited()
         [replaced] = oauth_connection_repo.update.await_args.args
         assert replaced.model_dump(exclude={"created_at", "updated_at"}) == {
@@ -392,13 +399,17 @@ class TestReturningUser:
         existing_connection,
         user,
     ):
+        """GIVEN a user whose Google account is linked
+        WHEN they sign in with it again
+        THEN the new Google tokens and the time of the login are saved, not the rest of the user"""
         await use_case(info)
 
         user_repo.get_by_id.assert_awaited_once_with(user.id)
         assert existing_connection.access_token == "google-access"
         oauth_connection_repo.update.assert_awaited_once_with(existing_connection)
         assert user.last_login_at is not None
-        user_repo.update.assert_awaited_once_with(user)
+        user_repo.record_login.assert_awaited_once_with(user)
+        user_repo.update.assert_not_awaited()
         token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
     async def test_keeps_the_password_and_the_earlier_tokens_of_a_returning_user(

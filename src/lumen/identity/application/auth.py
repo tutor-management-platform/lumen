@@ -89,7 +89,7 @@ class LoginUserUseCase:
             raise UserDeactivatedError("Account is deactivated")
 
         user.record_login()
-        await self.user_repo.update(user)
+        await self.user_repo.record_login(user)
         await self.uow.commit()
 
         return TokenPair(

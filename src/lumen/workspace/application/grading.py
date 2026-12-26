@@ -73,10 +73,17 @@ class GetReviewableSubmissionUseCase:
     homework_repo: HomeworkRepository
 
     async def __call__(
-        self, tutor_id: UserId, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+        self,
+        tutor_id: UserId,
+        homework_id: HomeworkId,
+        submission_id: HomeworkSubmissionId,
+        *,
+        for_update: bool = False,
     ) -> SubmissionView:
         await self.homework_repo.get_for_tutor(tutor_id, homework_id)
-        submission = await self.submission_repo.get_submitted(homework_id, submission_id)
+        submission = await self.submission_repo.get_submitted(
+            homework_id, submission_id, for_update=for_update
+        )
         if submission is None:
             raise ResourceNotFoundError("Homework submission", submission_id)
         return SubmissionView(
@@ -98,7 +105,9 @@ class GradeSubmissionUseCase:
         submission_id: HomeworkSubmissionId,
         command: GradeSubmissionCommand,
     ) -> SubmissionView:
-        view = await self.get_reviewable_submission(tutor_id, homework_id, submission_id)
+        view = await self.get_reviewable_submission(
+            tutor_id, homework_id, submission_id, for_update=True
+        )
         view.submission.review(command.grade, command.feedback, utcnow())
         await self.submission_repo.update(view.submission)
         await self.uow.commit()

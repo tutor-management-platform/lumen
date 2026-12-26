@@ -163,12 +163,20 @@ class HomeworkSubmissionRepository(Protocol):
 
     @abstractmethod
     async def get(
-        self, homework_id: HomeworkId, tutor_student_id: TutorStudentId
+        self,
+        homework_id: HomeworkId,
+        tutor_student_id: TutorStudentId,
+        *,
+        for_update: bool = False,
     ) -> HomeworkSubmission | None: ...
 
     @abstractmethod
     async def get_submitted(
-        self, homework_id: HomeworkId, submission_id: HomeworkSubmissionId
+        self,
+        homework_id: HomeworkId,
+        submission_id: HomeworkSubmissionId,
+        *,
+        for_update: bool = False,
     ) -> HomeworkSubmission | None: ...
 
     @abstractmethod

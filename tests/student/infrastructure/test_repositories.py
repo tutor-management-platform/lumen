@@ -235,6 +235,46 @@ class TestSaveInvitation:
         assert found.status is InvitationStatus.REVOKED
         assert found.responded_at is not None
 
+    async def test_records_a_send_without_touching_the_rest_of_the_row(
+        self, invitations, make_invitation
+    ):
+        """GIVEN a pending invitation renewed after a send had read it
+        WHEN that send is recorded
+        THEN the row has the new link and the time of the send and keeps the new expiry"""
+        sending = make_invitation()
+        await invitations.create(sending)
+        renewed = sending.model_copy(update={"expires_at": utcnow() + timedelta(days=30)})
+        await invitations.update(renewed)
+
+        sending.new_link()
+        sending.mark_sent()
+        await invitations.record_send_if_pending(sending)
+
+        found = await invitations.get_by_id(sending.id)
+        assert found is not None
+        assert found.model_dump() == sending.model_dump() | {"expires_at": renewed.expires_at}
+
+    @pytest.mark.parametrize("answer", ["accept", "decline", "revoke"])
+    async def test_does_not_record_a_send_of_an_answered_invitation(
+        self, invitations, make_invitation, answer
+    ):
+        """GIVEN an invitation accepted, declined or revoked after a send had read it
+        WHEN that send is recorded
+        THEN the row stays as the answer left it"""
+        sending = make_invitation()
+        await invitations.create(sending)
+        answered = sending.model_copy()
+        getattr(answered, answer)()
+        await invitations.update(answered)
+
+        sending.new_link()
+        sending.mark_sent()
+        await invitations.record_send_if_pending(sending)
+
+        found = await invitations.get_by_id(sending.id)
+        assert found is not None
+        assert found.model_dump() == answered.model_dump()
+
     async def test_get_by_id_reads_the_row_not_a_cached_copy(
         self, invitations, make_invitation, session
     ):

@@ -16,6 +16,9 @@ class UserRepository(Protocol):
     async def update(self, user: User) -> None: ...
 
     @abstractmethod
+    async def record_login(self, user: User) -> None: ...
+
+    @abstractmethod
     async def get_by_id(self, user_id: UserId) -> User | None: ...
 
     @abstractmethod
@@ -57,7 +60,7 @@ class OAuthConnectionRepository(Protocol):
 
     @abstractmethod
     async def get_by_provider_user_id(
-        self, provider: OAuthProvider, provider_user_id: str
+        self, provider: OAuthProvider, provider_user_id: str, *, for_update: bool = False
     ) -> OAuthConnection | None: ...
 
     @abstractmethod

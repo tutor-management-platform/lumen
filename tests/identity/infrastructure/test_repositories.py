@@ -5,11 +5,17 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.domain.user import TutorProfile
-from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.infrastructure.models import OAuthConnectionModel, UserModel
+from lumen.identity.infrastructure.repositories import (
+    SqlAlchemyOAuthConnectionRepository,
+    SqlAlchemyTutorProfileRepository,
+    SqlAlchemyUserRepository,
+)
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
 from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
@@ -57,6 +63,27 @@ class TestUserRepository:
             assert (await users.get_by_id(user.id)).model_dump() == user.model_dump()
             assert len(await users.get_by_ids([user.id])) == 1
 
+        async def test_records_a_login_without_touching_the_rest_of_the_row(
+            self, users, make_stored_user
+        ):
+            """GIVEN a user whose password and profile changed after a login had read the row
+            WHEN that login is recorded
+            THEN only the time of the login and of the update are new"""
+            stale = make_stored_user()
+            await users.create(stale)
+            current = stale.model_copy()
+            current.change_password("second-hash")
+            current.update_profile("Ada King", None, "Bio", current.timezone, current.locale)
+            await users.update(current)
+
+            stale.record_login()
+            await users.record_login(stale)
+
+            assert (await users.get_by_id(stale.id)).model_dump() == current.model_dump() | {
+                "last_login_at": stale.last_login_at,
+                "updated_at": stale.updated_at,
+            }
+
         async def test_refuses_an_email_that_differs_only_by_case(self, users, make_stored_user):
             user = make_stored_user()
             await users.create(user)
@@ -76,6 +103,40 @@ class TestUserRepository:
             assert await users.get_for_update(user.id) == user
             assert await users.get_for_update(UserId(uuid4())) is None
             assert await users.get_by_id(UserId(uuid4())) is None
+
+        async def test_reads_the_row_again_when_it_locks_it(self, session, users, make_stored_user):
+            """GIVEN a session that has loaded a user whom another session changed since
+            WHEN the first session reads the user for an update
+            THEN it gets the committed change, not the row it had loaded"""
+            user = make_stored_user()
+            await users.create(user)
+            await session.commit()
+            loaded = await session.get(UserModel, user.id)
+            async with AsyncSession(session.bind) as other:
+                user.change_password("second-hash")
+                await SqlAlchemyUserRepository(other).update(user)
+                await other.commit()
+
+            locked = await users.get_for_update(user.id)
+
+            assert loaded is not None
+            assert (locked.password_hash, locked.token_version) == ("second-hash", 1)
+
+        async def test_a_locked_user_can_still_be_referenced_by_a_new_row(
+            self, session, users, make_stored_user
+        ):
+            """GIVEN a user locked for an update
+            WHEN another session stores a row that refers to that user
+            THEN it does not wait for the lock"""
+            user = make_stored_user()
+            await users.create(user)
+            await session.commit()
+            await users.get_for_update(user.id)
+
+            async with AsyncSession(session.bind) as other:
+                await other.execute(sa.text("SET LOCAL lock_timeout = '500ms'"))
+                await SqlAlchemyTutorProfileRepository(other).create(TutorProfile(user_id=user.id))
+                await other.commit()
 
         async def test_finds_by_email_in_any_case(self, users, make_stored_user):
             user = make_stored_user()
@@ -351,6 +412,54 @@ class TestOAuthConnectionRepository:
 
             assert found.provider_user_id == "google-sub-1"
             assert await connections.get_by_user_id(UserId(uuid4()), OAuthProvider.GOOGLE) is None
+
+    class TestLock:
+        @pytest.fixture
+        async def stored(self, session, connections, make_connection) -> OAuthConnection:
+            connection = make_connection()
+            await connections.create(connection)
+            await session.commit()
+            return connection
+
+        @pytest.mark.parametrize("for_update", [False, True], ids=["plain-read", "for-update"])
+        async def test_finding_by_google_account_locks_the_row_only_for_an_update(
+            self, session, connections, stored, for_update
+        ):
+            """GIVEN a stored Google account
+            WHEN it is found by its id at Google, for an update or not
+            THEN another session is kept from the row only in the first case"""
+            await connections.get_by_provider_user_id(
+                OAuthProvider.GOOGLE, "google-sub-1", for_update=for_update
+            )
+
+            async with AsyncSession(session.bind) as other:
+                lock = other.execute(
+                    sa.select(OAuthConnectionModel.id).with_for_update(nowait=True)
+                )
+                if for_update:
+                    with pytest.raises(DBAPIError, match="could not obtain lock"):
+                        await lock
+                else:
+                    assert (await lock).scalar_one() == stored.id
+
+        async def test_reads_the_row_again_when_it_locks_it(
+            self, session, connections, stored, encryptor
+        ):
+            """GIVEN a session that has loaded a Google account whose tokens changed since
+            WHEN the first session finds the account for an update
+            THEN it gets the committed tokens, not the ones it had loaded"""
+            loaded = await session.get(OAuthConnectionModel, stored.id)
+            async with AsyncSession(session.bind) as other:
+                stored.renew_tokens("second-access", None, None)
+                await SqlAlchemyOAuthConnectionRepository(other, encryptor).update(stored)
+                await other.commit()
+
+            locked = await connections.get_by_provider_user_id(
+                OAuthProvider.GOOGLE, "google-sub-1", for_update=True
+            )
+
+            assert loaded is not None
+            assert locked.access_token == "second-access"
 
     class TestCascade:
         async def test_is_removed_together_with_its_user(

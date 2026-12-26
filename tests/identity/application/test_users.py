@@ -32,6 +32,7 @@ from lumen.shared.domain.mixins import utcnow
 @pytest.fixture
 def user_repo(user_repo, user) -> AsyncMock:
     user_repo.get_by_id.return_value = user
+    user_repo.get_for_update.return_value = user
     return user_repo
 
 
@@ -283,7 +284,10 @@ class TestChangePassword:
         token_service.create_refresh_token.assert_not_called()
 
     async def test_rejects_an_unknown_user(self, use_case, command, user_repo, user):
-        user_repo.get_by_id.return_value = None
+        """GIVEN a user who no longer exists
+        WHEN the password is changed
+        THEN the change is refused because the user is not found"""
+        user_repo.get_for_update.return_value = None
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(user.id, command)

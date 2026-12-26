@@ -139,7 +139,7 @@ class LinkProviderAccountUseCase:
 
     async def __call__(self, user_id: UserId, info: OAuthUserInfo, requested_scope: str) -> None:
         connection = await self.oauth_connection_repo.get_by_provider_user_id(
-            info.provider, info.provider_user_id
+            info.provider, info.provider_user_id, for_update=True
         )
         if connection is None:
             await self._connect(user_id, info, requested_scope)
@@ -182,7 +182,9 @@ class DisableIntegrationPermissionUseCase:
         self, user_id: UserId, provider: OAuthProvider, permission: IntegrationPermission
     ) -> None:
         integration = self.catalog.get(provider)
-        connection = await self.oauth_connection_repo.get_by_user_id(user_id, provider)
+        connection = await self.oauth_connection_repo.get_by_user_id(
+            user_id, provider, for_update=True
+        )
         if connection is None or not integration.is_enabled(connection, permission):
             return
 

@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import subprocess
@@ -18,6 +19,7 @@ from testcontainers.core.container import Reaper
 
 from lumen.core.config import Settings, get_settings
 from lumen.core.db.session import get_engine, get_session_factory
+from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailMessage, EmailSender
 from lumen.core.errors import ExternalServiceError, ResourceNotFoundError
 from lumen.core.outbox import OutboxRelay
@@ -411,3 +413,51 @@ async def registered(client, credentials) -> dict[str, str]:
 async def signed_in(client, registered) -> dict[str, str]:
     await client.post("/api/auth/login", json=registered)
     return registered
+
+
+@pytest.fixture
+def interrupt(monkeypatch):
+    def install(target: type, method: str, action, *, before: bool = False) -> None:
+        original = getattr(target, method)
+
+        async def act() -> None:
+            async with asyncio.timeout(5):
+                response = await action()
+            if response is not None:
+                response.raise_for_status()
+
+        async def interrupted(self, *args, **kwargs):
+            monkeypatch.setattr(target, method, original)
+            if before:
+                await act()
+            result = await original(self, *args, **kwargs)
+            if not before:
+                await act()
+            return result
+
+        monkeypatch.setattr(target, method, interrupted)
+
+    return install
+
+
+async def finished_or_waiting_for_a_lock(task: asyncio.Task) -> None:
+    waiting = sa.text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+    async with get_engine().connect() as connection:
+        while not task.done() and not await connection.scalar(waiting):
+            pass
+
+
+@pytest.fixture
+def overlap(interrupt):
+    async def run(first, second, *, at=(UnitOfWork, "commit"), before: bool = True):
+        started: list[asyncio.Task] = []
+
+        async def start_second() -> None:
+            started.append(asyncio.create_task(second()))
+            await finished_or_waiting_for_a_lock(started[0])
+
+        interrupt(*at, start_second, before=before)
+        async with asyncio.timeout(10):
+            return await first(), await started[0]
+
+    return run

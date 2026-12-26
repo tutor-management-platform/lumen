@@ -117,23 +117,31 @@ class TestLoginUser:
         token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
     async def test_records_the_login(self, use_case, command, user_repo, uow, user):
+        """GIVEN a user who gives the right password
+        WHEN they log in
+        THEN the time of the login is committed and no other field of the user is written"""
         user_repo.get_by_email.return_value = user
 
         await use_case(command)
 
-        assert user_repo.update.await_args.args[0].last_login_at is not None
+        user_repo.record_login.assert_awaited_once_with(user)
+        assert user.last_login_at is not None
+        user_repo.update.assert_not_awaited()
         uow.commit.assert_awaited_once()
 
     async def test_rejects_a_wrong_password_without_recording_a_login(
         self, use_case, command, user_repo, password_hasher, user
     ):
+        """GIVEN a user who mistypes the password
+        WHEN they log in
+        THEN the login is refused and not recorded"""
         user_repo.get_by_email.return_value = user
         password_hasher.verify.return_value = False
 
         with pytest.raises(InvalidCredentialsError):
             await use_case(command)
 
-        user_repo.update.assert_not_awaited()
+        user_repo.record_login.assert_not_awaited()
 
     async def test_hides_whether_the_account_exists_or_uses_social_login(
         self, use_case, command, user_repo, make_user

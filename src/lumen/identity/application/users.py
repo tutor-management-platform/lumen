@@ -171,7 +171,7 @@ class ChangePasswordUseCase:
     token_service: TokenService
 
     async def __call__(self, user_id: UserId, command: ChangePasswordCommand) -> TokenPair:
-        user = await self.user_repo.get_by_id(user_id)
+        user = await self.user_repo.get_for_update(user_id)
         if user is None:
             raise ResourceNotFoundError("User", user_id)
 

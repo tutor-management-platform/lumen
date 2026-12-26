@@ -108,10 +108,12 @@ class HomeworkSubmissionEntry(BaseModel):
 class OpenSubmissionUseCase:
     submission_repo: HomeworkSubmissionRepository
 
-    async def __call__(self, student_homework: StudentHomework) -> HomeworkSubmission:
+    async def __call__(
+        self, student_homework: StudentHomework, *, for_update: bool = False
+    ) -> HomeworkSubmission:
         student_homework.ensure_writable()
         submission = await self.submission_repo.get(
-            student_homework.homework.id, student_homework.tutor_student_id
+            student_homework.homework.id, student_homework.tutor_student_id, for_update=for_update
         )
         if submission is None:
             submission = await self.submission_repo.create_or_get(
@@ -135,11 +137,12 @@ class AddSubmissionAttachmentUseCase:
     async def __call__(
         self, student_id: UserId, homework_id: HomeworkId, command: AddSubmissionAttachmentCommand
     ) -> SubmissionAttachment:
-        submission = await self.open_submission(
-            await self.get_student_homework(student_id, homework_id)
-        )
+        student_homework = await self.get_student_homework(student_id, homework_id)
+        submission = await self.open_submission(student_homework)
         attachment = await command.prepare(submission, self.storage)
 
+        # Lock and check again: the submission may have been graded while we waited for S3.
+        submission = await self.open_submission(student_homework, for_update=True)
         submission.revise()
         await self.submission_repo.add_attachment(attachment)
         await self.submission_repo.update(submission)
@@ -158,7 +161,9 @@ class RemoveSubmissionAttachmentUseCase:
         self, student_id: UserId, homework_id: HomeworkId, attachment_id: SubmissionAttachmentId
     ) -> None:
         student_homework = await self.get_student_homework(student_id, homework_id)
-        submission = await self.submission_repo.get(homework_id, student_homework.tutor_student_id)
+        submission = await self.submission_repo.get(
+            homework_id, student_homework.tutor_student_id, for_update=True
+        )
         attachment = (
             await self.submission_repo.get_attachment(submission.id, attachment_id)
             if submission is not None
@@ -233,7 +238,7 @@ class SubmitHomeworkUseCase:
         self, student_id: UserId, homework_id: HomeworkId, command: SubmitHomeworkCommand
     ) -> SubmissionView:
         student_homework = await self.get_student_homework(student_id, homework_id)
-        submission = await self.open_submission(student_homework)
+        submission = await self.open_submission(student_homework, for_update=True)
         attachments = await self.submission_repo.list_attachments(submission.id)
 
         answer = command.answer or None
@@ -257,7 +262,7 @@ class ReserveSubmissionUploadUseCase:
         self, student_id: UserId, homework_id: HomeworkId, command: ReserveUploadCommand
     ) -> PresignedUpload:
         submission = await self.open_submission(
-            await self.get_student_homework(student_id, homework_id)
+            await self.get_student_homework(student_id, homework_id), for_update=True
         )
         await self.uow.commit()
         return await self.storage.generate_presigned_upload_url(

@@ -9,7 +9,11 @@ from authlib.integrations.base_client import OAuthError
 from lumen.core.config import get_settings
 from lumen.core.db.session import get_engine
 from lumen.core.errors import AuthenticationError
-from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
+from lumen.identity.infrastructure.repositories import (
+    SqlAlchemyOAuthConnectionRepository,
+    SqlAlchemyUserRepository,
+)
+from lumen.identity.presentation.dependencies.adapters import get_google_oauth_client
 
 AUTHORIZE_URL = "https://accounts.google.test/o/oauth2/v2/auth"
 FRONTEND = "http://localhost:5173/auth/callback"
@@ -32,6 +36,14 @@ async def count_rows(table: str) -> int:
     async with get_engine().begin() as connection:
         query = sa.select(sa.func.count()).select_from(sa.table(table))
         return (await connection.execute(query)).scalar_one()
+
+
+async def google_rows() -> list[tuple]:
+    async with get_engine().begin() as connection:
+        rows = await connection.execute(
+            sa.text("SELECT provider_user_id, refresh_token_encrypted FROM oauth_connection")
+        )
+        return [tuple(row) for row in rows]
 
 
 async def stored_account() -> sa.Row:
@@ -336,9 +348,26 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         return integration_consent_started | session
 
     @pytest.fixture
-    async def taken_back(self, stranger, google_returns, client, info):
-        google_returns(info.model_copy(update={"email": stranger["email"], "refresh_token": None}))
-        return await client.get("/api/auth/callback/google")
+    def owner_signs_in(self, stranger, google_returns, client, info):
+        async def sign_in():
+            google_returns(
+                info.model_copy(update={"email": stranger["email"], "refresh_token": None})
+            )
+            return await client.get("/api/auth/callback/google")
+
+        return sign_in
+
+    @pytest.fixture
+    async def taken_back(self, owner_signs_in):
+        return await owner_signs_in()
+
+    @pytest.fixture
+    def stranger_signs_in(self, stranger, google_returns, stranger_google, client):
+        async def sign_in():
+            google_returns(stranger_google)
+            return await client.get("/api/auth/callback/google")
+
+        return sign_in
 
     async def test_the_owner_is_signed_into_the_account(self, stranger, taken_back, client):
         """GIVEN an account that a stranger registered under the address of the owner
@@ -415,12 +444,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         """GIVEN a stranger whose Google refresh token was stored with the account
         WHEN the owner takes the account back and Google sends no refresh token for them
         THEN the account has one Google row and no refresh token in it"""
-        async with get_engine().begin() as connection:
-            rows = await connection.execute(
-                sa.text("SELECT provider_user_id, refresh_token_encrypted FROM oauth_connection")
-            )
-
-        assert rows.all() == [("108371829371", None)]
+        assert await google_rows() == [("108371829371", None)]
 
     async def test_the_owner_sets_their_own_password_through_the_reset(
         self, stranger, taken_back, client, email_sender
@@ -441,6 +465,128 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
 
         assert reset.status_code == 204
         assert (await client.post("/api/auth/login", json=chosen)).status_code == 204
+
+    async def test_a_password_change_of_the_stranger_does_not_survive_the_sign_in_of_the_owner(
+        self, stranger, owner_signs_in, client, sign_in_elsewhere, interrupt
+    ):
+        """GIVEN the owner signing in with Google to take the account back
+        WHEN the stranger changes the password after that sign-in has read the account
+        THEN neither the new password nor the session opened by the change works"""
+        elsewhere = await sign_in_elsewhere(stranger)
+        changed = []
+
+        async def change_password():
+            changed.append(
+                await client.post(
+                    "/api/auth/change-password",
+                    json={
+                        "currentPassword": stranger["password"],
+                        "newPassword": "n3w-password",
+                    },
+                    headers=elsewhere,
+                )
+            )
+
+        interrupt(SqlAlchemyUserRepository, "get_by_email", change_password)
+
+        assert (await owner_signs_in()).headers["location"] == FRONTEND
+
+        client.cookies = changed[0].cookies
+        assert (await client.post("/api/auth/refresh")).status_code == 401
+        login = {"email": stranger["email"], "password": "n3w-password"}
+        assert (await client.post("/api/auth/login", json=login)).status_code == 401
+
+    async def test_the_sign_in_of_the_owner_keeps_a_profile_saved_meanwhile(
+        self, stranger, owner_signs_in, client, sign_in_elsewhere, interrupt
+    ):
+        """GIVEN the owner signing in with Google for the first time
+        WHEN the profile is saved after that sign-in has read the account
+        THEN the saved profile stays"""
+        elsewhere = await sign_in_elsewhere(stranger)
+        interrupt(
+            SqlAlchemyUserRepository,
+            "get_by_email",
+            lambda: client.put("/api/users/me", json={"bio": "Mathematician"}, headers=elsewhere),
+        )
+
+        await owner_signs_in()
+
+        assert (await client.get("/api/users/me")).json()["bio"] == "Mathematician"
+
+    async def test_a_sign_in_of_the_stranger_in_flight_does_not_bring_their_account_back(
+        self, owner_signs_in, stranger_signs_in, overlap
+    ):
+        """GIVEN the owner replacing the Google account of the stranger, not committed yet
+        WHEN the stranger signs in with the Google account that is being replaced
+        THEN they are asked to choose a role and the row keeps the account of the owner"""
+        owner, late = await overlap(owner_signs_in, stranger_signs_in)
+
+        assert owner.headers["location"] == FRONTEND
+        assert late.headers["location"] == ROLE_PICKER
+        assert "access_token" not in late.headers.get("set-cookie", "")
+        assert await google_rows() == [("108371829371", None)]
+
+    async def test_the_owner_waits_for_a_sign_in_of_the_stranger_and_then_replaces_it(
+        self, owner_signs_in, stranger_signs_in, client, overlap
+    ):
+        """GIVEN a sign-in of the stranger that holds their Google row but not yet the user row
+        WHEN the owner signs in with their own Google account
+        THEN both answers arrive, the row is of the owner and the session of the stranger is over"""
+        late, owner = await overlap(
+            stranger_signs_in,
+            owner_signs_in,
+            at=(SqlAlchemyUserRepository, "get_by_id"),
+            before=False,
+        )
+
+        assert (late.headers["location"], owner.headers["location"]) == (FRONTEND, FRONTEND)
+        assert await google_rows() == [("108371829371", None)]
+        client.cookies = late.cookies
+        assert (await client.post("/api/auth/refresh")).status_code == 401
+
+    async def test_a_reconnection_of_the_stranger_in_flight_does_not_bring_their_account_back(
+        self,
+        app,
+        stranger,
+        stranger_google,
+        owner_signs_in,
+        google_returns,
+        client,
+        overlap,
+        sign_in_elsewhere,
+    ):
+        """GIVEN the owner replacing the Google account of the stranger, not committed yet
+        WHEN the stranger finishes connecting the replaced account in the settings again
+        THEN the settings show the account conflict and the row keeps the account of the owner"""
+        del app.dependency_overrides[get_google_oauth_client]
+        await client.get(
+            "/api/integrations/GOOGLE/connect", headers=await sign_in_elsewhere(stranger)
+        )
+
+        async def reconnect():
+            google_returns(stranger_google)
+            return await client.get("/api/integrations/GOOGLE/callback")
+
+        _, reconnected = await overlap(owner_signs_in, reconnect)
+
+        assert reconnected.headers["location"].endswith("error=account_conflict")
+        assert await google_rows() == [("108371829371", None)]
+
+    async def test_a_permission_disabled_in_flight_does_not_bring_the_stranger_back(
+        self, stranger, owner_signs_in, client, overlap, sign_in_elsewhere
+    ):
+        """GIVEN the owner replacing the Google account of the stranger, not committed yet
+        WHEN the stranger disables the Meet permission of the replaced account
+        THEN there is nothing to disable and the row keeps the account of the owner"""
+        elsewhere = await sign_in_elsewhere(stranger)
+
+        _, disabled = await overlap(
+            owner_signs_in,
+            lambda: client.delete("/api/integrations/GOOGLE/permissions/MEET", headers=elsewhere),
+        )
+
+        assert disabled.status_code == 204
+        assert await google_rows() == [("108371829371", None)]
 
 
 class TestCallbackFailure:
@@ -487,6 +633,28 @@ class TestCallbackFailure:
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
         assert await stored_account() == before
+        assert await count_rows("oauth_connection") == 0
+
+    async def test_an_account_deactivated_during_the_sign_in_stays_as_it_was(
+        self, google_returns, client, signed_in, info, interrupt
+    ):
+        """GIVEN a first Google sign-in to an account with a password
+        WHEN the account is deactivated after that sign-in has read it
+        THEN the sign-in is refused, the account stays deactivated and Google is not linked"""
+        deactivated = []
+
+        async def deactivate():
+            deactivated.append(await client.delete("/api/users/me"))
+            deactivated.append(await stored_account())
+
+        google_returns(info.model_copy(update={"email": signed_in["email"]}))
+        interrupt(SqlAlchemyUserRepository, "get_by_email", deactivate)
+
+        response = await client.get("/api/auth/callback/google")
+
+        assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
+        assert deactivated[0].status_code == 204
+        assert await stored_account() == deactivated[1]
         assert await count_rows("oauth_connection") == 0
 
     async def test_tells_the_frontend_the_visitor_declined(self, google_returns, client):
