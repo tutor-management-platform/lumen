@@ -1,8 +1,9 @@
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
+from lumen.core.db.versioning import update_versioned
 from lumen.core.errors import ResourceNotFoundError
 from lumen.material.domain.category import MaterialCategory
 from lumen.material.domain.material import Material
@@ -38,9 +39,8 @@ class SqlAlchemyMaterialRepository(MaterialRepository):
         )
 
     async def update(self, material: Material) -> None:
-        values = material_mapper.to_dict(material)
-        await self.session.execute(
-            update(MaterialModel).where(MaterialModel.id == values.pop("id")).values(**values)
+        await update_versioned(
+            self.session, MaterialModel, material, material_mapper.to_dict(material)
         )
 
     async def delete(self, material_id: MaterialId) -> None:
@@ -94,11 +94,11 @@ class SqlAlchemyMaterialCategoryRepository(MaterialCategoryRepository):
         )
 
     async def update(self, category: MaterialCategory) -> None:
-        values = material_category_mapper.to_dict(category)
-        await self.session.execute(
-            update(MaterialCategoryModel)
-            .where(MaterialCategoryModel.id == values.pop("id"))
-            .values(**values)
+        await update_versioned(
+            self.session,
+            MaterialCategoryModel,
+            category,
+            material_category_mapper.to_dict(category),
         )
 
     async def delete(self, category_id: MaterialCategoryId) -> None:

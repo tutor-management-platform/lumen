@@ -513,6 +513,27 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
 
         assert (await client.get("/api/users/me")).json()["bio"] == "Mathematician"
 
+    async def test_a_late_profile_save_of_the_stranger_does_not_bring_the_old_password_back(
+        self, stranger, owner_signs_in, client, overlap, sign_in_elsewhere
+    ):
+        """GIVEN a profile save of the stranger that has read the account with their password
+        WHEN the owner signs in with Google for the first time before the profile is written
+        THEN the save answers 409 and the password of the stranger does not sign in"""
+        elsewhere = await sign_in_elsewhere(stranger)
+
+        late, owner = await overlap(
+            lambda: client.put("/api/users/me", json={"bio": "Mine"}, headers=elsewhere),
+            owner_signs_in,
+            at=(SqlAlchemyUserRepository, "get_by_id"),
+            before=False,
+        )
+
+        assert owner.headers["location"] == FRONTEND
+        assert late.status_code == 409
+        assert late.json()["message"] == "The data has changed, load it again"
+        login = {"email": stranger["email"], "password": stranger["password"]}
+        assert (await client.post("/api/auth/login", json=login)).status_code == 401
+
     async def test_a_sign_in_of_the_stranger_in_flight_does_not_bring_their_account_back(
         self, owner_signs_in, stranger_signs_in, overlap
     ):

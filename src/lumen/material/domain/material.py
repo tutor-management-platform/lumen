@@ -2,10 +2,10 @@ from pydantic import ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 
 
-class Material(TimestampMixin):
+class Material(TimestampMixin, VersionMixin):
     model_config = ConfigDict(
         from_attributes=True, str_strip_whitespace=True, validate_assignment=True
     )

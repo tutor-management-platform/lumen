@@ -12,7 +12,7 @@ from lumen.shared.domain.ids import (
     WorkspaceId,
     WorkspaceMembershipId,
 )
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
 MAX_NAME_LENGTH = 255
@@ -27,7 +27,7 @@ class WorkspaceStatus(CaseInsensitiveStrEnum):
     ARCHIVED = "ARCHIVED"
 
 
-class Workspace(TimestampMixin):
+class Workspace(TimestampMixin, VersionMixin):
     model_config = ConfigDict(from_attributes=True, validate_assignment=True)
 
     id: WorkspaceId = Field(default_factory=lambda: WorkspaceId(uuid7()))
@@ -68,7 +68,7 @@ class Workspace(TimestampMixin):
         return hash(self.id)
 
 
-class WorkspaceMembership(BaseModel):
+class WorkspaceMembership(VersionMixin):
     model_config = ConfigDict(from_attributes=True)
 
     id: WorkspaceMembershipId = Field(default_factory=lambda: WorkspaceMembershipId(uuid7()))

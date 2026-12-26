@@ -3,7 +3,7 @@ from uuid6 import uuid7
 
 from lumen.shared.domain.enums import CaseInsensitiveStrEnum
 from lumen.shared.domain.ids import MaterialCategoryId, UserId
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 
 
 class MaterialCategoryColor(CaseInsensitiveStrEnum):
@@ -17,7 +17,7 @@ class MaterialCategoryColor(CaseInsensitiveStrEnum):
     PINK = "PINK"
 
 
-class MaterialCategory(TimestampMixin):
+class MaterialCategory(TimestampMixin, VersionMixin):
     model_config = ConfigDict(
         from_attributes=True, str_strip_whitespace=True, validate_assignment=True
     )

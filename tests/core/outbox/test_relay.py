@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.errors import ExternalServiceError
+from lumen.core.errors import DataChangedError, ExternalServiceError
 from lumen.core.outbox import OutboxMessage, OutboxRelay, OutboxStatus, SqlAlchemyOutbox
 from lumen.core.outbox.message import MAX_ATTEMPTS
 
@@ -109,6 +109,23 @@ class TestFailure:
 
         await relay.relay_next()
 
+        assert await side_effects(session) == 0
+
+    async def test_retries_a_message_whose_handler_lost_to_another_change(
+        self, relay, handler, enqueue, session
+    ):
+        """GIVEN a handler whose update is refused because the row has changed since it was read
+        WHEN the relay runs the message
+        THEN the other writes of the handler are undone and the message waits for another try"""
+        handler.writes = True
+        handler.error = DataChangedError()
+        aggregate_id = await enqueue()
+
+        await relay.relay_next()
+
+        row = await message_row(session, aggregate_id)
+        assert (row.status, row.attempts) == (OutboxStatus.PENDING, 1)
+        assert row.last_error == "The data has changed, load it again"
         assert await side_effects(session) == 0
 
     async def test_logs_an_unexpected_error(self, relay, handler, enqueue, caplog):

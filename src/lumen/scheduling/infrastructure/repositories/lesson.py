@@ -1,9 +1,9 @@
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
-    Executable,
     and_,
     delete,
     func,
@@ -11,12 +11,12 @@ from sqlalchemy import (
     or_,
     select,
     text,
-    update,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
+from lumen.core.db.versioning import update_versioned
 from lumen.core.errors import ResourceConflictError, ResourceNotFoundError
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
@@ -53,6 +53,7 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             price=Money.of(model.price, model.currency),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: Lesson) -> dict[str, Any]:
@@ -106,18 +107,21 @@ class SqlAlchemyLessonRepository(LessonRepository):
         self.session = session
 
     async def create(self, lesson: Lesson) -> None:
-        await self._write(lesson, insert(LessonModel).values(**lesson_mapper.to_dict(lesson)))
-
-    async def update(self, lesson: Lesson) -> None:
-        values = lesson_mapper.to_dict(lesson)
         await self._write(
-            lesson, update(LessonModel).where(LessonModel.id == values.pop("id")).values(**values)
+            lesson,
+            self.session.execute(insert(LessonModel).values(**lesson_mapper.to_dict(lesson))),
         )
 
-    async def _write(self, lesson: Lesson, statement: Executable) -> None:
+    async def update(self, lesson: Lesson) -> None:
+        await self._write(
+            lesson,
+            update_versioned(self.session, LessonModel, lesson, lesson_mapper.to_dict(lesson)),
+        )
+
+    async def _write(self, lesson: Lesson, write: Awaitable[object]) -> None:
         try:
             async with self.session.begin_nested():
-                await self.session.execute(statement)
+                await write
         except IntegrityError as exc:
             if getattr(exc.orig, "sqlstate", None) != EXCLUSION_VIOLATION:
                 raise

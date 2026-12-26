@@ -18,10 +18,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
+from lumen.core.db.versioning import VersionColumn
 from lumen.shared.domain.ids import OAuthConnectionId, UserId
 
 
-class UserModel(Base):
+class UserModel(VersionColumn, Base):
     __tablename__ = "user"
     __table_args__ = (
         CheckConstraint("role IN ('TUTOR', 'STUDENT')", name="role"),
@@ -49,7 +50,7 @@ class UserModel(Base):
     )
 
 
-class TutorProfileModel(Base):
+class TutorProfileModel(VersionColumn, Base):
     __tablename__ = "tutor_profile"
 
     user_id: Mapped[UserId] = mapped_column(

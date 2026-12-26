@@ -15,10 +15,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
+from lumen.core.db.versioning import VersionColumn
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 
 
-class TutorStudentModel(Base):
+class TutorStudentModel(VersionColumn, Base):
     __tablename__ = "tutor_student"
     __table_args__ = (
         UniqueConstraint("tutor_id", "student_id"),
@@ -44,7 +45,7 @@ class TutorStudentModel(Base):
     )
 
 
-class StudentInvitationModel(Base):
+class StudentInvitationModel(VersionColumn, Base):
     __tablename__ = "student_invitation"
     __table_args__ = (
         CheckConstraint("status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'REVOKED')", name="status"),

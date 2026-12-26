@@ -6,7 +6,7 @@ from uuid6 import uuid7
 
 from lumen.core.errors import InvalidInputError, InvalidStateError
 from lumen.shared.domain.ids import UserId
-from lumen.shared.domain.mixins import TimestampMixin, utcnow
+from lumen.shared.domain.mixins import TimestampMixin, VersionMixin, utcnow
 from lumen.shared.domain.value_objects import Email, LocaleCode, Money, PhoneNumber
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -34,7 +34,7 @@ def avatar_mime_type(content_type: str, size_bytes: int) -> str:
     return mime_type
 
 
-class User(TimestampMixin):
+class User(TimestampMixin, VersionMixin):
     model_config = ConfigDict(from_attributes=True)
 
     id: UserId = Field(default_factory=lambda: UserId(uuid7()))
@@ -121,7 +121,7 @@ class User(TimestampMixin):
         return hash(self.id)
 
 
-class TutorProfile(TimestampMixin):
+class TutorProfile(TimestampMixin, VersionMixin):
     model_config = ConfigDict(from_attributes=True)
 
     user_id: UserId

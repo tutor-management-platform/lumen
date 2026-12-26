@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
+from lumen.core.db.versioning import VersionColumn
 from lumen.shared.domain.ids import (
     HomeworkAttachmentId,
     HomeworkId,
@@ -32,7 +33,7 @@ from lumen.workspace.domain.attachment import MAX_URL_LENGTH
 from lumen.workspace.domain.submission import MAX_GRADE, MIN_GRADE
 
 
-class WorkspaceModel(Base):
+class WorkspaceModel(VersionColumn, Base):
     __tablename__ = "workspace"
     __table_args__ = (CheckConstraint("status IN ('ACTIVE', 'ARCHIVED')", name="status"),)
 
@@ -53,7 +54,7 @@ class WorkspaceModel(Base):
     )
 
 
-class WorkspaceMembershipModel(Base):
+class WorkspaceMembershipModel(VersionColumn, Base):
     __tablename__ = "workspace_student"
     __table_args__ = (
         Index(
@@ -113,7 +114,7 @@ def attachment_kind_check() -> CheckConstraint:
     )
 
 
-class HomeworkModel(Base):
+class HomeworkModel(VersionColumn, Base):
     __tablename__ = "homework"
     __table_args__ = (
         CheckConstraint("status IN ('TODO', 'IN_PROGRESS', 'COMPLETED')", name="status"),

@@ -29,6 +29,11 @@ class InvalidStateError(DomainError):
     pass
 
 
+class DataChangedError(InvalidStateError):
+    def __init__(self) -> None:
+        super().__init__("The data has changed, load it again")
+
+
 class AuthenticationError(DomainError):
     pass
 

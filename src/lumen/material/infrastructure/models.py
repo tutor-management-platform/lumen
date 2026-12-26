@@ -17,11 +17,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lumen.core.db.base import Base
+from lumen.core.db.versioning import VersionColumn
 from lumen.material.domain.category import MaterialCategoryColor
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
 
 
-class MaterialModel(Base):
+class MaterialModel(VersionColumn, Base):
     __tablename__ = "material"
     __table_args__ = (
         ForeignKeyConstraint(["tutor_id"], ["user.id"], ondelete="CASCADE"),
@@ -54,7 +55,7 @@ class MaterialModel(Base):
     )
 
 
-class MaterialCategoryModel(Base):
+class MaterialCategoryModel(VersionColumn, Base):
     __tablename__ = "material_category"
     __table_args__ = (
         UniqueConstraint("tutor_id", "id"),

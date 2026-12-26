@@ -1,6 +1,12 @@
 import re
 
 import pytest
+import sqlalchemy as sa
+
+from lumen.core.db.session import get_engine
+from lumen.identity.infrastructure.models import UserModel
+from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from lumen.shared.domain.mixins import utcnow
 
 
 class TestGetMe:
@@ -95,6 +101,26 @@ class TestUpdateMe:
 
         assert response.status_code == 400
 
+    async def test_is_saved_when_another_tab_signs_in_in_the_meantime(
+        self, client, signed_in, interrupt
+    ):
+        """GIVEN a profile save that has read the user
+        WHEN the user signs in in another tab before the profile is written
+        THEN the profile is saved and the time of that login stays"""
+        before = utcnow()
+        interrupt(
+            SqlAlchemyUserRepository,
+            "get_by_id",
+            lambda: client.post("/api/auth/login", json=signed_in),
+        )
+
+        response = await client.put("/api/users/me", json={"bio": "Mathematician"})
+
+        assert response.status_code == 200
+        assert response.json()["bio"] == "Mathematician"
+        async with get_engine().connect() as connection:
+            assert await connection.scalar(sa.select(UserModel.last_login_at)) > before
+
 
 class TestDeactivateMe:
     async def test_closes_the_account_and_locks_the_password_out(self, client, signed_in):
@@ -172,3 +198,29 @@ class TestAvatar:
         assert response.status_code == 204
         assert (await client.get("/api/users/me")).json()["photoUrl"] is None
         assert key in file_storage.deleted
+
+    async def test_refuses_to_overwrite_a_change_saved_in_the_meantime(
+        self, client, signed_in, file_storage, interrupt
+    ):
+        """GIVEN an avatar request that has read the user and is still asking storage for the file
+        WHEN the user saves a new name in another request before the avatar is written
+        THEN the avatar request answers 409, the name stays, and a second try sets the avatar"""
+        key = await self.upload(client, file_storage)
+        interrupt(
+            type(file_storage),
+            "get_object_info",
+            lambda: client.put("/api/users/me", json={"fullName": "Ada King"}),
+        )
+
+        refused = await client.put("/api/users/me/avatar", json={"key": key})
+        me = (await client.get("/api/users/me")).json()
+        repeated = await client.put("/api/users/me/avatar", json={"key": key})
+
+        body = refused.json()
+        assert refused.status_code == 409
+        assert body.pop("timestamp").endswith("Z")
+        assert body == {"status": 409, "message": "The data has changed, load it again"}
+        assert (me["fullName"], me["photoUrl"]) == ("Ada King", None)
+        assert repeated.status_code == 200
+        assert repeated.json()["fullName"] == "Ada King"
+        assert repeated.json()["photoUrl"] is not None

@@ -262,6 +262,20 @@ class TestChangePassword:
         login = await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
         assert login.status_code == 401
 
+    async def test_is_stored_after_waiting_for_a_profile_save(self, client, signed_in, overlap):
+        """GIVEN a profile save that is written but not committed yet
+        WHEN the password is changed in another tab
+        THEN the change is accepted and both the profile and the new password are stored"""
+        _, changed = await overlap(
+            lambda: client.put("/api/users/me", json={"bio": "Mathematician"}),
+            lambda: self.change(client, signed_in["password"]),
+        )
+
+        assert changed.status_code == 204
+        login = await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+        assert login.status_code == 204
+        assert (await client.get("/api/users/me")).json()["bio"] == "Mathematician"
+
 
 class TestLogout:
     async def test_expires_both_cookies_and_leaves_the_client_signed_out(self, client, signed_in):
@@ -456,6 +470,22 @@ class TestPasswordResetConfirm:
         old = await client.post("/api/auth/login", json=registered)
         new = await client.post("/api/auth/login", json=registered | {"password": "n3w-password"})
         assert (refreshed.status_code, old.status_code, new.status_code) == (401, 401, 204)
+
+    async def test_is_stored_after_waiting_for_a_profile_save(
+        self, client, signed_in, reset_link, overlap
+    ):
+        """GIVEN a profile save that is written but not committed yet
+        WHEN the password is reset with a link from the email
+        THEN the reset is accepted and both the profile and the new password are stored"""
+        _, reset = await overlap(
+            lambda: client.put("/api/users/me", json={"bio": "Mathematician"}),
+            lambda: self.confirm(client, reset_link, "n3w-password"),
+        )
+
+        assert reset.status_code == 204
+        login = await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+        assert login.status_code == 204
+        assert (await client.get("/api/users/me")).json()["bio"] == "Mathematician"
 
 
 class TestPasswordResetForGoogleAccount:

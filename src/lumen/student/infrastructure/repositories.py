@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
+from lumen.core.db.versioning import update_versioned
 from lumen.core.errors import ResourceNotFoundError
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
@@ -29,6 +30,7 @@ class TutorStudentMapper(BaseMapper[TutorStudent, TutorStudentModel]):
             status=StudentStatus(model.status),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: TutorStudent) -> dict[str, Any]:
@@ -60,6 +62,7 @@ class StudentInvitationMapper(BaseMapper[StudentInvitation, StudentInvitationMod
             responded_at=model.responded_at,
             created_at=model.created_at,
             updated_at=model.updated_at,
+            version=model.version,
         )
 
     def to_dict(self, entity: StudentInvitation) -> dict[str, Any]:
@@ -79,11 +82,11 @@ class SqlAlchemyTutorStudentRepository(TutorStudentRepository):
         )
 
     async def update(self, tutor_student: TutorStudent) -> None:
-        values = tutor_student_mapper.to_dict(tutor_student)
-        await self.session.execute(
-            update(TutorStudentModel)
-            .where(TutorStudentModel.id == values.pop("id"))
-            .values(**values)
+        await update_versioned(
+            self.session,
+            TutorStudentModel,
+            tutor_student,
+            tutor_student_mapper.to_dict(tutor_student),
         )
 
     async def get_for_tutor(
@@ -150,11 +153,11 @@ class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
         )
 
     async def update(self, invitation: StudentInvitation) -> None:
-        values = student_invitation_mapper.to_dict(invitation)
-        await self.session.execute(
-            update(StudentInvitationModel)
-            .where(StudentInvitationModel.id == values.pop("id"))
-            .values(**values)
+        await update_versioned(
+            self.session,
+            StudentInvitationModel,
+            invitation,
+            student_invitation_mapper.to_dict(invitation),
         )
 
     async def record_send_if_pending(self, invitation: StudentInvitation) -> None:
@@ -169,6 +172,7 @@ class SqlAlchemyStudentInvitationRepository(StudentInvitationRepository):
                 last_sent_at=invitation.last_sent_at,
                 send_failed_at=invitation.send_failed_at,
                 updated_at=invitation.updated_at,
+                version=StudentInvitationModel.version + 1,
             )
         )
 
