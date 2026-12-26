@@ -9,7 +9,7 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 - No docstrings, no explanatory comments. Only directives: `# noqa`, `# type: ignore`, `# pragma: no cover`. The "why" belongs in the commit message. After deleting a docstring run `uv run ruff format .`.
 - The one exception is tests: every test function has a comment of three lines above it and above its decorators, `# GIVEN` the state that matters, `# WHEN` one action, `# THEN` what the test asserts. It is not a docstring inside the function. Fixtures and helpers have none. `tests/test_descriptions.py` fails when a test has no such comment.
 - Small, frequent conventional commits. Never mention Claude/AI, never add `Co-Authored-By`.
-- Every feature ships with tests. No feature is done until `ruff`, `mypy` and `pytest` are green.
+- Every feature ships with tests. No feature is done until `ruff`, `mypy`, `lint-imports` and `pytest` are green.
 
 ## Architecture
 
@@ -24,6 +24,13 @@ Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`
 | `presentation` | FastAPI routers in `v1.py`, API schemas in `schemas.py`, DI dependencies in `dependencies.py` | `application`, `core` |
 
 New code goes into the topic file of its layer; a file becomes a package only when it grows past roughly 300–400 lines. `__init__.py` files stay empty, except `presentation/__init__.py`, which re-exports the router and the dependencies other modules use.
+
+The import rules are contracts in `pyproject.toml` (`[tool.importlinter]`), and `uv run lint-imports` checks them. Imports go only down these lists:
+
+- inside a module: `presentation`, `infrastructure`, `application`, `domain`;
+- between modules: `finance`, `scheduling`, `workspace`, then `material` and `student`, then `identity`, `core`, `shared`. `material` and `student` do not import each other.
+
+A new module, or a new package inside a module, fails the check until the contracts name it. When the check fails, fix the import and do not add an exception.
 
 Dependencies point inward — `domain` knows nothing about SQLAlchemy, FastAPI or other modules. Cross-module access goes through the other module's public use cases, never its tables or repositories.
 
@@ -51,11 +58,10 @@ uv run uvicorn lumen.main:create_app --factory --reload    # run app
 uv run ruff check .            # lint
 uv run ruff format .           # format
 uv run mypy src                # types (strict)
+uv run lint-imports            # architecture contracts
 uv run pytest                  # tests (Docker required)
 uv run pytest -m "not integration"   # unit tests only, no Docker
 uv run pytest --cov=src/lumen        # coverage
 ```
 
-CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check`, `mypy src`, `pytest`, plus a Docker build.
-
-`import-linter` is installed but not configured yet (ticket #8) — `uv run lint-imports` fails until contracts land in `pyproject.toml`.
+CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check`, `mypy src`, `lint-imports`, `pytest`, plus a Docker build.

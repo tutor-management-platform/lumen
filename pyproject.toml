@@ -93,6 +93,39 @@ ignore_missing_imports = true
 module = "asyncpg.*"
 ignore_missing_imports = true
 
+[tool.importlinter]
+root_package = "lumen"
+
+[[tool.importlinter.contracts]]
+name = "Layers inside a module point down to the domain"
+type = "layers"
+containers = [
+    "lumen.finance",
+    "lumen.identity",
+    "lumen.material",
+    "lumen.scheduling",
+    "lumen.student",
+    "lumen.workspace",
+]
+layers = ["presentation", "infrastructure", "application", "domain"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Modules depend on each other in one direction"
+type = "layers"
+containers = ["lumen"]
+layers = [
+    "main",
+    "finance",
+    "scheduling",
+    "workspace",
+    "material | student",
+    "identity",
+    "core",
+    "shared",
+]
+exhaustive = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config --import-mode=importlib"
