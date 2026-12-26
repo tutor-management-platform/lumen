@@ -9,10 +9,10 @@ PAST = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 class TestUpdate:
+    # GIVEN a homework that was changed long ago
+    # WHEN all its fields are updated
+    # THEN it has the new values and a new time of the last change
     def test_writes_every_field(self, homework):
-        """GIVEN a homework that was changed long ago
-        WHEN all its fields are updated
-        THEN it has the new values and a new time of the last change"""
         due_date = datetime(2026, 12, 31, tzinfo=UTC)
         homework.updated_at = PAST
 
@@ -31,10 +31,10 @@ class TestUpdate:
         )
         assert homework.updated_at > PAST
 
+    # GIVEN a homework
+    # WHEN its due date is changed to a time without a timezone
+    # THEN the change is refused
     def test_rejects_a_due_date_without_a_timezone(self, homework):
-        """GIVEN a homework
-        WHEN its due date is changed to a time without a timezone
-        THEN the change is refused"""
         with pytest.raises(ValidationError):
             homework.update(
                 homework.title,
@@ -45,6 +45,9 @@ class TestUpdate:
 
 
 class TestEquality:
+    # GIVEN two homeworks with one id and different texts, and one more homework
+    # WHEN they are compared
+    # THEN the first two are equal and have the same hash, and the other one is different
     def test_compares_and_hashes_on_the_id_alone(self, homework, make_homework):
         same_id = make_homework(id=homework.id, title="Different", description="Different")
         other = make_homework()

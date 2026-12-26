@@ -51,6 +51,9 @@ async def stored_category(categories, make_category) -> MaterialCategory:
 
 
 class TestSaveMaterial:
+    # GIVEN a material with a description and a category
+    # WHEN it is stored and read back
+    # THEN the stored material has the same values
     async def test_round_trips_every_field(
         self, materials, make_material, stored_category, tutor_id
     ):
@@ -61,6 +64,9 @@ class TestSaveMaterial:
         stored = await materials.get_for_tutor(tutor_id, material.id)
         assert stored.model_dump() == material.model_dump()
 
+    # GIVEN a stored material
+    # WHEN its title is changed and updated
+    # THEN the new title is read back, and there is still one material
     async def test_updates_an_existing_material_instead_of_inserting(
         self, materials, material, tutor_id
     ):
@@ -74,6 +80,9 @@ class TestSaveMaterial:
 
 
 class TestGetMaterialForTutor:
+    # GIVEN two stored materials of the tutor
+    # WHEN one of them is read by id
+    # THEN this material is returned
     async def test_finds_the_requested_material(self, materials, make_material, tutor_id):
         requested, other = make_material(), make_material()
         for material in (other, requested):
@@ -81,6 +90,9 @@ class TestGetMaterialForTutor:
 
         assert await materials.get_for_tutor(tutor_id, requested.id) == requested
 
+    # GIVEN a material of the tutor, first not stored and then stored
+    # WHEN another tutor reads it by id
+    # THEN both answers are the same "not found" error
     async def test_answers_the_same_for_a_missing_and_a_foreign_material(
         self, materials, material, other_tutor_id
     ):
@@ -94,6 +106,9 @@ class TestGetMaterialForTutor:
 
 
 class TestDeleteMaterial:
+    # GIVEN a stored material
+    # WHEN it is deleted
+    # THEN it can no longer be read
     async def test_removes_the_material(self, materials, material, tutor_id):
         await materials.create(material)
 
@@ -101,11 +116,17 @@ class TestDeleteMaterial:
 
         assert await materials.get_by_ids(tutor_id, [material.id]) == []
 
+    # GIVEN the id of a material that does not exist
+    # WHEN it is deleted
+    # THEN nothing happens and no error is raised
     async def test_ignores_an_unknown_material(self, materials):
         await materials.delete(MaterialId(uuid4()))
 
 
 class TestListMaterialsForTutor:
+    # GIVEN two materials created an hour apart
+    # WHEN the materials are listed
+    # THEN the newer one comes first
     async def test_returns_the_newest_materials_first(self, materials, make_material, tutor_id):
         now = utcnow()
         newer = make_material(created_at=now)
@@ -117,6 +138,9 @@ class TestListMaterialsForTutor:
 
         assert page == Page(items=[newer, older], total=2)
 
+    # GIVEN a material of the tutor and a material of another tutor
+    # WHEN the tutor lists the materials
+    # THEN only the own material is returned
     async def test_leaves_out_the_materials_of_another_tutor(
         self, materials, material, make_material, tutor_id, other_tutor_id
     ):
@@ -127,6 +151,9 @@ class TestListMaterialsForTutor:
 
         assert page == Page(items=[material], total=1)
 
+    # GIVEN a material in a category and a material without one
+    # WHEN the list is narrowed to this category
+    # THEN only the material in the category is returned
     async def test_narrows_the_list_to_the_category(
         self, materials, make_material, stored_category, tutor_id
     ):
@@ -138,6 +165,9 @@ class TestListMaterialsForTutor:
 
         assert page == Page(items=[categorised], total=1)
 
+    # GIVEN a stored material
+    # WHEN the list is narrowed to a category that does not exist
+    # THEN the page is empty
     async def test_returns_nothing_for_an_unknown_category(self, materials, material, tutor_id):
         await materials.create(material)
 
@@ -145,6 +175,9 @@ class TestListMaterialsForTutor:
 
         assert page == Page(items=[], total=0)
 
+    # GIVEN five materials created at the same moment
+    # WHEN they are read in pages of two
+    # THEN every material comes exactly once, and each page has the total of five
     async def test_pages_through_materials_created_at_the_same_moment(
         self, materials, make_material, tutor_id
     ):
@@ -165,6 +198,9 @@ class TestListMaterialsForTutor:
 
 
 class TestGetByIds:
+    # GIVEN two stored materials
+    # WHEN both are read by their ids
+    # THEN both are returned
     async def test_returns_the_requested_materials(self, materials, make_material, tutor_id):
         first = make_material(title="First")
         second = make_material(title="Second")
@@ -175,6 +211,9 @@ class TestGetByIds:
 
         assert {item.id for item in loaded} == {first.id, second.id}
 
+    # GIVEN a stored material of the tutor
+    # WHEN another tutor and the owner read it by id
+    # THEN the other tutor gets nothing, and the owner gets the material
     async def test_hides_materials_of_another_tutor(
         self, materials, material, tutor_id, other_tutor_id
     ):
@@ -183,6 +222,9 @@ class TestGetByIds:
         assert await materials.get_by_ids(other_tutor_id, [material.id]) == []
         assert await materials.get_by_ids(tutor_id, [material.id]) == [material]
 
+    # GIVEN the id of a stored material and an id that does not exist
+    # WHEN materials are read by both ids
+    # THEN only the stored material is returned
     async def test_skips_unknown_ids(self, materials, material, tutor_id):
         await materials.create(material)
 
@@ -190,11 +232,17 @@ class TestGetByIds:
 
         assert loaded == [material]
 
+    # GIVEN an empty list of ids
+    # WHEN materials are read by it
+    # THEN the result is empty
     async def test_returns_nothing_without_ids(self, materials, tutor_id):
         assert await materials.get_by_ids(tutor_id, []) == []
 
 
 class TestSaveCategory:
+    # GIVEN a category with a name and a colour
+    # WHEN it is stored and read back
+    # THEN the stored category has the same values
     async def test_round_trips_every_field(self, categories, make_category, tutor_id):
         category = make_category(name="Vocabulary", color=MaterialCategoryColor.PINK)
 
@@ -203,6 +251,9 @@ class TestSaveCategory:
         stored = await categories.get_for_tutor(tutor_id, category.id)
         assert stored.model_dump() == category.model_dump()
 
+    # GIVEN a stored category
+    # WHEN its name and colour are changed and updated
+    # THEN the list holds one category with the new values
     async def test_updates_an_existing_category_instead_of_inserting(
         self, categories, tutor_id, stored_category
     ):
@@ -214,6 +265,9 @@ class TestSaveCategory:
             ("Vocabulary", MaterialCategoryColor.TEAL)
         ]
 
+    # GIVEN a stored category
+    # WHEN a category with the same name in upper case is stored
+    # THEN the database refuses it
     async def test_rejects_a_duplicate_name_of_another_casing(
         self, categories, make_category, stored_category
     ):
@@ -222,6 +276,9 @@ class TestSaveCategory:
 
 
 class TestGetCategoryForTutor:
+    # GIVEN two stored categories of the tutor
+    # WHEN one of them is read by id
+    # THEN this category is returned
     async def test_finds_the_requested_category(
         self, categories, make_category, stored_category, tutor_id
     ):
@@ -229,6 +286,9 @@ class TestGetCategoryForTutor:
 
         assert await categories.get_for_tutor(tutor_id, stored_category.id) == stored_category
 
+    # GIVEN a category of the tutor, first not stored and then stored
+    # WHEN another tutor reads it by id
+    # THEN both answers are the same "not found" error
     async def test_answers_the_same_for_a_missing_and_a_foreign_category(
         self, categories, make_category, other_tutor_id
     ):
@@ -247,11 +307,17 @@ class TestGetCategoryForTutor:
 
 
 class TestDeleteCategory:
+    # GIVEN a stored category
+    # WHEN it is deleted
+    # THEN it no longer exists
     async def test_removes_the_category(self, categories, stored_category, tutor_id):
         await categories.delete(stored_category.id)
 
         assert await categories.exists(tutor_id, stored_category.id) is False
 
+    # GIVEN a stored category with a material in it
+    # WHEN the category is deleted
+    # THEN the material stays without a category
     async def test_detaches_the_materials_of_the_removed_category(
         self, categories, materials, make_material, stored_category, tutor_id
     ):
@@ -264,6 +330,9 @@ class TestDeleteCategory:
 
 
 class TestListCategoriesForTutor:
+    # GIVEN two categories whose names start with a lower and an upper case letter
+    # WHEN the categories are listed
+    # THEN they are ordered by name, and the case does not matter
     async def test_orders_the_categories_by_name_ignoring_case(
         self, categories, make_category, tutor_id
     ):
@@ -274,6 +343,9 @@ class TestListCategoriesForTutor:
 
         assert [item.name for item in listed] == ["Grammar", "vocabulary"]
 
+    # GIVEN a stored category of the tutor
+    # WHEN another tutor lists the categories
+    # THEN the list is empty
     async def test_hides_categories_of_another_tutor(
         self, categories, other_tutor_id, stored_category
     ):
@@ -281,27 +353,45 @@ class TestListCategoriesForTutor:
 
 
 class TestExists:
+    # GIVEN a stored category of the tutor
+    # WHEN the tutor checks that it exists
+    # THEN the answer is yes
     async def test_finds_a_category_of_the_tutor(self, categories, tutor_id, stored_category):
         assert await categories.exists(tutor_id, stored_category.id) is True
 
+    # GIVEN a stored category of the tutor
+    # WHEN another tutor checks that it exists
+    # THEN the answer is no
     async def test_hides_a_category_of_another_tutor(
         self, categories, other_tutor_id, stored_category
     ):
         assert await categories.exists(other_tutor_id, stored_category.id) is False
 
+    # GIVEN the id of a category that does not exist
+    # WHEN the tutor checks that it exists
+    # THEN the answer is no
     async def test_rejects_an_unknown_category(self, categories, tutor_id):
         assert await categories.exists(tutor_id, MaterialCategoryId(uuid4())) is False
 
 
 class TestExistsWithName:
+    # GIVEN a stored category named Grammar
+    # WHEN the tutor checks this name in different letter cases
+    # THEN the name is found in each of them
     @pytest.mark.parametrize("name", ["Grammar", "grammar", "GRAMMAR"])
     async def test_matches_the_name_ignoring_case(
         self, categories, tutor_id, stored_category, name
     ):
         assert await categories.exists_with_name(tutor_id, name) is True
 
+    # GIVEN a tutor with one category
+    # WHEN the tutor checks a name that no category has
+    # THEN the name is not found
     async def test_rejects_a_name_nobody_uses(self, categories, tutor_id, stored_category):
         assert await categories.exists_with_name(tutor_id, "Vocabulary") is False
 
+    # GIVEN a stored category of the tutor
+    # WHEN another tutor checks its name
+    # THEN the name is not found
     async def test_hides_a_name_of_another_tutor(self, categories, other_tutor_id, stored_category):
         assert await categories.exists_with_name(other_tutor_id, "Grammar") is False

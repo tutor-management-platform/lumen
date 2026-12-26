@@ -18,6 +18,9 @@ PUBLIC = {
 }
 
 
+# GIVEN the list of public routes
+# WHEN every route is requested without a session
+# THEN only the public ones answer with a status other than 401
 async def test_every_other_route_requires_a_session(app, client):
     answered_without_session = set()
     operations = [

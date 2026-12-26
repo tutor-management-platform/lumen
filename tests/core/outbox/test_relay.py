@@ -74,9 +74,15 @@ async def side_effects(session: AsyncSession) -> int:
 
 
 class TestRelayNext:
+    # GIVEN an empty outbox
+    # WHEN the relay handles the next message
+    # THEN it reports that there was nothing to do
     async def test_reports_an_empty_outbox(self, relay):
         assert await relay.relay_next() is False
 
+    # GIVEN a waiting message and a handler that writes to the database
+    # WHEN the relay handles the next message
+    # THEN the handler gets it, its writes are saved, and the message is done
     async def test_hands_the_message_to_its_handler(self, relay, handler, enqueue, session):
         handler.writes = True
         aggregate_id = await enqueue("hi")
@@ -91,6 +97,9 @@ class TestRelayNext:
 
 
 class TestFailure:
+    # GIVEN a handler that fails
+    # WHEN the relay handles the next message
+    # THEN the message waits for a retry with the attempt and the error recorded
     async def test_retries_a_message_whose_handler_failed(self, relay, handler, enqueue, session):
         handler.error = ExternalServiceError("Google answered 503")
         aggregate_id = await enqueue()
@@ -102,6 +111,9 @@ class TestFailure:
         assert row.attempts == 1
         assert row.last_error == "Google answered 503"
 
+    # GIVEN a handler that writes to the database and then fails
+    # WHEN the relay handles the next message
+    # THEN what the handler wrote is rolled back
     async def test_discards_the_work_of_a_failed_handler(self, relay, handler, enqueue, session):
         handler.writes = True
         handler.error = ExternalServiceError("Google answered 503")
@@ -111,6 +123,9 @@ class TestFailure:
 
         assert await side_effects(session) == 0
 
+    # GIVEN a handler that fails with an unexpected error
+    # WHEN the relay handles the next message
+    # THEN the error is written to the log
     async def test_logs_an_unexpected_error(self, relay, handler, enqueue, caplog):
         handler.error = KeyError("id")
         await enqueue()
@@ -119,6 +134,9 @@ class TestFailure:
 
         assert "Handling outbox message" in caplog.text
 
+    # GIVEN a message of a type that has no handler
+    # WHEN the relay handles the next message
+    # THEN the attempt is counted as failed
     async def test_retries_a_message_without_a_handler(self, relay, session):
         aggregate_id = uuid4()
         await SqlAlchemyOutbox(session).enqueue(aggregate_id, Unhandled())
@@ -128,6 +146,9 @@ class TestFailure:
 
         assert (await message_row(session, aggregate_id)).attempts == 1
 
+    # GIVEN a message with one attempt left and a handler that fails
+    # WHEN the relay handles the next message
+    # THEN the message is dead, and this is written to the log
     async def test_gives_up_after_the_last_attempt(self, relay, handler, enqueue, session, caplog):
         handler.error = ExternalServiceError("Google answered 503")
         aggregate_id = await enqueue()
@@ -143,6 +164,9 @@ class TestFailure:
 
 
 class TestDrain:
+    # GIVEN two waiting messages
+    # WHEN the relay is run
+    # THEN it handles both, and both are done
     async def test_handles_every_due_message(self, relay, handler, enqueue, session):
         first = await enqueue("first")
         second = await enqueue("second")

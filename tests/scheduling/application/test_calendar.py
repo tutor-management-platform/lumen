@@ -44,11 +44,17 @@ class TestEnqueue:
     def queue(self, calendar_sync_repo, outbox) -> LessonCalendarQueue:
         return LessonCalendarQueue(calendar_sync_repo, outbox)
 
+    # GIVEN a tutor with an active calendar
+    # WHEN a lesson of this tutor is put in the queue
+    # THEN a message to sync the lesson is in the outbox
     async def test_queues_a_lesson_of_a_synced_tutor(self, queue, outbox, tutor_id, lesson):
         await queue.enqueue(tutor_id, lesson.id)
 
         outbox.enqueue.assert_awaited_once_with(lesson.id, SyncLessonCalendar(tutor_id=tutor_id))
 
+    # GIVEN a tutor without an active calendar
+    # WHEN a lesson of this tutor is put in the queue
+    # THEN the outbox stays empty
     async def test_skips_a_tutor_without_an_active_calendar(
         self, queue, calendar_sync_repo, outbox, tutor_id, lesson
     ):
@@ -127,6 +133,9 @@ class TestSetUpCalendar:
         )
 
     class TestNewCalendar:
+        # GIVEN a tutor in Lisbon without a calendar
+        # WHEN the calendar is set up
+        # THEN a calendar named Lumen is created in the time zone of the tutor
         async def test_creates_a_lumen_calendar_in_the_tutors_time_zone(
             self, use_case, calendar_provider, tutor_id
         ):
@@ -136,12 +145,18 @@ class TestSetUpCalendar:
                 ACCESS_TOKEN, "Lumen", "Europe/Lisbon"
             )
 
+        # GIVEN a tutor without a calendar
+        # WHEN the calendar is set up
+        # THEN the sync is activated with the new calendar and saved
         async def test_activates_the_sync(self, use_case, calendar_sync_repo, uow, tutor_id):
             await use_case(tutor_id)
 
             calendar_sync_repo.activate.assert_awaited_once_with(tutor_id, NEW_CALENDAR_ID)
             uow.commit.assert_awaited_once()
 
+        # GIVEN a tutor with two upcoming lessons
+        # WHEN the calendar is set up
+        # THEN both lessons are queued for the calendar
         async def test_queues_the_upcoming_lessons(self, use_case, outbox, upcoming, tutor_id):
             await use_case(tutor_id)
 
@@ -151,6 +166,9 @@ class TestSetUpCalendar:
             ]
 
     class TestKnownCalendar:
+        # GIVEN a tutor whose calendar is known but paused
+        # WHEN the calendar is set up
+        # THEN the same calendar is activated without a new one, and the lessons are queued
         async def test_resumes_a_paused_calendar(
             self, use_case, calendar_sync_repo, calendar_provider, outbox, tutor_id
         ):
@@ -162,6 +180,9 @@ class TestSetUpCalendar:
             calendar_sync_repo.activate.assert_awaited_once_with(tutor_id, CALENDAR_ID)
             assert outbox.enqueue.await_count == 2
 
+        # GIVEN a tutor with an active calendar
+        # WHEN the calendar is set up again
+        # THEN nothing is created, activated or queued
         async def test_leaves_an_active_calendar_alone(
             self, use_case, calendar_sync_repo, calendar_provider, outbox, tutor_id
         ):
@@ -174,6 +195,9 @@ class TestSetUpCalendar:
             outbox.enqueue.assert_not_awaited()
 
     class TestNoAccess:
+        # GIVEN a tutor who gave no access to the calendar
+        # WHEN the calendar is set up
+        # THEN the sync is paused, and no calendar is created
         async def test_pauses_the_sync(
             self, use_case, get_access_token, calendar_sync_repo, calendar_provider, uow, tutor_id
         ):
@@ -240,6 +264,9 @@ class TestSyncLessonCalendar:
         return run
 
     class TestNewEvent:
+        # GIVEN a lesson with a title, a description and a link
+        # WHEN the lesson is synced for the first time
+        # THEN an event with the same details, start and end is inserted under the id of the lesson
         async def test_inserts_the_lesson_as_an_event(
             self, use_case, calendar_provider, make_lesson, lesson_repo, tutor_id
         ):
@@ -265,6 +292,9 @@ class TestSyncLessonCalendar:
                 ),
             )
 
+        # GIVEN a lesson that is not in the calendar yet
+        # WHEN the lesson is synced
+        # THEN the calendar of its event is stored and saved
         async def test_remembers_the_calendar_of_the_event(
             self, sync, calendar_sync_repo, lesson, uow
         ):
@@ -273,6 +303,9 @@ class TestSyncLessonCalendar:
             calendar_sync_repo.save_event.assert_awaited_once_with(lesson.id, CALENDAR_ID)
             uow.commit.assert_awaited_once()
 
+        # GIVEN a lesson whose event is in an old calendar
+        # WHEN the lesson is synced
+        # THEN the event is inserted into the active calendar and not updated in the old one
         async def test_inserts_again_into_a_new_calendar(
             self, sync, calendar_sync_repo, calendar_provider
         ):
@@ -284,6 +317,9 @@ class TestSyncLessonCalendar:
             calendar_provider.update_event.assert_not_awaited()
 
     class TestKnownEvent:
+        # GIVEN a lesson whose event is in the active calendar
+        # WHEN the lesson is synced
+        # THEN the event is updated and not inserted again
         async def test_updates_the_event(self, sync, calendar_sync_repo, calendar_provider, lesson):
             calendar_sync_repo.get_event_calendar.return_value = CALENDAR_ID
 
@@ -295,6 +331,9 @@ class TestSyncLessonCalendar:
             calendar_sync_repo.save_event.assert_not_awaited()
 
     class TestMissingCalendar:
+        # GIVEN a calendar that the tutor deleted in Google
+        # WHEN a new or a known event is synced to it
+        # THEN the calendar is forgotten, and the set-up of a new one is queued
         @pytest.mark.parametrize(
             ("event_calendar", "failing"), [(None, "insert_event"), (CALENDAR_ID, "update_event")]
         )
@@ -322,6 +361,9 @@ class TestSyncLessonCalendar:
             uow.commit.assert_awaited_once()
 
     class TestSummary:
+        # GIVEN a lesson of a class without a title
+        # WHEN the lesson is synced
+        # THEN the event has the name of the class
         async def test_falls_back_to_the_workspace_name(
             self, sync, calendar_provider, make_lesson, lesson_repo, workspace
         ):
@@ -331,12 +373,18 @@ class TestSyncLessonCalendar:
 
             assert sent_event(calendar_provider).summary == "Math"
 
+        # GIVEN a lesson without a title and a class
+        # WHEN the lesson is synced
+        # THEN the event has the general name "Lesson"
         async def test_falls_back_to_a_generic_name(self, sync, calendar_provider):
             await sync()
 
             assert sent_event(calendar_provider).summary == "Lesson"
 
     class TestRemoval:
+        # GIVEN a lesson that is deleted or cancelled
+        # WHEN the lesson is synced
+        # THEN its event is removed from the calendar and forgotten
         @pytest.mark.parametrize("gone", ["deleted", "cancelled"])
         async def test_deletes_the_event_of_a_lesson_that_will_not_happen(
             self, sync, lesson_repo, calendar_provider, calendar_sync_repo, lesson, gone
@@ -355,6 +403,9 @@ class TestSyncLessonCalendar:
             calendar_provider.insert_event.assert_not_awaited()
 
     class TestNoAccess:
+        # GIVEN a tutor without an active calendar
+        # WHEN a lesson is synced
+        # THEN Google is not called, and no access token is requested
         async def test_skips_a_tutor_without_an_active_calendar(
             self, sync, calendar_sync_repo, get_access_token, calendar_provider, uow
         ):
@@ -366,6 +417,9 @@ class TestSyncLessonCalendar:
             calendar_provider.insert_event.assert_not_awaited()
             uow.commit.assert_awaited_once()
 
+        # GIVEN a tutor who took back the access to the calendar
+        # WHEN a lesson is synced
+        # THEN the sync is paused, and no event is inserted
         async def test_pauses_a_tutor_who_revoked_access(
             self, sync, get_access_token, calendar_sync_repo, calendar_provider, tutor_id, uow
         ):

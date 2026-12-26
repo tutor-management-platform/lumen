@@ -34,6 +34,9 @@ class TestHomeworkRepository:
         await workspaces.create(workspace)
         return workspace
 
+    # GIVEN a homework
+    # WHEN it is stored and read back
+    # THEN the stored homework has the same values
     async def test_round_trips_every_field(
         self, homework_repo, make_homework, stored_workspace, tutor_id
     ):
@@ -44,6 +47,9 @@ class TestHomeworkRepository:
         stored = await homework_repo.get_for_tutor(tutor_id, homework.id)
         assert stored.model_dump() == homework.model_dump()
 
+    # GIVEN a stored homework
+    # WHEN all its fields are changed and it is updated
+    # THEN the new values are read back
     async def test_overwrites_the_stored_homework(
         self, homework_repo, make_homework, stored_workspace, tutor_id
     ):
@@ -61,6 +67,9 @@ class TestHomeworkRepository:
         stored = await homework_repo.get_for_tutor(tutor_id, homework.id)
         assert stored.model_dump() == homework.model_dump()
 
+    # GIVEN a stored homework
+    # WHEN it is deleted
+    # THEN it can no longer be read
     async def test_removes_the_homework(
         self, homework_repo, make_homework, stored_workspace, tutor_id
     ):
@@ -72,6 +81,9 @@ class TestHomeworkRepository:
         with pytest.raises(ResourceNotFoundError):
             await homework_repo.get_for_tutor(tutor_id, homework.id)
 
+    # GIVEN a homework of one tutor
+    # WHEN another tutor reads it, and an unknown id is read
+    # THEN both errors are the same "not found" error
     async def test_answers_the_homework_of_another_tutor_like_a_missing_one(
         self, homework_repo, make_homework, stored_workspace, tutor_id, other_tutor_id
     ):
@@ -104,6 +116,9 @@ class TestGetForStudent:
 
         return run
 
+    # GIVEN a class with two students and a homework
+    # WHEN the homework is read for one of them
+    # THEN it is returned with the tutor, the link of this student and the state of the class
     async def test_finds_the_homework_through_the_students_own_membership(
         self, homework_repo, join, stored_homework, tutor_id, roster_entry, other_roster_entry
     ):
@@ -119,6 +134,9 @@ class TestGetForStudent:
             True,
         )
 
+    # GIVEN a student of two tutors who attends the class of one of them
+    # WHEN the homework is read with both links of the student
+    # THEN the link to the tutor of this class is returned
     async def test_picks_the_link_to_this_tutor_among_the_links_of_the_student(
         self,
         homework_repo,
@@ -138,6 +156,9 @@ class TestGetForStudent:
 
         assert found.tutor_student_id == roster_entry.id
 
+    # GIVEN an archived class with a homework
+    # WHEN the homework is read for a student of the class
+    # THEN the class is reported as not active
     async def test_tells_when_the_workspace_is_archived(
         self, homework_repo, workspaces, join, stored_homework, tutor_id, roster_entry
     ):
@@ -150,6 +171,9 @@ class TestGetForStudent:
 
         assert not found.workspace_active
 
+    # GIVEN a homework outside the classes of the student, a student without links and an unknown id
+    # WHEN each homework is read
+    # THEN all errors are the same "not found" error
     async def test_answers_a_homework_out_of_reach_like_a_missing_one(
         self,
         homework_repo,
@@ -178,6 +202,9 @@ class TestGetForStudent:
                 await homework_repo.get_for_student(tutor_student_ids, homework_id)
             assert str(hidden.value) == f"Homework not found: {homework_id}"
 
+    # GIVEN a student who left the class
+    # WHEN the homework is read before and after the student comes back
+    # THEN it is not found before and is returned after
     async def test_follows_a_student_who_left_and_came_back(
         self, homework_repo, memberships, join, stored_homework, roster_entry
     ):
@@ -235,6 +262,9 @@ class TestLists:
 
         return run
 
+    # GIVEN homework of two classes of the tutor and of another tutor
+    # WHEN the homework of the tutor is listed
+    # THEN it is sorted by the due date with the undated one last, and the foreign one is absent
     async def test_gives_a_tutor_the_homework_of_their_workspaces_by_due_date(
         self, homework_repo, save, math, physics, foreign, tutor_id
     ):
@@ -247,6 +277,9 @@ class TestLists:
 
         assert listed == Page(items=[sooner, later, undated], total=3)
 
+    # GIVEN homework with different statuses in two classes and a class of another tutor
+    # WHEN the homework of the tutor is listed by class and by status
+    # THEN only the matching homework is returned, and nothing for the foreign class
     async def test_filters_the_homework_of_a_tutor(
         self, homework_repo, save, math, physics, foreign, tutor_id
     ):
@@ -265,6 +298,9 @@ class TestLists:
         assert done_in_math == Page(items=[done], total=1)
         assert in_foreign == Page(items=[], total=0)
 
+    # GIVEN a student who attends one class, has left another and never joined a third
+    # WHEN the homework of the student is listed
+    # THEN only the homework of the first class is returned, and nothing without links to tutors
     async def test_gives_a_student_the_homework_of_the_workspaces_they_are_in_now(
         self,
         homework_repo,
@@ -298,6 +334,9 @@ class TestLists:
         assert in_left == Page(items=[], total=0)
         assert without_links == Page(items=[], total=0)
 
+    # GIVEN a student of two classes that have homework with different statuses
+    # WHEN the homework is listed by class and by status
+    # THEN only the matching homework is returned
     async def test_filters_the_homework_of_a_student(
         self, homework_repo, save, join, math, physics, roster_entry
     ):
@@ -316,6 +355,9 @@ class TestLists:
         assert in_math == Page(items=[done, to_do], total=2)
         assert done_in_math == Page(items=[done], total=1)
 
+    # GIVEN six homeworks, three due at the same moment and three without a due date
+    # WHEN the pages are read one by one for the tutor and for the student
+    # THEN each homework is on exactly one page, and the order is always the same
     async def test_pages_through_homework_due_at_the_same_moment_or_never(
         self, homework_repo, save, join, math, tutor_id, roster_entry
     ):
@@ -382,6 +424,9 @@ def link_on(homework: Homework, **overrides) -> HomeworkAttachment:
 
 
 class TestUploads:
+    # GIVEN a homework
+    # WHEN a file and a link are attached and read back
+    # THEN both have the same values
     async def test_round_trips_a_file_and_a_link(self, uploads, stored_homework):
         file, link = file_on(stored_homework), link_on(stored_homework, name="Reading")
         await uploads.create(file)
@@ -390,6 +435,9 @@ class TestUploads:
         assert await uploads.get(stored_homework.id, file.id) == file
         assert await uploads.get(stored_homework.id, link.id) == link
 
+    # GIVEN a link attached later than a file
+    # WHEN the attachments of the homework are listed
+    # THEN the file comes first
     async def test_lists_in_attach_order(self, uploads, stored_homework):
         later = link_on(stored_homework, created_at=START + timedelta(hours=1))
         earlier = file_on(stored_homework, created_at=START)
@@ -401,6 +449,9 @@ class TestUploads:
             later.id,
         ]
 
+    # GIVEN two homeworks and a file attached to the first one
+    # WHEN the file is read through the second one
+    # THEN nothing is returned
     async def test_finds_nothing_under_another_homework(
         self, uploads, stored_homework, make_homework, session
     ):
@@ -411,6 +462,9 @@ class TestUploads:
 
         assert await uploads.get(other.id, file.id) is None
 
+    # GIVEN a homework with a file
+    # WHEN the attachment is deleted
+    # THEN the list of attachments is empty
     async def test_deletes_one_attachment(self, uploads, stored_homework):
         file = file_on(stored_homework)
         await uploads.create(file)
@@ -419,6 +473,9 @@ class TestUploads:
 
         assert await uploads.list_by_homework(stored_homework.id) == []
 
+    # GIVEN an attachment whose columns do not fit its kind
+    # WHEN it is written to the table directly
+    # THEN the database refuses it
     @pytest.mark.parametrize(
         "columns",
         [
@@ -455,6 +512,9 @@ class TestUploads:
 
 
 class TestLibraryLinks:
+    # GIVEN a homework and a material
+    # WHEN the material is attached twice
+    # THEN the first link is stored, and the database refuses the second one
     async def test_links_a_material_once(self, library_links, stored_homework, stored_material):
         link = HomeworkMaterial(homework_id=stored_homework.id, material_id=stored_material.id)
         await library_links.create(link)
@@ -464,6 +524,9 @@ class TestLibraryLinks:
         with pytest.raises(IntegrityError):
             await library_links.create(link)
 
+    # GIVEN a homework with an attached material
+    # WHEN the material is detached
+    # THEN the link is gone, and the material stays
     async def test_unlinks_without_touching_the_material(
         self, session, library_links, stored_homework, stored_material
     ):
@@ -478,6 +541,9 @@ class TestLibraryLinks:
 
 
 class TestCascades:
+    # GIVEN a homework with a file and a material
+    # WHEN the homework is deleted
+    # THEN both attachments are gone, and the material stays
     async def test_deleting_a_homework_removes_both_kinds(
         self, session, uploads, library_links, stored_homework, stored_material
     ):
@@ -494,6 +560,9 @@ class TestCascades:
         assert await library_links.list_by_homework(stored_homework.id) == []
         assert await session.get(MaterialModel, stored_material.id) is not None
 
+    # GIVEN a homework with an attached material
+    # WHEN the material is deleted
+    # THEN the link is gone
     async def test_deleting_a_material_unlinks_it(
         self, session, library_links, stored_homework, stored_material
     ):

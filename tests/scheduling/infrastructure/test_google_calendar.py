@@ -51,6 +51,9 @@ def provider(stub: GoogleStub) -> GoogleCalendarProvider:
 
 
 class TestCreateCalendar:
+    # GIVEN Google answering with a new calendar
+    # WHEN a calendar is created with a name and a time zone
+    # THEN both are sent, and the id of the calendar is returned
     async def test_returns_the_new_calendar_id(self):
         stub = GoogleStub(body={"id": CALENDAR_ID, "summary": "Lumen"})
 
@@ -59,6 +62,9 @@ class TestCreateCalendar:
         assert calendar_id == CALENDAR_ID
         assert stub.sent == {"summary": "Lumen", "timeZone": "Europe/Warsaw"}
 
+    # GIVEN Google answering with a calendar without an id
+    # WHEN a calendar is created
+    # THEN an external service error is raised
     async def test_reports_a_calendar_without_an_id(self):
         with pytest.raises(ExternalServiceError):
             await provider(GoogleStub(body={"summary": "Lumen"})).create_calendar(
@@ -67,6 +73,9 @@ class TestCreateCalendar:
 
 
 class TestInsertEvent:
+    # GIVEN an event of a lesson
+    # WHEN it is inserted
+    # THEN it is posted with its own id and all of its fields
     async def test_sends_the_event_under_its_own_id(self):
         stub = GoogleStub()
 
@@ -75,6 +84,9 @@ class TestInsertEvent:
         assert stub.requests[0].method == "POST"
         assert stub.sent == {"id": EVENT.id, **FIELDS}
 
+    # GIVEN an event whose id is already used in the calendar
+    # WHEN it is inserted
+    # THEN the existing event is changed to the same fields and confirmed again
     async def test_restores_an_event_whose_id_is_taken(self):
         stub = GoogleStub(409, 200)
 
@@ -85,16 +97,25 @@ class TestInsertEvent:
         assert patch.url.path.endswith(f"/events/{EVENT.id}")
         assert json.loads(patch.content) == FIELDS | {"status": "confirmed"}
 
+    # GIVEN a calendar that no longer exists
+    # WHEN an event is inserted into it
+    # THEN the calendar is reported as not found
     async def test_reports_a_missing_calendar(self):
         with pytest.raises(CalendarNotFoundError):
             await provider(GoogleStub(404)).insert_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
 
+    # GIVEN Google that is unavailable
+    # WHEN an event is inserted
+    # THEN an external service error is raised
     async def test_raises_any_other_failure(self):
         with pytest.raises(ExternalServiceError):
             await provider(GoogleStub(503)).insert_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
 
 
 class TestUpdateEvent:
+    # GIVEN an event in the calendar
+    # WHEN it is updated
+    # THEN the fields are sent without the status, so an event deleted by the tutor stays deleted
     async def test_leaves_the_status_alone(self):
         stub = GoogleStub()
 
@@ -103,6 +124,9 @@ class TestUpdateEvent:
         assert stub.requests[0].method == "PATCH"
         assert stub.sent == FIELDS
 
+    # GIVEN an event that the tutor deleted in Google
+    # WHEN it is updated
+    # THEN the answer is accepted, and nothing else is sent
     async def test_leaves_a_deleted_event_alone(self):
         stub = GoogleStub(410, body={"error": {"message": "Resource has been deleted"}})
 
@@ -110,6 +134,9 @@ class TestUpdateEvent:
 
         assert len(stub.requests) == 1
 
+    # GIVEN a missing event in a calendar that still exists
+    # WHEN it is updated
+    # THEN the calendar is checked, and no error is raised
     async def test_leaves_a_missing_event_of_a_live_calendar_alone(self):
         stub = GoogleStub(404, 200)
 
@@ -119,16 +146,25 @@ class TestUpdateEvent:
         assert lookup.method == "GET"
         assert lookup.url.path.endswith("/calendars/lumen@group.calendar.google.com")
 
+    # GIVEN a missing event in a calendar that no longer exists
+    # WHEN it is updated
+    # THEN the calendar is reported as not found
     async def test_reports_a_missing_calendar(self):
         with pytest.raises(CalendarNotFoundError):
             await provider(GoogleStub(404, 404)).update_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
 
+    # GIVEN Google failing with an unexpected error
+    # WHEN an event is updated
+    # THEN an external service error is raised
     async def test_raises_any_other_failure(self):
         with pytest.raises(ExternalServiceError):
             await provider(GoogleStub(500)).update_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
 
 
 class TestDeleteEvent:
+    # GIVEN an event in the calendar
+    # WHEN it is deleted
+    # THEN a DELETE request is sent
     async def test_deletes_the_event(self):
         stub = GoogleStub(204)
 
@@ -136,12 +172,18 @@ class TestDeleteEvent:
 
         assert stub.requests[0].method == "DELETE"
 
+    # GIVEN an event that is already gone
+    # WHEN it is deleted
+    # THEN the answer is accepted, and no error is raised
     @pytest.mark.parametrize("status", [404, 410])
     async def test_accepts_an_event_that_is_already_gone(self, status):
         await provider(
             GoogleStub(status, body={"error": {"message": "Resource has been deleted"}})
         ).delete_event(ACCESS_TOKEN, CALENDAR_ID, EVENT.id)
 
+    # GIVEN Google refusing the request
+    # WHEN an event is deleted
+    # THEN an external service error is raised
     async def test_raises_any_other_failure(self):
         with pytest.raises(ExternalServiceError):
             await provider(GoogleStub(403)).delete_event(ACCESS_TOKEN, CALENDAR_ID, EVENT.id)

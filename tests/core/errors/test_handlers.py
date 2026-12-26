@@ -82,6 +82,9 @@ def cors_client() -> httpx.AsyncClient:
 
 
 class TestStatusMapping:
+    # GIVEN a route that raises an error of each kind
+    # WHEN it is requested
+    # THEN the answer has the status of this kind, in the header and in the body
     @pytest.mark.parametrize(
         ("kind", "expected_status"),
         [
@@ -108,18 +111,27 @@ class TestStatusMapping:
 
 
 class TestMessages:
-    async def test_not_found_message_matches_the_java_format(self, client):
+    # GIVEN a route that raises a "not found" error
+    # WHEN it is requested
+    # THEN the message names the resource and its id
+    async def test_not_found_message_names_the_resource_and_its_id(self, client):
         async with client:
             response = await client.get("/raise/not-found")
 
         assert response.json()["message"] == "User not found: 42"
 
-    async def test_already_exists_message_matches_the_java_format(self, client):
+    # GIVEN a route that raises an "already exists" error
+    # WHEN it is requested
+    # THEN the message names the resource and its value
+    async def test_already_exists_message_names_the_resource_and_its_value(self, client):
         async with client:
             response = await client.get("/raise/exists")
 
         assert response.json()["message"] == "User already exists: a@b.io"
 
+    # GIVEN a route that raises a conflict with another resource
+    # WHEN it is requested
+    # THEN the body has the reason and the id of the conflicting resource
     async def test_conflict_names_the_conflicting_resource(self, client):
         async with client:
             response = await client.get("/raise/conflict")
@@ -128,6 +140,9 @@ class TestMessages:
         assert body["message"] == "Lesson overlaps a lesson"
         assert body["conflictingId"] == str(CONFLICTING_ID)
 
+    # GIVEN a route that raises a database constraint error
+    # WHEN it is requested
+    # THEN the message is general and does not contain the SQL statement
     async def test_integrity_error_does_not_leak_database_details(self, client):
         async with client:
             response = await client.get("/raise/integrity")
@@ -136,6 +151,9 @@ class TestMessages:
         assert message == "Resource already exists or violates a constraint"
         assert "INSERT" not in message
 
+    # GIVEN a route that raises an unexpected error
+    # WHEN it is requested
+    # THEN the message is general and does not contain the text of the error
     async def test_unexpected_error_does_not_leak_internals(self, client):
         async with client:
             response = await client.get("/raise/boom")
@@ -143,6 +161,9 @@ class TestMessages:
         assert response.json()["message"] == "Internal server error"
         assert "exploded" not in response.text
 
+    # GIVEN a route that raises a database error about a value out of range
+    # WHEN it is requested
+    # THEN the message is general and does not contain the SQL statement
     async def test_data_exception_does_not_leak_the_statement(self, client):
         async with client:
             response = await client.get("/raise/overflow")
@@ -151,6 +172,9 @@ class TestMessages:
         assert message == "A field value is out of the allowed range"
         assert "INSERT" not in message
 
+    # GIVEN a route that raises an error of an external service
+    # WHEN it is requested
+    # THEN the message of the service is returned as it is
     async def test_external_service_message_is_passed_through(self, client):
         async with client:
             response = await client.get("/raise/external")
@@ -159,6 +183,9 @@ class TestMessages:
 
 
 class TestCors:
+    # GIVEN an app that allows one frontend origin
+    # WHEN a route that fails is requested from this origin
+    # THEN the error answer has the CORS header for it
     @pytest.mark.parametrize("kind", ["boom", "overflow", "not-found"])
     async def test_error_responses_keep_cors_headers(self, cors_client, kind):
         async with cors_client:
@@ -168,6 +195,9 @@ class TestCors:
 
 
 class TestValidation:
+    # GIVEN a body with one field missing and one of a wrong type
+    # WHEN it is sent
+    # THEN the API answers 400 and names both fields with the reasons
     async def test_reports_field_and_reason(self, client):
         async with client:
             response = await client.post("/validate", json={"age": "old"})
@@ -177,6 +207,9 @@ class TestValidation:
         assert "name: Field required" in message
         assert "age: " in message
 
+    # GIVEN a body with two missing fields
+    # WHEN it is sent
+    # THEN both errors are joined in one message with a comma
     async def test_joins_multiple_field_errors(self, client):
         async with client:
             response = await client.post("/validate", json={})
@@ -185,12 +218,18 @@ class TestValidation:
 
 
 class TestBody:
-    async def test_shape_matches_the_java_error_response(self, client):
+    # GIVEN a route that raises an error
+    # WHEN it is requested
+    # THEN the body has exactly the status, the message and the timestamp
+    async def test_has_the_status_the_message_and_the_timestamp(self, client):
         async with client:
             response = await client.get("/raise/not-found")
 
         assert set(response.json()) == {"status", "message", "timestamp"}
 
+    # GIVEN a route that raises an error
+    # WHEN it is requested
+    # THEN the timestamp is in UTC and ends with Z
     async def test_timestamp_is_utc_with_a_trailing_z(self, client):
         async with client:
             response = await client.get("/raise/not-found")
@@ -201,6 +240,9 @@ class TestBody:
 
 
 class TestHttpException:
+    # GIVEN a path without a route
+    # WHEN it is requested
+    # THEN the API answers 404 with the usual error body
     async def test_unknown_route_uses_the_same_error_shape(self, client):
         async with client:
             response = await client.get("/nope")

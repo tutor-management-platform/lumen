@@ -55,6 +55,9 @@ def make_invitation(tutor_id):
 
 
 class TestSaveStudent:
+    # GIVEN an entry with every field filled, or one without notes and a price
+    # WHEN it is stored and read back
+    # THEN the stored entry has the same values
     @pytest.mark.parametrize("filled", [True, False], ids=["every-field", "price-empty"])
     async def test_round_trips_an_entry(self, roster, make_entry, tutor_id, filled):
         entry = make_entry()
@@ -67,6 +70,9 @@ class TestSaveStudent:
         stored = await roster.get_for_tutor(tutor_id, entry.id)
         assert stored.model_dump() == entry.model_dump()
 
+    # GIVEN a stored entry
+    # WHEN its notes are changed and updated
+    # THEN the new notes are read back, and there is still one entry
     async def test_updates_an_existing_entry_instead_of_inserting(
         self, roster, make_entry, tutor_id
     ):
@@ -81,10 +87,16 @@ class TestSaveStudent:
 
 
 class TestGetStudentForTutor:
+    # GIVEN three stored entries of the tutor
+    # WHEN each of them is read by id
+    # THEN the requested entry is returned each time
     async def test_finds_the_requested_entry(self, roster, stored_roster, tutor_id):
         for entry in stored_roster:
             assert await roster.get_for_tutor(tutor_id, entry.id) == entry
 
+    # GIVEN an entry of the tutor, first not stored and then stored
+    # WHEN another tutor reads it by id
+    # THEN both answers are the same "not found" error
     async def test_answers_the_same_for_a_missing_and_a_foreign_entry(
         self, roster, make_entry, other_tutor_id
     ):
@@ -99,14 +111,23 @@ class TestGetStudentForTutor:
 
 
 class TestExists:
+    # GIVEN a stored entry of the tutor with the student
+    # WHEN the pair of the tutor and the student is checked
+    # THEN the pair exists
     async def test_finds_a_stored_pairing(self, roster, make_entry, tutor_id, student_id):
         await roster.create(make_entry())
 
         assert await roster.exists(tutor_id=tutor_id, student_id=student_id) is True
 
+    # GIVEN a tutor and a student without an entry
+    # WHEN the pair of the tutor and the student is checked
+    # THEN the pair does not exist
     async def test_rejects_an_unknown_pairing(self, roster, tutor_id, student_id):
         assert await roster.exists(tutor_id=tutor_id, student_id=student_id) is False
 
+    # GIVEN a stored entry of the tutor with the student
+    # WHEN the same student is checked with a different tutor id
+    # THEN the pair does not exist
     async def test_does_not_leak_across_tutors(self, roster, make_entry, student_id):
         await roster.create(make_entry())
 
@@ -114,6 +135,9 @@ class TestExists:
 
 
 class TestListStudentsForTutor:
+    # GIVEN one archived and two active students of the tutor
+    # WHEN the students are listed without a status and with each of them
+    # THEN each list has only the matching entries and their total
     async def test_filters_by_status(self, roster, stored_roster, tutor_id):
         archived, *active = stored_roster
 
@@ -128,6 +152,9 @@ class TestListStudentsForTutor:
             StudentStatus.ARCHIVED: Page(items=[archived], total=1),
         }
 
+    # GIVEN three new entries and one from yesterday that is stored last
+    # WHEN the students are listed
+    # THEN the newest entries come first, and the one from yesterday is the last
     async def test_orders_by_newest_first(self, roster, make_entry, stored_roster, tutor_id):
         oldest = make_entry(created_at=utcnow() - timedelta(days=1))
         await roster.create(oldest)
@@ -136,6 +163,9 @@ class TestListStudentsForTutor:
 
         assert page == Page(items=[*reversed(stored_roster), oldest], total=4)
 
+    # GIVEN three entries of the tutor and an entry of another tutor
+    # WHEN the tutor lists the students
+    # THEN only the own entries are returned
     async def test_leaves_out_the_entries_of_another_tutor(
         self, roster, make_entry, stored_roster, stored_users, tutor_id
     ):
@@ -146,6 +176,9 @@ class TestListStudentsForTutor:
 
         assert page == Page(items=[*reversed(stored_roster)], total=3)
 
+    # GIVEN five entries created at the same moment
+    # WHEN they are read in pages of two
+    # THEN every entry comes exactly once, and each page has the total of five
     async def test_pages_through_entries_created_at_the_same_moment(
         self, roster, make_entry, stored_users, tutor_id
     ):
@@ -171,6 +204,9 @@ class TestListIdsByStudent:
     async def second_tutor_id(self, stored_users) -> UserId:
         return UserId((await stored_users("second-tutor@lumen.io", Role.TUTOR)).id)
 
+    # GIVEN a student in the rosters of two tutors
+    # WHEN the ids of the entries of the student are listed
+    # THEN the entries with both tutors are returned
     async def test_lists_the_entries_of_the_student_with_every_tutor(
         self, roster, make_entry, second_tutor_id, student_id
     ):
@@ -181,6 +217,9 @@ class TestListIdsByStudent:
 
         assert set(await roster.list_ids_by_student(student_id, None)) == {first.id, second.id}
 
+    # GIVEN a student who is active with one tutor and archived with another
+    # WHEN the ids of the entries are listed by status
+    # THEN each status returns only its own entry
     async def test_filters_by_status(self, roster, make_entry, second_tutor_id, student_id):
         active = make_entry()
         archived = make_entry(tutor_id=second_tutor_id)
@@ -191,6 +230,9 @@ class TestListIdsByStudent:
         assert await roster.list_ids_by_student(student_id, StudentStatus.ACTIVE) == [active.id]
         assert await roster.list_ids_by_student(student_id, StudentStatus.ARCHIVED) == [archived.id]
 
+    # GIVEN stored entries of several students
+    # WHEN the ids are listed for a student without entries
+    # THEN the list is empty
     async def test_ignores_another_student(self, roster, make_entry, stored_roster):
         await roster.create(make_entry())
 
@@ -198,6 +240,9 @@ class TestListIdsByStudent:
 
 
 class TestCascade:
+    # GIVEN a stored entry of the tutor with the student
+    # WHEN the user of the student is deleted in the database
+    # THEN the entry is removed too
     async def test_drops_the_row_with_the_student(
         self, roster, make_entry, session, tutor_id, student_id
     ):
@@ -212,6 +257,9 @@ class TestCascade:
 
 
 class TestSaveInvitation:
+    # GIVEN an invitation with the times of a send and of a failure
+    # WHEN it is stored and read back
+    # THEN the stored invitation has the same values
     async def test_round_trips_an_invitation(self, invitations, make_invitation):
         invitation = make_invitation(
             last_sent_at=utcnow(), send_failed_at=utcnow() - timedelta(minutes=1)
@@ -223,6 +271,9 @@ class TestSaveInvitation:
         assert found is not None
         assert found.model_dump() == invitation.model_dump()
 
+    # GIVEN a stored pending invitation
+    # WHEN it is revoked and updated
+    # THEN the status and the time of the answer are read back
     async def test_updates_an_invitation(self, invitations, make_invitation):
         invitation = make_invitation()
         await invitations.create(invitation)
@@ -235,12 +286,12 @@ class TestSaveInvitation:
         assert found.status is InvitationStatus.REVOKED
         assert found.responded_at is not None
 
+    # GIVEN a pending invitation renewed after a send had read it
+    # WHEN that send is recorded
+    # THEN the row has the new link and the time of the send and keeps the new expiry
     async def test_records_a_send_without_touching_the_rest_of_the_row(
         self, invitations, make_invitation
     ):
-        """GIVEN a pending invitation renewed after a send had read it
-        WHEN that send is recorded
-        THEN the row has the new link and the time of the send and keeps the new expiry"""
         sending = make_invitation()
         await invitations.create(sending)
         renewed = sending.model_copy(update={"expires_at": utcnow() + timedelta(days=30)})
@@ -254,13 +305,13 @@ class TestSaveInvitation:
         assert found is not None
         assert found.model_dump() == sending.model_dump() | {"expires_at": renewed.expires_at}
 
+    # GIVEN an invitation accepted, declined or revoked after a send had read it
+    # WHEN that send is recorded
+    # THEN the row stays as the answer left it
     @pytest.mark.parametrize("answer", ["accept", "decline", "revoke"])
     async def test_does_not_record_a_send_of_an_answered_invitation(
         self, invitations, make_invitation, answer
     ):
-        """GIVEN an invitation accepted, declined or revoked after a send had read it
-        WHEN that send is recorded
-        THEN the row stays as the answer left it"""
         sending = make_invitation()
         await invitations.create(sending)
         answered = sending.model_copy()
@@ -275,6 +326,9 @@ class TestSaveInvitation:
         assert found is not None
         assert found.model_dump() == answered.model_dump()
 
+    # GIVEN an invitation that was already read in this session
+    # WHEN its status is changed directly in the database and it is read again
+    # THEN the new status is returned, not the cached one
     async def test_get_by_id_reads_the_row_not_a_cached_copy(
         self, invitations, make_invitation, session
     ):
@@ -291,11 +345,17 @@ class TestSaveInvitation:
         assert fresh is not None
         assert fresh.status is InvitationStatus.REVOKED
 
+    # GIVEN an id that belongs to no invitation
+    # WHEN it is read
+    # THEN nothing is returned
     async def test_an_unknown_id_is_none(self, invitations):
         assert await invitations.get_by_id(StudentInvitationId(uuid4())) is None
 
 
 class TestGetInvitationForTutor:
+    # GIVEN two stored invitations of the tutor
+    # WHEN one of them is read by id
+    # THEN this invitation is returned
     async def test_finds_the_requested_invitation(self, invitations, make_invitation, tutor_id):
         requested = make_invitation()
         other = make_invitation(email="other@example.com")
@@ -304,6 +364,9 @@ class TestGetInvitationForTutor:
 
         assert await invitations.get_for_tutor(tutor_id, requested.id) == requested
 
+    # GIVEN an invitation of the tutor, first not stored and then stored
+    # WHEN another tutor reads it by id
+    # THEN both answers are the same "not found" error
     async def test_answers_the_same_for_a_missing_and_a_foreign_invitation(
         self, invitations, make_invitation, other_tutor_id
     ):
@@ -322,6 +385,9 @@ class TestGetInvitationForTutor:
 
 
 class TestLookups:
+    # GIVEN a stored invitation
+    # WHEN invitations are looked up by its token hash and by an unknown one
+    # THEN the first lookup finds it, and the second finds nothing
     async def test_finds_by_token_hash(self, invitations, make_invitation):
         invitation = make_invitation()
         await invitations.create(invitation)
@@ -331,6 +397,9 @@ class TestLookups:
         assert found == invitation
         assert await invitations.get_by_token_hash(hash_token("unknown")) is None
 
+    # GIVEN a declined invitation for an address
+    # WHEN the pending invitation for this address is looked up
+    # THEN nothing is found
     async def test_get_pending_ignores_answered_invitations(self, invitations, make_invitation):
         invitation = make_invitation()
         invitation.decline()
@@ -338,6 +407,9 @@ class TestLookups:
 
         assert await invitations.get_pending(invitation.tutor_id, "anna@example.com") is None
 
+    # GIVEN a pending invitation for an address
+    # WHEN the pending invitation for this address is looked up
+    # THEN it is found
     async def test_get_pending_finds_the_open_invitation(self, invitations, make_invitation):
         invitation = make_invitation()
         await invitations.create(invitation)
@@ -346,6 +418,9 @@ class TestLookups:
 
 
 class TestUniqueness:
+    # GIVEN a pending invitation of the tutor for an address
+    # WHEN a second pending one is stored for the same address
+    # THEN the database refuses it
     async def test_a_second_pending_invitation_for_the_pair_is_refused(
         self, invitations, make_invitation, session
     ):
@@ -355,6 +430,9 @@ class TestUniqueness:
             await invitations.create(make_invitation(token_hash=hash_token("second")))
             await session.flush()
 
+    # GIVEN a declined invitation of the tutor for an address
+    # WHEN a new invitation is stored for the same address
+    # THEN the database accepts it, and both are kept
     async def test_an_answered_invitation_does_not_block_a_new_one(
         self, invitations, make_invitation, session
     ):
@@ -372,6 +450,9 @@ class TestUniqueness:
 
 
 class TestListInvitationsForTutor:
+    # GIVEN a new and an old invitation of the tutor and one of another tutor
+    # WHEN the tutor lists the invitations
+    # THEN only the own ones are returned, the newer one first
     async def test_lists_only_the_tutors_invitations_newest_first(
         self, invitations, make_invitation, stored_users, tutor_id
     ):
@@ -386,6 +467,9 @@ class TestListInvitationsForTutor:
 
         assert page == Page(items=[newer, older], total=2)
 
+    # GIVEN a pending and a revoked invitation of the tutor
+    # WHEN the invitations are listed by status
+    # THEN each status returns only its own invitation
     async def test_filters_by_status(self, invitations, make_invitation, tutor_id):
         pending = make_invitation(email="pending@example.com")
         revoked = make_invitation(email="revoked@example.com")
@@ -403,6 +487,9 @@ class TestListInvitationsForTutor:
             InvitationStatus.REVOKED: Page(items=[revoked], total=1),
         }
 
+    # GIVEN five invitations created at the same moment
+    # WHEN they are read in pages of two
+    # THEN every invitation comes exactly once, and each page has the total of five
     async def test_pages_through_invitations_created_at_the_same_moment(
         self, invitations, make_invitation, tutor_id
     ):

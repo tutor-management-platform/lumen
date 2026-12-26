@@ -29,6 +29,9 @@ class TestGoogleMeetProvider:
         return GoogleMeetProvider(google)
 
     class TestCreateMeeting:
+        # GIVEN Google answering with a new Meet space
+        # WHEN a meeting is created with the token of the tutor
+        # THEN the name of the space and its link are returned
         async def test_returns_the_space_created_with_the_tutor_token(self, provider, google):
             meeting = await provider.create_meeting(GOOGLE_ACCESS_TOKEN)
 
@@ -37,6 +40,9 @@ class TestGoogleMeetProvider:
             google.create_meet_space.assert_awaited_once_with(GOOGLE_ACCESS_TOKEN)
 
     class TestFailures:
+        # GIVEN Google answering with a space without a link or a name
+        # WHEN a meeting is created
+        # THEN an error says that there is no link
         @pytest.mark.parametrize(
             "space",
             [
@@ -70,6 +76,9 @@ class TestZoomMeetingProvider:
         return ZoomMeetingProvider(zoom)
 
     class TestCreateMeeting:
+        # GIVEN Zoom answering with a new meeting
+        # WHEN a meeting is created with the token of the tutor
+        # THEN the id and the link for guests are returned
         async def test_returns_the_meeting_created_with_the_tutor_token(self, provider, zoom):
             meeting = await provider.create_meeting(ZOOM_ACCESS_TOKEN)
 
@@ -78,6 +87,9 @@ class TestZoomMeetingProvider:
             zoom.create_meeting.assert_awaited_once_with(ZOOM_ACCESS_TOKEN)
 
     class TestFailures:
+        # GIVEN Zoom answering with a meeting without a link or an id
+        # WHEN a meeting is created
+        # THEN an error says that there is no link
         @pytest.mark.parametrize(
             "meeting",
             [{"id": 85746065432}, {"id": 85746065432, "join_url": None}, {"join_url": JOIN_URL}],

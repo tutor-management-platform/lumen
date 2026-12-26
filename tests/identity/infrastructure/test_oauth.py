@@ -32,6 +32,9 @@ def refresher(provider) -> OAuthTokenRefresher:
 
 
 class TestRefresh:
+    # GIVEN Google answering with a new access token and its lifetime
+    # WHEN the token is refreshed
+    # THEN the token has the scopes and an expiry in UTC, and there is no new refresh token
     async def test_reads_the_new_token_with_an_aware_expiry_and_no_refresh_token(
         self, refresher, provider
     ):
@@ -48,6 +51,9 @@ class TestRefresh:
         lifetime = timedelta(seconds=3599)
         assert before + lifetime <= token.expires_at <= utcnow() + lifetime
 
+    # GIVEN a provider answering with a new refresh token
+    # WHEN the token is refreshed
+    # THEN the new refresh token is returned
     async def test_reads_a_rotated_refresh_token(self, refresher, provider):
         provider.refresh_access_token.return_value = {
             "access_token": "fresh-access",
@@ -61,6 +67,9 @@ class TestRefresh:
 
 
 class TestFailures:
+    # GIVEN a provider answering without a token or with a wrong lifetime
+    # WHEN the token is refreshed
+    # THEN the error names the provider
     @pytest.mark.parametrize(
         ("client_type", "service", "body"),
         [
@@ -80,6 +89,9 @@ class TestFailures:
 
         assert str(raised.value) == f"{service} token endpoint returned an unexpected body"
 
+    # GIVEN a provider that no longer accepts the refresh token
+    # WHEN the token is refreshed
+    # THEN the error about the revoked grant is passed on
     async def test_lets_a_revoked_grant_through(self, refresher, provider):
         provider.refresh_access_token.side_effect = InvalidGrantError("Invalid Token!")
 

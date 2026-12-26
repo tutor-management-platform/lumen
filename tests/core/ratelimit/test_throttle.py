@@ -25,6 +25,9 @@ def build_client(settings) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
+# GIVEN a number of requests and a time window
+# WHEN the limit is written as a string
+# THEN the library reads it as this number for this window in seconds
 @pytest.mark.parametrize(
     ("limit", "window", "expected"),
     [
@@ -36,6 +39,9 @@ def test_per_window_reads_as_a_limits_string(limit, window, expected):
     assert str(parse(per_window(limit, window))) == expected
 
 
+# GIVEN a Redis server that is down and a route that allows two requests a minute
+# WHEN it is requested three times
+# THEN the third request is refused, because the requests are counted in memory
 async def test_counts_in_memory_when_the_store_is_down(settings):
     settings = settings.model_copy(
         update={"redis_url": "redis://127.0.0.1:1/0", "redis_timeout": timedelta(milliseconds=50)}
@@ -51,6 +57,9 @@ async def test_counts_in_memory_when_the_store_is_down(settings):
     assert 0 < int(response.headers["retry-after"]) <= 60
 
 
+# GIVEN a timeout for Redis in the settings
+# WHEN the limiter is connected to Redis
+# THEN the connection uses this timeout for every call and does not retry
 def test_bounds_every_call_by_the_timeout(settings):
     bind_storage(settings.model_copy(update={"redis_timeout": timedelta(milliseconds=100)}))
 

@@ -63,6 +63,9 @@ class TestGetBalances:
             BalanceCalculator(),
         )
 
+    # GIVEN a lesson of 90 PLN with two members, one of whom has paid 200 PLN
+    # WHEN the tutor opens the balances
+    # THEN the member without payments owes 90 PLN, and the other has 110 PLN left
     async def test_balances_the_payments_against_the_charges(
         self,
         use_case,
@@ -92,6 +95,9 @@ class TestGetBalances:
         get_membership_history.assert_awaited_once_with(tutor_id)
         payment_repo.totals_by_student.assert_awaited_once_with(tutor_id)
 
+    # GIVEN a lesson of 90 PLN with two members
+    # WHEN the balances are asked for one of them
+    # THEN only this student is returned, charged 90 PLN
     async def test_narrows_to_one_roster_entry(self, use_case, tutor_id, tutor_student_id):
         rows = await use_case(tutor_id, tutor_student_id)
 
@@ -135,6 +141,9 @@ class TestGetMonthlyFigures:
             BalanceCalculator(),
         )
 
+    # GIVEN a tutor with a lesson in the current month
+    # WHEN the figures for 12 months are asked for
+    # THEN there are 12 figures, and the last one is for the current month of the tutor
     async def test_covers_the_requested_months_up_to_the_current_one(
         self, use_case, tutor, tutor_id
     ):
@@ -144,6 +153,9 @@ class TestGetMonthlyFigures:
         assert len(figures) == 12
         assert figures[-1].month == current
 
+    # GIVEN a lesson with two members at 90 PLN and 100 PLN received this month
+    # WHEN the figures for three months are asked for
+    # THEN 180 PLN is earned in total, and 100 PLN is received in the last month
     async def test_sets_the_received_against_the_earned(
         self, use_case, payment_repo, tutor, tutor_id
     ):
@@ -157,6 +169,9 @@ class TestGetMonthlyFigures:
         assert sum(figure.earned for figure in figures) == Decimal("180.00")
         assert figures[-1].received == Decimal("100.00")
 
+    # GIVEN a tutor with lessons and members
+    # WHEN the figures for six months are asked for
+    # THEN the payments are read from the first month of this window
     async def test_reads_payments_from_the_first_month_of_the_window(
         self, use_case, payment_repo, get_billable_lessons, get_membership_history, tutor_id
     ):

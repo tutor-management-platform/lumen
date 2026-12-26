@@ -81,6 +81,9 @@ def make_charge(student, amount=PLN, charged_at=START) -> Charge:
 
 
 class TestChargesFor:
+    # GIVEN a lesson in a workspace with two members
+    # WHEN the charges are calculated
+    # THEN each member is charged the full price at the start of the lesson
     def test_charges_every_member_the_full_price(
         self, calculator, make_lesson, make_period, student, other_student
     ):
@@ -97,6 +100,9 @@ class TestChargesFor:
             for member in (student, other_student)
         ]
 
+    # GIVEN a lesson with two members, one of whom is excused
+    # WHEN the charges are calculated
+    # THEN only the other member is charged
     def test_skips_an_excused_member(
         self, calculator, make_lesson, make_period, student, other_student
     ):
@@ -108,6 +114,9 @@ class TestChargesFor:
 
         assert [charge.tutor_student_id for charge in charges] == [other_student]
 
+    # GIVEN a member who joined or left around the start of the lesson
+    # WHEN the charges are calculated
+    # THEN the lesson is charged only when it starts while the student is a member
     @pytest.mark.parametrize(
         ("period", "charged"),
         [
@@ -124,6 +133,9 @@ class TestChargesFor:
     ):
         assert bool(calculator.charges([make_lesson()], [make_period(**period)])) is charged
 
+    # GIVEN a student who left the workspace and was added again
+    # WHEN the lessons before, between and after are charged
+    # THEN the lesson between the two memberships is free
     def test_charges_a_readded_member_only_inside_their_periods(
         self, calculator, make_lesson, make_period
     ):
@@ -139,11 +151,17 @@ class TestChargesFor:
 
         assert charged == [START, START + timedelta(days=7)]
 
+    # GIVEN a lesson and a member of another workspace
+    # WHEN the charges are calculated
+    # THEN nobody is charged
     def test_skips_the_members_of_another_workspace(self, calculator, make_lesson, make_period):
         elsewhere = make_period(workspace_id=WorkspaceId(uuid4()))
 
         assert calculator.charges([make_lesson()], [elsewhere]) == []
 
+    # GIVEN a lesson with a price in EUR
+    # WHEN the charges are calculated
+    # THEN the charge is in EUR
     def test_keeps_the_currency_of_the_lesson(self, calculator, make_lesson, make_period):
         [charge] = calculator.charges([make_lesson(price=EUR)], [make_period()])
 
@@ -151,6 +169,9 @@ class TestChargesFor:
 
 
 class TestBalances:
+    # GIVEN two charges of 90 PLN and one payment of 100 PLN
+    # WHEN the balance is calculated
+    # THEN it is -80 PLN and has the dates of the last charge and the last payment
     def test_subtracts_the_charges_from_the_payments(self, calculator, student):
         charges = [make_charge(student), make_charge(student)]
         paid = PaymentTotal(
@@ -172,6 +193,9 @@ class TestBalances:
         )
         assert row.balance == Decimal("-80.00")
 
+    # GIVEN a charge in PLN and a charge in EUR for the same student
+    # WHEN the balances are calculated
+    # THEN there is one balance for each currency
     def test_keeps_the_currencies_apart(self, calculator, student):
         charges = [make_charge(student), make_charge(student, amount=EUR)]
 
@@ -182,6 +206,9 @@ class TestBalances:
             ("EUR", Decimal("-20.00")),
         }
 
+    # GIVEN a payment of 50 EUR without charges
+    # WHEN the balance is calculated
+    # THEN it is 50 EUR and has no date of a last charge
     def test_reports_a_prepayment_without_charges(self, calculator, student):
         paid = PaymentTotal(
             tutor_student_id=student,
@@ -195,6 +222,9 @@ class TestBalances:
         assert row.balance == Decimal("50.00")
         assert row.last_charged_on is None
 
+    # GIVEN a charge late in the evening in UTC, already the next day in Warsaw
+    # WHEN the balance is calculated for a tutor in Warsaw
+    # THEN the last charge has the date in Warsaw
     def test_dates_the_last_charge_in_the_tutors_timezone(self, calculator, student):
         late_evening = datetime(2026, 11, 3, 23, 30, tzinfo=UTC)
 
@@ -202,6 +232,9 @@ class TestBalances:
 
         assert row.last_charged_on == date(2026, 11, 4)
 
+    # GIVEN two charges of a student, the later one first
+    # WHEN the balance is calculated
+    # THEN the last charge has the later date
     def test_keeps_the_latest_charge_date(self, calculator, student):
         charges = [
             make_charge(student, charged_at=START + timedelta(days=2)),
@@ -212,6 +245,9 @@ class TestBalances:
 
         assert row.last_charged_on == date(2026, 11, 5)
 
+    # GIVEN a student with one charge and a student with two charges
+    # WHEN the balances are calculated
+    # THEN the student with the larger debt comes first
     def test_lists_the_largest_debt_first(self, calculator, student, other_student):
         charges = [
             make_charge(student),
@@ -225,16 +261,25 @@ class TestBalances:
 
 
 class TestMonthWindow:
+    # GIVEN a date in November
+    # WHEN a window of three months is built
+    # THEN it holds September, October and November
     def test_ends_with_the_current_month(self, calculator):
         window = calculator.month_window(datetime(2026, 11, 16, 12, 0, tzinfo=UTC), 3, WARSAW)
 
         assert window == [date(2026, 9, 1), date(2026, 10, 1), date(2026, 11, 1)]
 
+    # GIVEN a date in February
+    # WHEN a window of three months is built
+    # THEN it starts in December of the previous year
     def test_crosses_the_year(self, calculator):
         window = calculator.month_window(datetime(2026, 2, 10, 12, 0, tzinfo=UTC), 3, WARSAW)
 
         assert window == [date(2025, 12, 1), date(2026, 1, 1), date(2026, 2, 1)]
 
+    # GIVEN the last evening of the year in UTC, already January in Warsaw
+    # WHEN a window of one month is built for a tutor in Warsaw
+    # THEN it holds January of the new year
     def test_takes_the_month_in_the_tutors_timezone(self, calculator):
         new_year_in_warsaw = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
 
@@ -244,6 +289,9 @@ class TestMonthWindow:
 class TestMonthly:
     MONTHS = (date(2026, 10, 1), date(2026, 11, 1))
 
+    # GIVEN two charges and one payment in November
+    # WHEN the figures for October and November are calculated
+    # THEN November has the earned and the received amount, and October is empty
     def test_sets_the_earned_and_received_side_by_side(self, calculator, student):
         received = [MonthTotal(month=date(2026, 11, 1), currency="PLN", amount=Decimal("50.00"))]
 
@@ -261,6 +309,9 @@ class TestMonthly:
             ),
         ]
 
+    # GIVEN a charge on the last evening of October in UTC, already November in Warsaw
+    # WHEN the figures are calculated for a tutor in Warsaw
+    # THEN the charge is earned in November
     def test_puts_a_charge_in_the_month_of_the_tutors_timezone(self, calculator, student):
         november_in_warsaw = datetime(2026, 10, 31, 23, 30, tzinfo=UTC)
 
@@ -270,6 +321,9 @@ class TestMonthly:
 
         assert [figure.earned for figure in figures] == [Decimal(0), Decimal("90.00")]
 
+    # GIVEN a charge in EUR and a charge in PLN in the same month
+    # WHEN the figures are calculated
+    # THEN there is one figure for each currency
     def test_keeps_the_currencies_apart(self, calculator, student):
         figures = calculator.monthly(
             [make_charge(student), make_charge(student, amount=EUR)], [], self.MONTHS[1:], WARSAW
@@ -280,6 +334,9 @@ class TestMonthly:
             ("PLN", Decimal("90.00")),
         ]
 
+    # GIVEN a charge in EUR a year before the window
+    # WHEN the figures are calculated
+    # THEN there are no figures for EUR
     def test_ignores_currencies_seen_only_outside_the_window(self, calculator, student):
         last_year = datetime(2025, 11, 3, 17, 0, tzinfo=UTC)
 

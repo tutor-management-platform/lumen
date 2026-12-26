@@ -30,6 +30,9 @@ def written(response: Response) -> dict[str, dict[str, str]]:
     return jar
 
 
+# GIVEN an access token and a refresh token
+# WHEN they are written to the response
+# THEN both are HTTP-only cookies with their own lifetime and path
 def test_writes_both_tokens_as_http_only_lax_cookies_on_their_paths(cookies, tokens):
     response = Response()
 
@@ -53,6 +56,9 @@ def test_writes_both_tokens_as_http_only_lax_cookies_on_their_paths(cookies, tok
     }
 
 
+# GIVEN the "secure" setting turned on or off
+# WHEN the tokens are written to the response
+# THEN the cookies are marked as secure only when it is on
 @pytest.mark.parametrize("secure", [True, False], ids=["https", "plain-http"])
 def test_marks_the_cookies_secure_only_when_configured(tokens, secure):
     response = Response()
@@ -62,6 +68,9 @@ def test_marks_the_cookies_secure_only_when_configured(tokens, secure):
     assert ["secure" in attributes for attributes in written(response).values()] == [secure] * 2
 
 
+# GIVEN a response
+# WHEN the cookies of the tokens are cleared
+# THEN both are emptied on the same paths where they were written
 def test_clears_both_tokens_on_the_paths_it_wrote(cookies):
     response = Response()
 

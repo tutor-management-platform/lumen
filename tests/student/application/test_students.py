@@ -32,6 +32,9 @@ class TestGetStudentDirectory:
     def use_case(self, tutor_student_repo, user_repo) -> GetStudentDirectoryUseCase:
         return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
 
+    # GIVEN a roster with one student
+    # WHEN the tutor lists the students
+    # THEN the entry comes together with the user of the student
     async def test_pairs_each_entry_with_its_student(
         self, use_case, tutor_student_repo, tutor_student, tutor_id, page
     ):
@@ -43,6 +46,9 @@ class TestGetStudentDirectory:
         assert result.items[0].entry == tutor_student
         assert result.items[0].student.full_name == "John Doe"
 
+    # GIVEN a tutor with 42 archived students
+    # WHEN the tutor asks for a page of them
+    # THEN the repository gets exactly this status and page, and its total is returned
     async def test_passes_the_status_and_window_down_and_reports_the_repository_total(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -56,6 +62,9 @@ class TestGetStudentDirectory:
         )
         assert result.total == 42
 
+    # GIVEN a page without entries
+    # WHEN the tutor lists the students
+    # THEN the total is returned, and no users are looked up
     async def test_skips_the_identity_lookup_when_empty(
         self, use_case, tutor_student_repo, user_repo, tutor_id, page
     ):
@@ -66,6 +75,9 @@ class TestGetStudentDirectory:
         assert result == Page(items=[], total=3)
         user_repo.get_by_ids.assert_not_awaited()
 
+    # GIVEN an entry whose user no longer exists
+    # WHEN the tutor lists the students
+    # THEN the entry is left out, and the total stays as the repository counted it
     async def test_drops_an_entry_whose_user_is_gone(
         self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id, page
     ):
@@ -76,6 +88,9 @@ class TestGetStudentDirectory:
 
         assert result == Page(items=[], total=1)
 
+    # GIVEN a page with two students
+    # WHEN the tutor lists the students
+    # THEN both users are looked up in one call
     async def test_looks_the_students_up_in_one_call(
         self,
         use_case,
@@ -104,6 +119,9 @@ class TestGetStudentDetail:
         tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
+    # GIVEN a student in the roster of the tutor
+    # WHEN the tutor opens the entry
+    # THEN the entry is returned with the user of the student
     async def test_returns_the_entry_with_its_student(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -112,6 +130,9 @@ class TestGetStudentDetail:
         assert (result.entry, result.student.full_name) == (tutor_student, "John Doe")
         tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
 
+    # GIVEN an entry that the tutor does not have
+    # WHEN the tutor opens it
+    # THEN the entry is reported as not found, and no user is looked up
     async def test_rejects_an_entry_the_tutor_does_not_have(
         self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id
     ):
@@ -124,6 +145,9 @@ class TestGetStudentDetail:
 
         user_repo.get_by_id.assert_not_awaited()
 
+    # GIVEN an entry whose user no longer exists
+    # WHEN the tutor opens it
+    # THEN the user is reported as not found
     async def test_rejects_an_entry_whose_user_is_gone(
         self, use_case, user_repo, tutor_student, tutor_id
     ):
@@ -143,6 +167,9 @@ class TestUpdateStudent:
         tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
+    # GIVEN a student in the roster of the tutor
+    # WHEN the tutor sends notes and a price for this student
+    # THEN both are written and stored
     async def test_writes_the_notes_and_price(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -157,6 +184,9 @@ class TestUpdateStudent:
         tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
+    # GIVEN a student with notes and a price of their own
+    # WHEN the tutor sends some of the fields, with a value or as null
+    # THEN these fields are written or cleared, and the others keep their value
     @pytest.mark.parametrize(
         ("changes", "expected"),
         [
@@ -171,15 +201,15 @@ class TestUpdateStudent:
     async def test_changes_only_the_fields_sent(
         self, use_case, tutor_student, tutor_id, changes, expected
     ):
-        """GIVEN a student with notes and a price of their own
-        WHEN the tutor sends some of the fields, with a value or as null
-        THEN these fields are written or cleared, and the others keep their value"""
         tutor_student.update(notes="Prefers evenings", custom_lesson_price=PRICE)
 
         await use_case(tutor_id, tutor_student.id, UpdateStudentCommand(**changes))
 
         assert (tutor_student.notes, tutor_student.custom_lesson_price) == expected
 
+    # GIVEN an entry that the tutor does not have
+    # WHEN the tutor updates it
+    # THEN the entry is reported as not found, and nothing is stored
     async def test_writes_nothing_when_the_tutor_has_no_such_entry(
         self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
@@ -204,6 +234,9 @@ class TestArchiveStudent:
         tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
+    # GIVEN an active student of the tutor
+    # WHEN the tutor archives the student
+    # THEN the entry is archived and stored
     async def test_archives_an_active_entry(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -213,6 +246,9 @@ class TestArchiveStudent:
         tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
+    # GIVEN a student who is already archived
+    # WHEN the tutor archives the student
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_an_already_archived_entry(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -223,6 +259,9 @@ class TestArchiveStudent:
 
         tutor_student_repo.update.assert_not_awaited()
 
+    # GIVEN an entry that the tutor does not have
+    # WHEN the tutor archives it
+    # THEN the entry is reported as not found, and nothing is stored
     async def test_writes_nothing_when_the_tutor_has_no_such_entry(
         self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
@@ -248,6 +287,9 @@ class TestActivateStudent:
         tutor_student_repo.get_for_tutor.return_value = tutor_student
         return tutor_student_repo
 
+    # GIVEN an archived student of the tutor
+    # WHEN the tutor activates the student
+    # THEN the entry is active and stored
     async def test_activates_an_archived_entry(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -257,6 +299,9 @@ class TestActivateStudent:
         tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, tutor_student.id)
         tutor_student_repo.update.assert_awaited_once_with(tutor_student)
 
+    # GIVEN a student who is already active
+    # WHEN the tutor activates the student
+    # THEN the request is refused, and nothing is stored
     async def test_rejects_an_already_active_entry(
         self, use_case, tutor_student_repo, tutor_student, tutor_id
     ):
@@ -267,6 +312,9 @@ class TestActivateStudent:
 
         tutor_student_repo.update.assert_not_awaited()
 
+    # GIVEN an entry that the tutor does not have
+    # WHEN the tutor activates it
+    # THEN the entry is reported as not found, and nothing is stored
     async def test_writes_nothing_when_the_tutor_has_no_such_entry(
         self, use_case, tutor_student_repo, uow, tutor_student, tutor_id
     ):
@@ -281,6 +329,9 @@ class TestActivateStudent:
         uow.commit.assert_not_awaited()
 
 
+# GIVEN a student with one active roster entry
+# WHEN the ids of the roster entries of the student are requested
+# THEN only the active entries are asked for, and their ids are returned
 async def test_returns_only_the_active_roster_entries(tutor_student_repo):
     student_id = UserId(uuid4())
     entry_id = TutorStudentId(uuid4())

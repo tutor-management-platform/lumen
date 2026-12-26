@@ -17,6 +17,9 @@ def client(settings) -> httpx.AsyncClient:
 
 
 class TestHealth:
+    # GIVEN a running application
+    # WHEN the health route is requested
+    # THEN the API answers that it is up
     async def test_health_returns_up(self, client):
         async with client:
             response = await client.get("/health")
@@ -26,6 +29,9 @@ class TestHealth:
 
 
 class TestCors:
+    # GIVEN a frontend origin from the settings
+    # WHEN a request comes from it
+    # THEN the answer allows this origin to send cookies
     async def test_allows_configured_origin_with_credentials(self, client):
         async with client:
             response = await client.get("/health", headers={"Origin": "http://localhost:5173"})
@@ -33,6 +39,9 @@ class TestCors:
         assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
         assert response.headers["access-control-allow-credentials"] == "true"
 
+    # GIVEN an origin that is not in the settings
+    # WHEN a request comes from it
+    # THEN the answer has no CORS header
     async def test_does_not_allow_unknown_origin(self, client):
         async with client:
             response = await client.get("/health", headers={"Origin": "http://evil.io"})
@@ -40,6 +49,9 @@ class TestCors:
         assert "access-control-allow-origin" not in response.headers
 
 
+# GIVEN the OpenAPI schema of the application
+# WHEN the ids of the operations are read
+# THEN they are unique and are the names of the routes in camel case
 async def test_operation_ids_are_unique_camel_case_route_names(client):
     async with client:
         schema = (await client.get("/openapi.json")).json()
@@ -64,6 +76,9 @@ def client_with_ip_probe(settings) -> httpx.AsyncClient:
 
 
 class TestProxyHeaders:
+    # GIVEN a proxy whose address is trusted
+    # WHEN a request comes through it with the address of the client in a header
+    # THEN the address from the header is used
     async def test_takes_the_client_from_a_trusted_proxy(self, settings):
         settings = settings.model_copy(update={"forwarded_allow_ips": ["10.0.0.0/24"]})
 
@@ -72,6 +87,9 @@ class TestProxyHeaders:
 
         assert response.json() == "203.0.113.7"
 
+    # GIVEN a trusted proxy and a header with a forged, a real and a proxy address
+    # WHEN the request comes through this proxy
+    # THEN the last address that is not a trusted proxy is used
     async def test_skips_addresses_the_trusted_proxies_appended(self, settings):
         settings = settings.model_copy(update={"forwarded_allow_ips": ["10.0.0.0/24"]})
 
@@ -82,6 +100,9 @@ class TestProxyHeaders:
 
         assert response.json() == "203.0.113.7"
 
+    # GIVEN a sender whose address is not trusted
+    # WHEN a request comes from it with the address of a client in a header
+    # THEN the header is ignored, and the address of the sender is used
     async def test_ignores_the_header_from_an_untrusted_peer(self, settings):
         async with client_with_ip_probe(settings) as client:
             response = await client.get("/ip", headers={"X-Forwarded-For": "203.0.113.7"})
@@ -90,12 +111,18 @@ class TestProxyHeaders:
 
 
 class TestEmailSender:
+    # GIVEN the "log" email backend in the settings
+    # WHEN the application starts
+    # THEN emails are written to the log
     async def test_the_log_backend_keeps_mail_local(self, settings):
         app = create_app(settings)
 
         async with app.router.lifespan_context(app):
             assert isinstance(app.state.email, LogEmailSender)
 
+    # GIVEN the "ses" email backend in the settings
+    # WHEN the application starts
+    # THEN emails are sent through SES
     async def test_the_ses_backend_sends_through_ses(self, settings):
         app = create_app(settings.model_copy(update={"email_backend": "ses"}))
 
@@ -116,6 +143,9 @@ class TestOutboxRelay:
         monkeypatch.setattr(main, "relaying", relaying)
         return started
 
+    # GIVEN the outbox relay turned on in the settings
+    # WHEN the application starts
+    # THEN the relay runs with a handler for every type of message
     async def test_runs_while_the_app_is_up(self, settings, started):
         app = create_app(settings.model_copy(update={"outbox_relay_enabled": True}))
 
@@ -130,6 +160,9 @@ class TestOutboxRelay:
                 }
             ]
 
+    # GIVEN the outbox relay turned off in the settings
+    # WHEN the application starts
+    # THEN the relay does not run
     async def test_stays_off_when_disabled(self, settings, started):
         app = create_app(settings.model_copy(update={"outbox_relay_enabled": False}))
 

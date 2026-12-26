@@ -96,6 +96,9 @@ class TestIntegrationCatalog:
         )
 
     class TestScopes:
+        # GIVEN a provider that offers no permissions
+        # WHEN the scopes of a permission are requested
+        # THEN the permission is refused
         def test_refuses_a_permission_the_provider_does_not_offer(self):
             bare = Integration(
                 provider=OAuthProvider.GOOGLE, sign_in_scopes=("openid",), permissions={}
@@ -104,20 +107,32 @@ class TestIntegrationCatalog:
             with pytest.raises(InvalidInputError):
                 bare.scopes_of(IntegrationPermission.MEET)
 
+        # GIVEN a provider with sign-in scopes and a Meet permission
+        # WHEN the scope of a consent for Meet is built
+        # THEN it has the sign-in scopes and the Meet scope
         def test_asks_for_the_sign_in_scopes_with_every_consent(self, google):
             assert google.consent_scope([IntegrationPermission.MEET]) == (
                 f"openid email profile {MEET_SCOPE}"
             )
 
+        # GIVEN a provider with sign-in scopes
+        # WHEN the scope of a consent without permissions is built
+        # THEN it has only the sign-in scopes
         def test_asks_for_the_sign_in_scopes_alone_without_permissions(self, google):
             assert google.consent_scope([]) == "openid email profile"
 
+        # GIVEN the same permission requested twice
+        # WHEN the scope of a consent is built
+        # THEN the Meet scope is in it once
         def test_asks_for_each_scope_once(self, google):
             twice = [IntegrationPermission.MEET, IntegrationPermission.MEET]
 
             assert google.consent_scope(twice).split().count(MEET_SCOPE) == 1
 
     class TestEnabled:
+        # GIVEN a connection with the Meet scope, one without it, or no connection
+        # WHEN the enabled permissions are listed
+        # THEN Meet is enabled only when its scope is granted
         @pytest.mark.parametrize(
             ("state", "enabled"),
             [
@@ -138,17 +153,23 @@ class TestIntegrationCatalog:
             )
 
     class TestCatalog:
+        # GIVEN a catalog with Google
+        # WHEN Google is looked up
+        # THEN its integration is returned
         def test_finds_an_integration_by_provider(self, google):
             assert IntegrationCatalog([google]).get(OAuthProvider.GOOGLE) is google
 
+        # GIVEN an empty catalog
+        # WHEN Google is looked up
+        # THEN the provider is reported as not found
         def test_refuses_a_provider_it_does_not_know(self):
             with pytest.raises(ResourceNotFoundError):
                 IntegrationCatalog([]).get(OAuthProvider.GOOGLE)
 
+        # GIVEN the application settings
+        # WHEN the catalog is built from them
+        # THEN it holds Google and then Zoom, each with its scopes from the settings
         def test_builds_google_then_zoom_from_the_settings(self, settings):
-            """GIVEN the application settings
-            WHEN the catalog is built from them
-            THEN it holds Google and then Zoom, each with its scopes from the settings"""
             catalog = IntegrationCatalog.build(settings)
 
             assert list(catalog) == [
@@ -189,6 +210,9 @@ class TestListIntegrations:
     def use_case(self, oauth_connection_repo, catalog) -> ListIntegrationsUseCase:
         return ListIntegrationsUseCase(oauth_connection_repo, catalog)
 
+    # GIVEN a user without connections
+    # WHEN the integrations are listed
+    # THEN Google is listed as not connected, with the Meet permission turned off
     async def test_lists_every_provider_of_the_catalog_even_unconnected(self, use_case, user):
         assert await use_case(user.id) == [
             google(
@@ -200,11 +224,17 @@ class TestListIntegrations:
             )
         ]
 
+    # GIVEN a user with Google and Meet connected
+    # WHEN the integrations are listed
+    # THEN Google is connected, and Meet is turned on
     async def test_reports_a_connection_with_meet(self, use_case, connected, user):
         connected()
 
         assert await use_case(user.id) == [google()]
 
+    # GIVEN a user who only signs in with Google
+    # WHEN the integrations are listed
+    # THEN Google is connected, and Meet is turned off
     async def test_reports_a_google_sign_in_without_meet(self, use_case, connected, user):
         connected(scope="openid email profile")
 
@@ -215,6 +245,9 @@ class TestListIntegrations:
             PermissionStatus(permission=IntegrationPermission.MEET, enabled=False)
         ]
 
+    # GIVEN a connection whose tokens were forgotten
+    # WHEN the integrations are listed
+    # THEN the account is still connected, and Meet is turned off
     async def test_keeps_the_account_linked_after_the_tokens_were_forgotten(
         self, use_case, connected, user
     ):
@@ -258,6 +291,9 @@ class TestLinkProviderAccount:
         return connection
 
     class TestFirstConnection:
+        # GIVEN a user without a connection, and Google granting more scopes than requested
+        # WHEN the account is linked
+        # THEN the connection is stored with only the requested scopes
         async def test_links_the_account_with_only_the_requested_scopes_google_granted(
             self, use_case, oauth_connection_repo, uow, user, info
         ):
@@ -278,6 +314,9 @@ class TestLinkProviderAccount:
             uow.commit.assert_awaited_once()
 
     class TestReconnection:
+        # GIVEN a connection of the user with the calendar scope
+        # WHEN the user gives access to Meet with the same account
+        # THEN the connection has the new token and both scopes, and no second one is created
         async def test_merges_the_new_grant_into_the_stored_scopes(
             self, use_case, own_connection, oauth_connection_repo, uow, user, info
         ):
@@ -296,6 +335,9 @@ class TestLinkProviderAccount:
             uow.commit.assert_awaited_once()
 
     class TestPermissionsChanged:
+        # GIVEN a user who links Google for the first time or again
+        # WHEN the account is linked
+        # THEN a message about the changed permissions is in the outbox
         @pytest.mark.parametrize("linked_before", [False, True], ids=["first", "reconnection"])
         async def test_announces_the_changed_permissions(
             self, use_case, oauth_connection_repo, outbox, user, info, request, linked_before
@@ -310,6 +352,9 @@ class TestLinkProviderAccount:
             )
 
     class TestConflicts:
+        # GIVEN a Google account linked to one user
+        # WHEN another user links it
+        # THEN the request is refused, and nothing is stored or queued
         async def test_refuses_a_google_account_of_another_user(
             self, use_case, own_connection, oauth_connection_repo, outbox, uow, info
         ):
@@ -320,6 +365,9 @@ class TestLinkProviderAccount:
             outbox.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
+        # GIVEN a user with one Google account linked
+        # WHEN the user links another Google account
+        # THEN the request is refused, and nothing is stored
         async def test_refuses_a_second_google_account(
             self, use_case, oauth_connection_repo, uow, user, info
         ):
@@ -348,6 +396,9 @@ class TestDisableIntegrationPermission:
         )
 
     class TestLastPermission:
+        # GIVEN a connection whose only permission is Meet
+        # WHEN the user turns Meet off
+        # THEN the token is revoked and forgotten, and the account stays linked
         async def test_revokes_and_forgets_the_grant_but_keeps_the_account_link(
             self, use_case, connected, revoker, oauth_connection_repo, uow, user
         ):
@@ -367,6 +418,9 @@ class TestDisableIntegrationPermission:
             oauth_connection_repo.update.assert_awaited_once_with(connection)
             uow.commit.assert_awaited_once()
 
+        # GIVEN a connection without a refresh token
+        # WHEN the user turns Meet off
+        # THEN the access token is revoked instead
         async def test_revokes_with_the_access_token_when_no_refresh_token_is_stored(
             self, use_case, connected, revoker, user
         ):
@@ -376,6 +430,9 @@ class TestDisableIntegrationPermission:
 
             revoker.revoke_token.assert_awaited_once_with("ya29.access")
 
+        # GIVEN Google that is unavailable or no longer accepts the token
+        # WHEN the user turns Meet off
+        # THEN the tokens are forgotten all the same
         @pytest.mark.parametrize(
             "failure",
             [ExternalServiceError("Google is unreachable"), InvalidGrantError("Token expired")],
@@ -392,6 +449,9 @@ class TestDisableIntegrationPermission:
             assert connection.refresh_token is None
             uow.commit.assert_awaited_once()
 
+        # GIVEN Google failing to revoke the token
+        # WHEN the user turns Meet off
+        # THEN the failure is in the log, and the tokens are not
         async def test_logs_a_failed_revoke_without_the_token(
             self, use_case, connected, revoker, user, caplog
         ):
@@ -417,6 +477,9 @@ class TestDisableIntegrationPermission:
                 ]
             )
 
+        # GIVEN a connection with the Meet and the calendar permissions
+        # WHEN the user turns Meet off
+        # THEN only the Meet scope is dropped, and the token is not revoked
         async def test_forgets_only_the_scopes_of_that_permission(
             self, use_case, connected, revoker, user
         ):
@@ -429,6 +492,9 @@ class TestDisableIntegrationPermission:
             revoker.revoke_token.assert_not_awaited()
 
     class TestPermissionsChanged:
+        # GIVEN a connection with the Meet permission
+        # WHEN the user turns Meet off
+        # THEN a message about the changed permissions is in the outbox
         async def test_announces_the_disabled_permission(self, use_case, connected, outbox, user):
             connected()
 
@@ -439,6 +505,9 @@ class TestDisableIntegrationPermission:
             )
 
     class TestNothingToDisable:
+        # GIVEN a user without a connection
+        # WHEN the user turns Meet off
+        # THEN nothing is revoked, stored or queued
         async def test_does_nothing_without_a_connection(
             self, use_case, oauth_connection_repo, revoker, outbox, uow, user
         ):
@@ -449,6 +518,9 @@ class TestDisableIntegrationPermission:
             outbox.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
+        # GIVEN a connection without the Meet permission
+        # WHEN the user turns Meet off
+        # THEN the token stays, and nothing is revoked, stored or queued
         async def test_does_nothing_when_the_permission_is_already_off(
             self, use_case, connected, oauth_connection_repo, revoker, outbox, uow, user
         ):
@@ -510,14 +582,23 @@ class TestGetProviderAccessToken:
         )
 
     class TestWithoutMeetAccess:
+        # GIVEN a user without a connection
+        # WHEN the access token is requested
+        # THEN there is no token
         async def test_answers_none_without_a_google_connection(self, use_case, user):
             assert await use_case(user.id) is None
 
+        # GIVEN a connection without the Meet scope
+        # WHEN the access token is requested
+        # THEN there is no token
         async def test_answers_none_without_the_meet_scope(self, use_case, connected, user):
             connected(scope="openid email profile")
 
             assert await use_case(user.id) is None
 
+        # GIVEN a connection that has only some of the required scopes
+        # WHEN the access token is requested
+        # THEN there is no token
         async def test_answers_none_without_every_required_scope(
             self, oauth_connection_repo, token_refresher, connected, user
         ):
@@ -531,6 +612,9 @@ class TestGetProviderAccessToken:
 
             assert await use_case(user.id) is None
 
+        # GIVEN an expired access token and no refresh token
+        # WHEN the access token is requested
+        # THEN there is no token, and Google is not called
         async def test_answers_none_when_an_expired_token_cannot_be_refreshed(
             self, use_case, connected, token_refresher, user
         ):
@@ -540,6 +624,9 @@ class TestGetProviderAccessToken:
             token_refresher.refresh.assert_not_awaited()
 
     class TestLiveToken:
+        # GIVEN a connection with a valid access token
+        # WHEN the access token is requested
+        # THEN the stored token is returned without a lock, a refresh or an update
         async def test_returns_the_stored_token_without_locking_or_calling_google(
             self, use_case, connected, token_refresher, oauth_connection_repo, user
         ):
@@ -553,6 +640,9 @@ class TestGetProviderAccessToken:
             oauth_connection_repo.update.assert_not_awaited()
 
     class TestRefresh:
+        # GIVEN a token that has expired, is about to expire or has no known expiry
+        # WHEN the access token is requested
+        # THEN the token is refreshed, and the new one is returned
         @pytest.mark.parametrize(
             "expires_in",
             [timedelta(minutes=-5), timedelta(seconds=30), None],
@@ -566,6 +656,9 @@ class TestGetProviderAccessToken:
             assert await use_case(user.id) == "fresh-access"
             token_refresher.refresh.assert_awaited_once_with("stored-refresh")
 
+        # GIVEN an expired token, and Google answering with a new refresh token and fewer scopes
+        # WHEN the access token is requested
+        # THEN the new tokens, the expiry and the scopes are stored
         async def test_saves_the_refreshed_token(
             self, use_case, connected, token_refresher, oauth_connection_repo, user, refreshed
         ):
@@ -584,6 +677,9 @@ class TestGetProviderAccessToken:
                 connection.scope,
             ) == ("fresh-access", "rotated-refresh", refreshed.expires_at, f"openid {MEET_SCOPE}")
 
+        # GIVEN an expired token and Google failing to refresh it
+        # WHEN the access token is requested
+        # THEN the error is passed on, and nothing is stored
         async def test_lets_a_google_failure_through_without_saving(
             self, use_case, connected, token_refresher, oauth_connection_repo, user
         ):
@@ -596,6 +692,9 @@ class TestGetProviderAccessToken:
             oauth_connection_repo.update.assert_not_awaited()
 
     class TestConcurrentRefresh:
+        # GIVEN a connection with an expired token
+        # WHEN the access token is requested
+        # THEN the connection is read again with a lock before the refresh
         async def test_locks_the_connection_before_refreshing(
             self, use_case, connected, oauth_connection_repo, user
         ):
@@ -607,6 +706,9 @@ class TestGetProviderAccessToken:
                 user.id, OAuthProvider.GOOGLE, for_update=True
             )
 
+        # GIVEN an expired token that another request refreshes before the lock is taken
+        # WHEN the access token is requested
+        # THEN the token of the other request is returned without a second refresh
         async def test_takes_the_token_another_request_refreshed_meanwhile(
             self, use_case, oauth_connection_repo, make_connection, token_refresher, user
         ):
@@ -618,6 +720,9 @@ class TestGetProviderAccessToken:
             assert await use_case(user.id) == "refreshed-meanwhile"
             token_refresher.refresh.assert_not_awaited()
 
+        # GIVEN a connection that disappears before the lock is taken
+        # WHEN the access token is requested
+        # THEN there is no token, and nothing is refreshed
         async def test_answers_none_when_the_grant_vanished_meanwhile(
             self, use_case, oauth_connection_repo, make_connection, token_refresher, user
         ):
@@ -630,6 +735,9 @@ class TestGetProviderAccessToken:
             token_refresher.refresh.assert_not_awaited()
 
     class TestOtherProvider:
+        # GIVEN a user with a Zoom connection
+        # WHEN the access token of Zoom is requested
+        # THEN the connection of Zoom is read, and its token is returned
         async def test_reads_the_connection_of_its_own_provider(
             self, oauth_connection_repo, token_refresher, make_connection, user
         ):
@@ -649,6 +757,9 @@ class TestGetProviderAccessToken:
             )
 
     class TestRevokedGrant:
+        # GIVEN an expired token whose access was taken back in Google
+        # WHEN the access token is requested
+        # THEN there is no token, the tokens are forgotten, and the account stays linked
         async def test_forgets_a_revoked_grant_but_keeps_the_account_link(
             self, use_case, connected, token_refresher, oauth_connection_repo, user
         ):

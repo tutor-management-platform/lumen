@@ -94,6 +94,9 @@ def existing_connection(user) -> OAuthConnection:
 
 
 class TestFirstEverLogin:
+    # GIVEN a Google account whose address is not registered
+    # WHEN its owner signs in as a tutor
+    # THEN a user without a password and a tutor profile are created, and tokens are signed for them
     async def test_creates_a_passwordless_tutor_with_a_profile_and_signs_the_pair_for_them(
         self, use_case, info, user_repo, tutor_profile_repo, token_service
     ):
@@ -110,6 +113,9 @@ class TestFirstEverLogin:
         assert tokens == TokenPair(access_token="access-token", refresh_token="refresh-token")
         token_service.create_refresh_token.assert_called_once_with(created.id, 0)
 
+    # GIVEN a Google account whose address is not registered
+    # WHEN its owner signs in as a student
+    # THEN a student without a tutor profile is created, and the token carries this role
     async def test_creates_a_student_without_a_tutor_profile_and_signs_for_that_role(
         self, use_case, info, user_repo, tutor_profile_repo, token_service
     ):
@@ -122,6 +128,9 @@ class TestFirstEverLogin:
             created.id, "tutor@lumen.io", Role.STUDENT
         )
 
+    # GIVEN a new user with a photo at Google
+    # WHEN the user signs in for the first time
+    # THEN the photo is copied to the storage and is the avatar of the user
     async def test_copies_the_provider_photo_into_storage(
         self, use_case, info, user_repo, file_storage, google
     ):
@@ -133,6 +142,9 @@ class TestFirstEverLogin:
         assert created.avatar_key.endswith(".png")
         assert file_storage.stored[created.avatar_key].content_type == "image/png"
 
+    # GIVEN a new user with a photo at Google
+    # WHEN the user signs in for the first time
+    # THEN the photo is downloaded only after the account is saved
     async def test_imports_the_photo_only_after_the_account_is_saved(
         self, use_case, info, uow, google
     ):
@@ -146,6 +158,9 @@ class TestFirstEverLogin:
 
         assert uow.commit.await_count == 2
 
+    # GIVEN a photo that cannot be downloaded, is not an image or cannot be stored
+    # WHEN the user signs in for the first time
+    # THEN the account is created without an avatar
     @pytest.mark.parametrize("failure", ["unreachable", "not-an-image", "storage-down"], ids=str)
     async def test_creates_the_account_without_a_photo_when_the_import_fails(
         self, use_case, info, user_repo, google, file_storage, monkeypatch, failure
@@ -164,6 +179,9 @@ class TestFirstEverLogin:
         assert user_repo.create.await_args.args[0].avatar_key is None
         assert file_storage.stored == {}
 
+    # GIVEN a Google account without a photo
+    # WHEN the user signs in for the first time
+    # THEN nothing is downloaded, and the user has no avatar
     async def test_skips_the_fetch_when_the_provider_has_no_photo(
         self, use_case, info, user_repo, google
     ):
@@ -172,6 +190,9 @@ class TestFirstEverLogin:
         google.download_photo.assert_not_awaited()
         assert user_repo.create.await_args.args[0].avatar_key is None
 
+    # GIVEN a Google account without a name
+    # WHEN the user signs in for the first time
+    # THEN the email address is the name of the user
     async def test_falls_back_to_the_email_when_google_sends_no_name(
         self, use_case, info, user_repo
     ):
@@ -179,6 +200,9 @@ class TestFirstEverLogin:
 
         assert user_repo.create.await_args.args[0].full_name == "tutor@lumen.io"
 
+    # GIVEN a Google account whose address is not registered
+    # WHEN the user signs in for the first time
+    # THEN the connection is stored with the account, its tokens and its scopes
     async def test_records_the_connection(self, use_case, info, oauth_connection_repo, user_repo):
         await use_case(info, Role.TUTOR)
 
@@ -203,6 +227,9 @@ class TestFirstEverLogin:
             "scope": "openid email profile",
         }
 
+    # GIVEN a Google account whose address is not registered
+    # WHEN its owner signs in without choosing a role
+    # THEN the role is requested, and nothing is created
     async def test_asks_for_a_role_without_one_and_creates_nothing(
         self, use_case, info, user_repo, tutor_profile_repo, oauth_connection_repo, uow
     ):
@@ -216,6 +243,9 @@ class TestFirstEverLogin:
 
 
 class TestLinkingAnExistingAccount:
+    # GIVEN an account registered with a password under the address of the Google account
+    # WHEN its owner signs in with Google for the first time
+    # THEN Google is linked to that account and its name, photo and role stay
     async def test_links_google_to_the_existing_account_and_keeps_its_profile(
         self,
         use_case,
@@ -227,9 +257,6 @@ class TestLinkingAnExistingAccount:
         google,
         user,
     ):
-        """GIVEN an account registered with a password under the address of the Google account
-        WHEN its owner signs in with Google for the first time
-        THEN Google is linked to that account and its name, photo and role stay"""
         user_repo.get_by_email.return_value = user
 
         await use_case(info)
@@ -244,12 +271,12 @@ class TestLinkingAnExistingAccount:
             user.id, "tutor@lumen.io", Role.TUTOR
         )
 
+    # GIVEN an account registered with a password by somebody who never proved the address
+    # WHEN the owner of the address signs in with Google
+    # THEN one commit saves the link, the missing password and the next token version
     async def test_revokes_the_password_and_the_earlier_tokens_in_the_commit_that_links_google(
         self, use_case, info, uow, user_repo, oauth_connection_repo, user
     ):
-        """GIVEN an account registered with a password by somebody who never proved the address
-        WHEN the owner of the address signs in with Google
-        THEN one commit saves the link, the missing password and the next token version"""
         user_repo.get_by_email.return_value = user
         saved = []
         user_repo.update.side_effect = lambda user: saved.append(
@@ -266,12 +293,12 @@ class TestLinkingAnExistingAccount:
 
         uow.commit.assert_awaited_once()
 
+    # GIVEN an account whose tokens carry version 4
+    # WHEN the owner of the address signs in with Google for the first time
+    # THEN the refresh token of this sign-in carries version 5
     async def test_signs_the_new_pair_with_the_version_that_outlives_the_revocation(
         self, use_case, info, user_repo, token_service, make_user
     ):
-        """GIVEN an account whose tokens carry version 4
-        WHEN the owner of the address signs in with Google for the first time
-        THEN the refresh token of this sign-in carries version 5"""
         user = make_user(token_version=4)
         user_repo.get_by_email.return_value = user
 
@@ -279,12 +306,12 @@ class TestLinkingAnExistingAccount:
 
         token_service.create_refresh_token.assert_called_once_with(user.id, 5)
 
+    # GIVEN an account with the Google account and the Meet grant of a stranger
+    # WHEN the owner signs in with another Google account and Google sends no refresh token
+    # THEN the same row holds only what Google sent for the owner
     async def test_replaces_the_google_account_connected_before_and_keeps_none_of_its_grant(
         self, use_case, info, user_repo, oauth_connection_repo, existing_connection, user
     ):
-        """GIVEN an account with the Google account and the Meet grant of a stranger
-        WHEN the owner signs in with another Google account and Google sends no refresh token
-        THEN the same row holds only what Google sent for the owner"""
         existing_connection.provider_user_id = "stranger-sub"
         existing_connection.provider_account_email = "stranger@gmail.com"
         existing_connection.scope = f"openid email profile {MEET_SCOPE}"
@@ -310,6 +337,9 @@ class TestLinkingAnExistingAccount:
             "scope": "openid email profile",
         }
 
+    # GIVEN an account with another Google account connected
+    # WHEN the owner signs in with their own and it takes the place of the earlier one
+    # THEN the commit also saves the event that the Google permissions changed
     async def test_announces_the_replaced_google_account_before_the_commit(
         self,
         use_case,
@@ -321,9 +351,6 @@ class TestLinkingAnExistingAccount:
         existing_connection,
         user,
     ):
-        """GIVEN an account with another Google account connected
-        WHEN the owner signs in with their own and it takes the place of the earlier one
-        THEN the commit also saves the event that the Google permissions changed"""
         user_repo.get_by_email.return_value = user
         oauth_connection_repo.get_by_user_id.return_value = existing_connection
         uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
@@ -334,6 +361,9 @@ class TestLinkingAnExistingAccount:
 
         uow.commit.assert_awaited_once()
 
+    # GIVEN a sign-in that replaces no other Google account
+    # WHEN it links Google for the first time, creates the account or finds the connection
+    # THEN no event about changed permissions goes out
     @pytest.mark.parametrize("sign_in", ["first-link", "new-account", "returning-user"])
     async def test_announces_nothing_when_no_google_account_is_replaced(
         self,
@@ -346,9 +376,6 @@ class TestLinkingAnExistingAccount:
         user,
         sign_in,
     ):
-        """GIVEN a sign-in that replaces no other Google account
-        WHEN it links Google for the first time, creates the account or finds the connection
-        THEN no event about changed permissions goes out"""
         if sign_in == "first-link":
             user_repo.get_by_email.return_value = user
         elif sign_in == "returning-user":
@@ -359,6 +386,9 @@ class TestLinkingAnExistingAccount:
 
         outbox.enqueue.assert_not_awaited()
 
+    # GIVEN a student registered under the address of the Google account
+    # WHEN the student signs in with Google and chooses the role of a tutor
+    # THEN the account keeps the role of a student
     async def test_keeps_the_existing_role_when_another_is_chosen(
         self, use_case, info, user_repo, make_user
     ):
@@ -370,6 +400,9 @@ class TestLinkingAnExistingAccount:
         assert student.role is Role.STUDENT
         user_repo.create.assert_not_awaited()
 
+    # GIVEN a deactivated account under the address of the Google account
+    # WHEN its owner signs in with Google
+    # THEN the sign-in is refused, no login is recorded, and no token is signed
     async def test_refuses_a_deactivated_account_without_recording_a_login(
         self, use_case, info, user_repo, token_service, user
     ):
@@ -389,6 +422,9 @@ class TestReturningUser:
         oauth_connection_repo.get_by_provider_user_id.return_value = existing_connection
         user_repo.get_by_id.return_value = user
 
+    # GIVEN a user whose Google account is linked
+    # WHEN they sign in with it again
+    # THEN the new Google tokens and the time of the login are saved, not the rest of the user
     async def test_signs_in_the_linked_account_with_the_renewed_tokens(
         self,
         use_case,
@@ -399,9 +435,6 @@ class TestReturningUser:
         existing_connection,
         user,
     ):
-        """GIVEN a user whose Google account is linked
-        WHEN they sign in with it again
-        THEN the new Google tokens and the time of the login are saved, not the rest of the user"""
         await use_case(info)
 
         user_repo.get_by_id.assert_awaited_once_with(user.id)
@@ -412,16 +445,19 @@ class TestReturningUser:
         user_repo.update.assert_not_awaited()
         token_service.create_refresh_token.assert_called_once_with(user.id, user.token_version)
 
+    # GIVEN a user who already linked Google and set a password
+    # WHEN they sign in with the same Google account again
+    # THEN the password and the tokens of their other devices keep working
     async def test_keeps_the_password_and_the_earlier_tokens_of_a_returning_user(
         self, use_case, info, user
     ):
-        """GIVEN a user who already linked Google and set a password
-        WHEN they sign in with the same Google account again
-        THEN the password and the tokens of their other devices keep working"""
         await use_case(info)
 
         assert (user.password_hash, user.token_version) == ("hashed", 0)
 
+    # GIVEN a connection with the Meet scope, which Google no longer grants
+    # WHEN the user signs in again
+    # THEN the Meet scope is dropped from the connection
     async def test_forgets_a_permission_google_no_longer_grants(
         self, use_case, info, existing_connection
     ):
@@ -431,6 +467,9 @@ class TestReturningUser:
 
         assert existing_connection.scope == "openid email profile"
 
+    # GIVEN a linked Google account whose address has changed at Google
+    # WHEN the user signs in again
+    # THEN the connection has the new address, and the user keeps the old one
     async def test_follows_the_email_when_it_changed_at_google(
         self, use_case, info, existing_connection, user
     ):
@@ -439,6 +478,9 @@ class TestReturningUser:
         assert existing_connection.provider_account_email == "new@lumen.io"
         assert user.email == "tutor@lumen.io"
 
+    # GIVEN a connection whose user no longer exists
+    # WHEN somebody signs in with this Google account
+    # THEN the user is reported as not found
     async def test_refuses_a_connection_whose_user_is_gone(self, use_case, info, user_repo):
         user_repo.get_by_id.return_value = None
 

@@ -53,6 +53,9 @@ def use_case(lesson_repo, attendance_repo) -> GetBillableLessonsUseCase:
 
 
 class TestGetBillableLessons:
+    # GIVEN a finished lesson of a class with a price
+    # WHEN the billable lessons are requested
+    # THEN the lesson is returned with its class, start and price
     async def test_turns_a_finished_lesson_into_a_billable_one(
         self, use_case, lesson_repo, make_past_lesson, workspace, tutor_id
     ):
@@ -69,6 +72,9 @@ class TestGetBillableLessons:
         ]
         lesson_repo.list_billable.assert_awaited_once()
 
+    # GIVEN a finished lesson and a student whose absence is free of charge
+    # WHEN the billable lessons are requested
+    # THEN the student is excused from this lesson
     async def test_excuses_an_absence_without_charge(
         self, use_case, lesson_repo, attendance_repo, make_past_lesson, excuse, absent, tutor_id
     ):
@@ -80,6 +86,9 @@ class TestGetBillableLessons:
 
         assert billable.excused == frozenset({absent})
 
+    # GIVEN a cancelled lesson that is charged, and a student whose absence is free of charge
+    # WHEN the billable lessons are requested
+    # THEN nobody is excused, because a charged cancellation applies to all
     async def test_charges_every_member_of_a_late_cancellation(
         self, use_case, lesson_repo, attendance_repo, make_past_lesson, excuse, tutor_id
     ):
@@ -91,6 +100,9 @@ class TestGetBillableLessons:
 
         assert billable.excused == frozenset()
 
+    # GIVEN a lesson that is still running, cancelled for free, without a price or outside a class
+    # WHEN the billable lessons are requested
+    # THEN the lesson is left out
     @pytest.mark.parametrize(
         "overrides",
         [

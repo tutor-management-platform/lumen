@@ -108,6 +108,9 @@ def google(body: list[dict]) -> dict:
 
 
 class TestListIntegrations:
+    # GIVEN a tutor who has never connected Google
+    # WHEN the tutor opens the integrations
+    # THEN Google is shown as not connected, with every permission turned off
     async def test_offers_google_to_a_tutor_who_never_connected_it(self, client, signed_in):
         response = await client.get("/api/integrations")
 
@@ -119,6 +122,9 @@ class TestListIntegrations:
             "permissions": [{"permission": "MEET", "enabled": False}, CALENDAR_OFF],
         }
 
+    # GIVEN a tutor with Google and Meet connected
+    # WHEN the tutor opens the integrations
+    # THEN the account and the permission are shown, but neither the tokens nor the scopes
     async def test_reports_a_connection_with_meet_without_its_tokens(
         self, client, store_connection
     ):
@@ -136,6 +142,9 @@ class TestListIntegrations:
         assert "1//0e-refresh" not in response.text
         assert MEET_SCOPE not in response.text
 
+    # GIVEN a tutor who only signs in with Google
+    # WHEN the tutor opens the integrations
+    # THEN Google is shown as connected, with every permission turned off
     async def test_reports_a_google_sign_in_without_meet(self, client, store_connection):
         await store_connection(scope="openid email profile")
 
@@ -144,6 +153,9 @@ class TestListIntegrations:
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
 
+    # GIVEN a signed-in student
+    # WHEN the student requests every integration route of a tutor
+    # THEN the API answers 403 each time
     async def test_refuses_a_student_on_every_tutor_route(self, offline_google, client, student):
         for method, url in [
             ("GET", "/api/integrations"),
@@ -154,6 +166,9 @@ class TestListIntegrations:
 
 
 class TestConnect:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor connects Google with one permission or with all of them
+    # THEN Google is asked for the scopes of exactly these permissions
     @pytest.mark.parametrize(
         ("params", "scope"),
         [
@@ -171,6 +186,9 @@ class TestConnect:
         assert response.status_code == 302
         assert parse_qs(urlparse(response.headers["location"]).query)["scope"] == [scope]
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor connects Google
+    # THEN Google is asked for offline access, a new consent and the right callback address
     async def test_builds_the_consent_request(self, offline_google, client, signed_in):
         response = await client.get(CONNECT)
 
@@ -182,6 +200,9 @@ class TestConnect:
         }
         assert query["redirect_uri"] == ["http://test/api/integrations/GOOGLE/callback"]
 
+    # GIVEN a callback address in the settings
+    # WHEN the tutor connects Google
+    # THEN Google gets this address with the name of the provider in it
     async def test_pins_the_callback_url_when_one_is_configured(
         self, offline_google, client, signed_in, monkeypatch
     ):
@@ -196,6 +217,9 @@ class TestConnect:
         query = parse_qs(urlparse(response.headers["location"]).query)
         assert query["redirect_uri"] == ["https://api.lumen.io/api/integrations/GOOGLE/callback"]
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor starts to connect Google
+    # THEN the session keeps the user and the scope under the name of this provider
     async def test_keeps_the_consent_apart_from_other_providers(
         self, offline_google, client, signed_in
     ):
@@ -208,6 +232,9 @@ class TestConnect:
             "scope": f"openid email profile {MEET_SCOPE}",
         }
 
+    # GIVEN Google that cannot be reached
+    # WHEN the tutor connects it
+    # THEN the tutor is sent back to the settings page with an error
     async def test_sends_the_tutor_back_when_google_cannot_be_reached(
         self, google_is_unreachable, client, signed_in
     ):
@@ -215,6 +242,9 @@ class TestConnect:
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
 
+    # GIVEN an unknown provider or an unknown permission
+    # WHEN the tutor connects it
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "url",
         ["/api/integrations/MICROSOFT/connect", f"{CONNECT}?permission=DRIVE"],
@@ -260,6 +290,9 @@ async def stored_connection(email: str):
 
 
 class TestCallback:
+    # GIVEN a tutor who started to connect Meet, and Google granting more scopes
+    # WHEN Google sends the tutor back
+    # THEN only the requested scopes are stored for this tutor, and no new user or session appears
     async def test_links_only_the_requested_scopes_to_the_signed_in_account(
         self, integration_consent_started, google_returns, client, meet_info
     ):
@@ -280,6 +313,9 @@ class TestCallback:
         me = (await client.get("/api/users/me")).json()
         assert me["email"] == integration_consent_started["email"]
 
+    # GIVEN a Google account connected by another tutor
+    # WHEN the tutor connects the same account
+    # THEN the settings page shows the account conflict, and nothing is stored
     async def test_refuses_a_google_account_linked_to_someone_else(
         self, integration_consent_started, google_returns, client, meet_info, connect_google
     ):
@@ -300,12 +336,12 @@ class TestCallback:
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=account_conflict"
         assert await stored_connection(integration_consent_started["email"]) is None
 
+    # GIVEN a tutor with a Google account connected
+    # WHEN the tutor connects another Google account in the settings
+    # THEN the page shows the account conflict and the first account stays connected
     async def test_refuses_a_second_google_account(
         self, integration_consent_started, google_returns, client, meet_info, connect_google
     ):
-        """GIVEN a tutor with a Google account connected
-        WHEN the tutor connects another Google account in the settings
-        THEN the page shows the account conflict and the first account stays connected"""
         email = integration_consent_started["email"]
         await connect_google(email, "another-google-account")
         google_returns(meet_info)
@@ -315,6 +351,9 @@ class TestCallback:
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=account_conflict"
         assert (await stored_connection(email)).provider_user_id == "another-google-account"
 
+    # GIVEN a tutor who started to connect Google
+    # WHEN the tutor declines the consent
+    # THEN the settings page shows that it was cancelled
     async def test_tells_the_settings_page_the_tutor_declined(
         self, integration_consent_started, google_returns, client
     ):
@@ -324,6 +363,9 @@ class TestCallback:
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=cancelled"
 
+    # GIVEN a tutor who has not started to connect Google
+    # WHEN Google sends the tutor back
+    # THEN the settings page shows an error, and nothing is stored
     async def test_refuses_a_callback_nobody_started(
         self, signed_in, google_returns, client, meet_info
     ):
@@ -334,6 +376,9 @@ class TestCallback:
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
         assert await stored_connection(signed_in["email"]) is None
 
+    # GIVEN a consent that was already completed
+    # WHEN Google sends the tutor back once more
+    # THEN the settings page shows an error
     async def test_the_consent_works_once(
         self, integration_consent_started, google_returns, client, meet_info
     ):
@@ -344,11 +389,17 @@ class TestCallback:
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?error=oauth_failed"
 
+    # GIVEN a signed-in tutor
+    # WHEN a callback of an unknown provider is opened
+    # THEN the API answers 400
     async def test_refuses_an_unknown_provider(self, client, signed_in):
         assert (await client.get("/api/integrations/MICROSOFT/callback")).status_code == 400
 
 
 class TestDisablePermission:
+    # GIVEN a tutor with Google and Meet connected
+    # WHEN the tutor turns Meet off
+    # THEN the token is revoked and forgotten, and the account stays connected
     async def test_revokes_and_forgets_the_grant_but_keeps_the_account_link(
         self, client, store_connection, revoker
     ):
@@ -365,6 +416,9 @@ class TestDisablePermission:
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
 
+    # GIVEN Google failing to revoke the token
+    # WHEN the tutor turns Meet off
+    # THEN the API answers 204, and the token is forgotten all the same
     async def test_forgets_the_tokens_when_google_refuses_the_revoke(
         self, client, store_connection, revoker
     ):
@@ -376,12 +430,18 @@ class TestDisablePermission:
         assert response.status_code == 204
         assert (await stored_tokens()).refresh_token_encrypted is None
 
+    # GIVEN a tutor without Google connected
+    # WHEN the tutor turns Meet off
+    # THEN the API answers 204, and nothing is revoked
     async def test_answers_204_with_nothing_to_disable(self, client, signed_in, revoker):
         response = await client.delete(MEET_PERMISSION)
 
         assert response.status_code == 204
         assert revoker.tokens == []
 
+    # GIVEN a tutor with Google and Meet connected
+    # WHEN another tutor turns Meet off
+    # THEN nothing is revoked, and the token of the first tutor stays
     async def test_leaves_another_tutors_connection_alone(self, client, store_connection, revoker):
         await store_connection()
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
@@ -439,6 +499,9 @@ async def zoom_consent_started(client, signed_in) -> dict[str, str]:
 
 
 class TestZoom:
+    # GIVEN a tutor without connections
+    # WHEN the tutor opens the integrations
+    # THEN Zoom is listed after Google and is not connected
     async def test_offers_zoom_next_to_google(self, client, signed_in):
         body = (await client.get("/api/integrations")).json()
 
@@ -450,6 +513,9 @@ class TestZoom:
             "permissions": [{"permission": "ZOOM_MEETING", "enabled": False}],
         }
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor connects Zoom
+    # THEN the tutor is sent to Zoom with PKCE and without the parameters that only Google knows
     async def test_sends_the_tutor_to_zoom_with_pkce(self, client, signed_in):
         response = await client.get(ZOOM_CONNECT)
 
@@ -465,6 +531,9 @@ class TestZoom:
         assert "prompt" not in query
         assert "access_type" not in query
 
+    # GIVEN a tutor who started to connect Zoom
+    # WHEN Zoom sends the tutor back
+    # THEN Zoom is connected, and the permission for meetings is turned on
     async def test_links_zoom_to_the_tutor(
         self, zoom_consent_started, zoom_returns, client, zoom_info
     ):
@@ -478,6 +547,9 @@ class TestZoom:
         assert entry["accountEmail"] == "ada@zoom.example"
         assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": True}]
 
+    # GIVEN a tutor with Google connected
+    # WHEN the tutor connects Zoom
+    # THEN both providers are connected, and the Meet permission stays
     async def test_keeps_the_google_link_apart(
         self, zoom_consent_started, zoom_returns, client, store_connection, zoom_info
     ):
@@ -490,6 +562,9 @@ class TestZoom:
         assert {"permission": "MEET", "enabled": True} in google(body)["permissions"]
         assert zoom(body)["connected"] is True
 
+    # GIVEN Zoom that fails while the consent is completed
+    # WHEN Zoom sends the tutor back
+    # THEN the settings page shows an error, and Zoom is not connected
     async def test_sends_the_tutor_back_when_zoom_fails(
         self, zoom_consent_started, zoom_returns, client
     ):
@@ -501,6 +576,9 @@ class TestZoom:
         assert response.headers["location"].startswith(f"{SETTINGS_PAGE}?error=")
         assert zoom((await client.get("/api/integrations")).json())["connected"] is False
 
+    # GIVEN a tutor with Zoom connected
+    # WHEN the tutor turns the permission for meetings off
+    # THEN the Zoom token is revoked, and the permission is turned off
     async def test_turning_meetings_off_revokes_the_zoom_grant(self, app, client, store_connection):
         await store_connection(
             provider=OAuthProvider.ZOOM,

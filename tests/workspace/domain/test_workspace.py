@@ -18,13 +18,22 @@ UNUSABLE_NAMES = pytest.mark.parametrize(
 
 
 class TestCreate:
+    # GIVEN a tutor and a name
+    # WHEN a class is created
+    # THEN it is active
     def test_starts_active(self, workspace):
         assert workspace.status is WorkspaceStatus.ACTIVE
         assert workspace.is_active
 
+    # GIVEN a name with spaces around it
+    # WHEN a class is created with it
+    # THEN the spaces are removed
     def test_strips_the_name(self, make_workspace):
         assert make_workspace(name="  Math  ").name == "Math"
 
+    # GIVEN a name that is empty, blank or too long
+    # WHEN a class is created with it
+    # THEN the name is refused
     @UNUSABLE_NAMES
     def test_rejects_an_unusable_name(self, tutor_id, name):
         with pytest.raises(ValueError, match="name"):
@@ -32,6 +41,9 @@ class TestCreate:
 
 
 class TestUpdate:
+    # GIVEN a class
+    # WHEN all its fields are updated
+    # THEN it has the new values, and the spaces around the name are removed
     def test_writes_every_field_and_strips_the_name(self, workspace):
         workspace.update(name="  Physics  ", description="Evening group", lesson_price=PRICE)
 
@@ -41,6 +53,9 @@ class TestUpdate:
             PRICE,
         )
 
+    # GIVEN a name that is empty, blank or too long
+    # WHEN a class is updated with it
+    # THEN the name is refused
     @UNUSABLE_NAMES
     def test_rejects_an_unusable_name(self, workspace, name):
         with pytest.raises(ValueError, match="name"):
@@ -48,12 +63,18 @@ class TestUpdate:
 
 
 class TestArchive:
+    # GIVEN an active class
+    # WHEN it is archived
+    # THEN its status is "archived", and it is not active
     def test_moves_an_active_workspace_to_archived(self, workspace):
         workspace.archive()
 
         assert workspace.status is WorkspaceStatus.ARCHIVED
         assert not workspace.is_active
 
+    # GIVEN an archived class
+    # WHEN it is archived again
+    # THEN the change is refused
     def test_rejects_an_already_archived_workspace(self, workspace):
         workspace.archive()
 
@@ -62,6 +83,9 @@ class TestArchive:
 
 
 class TestActivate:
+    # GIVEN an archived class
+    # WHEN it is activated
+    # THEN its status is "active"
     def test_moves_an_archived_workspace_back(self, workspace):
         workspace.archive()
 
@@ -69,11 +93,17 @@ class TestActivate:
 
         assert workspace.status is WorkspaceStatus.ACTIVE
 
+    # GIVEN an active class
+    # WHEN it is activated
+    # THEN the change is refused
     def test_rejects_an_already_active_workspace(self, workspace):
         with pytest.raises(InvalidStateError, match="already active"):
             workspace.activate()
 
 
+# GIVEN a class that was changed long ago
+# WHEN it is updated, archived or activated
+# THEN it has a new time of the last change
 @pytest.mark.parametrize(
     ("status", "change"),
     [
@@ -96,6 +126,9 @@ def test_stamps_the_update_time(workspace, status, change):
 
 
 class TestWorkspaceEquality:
+    # GIVEN two classes with one id and different names, and one more class
+    # WHEN they are compared
+    # THEN the first two are equal and have the same hash, and the other one is different
     def test_compares_and_hashes_on_the_id_alone(self, workspace, make_workspace):
         same_id = workspace.model_copy(update={"name": "Physics"})
 
@@ -105,6 +138,9 @@ class TestWorkspaceEquality:
 
 
 class TestRemove:
+    # GIVEN an active membership
+    # WHEN it is removed
+    # THEN it has the time of the removal
     def test_stamps_the_removal_time(self, membership):
         before = utcnow()
 
@@ -115,6 +151,9 @@ class TestRemove:
 
 
 class TestMembershipEquality:
+    # GIVEN two memberships with one id and different students, and one more membership
+    # WHEN they are compared
+    # THEN the first two are equal and have the same hash, and the other one is different
     def test_compares_and_hashes_on_the_id_alone(self, membership, other_roster_entry):
         same_id = membership.model_copy(update={"tutor_student_id": other_roster_entry.id})
         other = WorkspaceMembership(

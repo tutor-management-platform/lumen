@@ -49,6 +49,9 @@ class TestCreateLesson:
     def command(self) -> CreateLessonCommand:
         return CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=60)
 
+    # GIVEN a start and a duration without any other fields
+    # WHEN the tutor creates a lesson
+    # THEN it is stored as scheduled, and the other fields are empty
     async def test_stores_a_plain_scheduled_lesson(
         self, use_case, lesson_repo, uow, tutor_id, command
     ):
@@ -66,6 +69,9 @@ class TestCreateLesson:
         lesson_repo.create.assert_awaited_once_with(created)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a tutor
+    # WHEN the tutor creates a lesson
+    # THEN the lesson is queued for the calendar
     async def test_queues_the_lesson_for_the_calendar(
         self, use_case, calendar_queue, tutor_id, command
     ):
@@ -73,6 +79,9 @@ class TestCreateLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, created.id)
 
+    # GIVEN a class of the tutor
+    # WHEN the tutor creates a lesson with the class, a title, a description and a link
+    # THEN the lesson has all of them
     async def test_keeps_the_optional_fields(self, use_case, tutor_id, workspace, command):
         created = await use_case(
             tutor_id,
@@ -91,6 +100,9 @@ class TestCreateLesson:
         assert created.description == "Bring the workbook"
         assert created.meeting_url == "https://meet.lumen.io/abc"
 
+    # GIVEN a price in the request, in the class and in the profile, with some of them missing
+    # WHEN the tutor creates a lesson
+    # THEN the request wins over the class, the class wins over the profile, or there is no price
     @pytest.mark.parametrize(
         ("explicit", "workspace_price", "default_price", "expected", "asks_the_profile"),
         [
@@ -128,6 +140,9 @@ class TestCreateLesson:
         assert created.price == expected
         assert get_profile.await_count == asks_the_profile
 
+    # GIVEN a tutor without a profile
+    # WHEN the tutor creates a lesson without a price
+    # THEN the lesson has no price
     async def test_leaves_the_price_empty_without_a_profile(
         self, use_case, get_profile, tutor_id, command
     ):
@@ -135,6 +150,9 @@ class TestCreateLesson:
 
         assert (await use_case(tutor_id, command)).price is None
 
+    # GIVEN a class that the tutor does not have
+    # WHEN the tutor creates a lesson in it
+    # THEN the class is reported as not found, and nothing is stored
     async def test_rejects_a_workspace_the_tutor_does_not_have(
         self, use_case, lesson_repo, get_workspace, uow, tutor_id, workspace, command
     ):
@@ -147,11 +165,17 @@ class TestCreateLesson:
         lesson_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN a duration of zero
+    # WHEN a command to create a lesson is built
+    # THEN the duration is refused
     def test_refuses_a_lesson_the_entity_would_refuse(self):
         with pytest.raises(ValueError, match="duration_minutes"):
             CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=0)
 
     class TestMeetingLink:
+        # GIVEN a link that is empty or blank
+        # WHEN the tutor creates a lesson with it
+        # THEN the lesson has no link
         @pytest.mark.parametrize("blank", ["", "   "])
         async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, blank):
             created = await use_case(
@@ -163,6 +187,9 @@ class TestCreateLesson:
 
             assert created.meeting_url is None
 
+        # GIVEN a link generated in Google Meet or Zoom
+        # WHEN the tutor creates a lesson with it
+        # THEN the lesson keeps the link, the platform and the id of the meeting
         @pytest.mark.parametrize(
             ("meeting_url", "platform", "meeting_id"),
             [
@@ -190,6 +217,9 @@ class TestCreateLesson:
             assert created.meeting_id == meeting_id
             lesson_repo.create.assert_awaited_once_with(created)
 
+        # GIVEN a platform and a meeting id without a link
+        # WHEN the tutor creates a lesson with them
+        # THEN both are ignored
         async def test_ignores_a_meeting_without_a_link(self, use_case, tutor_id, command):
             created = await use_case(
                 tutor_id,
@@ -219,6 +249,9 @@ class TestUpdateLesson:
         lesson_repo.get_for_tutor.return_value = lesson
         return lesson
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor sends a new value for every field
+    # THEN all of them are written and saved
     async def test_writes_every_field_given(
         self, use_case, lesson_repo, uow, tutor_id, lesson, workspace
     ):
@@ -244,6 +277,9 @@ class TestUpdateLesson:
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor changes its title
+    # THEN the lesson is queued for the calendar
     async def test_queues_the_lesson_for_the_calendar(
         self, use_case, calendar_queue, tutor_id, lesson
     ):
@@ -251,6 +287,9 @@ class TestUpdateLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
+    # GIVEN a lesson with every field filled
+    # WHEN the tutor sends only a new title
+    # THEN the title changes, and the other fields keep their values
     async def test_keeps_every_field_left_out(self, use_case, tutor_id, filled_lesson, workspace):
         updated = await use_case(
             tutor_id, filled_lesson.id, UpdateLessonCommand(title="Present perfect")
@@ -264,6 +303,9 @@ class TestUpdateLesson:
         assert updated.scheduled_start == datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
         assert updated.duration_minutes == 60
 
+    # GIVEN a lesson with every field filled
+    # WHEN the tutor sends one of the optional fields as null
+    # THEN this field is cleared
     @pytest.mark.parametrize(
         "field", ["workspace_id", "title", "description", "meeting_url", "price"]
     )
@@ -274,6 +316,9 @@ class TestUpdateLesson:
 
         assert getattr(updated, field) is None
 
+    # GIVEN a class that the tutor does not have
+    # WHEN the tutor moves a lesson to it
+    # THEN the class is reported as not found, and nothing is stored
     async def test_rejects_a_workspace_the_tutor_does_not_have(
         self, use_case, lesson_repo, get_workspace, uow, tutor_id, lesson, workspace
     ):
@@ -286,6 +331,9 @@ class TestUpdateLesson:
         lesson_repo.update.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN a lesson that the tutor does not have
+    # WHEN the tutor updates it
+    # THEN the lesson is reported as not found, and nothing is looked up, stored or queued
     async def test_stops_when_the_tutor_has_no_such_lesson(
         self, use_case, lesson_repo, get_workspace, calendar_queue, uow, tutor_id, lesson, workspace
     ):
@@ -301,6 +349,9 @@ class TestUpdateLesson:
         uow.commit.assert_not_awaited()
 
     class TestMeetingLink:
+        # GIVEN a lesson without a link
+        # WHEN the tutor sends a link generated in Zoom
+        # THEN the lesson keeps the platform and the id of the meeting
         async def test_remembers_the_meeting_of_a_generated_link(self, use_case, tutor_id, lesson):
             updated = await use_case(
                 tutor_id,
@@ -321,6 +372,9 @@ class TestChangeLessonStatus:
     def use_case(self, uow, lesson_repo, calendar_queue) -> ChangeLessonStatusUseCase:
         return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
 
+    # GIVEN a scheduled lesson
+    # WHEN the tutor cancels it with a charge
+    # THEN the lesson is cancelled, stays chargeable and is saved
     async def test_cancels_the_lesson_with_the_charge_given(
         self, use_case, lesson_repo, uow, tutor_id, lesson
     ):
@@ -333,6 +387,9 @@ class TestChangeLessonStatus:
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a scheduled lesson
+    # WHEN the tutor cancels it
+    # THEN the lesson is queued for the calendar
     async def test_queues_the_lesson_for_the_calendar(
         self, use_case, calendar_queue, tutor_id, lesson
     ):
@@ -342,6 +399,9 @@ class TestChangeLessonStatus:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
+    # GIVEN a scheduled lesson
+    # WHEN the tutor marks it as completed
+    # THEN the lesson is completed
     async def test_completes_the_lesson(self, use_case, tutor_id, lesson):
         command = ChangeLessonStatusCommand(status=LessonStatus.COMPLETED)
 
@@ -349,6 +409,9 @@ class TestChangeLessonStatus:
 
         assert changed.status is LessonStatus.COMPLETED
 
+    # GIVEN a lesson that the tutor does not have
+    # WHEN the tutor changes its status
+    # THEN the lesson is reported as not found, and nothing is stored or queued
     async def test_stops_when_the_tutor_has_no_such_lesson(
         self, use_case, lesson_repo, calendar_queue, uow, tutor_id, lesson
     ):
@@ -370,12 +433,18 @@ class TestDeleteLesson:
     def use_case(self, uow, lesson_repo, calendar_queue) -> DeleteLessonUseCase:
         return DeleteLessonUseCase(uow, lesson_repo, calendar_queue)
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor deletes it
+    # THEN it is removed, and the change is saved
     async def test_removes_the_lesson(self, use_case, lesson_repo, uow, tutor_id, lesson):
         await use_case(tutor_id, lesson.id)
 
         lesson_repo.delete.assert_awaited_once_with(lesson.id)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor deletes it
+    # THEN the lesson is queued for the calendar, so that its event is removed
     async def test_queues_the_removal_for_the_calendar(
         self, use_case, calendar_queue, tutor_id, lesson
     ):
@@ -383,6 +452,9 @@ class TestDeleteLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
+    # GIVEN a lesson that the tutor does not have
+    # WHEN the tutor deletes it
+    # THEN the lesson is reported as not found, and nothing is removed or queued
     async def test_stops_when_the_tutor_has_no_such_lesson(
         self, use_case, lesson_repo, calendar_queue, uow, tutor_id, lesson
     ):
@@ -402,12 +474,18 @@ class TestGetLesson:
     def use_case(self, lesson_repo) -> GetLessonUseCase:
         return GetLessonUseCase(lesson_repo)
 
+    # GIVEN a lesson of the tutor
+    # WHEN the tutor opens it by id
+    # THEN it is read from the repository for this tutor
     async def test_answers_the_lesson(self, use_case, lesson_repo, tutor_id, lesson):
         found = await use_case(tutor_id, lesson.id)
 
         assert found == lesson
         lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
 
+    # GIVEN a lesson that the tutor does not have
+    # WHEN the tutor opens it by id
+    # THEN the lesson is reported as not found
     async def test_passes_on_that_the_tutor_has_no_such_lesson(
         self, use_case, lesson_repo, tutor_id, lesson
     ):
@@ -423,6 +501,9 @@ class TestGetLessons:
         lesson_repo.list_in_range.return_value = []
         return GetLessonsUseCase(lesson_repo)
 
+    # GIVEN a range, a status and a class
+    # WHEN the tutor lists the lessons with them
+    # THEN the repository gets all of them unchanged
     async def test_passes_the_filters_through(self, use_case, lesson_repo, tutor_id):
         workspace_id = WorkspaceId(uuid4())
 
@@ -432,11 +513,17 @@ class TestGetLessons:
             tutor_id, START, END, LessonStatus.SCHEDULED, workspace_id
         )
 
+    # GIVEN a range of exactly the largest allowed length
+    # WHEN the tutor lists the lessons in it
+    # THEN the range is accepted
     async def test_accepts_the_widest_allowed_range(self, use_case, lesson_repo, tutor_id):
         await use_case(tutor_id, START, START + MAX_RANGE)
 
         lesson_repo.list_in_range.assert_awaited_once()
 
+    # GIVEN a range that is empty or ends before it starts
+    # WHEN the tutor lists the lessons in it
+    # THEN the range is refused, and nothing is read
     @pytest.mark.parametrize("end", [START - timedelta(days=1), START], ids=["reversed", "empty"])
     async def test_rejects_a_range_that_does_not_move_forward(
         self, use_case, lesson_repo, tutor_id, end
@@ -446,6 +533,9 @@ class TestGetLessons:
 
         lesson_repo.list_in_range.assert_not_awaited()
 
+    # GIVEN a range that is one second longer than allowed
+    # WHEN the tutor lists the lessons in it
+    # THEN the range is refused, and nothing is read
     async def test_rejects_a_range_beyond_the_cap(self, use_case, lesson_repo, tutor_id):
         with pytest.raises(InvalidInputError):
             await use_case(tutor_id, START, START + MAX_RANGE + timedelta(seconds=1))

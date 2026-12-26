@@ -7,7 +7,7 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 - Follow KISS, DRY, YAGNI. No abstraction without a second caller, no constant for a one-off value, no option nobody asked for.
 - Talk to the user in Russian. Code, identifiers and commit messages stay English.
 - No docstrings, no explanatory comments. Only directives: `# noqa`, `# type: ignore`, `# pragma: no cover`. The "why" belongs in the commit message. After deleting a docstring run `uv run ruff format .`.
-- The one exception is tests: every new or changed test function has a docstring of three lines, `GIVEN` the state that matters, `WHEN` one action, `THEN` what the test asserts. Fixtures and helpers have none.
+- The one exception is tests: every test function has a comment of three lines above it and above its decorators, `# GIVEN` the state that matters, `# WHEN` one action, `# THEN` what the test asserts. It is not a docstring inside the function. Fixtures and helpers have none. `tests/test_descriptions.py` fails when a test has no such comment.
 - Small, frequent conventional commits. Never mention Claude/AI, never add `Co-Authored-By`.
 - Every feature ships with tests. No feature is done until `ruff`, `mypy` and `pytest` are green.
 

@@ -32,6 +32,9 @@ def zoom(stub: ZoomStub) -> ZoomClient:
 
 
 class TestGetMe:
+    # GIVEN an access token of a user
+    # WHEN the profile of this user is read
+    # THEN the request is sent with the token, and the profile is returned
     async def test_reads_the_user_as_the_user(self):
         stub = ZoomStub(httpx.Response(200, json={"id": "KDcuGIm1QgePTO8WbOqwIQ"}))
 
@@ -44,6 +47,9 @@ class TestGetMe:
         assert me == {"id": "KDcuGIm1QgePTO8WbOqwIQ"}
 
 
+# GIVEN an access token of a user
+# WHEN a meeting is created
+# THEN a meeting without a fixed time is posted with this token, and the created one is returned
 async def test_create_meeting_posts_one_without_a_fixed_time_as_the_user_and_returns_it():
     stub = ZoomStub()
 
@@ -58,6 +64,9 @@ async def test_create_meeting_posts_one_without_a_fixed_time_as_the_user_and_ret
 
 
 class TestRefreshAccessToken:
+    # GIVEN an app with a client secret and a refresh token
+    # WHEN the access token is refreshed
+    # THEN the app credentials are in the header, the token is in the body, the answer is returned
     async def test_posts_the_grant_with_basic_app_credentials_and_returns_the_body(self):
         stub = ZoomStub(httpx.Response(200, json={"access_token": "zoom-fresh"}))
 
@@ -72,6 +81,9 @@ class TestRefreshAccessToken:
         }
         assert token == {"access_token": "zoom-fresh"}
 
+    # GIVEN a refresh token that Zoom no longer accepts
+    # WHEN the access token is refreshed
+    # THEN the error is a revoked grant and names Zoom and its reason
     async def test_names_zoom_and_its_reason_for_a_revoked_grant(self):
         stub = ZoomStub(
             httpx.Response(400, json={"reason": "Invalid Token!", "error": "invalid_grant"})
@@ -86,6 +98,9 @@ class TestRefreshAccessToken:
 
 
 class TestRevokeToken:
+    # GIVEN an app with a client secret and a refresh token
+    # WHEN the token is revoked
+    # THEN the app credentials are in the header, and the token is in the body
     async def test_posts_the_token_with_basic_app_credentials(self):
         stub = ZoomStub(httpx.Response(200, json={"status": "success"}))
 
@@ -102,6 +117,9 @@ class TestPublicClient:
         http_client = httpx.AsyncClient(transport=httpx.MockTransport(stub))
         return ZoomClient(http_client, "zoom-public-id", "")
 
+    # GIVEN a public app without a client secret
+    # WHEN the access token is refreshed
+    # THEN the client id is in the body, and there is no authorization header
     async def test_refreshes_with_the_client_id_in_the_body_and_no_secret(self):
         stub = ZoomStub(httpx.Response(200, json={"access_token": "zoom-fresh"}))
 
@@ -115,6 +133,9 @@ class TestPublicClient:
             "client_id": ["zoom-public-id"],
         }
 
+    # GIVEN a public app without a client secret
+    # WHEN the token is revoked
+    # THEN the client id is in the body, and there is no authorization header
     async def test_revokes_with_the_client_id_in_the_body_and_no_secret(self):
         stub = ZoomStub(httpx.Response(200, json={"status": "success"}))
 

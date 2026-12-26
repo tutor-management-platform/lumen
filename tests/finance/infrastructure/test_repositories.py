@@ -17,6 +17,9 @@ FIRST_PAGE = PageRequest(page=0, size=10)
 
 
 class TestCreate:
+    # GIVEN a payment with every field filled in
+    # WHEN it is stored and read back
+    # THEN the stored payment has the same values
     async def test_round_trips_every_field(self, payments, make_payment, tutor_id):
         payment = make_payment(
             amount=Money(amount=Decimal("123.45"), currency="EUR"),
@@ -29,6 +32,9 @@ class TestCreate:
         stored = await payments.get_for_tutor(tutor_id, payment.id)
         assert stored.model_dump() == payment.model_dump()
 
+    # GIVEN a stored payment
+    # WHEN its method is set to a value that the app does not know
+    # THEN the database refuses the change
     async def test_rejects_an_unknown_method(self, payments, payment, session):
         await payments.create(payment)
 
@@ -39,6 +45,9 @@ class TestCreate:
 
 
 class TestGetForTutor:
+    # GIVEN two stored payments of the tutor
+    # WHEN one of them is read by id
+    # THEN this payment is returned
     async def test_finds_the_requested_payment(self, payments, make_payment, tutor_id):
         requested, other = make_payment(), make_payment()
         for payment in (other, requested):
@@ -46,6 +55,9 @@ class TestGetForTutor:
 
         assert await payments.get_for_tutor(tutor_id, requested.id) == requested
 
+    # GIVEN a payment of the tutor, first not stored and then stored
+    # WHEN another tutor reads it by id
+    # THEN both answers are the same "not found" error
     async def test_answers_the_same_for_a_missing_and_a_foreign_payment(
         self, payments, payment, other_tutor_id
     ):
@@ -59,6 +71,9 @@ class TestGetForTutor:
 
 
 class TestDelete:
+    # GIVEN two stored payments
+    # WHEN one of them is deleted
+    # THEN only the other one is left
     async def test_removes_only_that_payment(self, payments, make_payment, tutor_id):
         kept, removed = make_payment(), make_payment()
         await payments.create(kept)
@@ -71,6 +86,9 @@ class TestDelete:
 
 
 class TestListForTutor:
+    # GIVEN payments with different dates, two of them on the same day
+    # WHEN the payments are listed
+    # THEN the newest date comes first, and on the same day the one recorded last
     async def test_lists_the_newest_payment_first(self, payments, make_payment, tutor_id):
         now = utcnow()
         recorded_last = make_payment(created_at=now)
@@ -83,6 +101,9 @@ class TestListForTutor:
 
         assert page == Page(items=[recorded_last, recorded_first, paid_earlier], total=3)
 
+    # GIVEN a payment of the tutor and a payment of another tutor
+    # WHEN the tutor lists the payments
+    # THEN only the own payment is returned
     async def test_leaves_out_the_payments_of_another_tutor(
         self, payments, payment, make_payment, tutor_id, other_tutor_id, stored_roster_entries
     ):
@@ -97,6 +118,9 @@ class TestListForTutor:
 
         assert page == Page(items=[payment], total=1)
 
+    # GIVEN payments that differ in the student, the date or the method
+    # WHEN the list is filtered by all three
+    # THEN only the payment that matches all of them is returned
     async def test_filters_by_student_range_and_method(
         self, payments, make_payment, tutor_id, stored_roster_entries
     ):
@@ -122,6 +146,9 @@ class TestListForTutor:
 
         assert page == Page(items=[match], total=1)
 
+    # GIVEN five payments recorded at the same moment
+    # WHEN they are read in pages of two
+    # THEN every payment comes exactly once, and each page has the total of five
     async def test_pages_through_payments_recorded_at_the_same_moment(
         self, payments, make_payment, tutor_id
     ):
@@ -142,6 +169,9 @@ class TestListForTutor:
 
 
 class TestTotalsByStudent:
+    # GIVEN payments of two students in two currencies
+    # WHEN the totals by student are read
+    # THEN there is one total for each student and currency with the last date of payment
     async def test_sums_per_student_and_currency(
         self, payments, make_payment, tutor_id, tutor_student_id, stored_roster_entries
     ):
@@ -180,11 +210,17 @@ class TestTotalsByStudent:
             key=lambda row: (str(row.tutor_student_id), row.currency),
         )
 
+    # GIVEN a tutor without payments
+    # WHEN the totals by student are read
+    # THEN the result is empty
     async def test_answers_nothing_for_a_tutor_without_payments(self, payments, tutor_id):
         assert await payments.totals_by_student(tutor_id) == []
 
 
 class TestTotalsByMonth:
+    # GIVEN payments in three months and two currencies
+    # WHEN the totals by month are read from October
+    # THEN September is left out, and each month and currency has its own total
     async def test_sums_per_month_and_currency_since_the_date(
         self, payments, make_payment, tutor_id
     ):
@@ -205,6 +241,9 @@ class TestTotalsByMonth:
             MonthTotal(month=date(2026, 11, 1), currency="PLN", amount=Decimal("180.00")),
         ]
 
+    # GIVEN a payment of the tutor
+    # WHEN another tutor reads the totals by month
+    # THEN the result is empty
     async def test_skips_the_payments_of_another_tutor(self, payments, payment, other_tutor_id):
         await payments.create(payment)
 
@@ -212,6 +251,9 @@ class TestTotalsByMonth:
 
 
 class TestCascade:
+    # GIVEN a stored payment of a student
+    # WHEN the student is removed from the students of the tutor in the database
+    # THEN the payment is removed too
     async def test_drops_the_payments_with_the_roster_entry(
         self, payments, payment, session, tutor_id
     ):

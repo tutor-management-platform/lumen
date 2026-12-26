@@ -41,6 +41,9 @@ async def stored_category(session, make_category) -> MaterialCategoryModel:
 
 
 class TestTitle:
+    # GIVEN two materials with the same title
+    # WHEN both are stored
+    # THEN the database accepts them
     async def test_allows_two_materials_with_the_same_title(self, session, make_material):
         session.add(make_material())
         session.add(make_material())
@@ -49,6 +52,9 @@ class TestTitle:
 
 
 class TestFileSize:
+    # GIVEN a material with a file size of zero or less
+    # WHEN it is stored
+    # THEN the database refuses it
     @pytest.mark.parametrize("size", [0, -1])
     async def test_rejects_a_non_positive_size(self, session, make_material, size):
         session.add(make_material(file_size_bytes=size))
@@ -58,6 +64,9 @@ class TestFileSize:
 
 
 class TestCategoryOwnership:
+    # GIVEN a category of another tutor
+    # WHEN a material of the tutor is stored in it
+    # THEN the database refuses it
     async def test_rejects_a_category_of_another_tutor(
         self, session, make_material, make_category, other_tutor_id
     ):
@@ -70,12 +79,18 @@ class TestCategoryOwnership:
         with pytest.raises(IntegrityError):
             await session.flush()
 
+    # GIVEN the id of a category that does not exist
+    # WHEN a material is stored with it
+    # THEN the database refuses it
     async def test_rejects_an_unknown_category(self, session, make_material):
         session.add(make_material(category_id=uuid4()))
 
         with pytest.raises(IntegrityError):
             await session.flush()
 
+    # GIVEN a stored material in a category
+    # WHEN the category is deleted in the database
+    # THEN the material stays without a category and keeps its tutor and title
     async def test_survives_the_deletion_of_its_category(
         self, session, make_material, stored_category, tutor_id
     ):
@@ -94,12 +109,18 @@ class TestCategoryOwnership:
 
 
 class TestMaterialOwnership:
+    # GIVEN the id of a tutor that does not exist
+    # WHEN a material is stored with it
+    # THEN the database refuses it
     async def test_rejects_an_unknown_tutor(self, session, make_material):
         session.add(make_material(tutor_id=uuid4()))
 
         with pytest.raises(IntegrityError):
             await session.flush()
 
+    # GIVEN a stored material of a tutor
+    # WHEN the tutor is deleted in the database
+    # THEN the material is removed too
     async def test_is_removed_with_its_tutor(self, session, make_material, tutor_id):
         material = make_material()
         session.add(material)
@@ -112,6 +133,9 @@ class TestMaterialOwnership:
 
 
 class TestNameUniqueness:
+    # GIVEN a stored category of the tutor
+    # WHEN another tutor stores a category with the same name
+    # THEN the database accepts it
     async def test_allows_the_same_name_for_another_tutor(
         self, session, stored_category, make_category, other_tutor_id
     ):
@@ -119,6 +143,9 @@ class TestNameUniqueness:
 
         await session.flush()
 
+    # GIVEN a stored category of the tutor
+    # WHEN the tutor stores a category with a different name
+    # THEN the database accepts it
     async def test_allows_a_different_name_for_the_same_tutor(
         self, session, stored_category, make_category
     ):
@@ -128,12 +155,18 @@ class TestNameUniqueness:
 
 
 class TestMaterialCategoryOwnership:
+    # GIVEN the id of a tutor that does not exist
+    # WHEN a category is stored with it
+    # THEN the database refuses it
     async def test_rejects_an_unknown_tutor(self, session, make_category):
         session.add(make_category(tutor_id=uuid4()))
 
         with pytest.raises(IntegrityError):
             await session.flush()
 
+    # GIVEN a stored category of a tutor
+    # WHEN the tutor is deleted in the database
+    # THEN the category is removed too
     async def test_is_removed_with_its_tutor(self, session, stored_category, tutor_id):
         await session.execute(sa.text('DELETE FROM "user" WHERE id = :id'), {"id": tutor_id})
 

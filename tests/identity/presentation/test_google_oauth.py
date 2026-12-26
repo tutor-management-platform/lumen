@@ -24,6 +24,9 @@ TOKEN = {
 }
 
 
+# GIVEN the settings of the application
+# WHEN Google is registered as a sign-in provider
+# THEN the consent is protected with PKCE
 def test_binds_the_code_to_this_browser_with_pkce(settings):
     oauth = OAuth()
     register_google(oauth, settings)
@@ -31,6 +34,9 @@ def test_binds_the_code_to_this_browser_with_pkce(settings):
     assert oauth.create_client("google").client_kwargs["code_challenge_method"] == "S256"
 
 
+# GIVEN a full Google profile and a set of tokens
+# WHEN they are turned into the data of the user
+# THEN every field is filled
 def test_maps_the_google_profile_and_tokens():
     assert to_user_info(CLAIMS, TOKEN) == OAuthUserInfo(
         provider=OAuthProvider.GOOGLE,
@@ -45,6 +51,9 @@ def test_maps_the_google_profile_and_tokens():
     )
 
 
+# GIVEN a Google profile without a name and a photo, and an answer with only an access token
+# WHEN they are turned into the data of the user
+# THEN the missing fields are empty, and no error is raised
 def test_survives_a_profile_without_a_name_or_picture_and_a_repeat_consent():
     info = to_user_info(
         {"sub": "1", "email": "ada@gmail.com", "email_verified": True},
@@ -59,6 +68,9 @@ def test_survives_a_profile_without_a_name_or_picture_and_a_repeat_consent():
     )
 
 
+# GIVEN a Google profile without a verified address, an id or an address
+# WHEN it is turned into the data of the user
+# THEN the sign-in is refused with the reason
 @pytest.mark.parametrize(
     ("claims", "message"),
     [
