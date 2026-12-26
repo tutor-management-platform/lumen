@@ -2,7 +2,7 @@ from abc import abstractmethod
 from datetime import timedelta
 from typing import Protocol
 
-from lumen.core.storage.models import ObjectInfo, PresignedUpload
+from lumen.core.storage.objects import ObjectInfo, PresignedUpload
 
 
 class FileStorage(Protocol):

@@ -2,7 +2,7 @@ from uuid import UUID
 
 import pytest
 
-from lumen.core.storage.models import build_key, content_disposition
+from lumen.core.storage.objects import build_key, content_disposition
 
 OWNER = UUID("019273a4-0000-7000-8000-000000000001")
 PREFIX = f"materials/{OWNER}"

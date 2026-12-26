@@ -12,8 +12,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from lumen.core.config import Settings
 from lumen.core.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
-from lumen.core.storage.interface import FileStorage
-from lumen.core.storage.models import ObjectInfo, PresignedUpload, build_key, content_disposition
+from lumen.core.storage.file_storage import FileStorage
+from lumen.core.storage.objects import ObjectInfo, PresignedUpload, build_key, content_disposition
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client
@@ -44,7 +44,7 @@ async def _storage_call(operation: str, key: str) -> AsyncIterator[None]:
         raise StorageUnavailableError(f"storage {operation} failed") from error
 
 
-class ObjectStorage(FileStorage):
+class S3FileStorage(FileStorage):
     def __init__(self, client: S3Client, settings: Settings) -> None:
         self._client = client
         self._bucket = settings.s3_bucket

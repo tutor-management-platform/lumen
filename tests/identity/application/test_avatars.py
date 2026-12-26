@@ -5,7 +5,7 @@ from uuid6 import uuid7
 
 from lumen.core.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 from lumen.core.storage import ObjectInfo
-from lumen.core.storage.models import build_key
+from lumen.core.storage.objects import build_key
 from lumen.identity.application.avatars import (
     ConfirmAvatarUploadCommand,
     ConfirmAvatarUploadUseCase,
