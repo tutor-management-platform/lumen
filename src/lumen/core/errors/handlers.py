@@ -1,6 +1,7 @@
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
 from fastapi import FastAPI, Request, status
@@ -22,7 +23,7 @@ from lumen.core.errors.exceptions import (
     ResourceNotFoundError,
     StorageUnavailableError,
 )
-from lumen.core.errors.schemas import ErrorResponse
+from lumen.core.errors.schemas import ErrorResponse, FieldError
 
 log = logging.getLogger(__name__)
 
@@ -32,9 +33,12 @@ Handler = Callable[[Request, Exception], Awaitable[JSONResponse]]
 
 
 def _error_response(
-    status_code: int, message: str, conflicting_id: UUID | None = None
+    status_code: int,
+    message: str,
+    conflicting_id: UUID | None = None,
+    errors: list[FieldError] | None = None,
 ) -> JSONResponse:
-    body = ErrorResponse.of(status_code, message, conflicting_id)
+    body = ErrorResponse.of(status_code, message, conflicting_id, errors)
     return JSONResponse(
         status_code=status_code,
         content=body.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -50,16 +54,25 @@ def _handler(status_code: int, log_label: str) -> Handler:
     return handle
 
 
+def _field_error(error: dict[str, Any]) -> FieldError:
+    path = [] if error["type"] == "json_invalid" else error["loc"][1:]
+    names = [str(part) for part in path if not _is_union_tag(part)]
+    return FieldError(
+        field=".".join(names) or None, message=error["msg"].removeprefix("Value error, ")
+    )
+
+
+def _is_union_tag(part: str | int) -> bool:
+    return isinstance(part, str) and part.isupper()
+
+
 async def _handle_validation(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):  # pragma: no cover - registration guard
         raise exc
 
-    message = ", ".join(
-        f"{'.'.join(str(part) for part in error['loc'][1:])}: {error['msg']}"
-        for error in exc.errors()
-    )
-    log.warning("Validation error: %s", message)
-    return _error_response(status.HTTP_400_BAD_REQUEST, message)
+    errors = [_field_error(error) for error in exc.errors()]
+    log.warning("Validation error: %s", errors)
+    return _error_response(status.HTTP_400_BAD_REQUEST, "Validation failed", errors=errors)
 
 
 async def _handle_conflict(request: Request, exc: Exception) -> JSONResponse:

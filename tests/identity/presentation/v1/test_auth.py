@@ -63,7 +63,7 @@ class TestRegister:
         )
 
         assert response.status_code == 400
-        assert "password" in response.json()["message"]
+        assert [error["field"] for error in response.json()["errors"]] == ["password"]
 
 
 class TestLogin:
@@ -183,7 +183,7 @@ class TestChangePassword:
 
     # GIVEN a signed-in user
     # WHEN the password is changed with a wrong current one
-    # THEN the API answers 400 and says that the current password is incorrect
+    # THEN the API answers 400 and says that the current password is incorrect, with no field errors
     async def test_rejects_a_wrong_current_password(self, client, signed_in):
         response = await client.post(
             "/api/auth/change-password",
@@ -192,6 +192,7 @@ class TestChangePassword:
 
         assert response.status_code == 400
         assert response.json()["message"] == "Current password is incorrect"
+        assert "errors" not in response.json()
 
     # GIVEN a session opened before a password change and another before a password reset
     # WHEN each of them is refreshed afterwards
@@ -517,7 +518,7 @@ class TestPasswordResetConfirm:
         response = await self.confirm(client, reset_link, "short")
 
         assert response.status_code == 400
-        assert "newPassword" in response.json()["message"]
+        assert [error["field"] for error in response.json()["errors"]] == ["newPassword"]
 
     # GIVEN a login that has already checked the old password
     # WHEN a password reset commits before that login is saved

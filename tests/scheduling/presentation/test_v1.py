@@ -136,16 +136,23 @@ class TestCreateLesson:
 
     # GIVEN a signed-in tutor
     # WHEN the tutor creates a lesson with a price without a currency or with a duration of zero
-    # THEN the API answers 400
+    # THEN the API answers 400 and names the duration, but no field for the rule about the price
     @pytest.mark.parametrize(
-        "change",
-        [{"price": "150.00"}, {"durationMinutes": 0}],
+        ("change", "error"),
+        [
+            ({"price": "150.00"}, {"message": "price and currency must be given together"}),
+            (
+                {"durationMinutes": 0},
+                {"field": "durationMinutes", "message": "Input should be greater than 0"},
+            ),
+        ],
         ids=["price-without-currency", "zero-duration"],
     )
-    async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change):
+    async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change, error):
         response = await client.post("/api/lessons", json=payload | change)
 
         assert response.status_code == 400
+        assert response.json()["errors"] == [error]
 
     # GIVEN a lesson of one hour
     # WHEN the tutor creates another one that starts in the middle of it

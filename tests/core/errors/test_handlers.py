@@ -1,11 +1,12 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import Field, model_validator
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from lumen.core.errors import (
@@ -18,13 +19,39 @@ from lumen.core.errors import (
     ResourceNotFoundError,
     register_exception_handlers,
 )
+from lumen.core.schemas.base import BaseSchema
 
 CONFLICTING_ID = UUID("0195f3a0-0000-7000-8000-000000000001")
 
 
-class Body(BaseModel):
+class Contact(BaseSchema):
+    phone: str
+
+
+class Body(BaseSchema):
     name: str
-    age: int
+    start_age: int
+    contacts: list[Contact] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_age(self) -> Self:
+        if self.start_age > 150:
+            raise ValueError("startAge is too high for a name")
+        return self
+
+
+class FileBody(BaseSchema):
+    kind: Literal["FILE"]
+    key: str
+
+
+class LinkBody(BaseSchema):
+    kind: Literal["LINK"]
+    url: str
+
+
+class PasswordBody(BaseSchema):
+    password: str = Field(min_length=8)
 
 
 class PostgresError(Exception):
@@ -56,8 +83,22 @@ def build_app() -> FastAPI:
         raise errors[kind]
 
     @app.post("/validate")
-    async def validate(body: Body) -> Body:
-        return body
+    async def validate(body: Body) -> None:
+        return None
+
+    @app.post("/attach")
+    async def attach(
+        body: Annotated[FileBody | LinkBody, Field(discriminator="kind")],
+    ) -> None:
+        return None
+
+    @app.post("/password")
+    async def password(body: PasswordBody) -> None:
+        return None
+
+    @app.get("/search")
+    async def search(start: Annotated[date, Query(alias="from")]) -> None:
+        return None
 
     return app
 
@@ -197,24 +238,81 @@ class TestCors:
 class TestValidation:
     # GIVEN a body with one field missing and one of a wrong type
     # WHEN it is sent
-    # THEN the API answers 400 and names both fields with the reasons
-    async def test_reports_field_and_reason(self, client):
+    # THEN the API answers 400 with a general message and one entry for each field
+    async def test_reports_every_field_with_its_reason(self, client):
         async with client:
-            response = await client.post("/validate", json={"age": "old"})
+            response = await client.post("/validate", json={"startAge": "old"})
+
+        body = response.json()
+        assert response.status_code == 400
+        assert set(body) == {"status", "message", "timestamp", "errors"}
+        assert body["message"] == "Validation failed"
+        assert body["errors"][0] == {"field": "name", "message": "Field required"}
+        assert body["errors"][1]["field"] == "startAge"
+        assert len(body["errors"]) == 2
+
+    # GIVEN a body whose nested object has a wrong value
+    # WHEN it is sent
+    # THEN the field is the path to the value, joined with dots
+    async def test_joins_the_path_of_a_nested_field(self, client):
+        body = {"name": "Anna", "startAge": 9, "contacts": [{"phone": "1"}, {"phone": None}]}
+
+        async with client:
+            response = await client.post("/validate", json=body)
+
+        assert [error["field"] for error in response.json()["errors"]] == ["contacts.1.phone"]
+
+    # GIVEN a query parameter that has another name in the request than in the code
+    # WHEN a wrong value is sent
+    # THEN the field is the name from the request
+    async def test_names_a_query_parameter_as_in_the_request(self, client):
+        async with client:
+            response = await client.get("/search", params={"from": "yesterday"})
+
+        assert [error["field"] for error in response.json()["errors"]] == ["from"]
+
+    # GIVEN a body that can be a file or a link, and the link has no address
+    # WHEN it is sent
+    # THEN the field is the address, without the name of the variant
+    async def test_leaves_the_variant_out_of_the_field(self, client):
+        async with client:
+            response = await client.post("/attach", json={"kind": "LINK"})
+
+        assert response.json()["errors"] == [{"field": "url", "message": "Field required"}]
+
+    # GIVEN a body that breaks a rule about two fields
+    # WHEN it is sent
+    # THEN the entry has the text of the rule and no field
+    async def test_a_rule_about_two_fields_has_no_field(self, client):
+        async with client:
+            response = await client.post("/validate", json={"name": "Anna", "startAge": 200})
+
+        assert response.json()["errors"] == [{"message": "startAge is too high for a name"}]
+
+    # GIVEN a request without a body and a request with broken JSON
+    # WHEN they are sent
+    # THEN the entry tells the reason and has no field
+    @pytest.mark.parametrize(
+        ("content", "message"), [(b"", "Field required"), (b"{broken", "JSON decode error")]
+    )
+    async def test_an_unreadable_body_has_no_field(self, client, content, message):
+        async with client:
+            response = await client.post(
+                "/validate", content=content, headers={"Content-Type": "application/json"}
+            )
 
         assert response.status_code == 400
-        message = response.json()["message"]
-        assert "name: Field required" in message
-        assert "age: " in message
+        assert response.json()["errors"] == [{"message": message}]
 
-    # GIVEN a body with two missing fields
+    # GIVEN a password that is too short
     # WHEN it is sent
-    # THEN both errors are joined in one message with a comma
-    async def test_joins_multiple_field_errors(self, client):
+    # THEN the password is not in the answer
+    async def test_does_not_return_the_value(self, client):
         async with client:
-            response = await client.post("/validate", json={})
+            response = await client.post("/password", json={"password": "hunter2"})
 
-        assert response.json()["message"].count(", ") == 1
+        assert response.json()["errors"][0].keys() == {"field", "message"}
+        assert "hunter2" not in response.text
 
 
 class TestBody:
