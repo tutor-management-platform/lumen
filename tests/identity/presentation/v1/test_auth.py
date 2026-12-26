@@ -1,3 +1,4 @@
+import logging
 import re
 
 import pytest
@@ -52,6 +53,35 @@ class TestRegister:
         )
 
         assert response.status_code == 409
+
+    # GIVEN an email address that is already registered, found by the check or only by the database
+    # WHEN somebody registers with it again
+    # THEN the API answers 409, and the log tells about it without the address and the hash
+    @pytest.mark.parametrize(
+        ("found_by_the_check", "record"),
+        [
+            (True, "Already exists: User"),
+            (False, "SQLSTATE 23505, constraint uq_user_lower_email"),
+        ],
+    )
+    async def test_does_not_log_the_email_and_the_hash(
+        self, client, registered, monkeypatch, caplog, found_by_the_check, record
+    ):
+        async def exists_by_email(*_):
+            return found_by_the_check
+
+        monkeypatch.setattr(SqlAlchemyUserRepository, "exists_by_email", exists_by_email)
+
+        with caplog.at_level(logging.INFO):
+            response = await client.post(
+                "/api/auth/register",
+                json=registered | {"fullName": "Ada King", "role": "STUDENT"},
+            )
+
+        assert response.status_code == 409
+        assert record in caplog.text
+        assert registered["email"] not in caplog.text
+        assert "$argon2" not in caplog.text
 
     # GIVEN a password that is too short
     # WHEN a tutor registers with it

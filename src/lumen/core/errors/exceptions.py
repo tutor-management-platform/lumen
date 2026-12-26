@@ -13,6 +13,7 @@ class ResourceNotFoundError(DomainError):
 class ResourceAlreadyExistsError(DomainError):
     def __init__(self, resource: str, identifier: object) -> None:
         super().__init__(f"{resource} already exists: {identifier}")
+        self.resource = resource
 
 
 class ResourceConflictError(DomainError):
