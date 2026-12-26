@@ -28,6 +28,7 @@ from lumen.core.errors.schemas import ErrorResponse, FieldError
 log = logging.getLogger(__name__)
 
 DATA_EXCEPTION_SQLSTATE_CLASS = "22"
+UNIQUE_VIOLATION = "23505"
 
 Handler = Callable[[Request, Exception], Awaitable[JSONResponse]]
 
@@ -99,10 +100,12 @@ def _postgres_error(exc: Exception) -> tuple[str, str | None]:
 
 
 async def _handle_integrity(request: Request, exc: Exception) -> JSONResponse:
-    log.warning("Data integrity violation: SQLSTATE %s, constraint %s", *_postgres_error(exc))
-    return _error_response(
-        status.HTTP_409_CONFLICT, "Resource already exists or violates a constraint"
-    )
+    sqlstate, constraint = _postgres_error(exc)
+    if sqlstate != UNIQUE_VIOLATION:
+        return await _handle_unexpected(request, exc)
+
+    log.info("Data integrity violation: SQLSTATE %s, constraint %s", sqlstate, constraint)
+    return _error_response(status.HTTP_409_CONFLICT, "Resource already exists")
 
 
 async def _handle_dbapi(request: Request, exc: Exception) -> JSONResponse:
@@ -199,6 +202,5 @@ def register_exception_handlers(app: FastAPI) -> None:
         ExternalServiceError, _handler(status.HTTP_502_BAD_GATEWAY, "Bad gateway")
     )
     app.add_exception_handler(RateLimitExceeded, _handle_rate_limit)
-    app.add_exception_handler(ValueError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request"))
 
     app.add_exception_handler(Exception, _handle_unexpected)
