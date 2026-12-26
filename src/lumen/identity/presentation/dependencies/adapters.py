@@ -1,11 +1,9 @@
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.config import Settings, get_settings
-from lumen.core.db.session import get_session, get_uow
-from lumen.core.db.uow import UnitOfWork
+from lumen.core.deps import SessionDep
 from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.application.ports import PasswordHasher, TokenEncryptor, TokenService
 from lumen.identity.domain.ports import (
@@ -27,8 +25,6 @@ from lumen.identity.presentation.cookies import AuthCookieManager
 from lumen.identity.presentation.google_oauth import GoogleOAuthClient
 from lumen.identity.presentation.zoom_oauth import ZoomOAuthClient
 
-UowDep = Annotated[UnitOfWork, Depends(get_uow)]
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 

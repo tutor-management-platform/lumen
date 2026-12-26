@@ -1,13 +1,13 @@
 from lumen.student.presentation.dependencies import (
+    GetStudentDetailUseCaseDep,
     GetTutorStudentIdsByStudentUseCaseDep,
-    StudentDetailUseCaseDep,
     TutorStudentRepositoryDep,
 )
 from lumen.student.presentation.v1 import router
 
 __all__ = [
+    "GetStudentDetailUseCaseDep",
     "GetTutorStudentIdsByStudentUseCaseDep",
-    "StudentDetailUseCaseDep",
     "TutorStudentRepositoryDep",
     "router",
 ]

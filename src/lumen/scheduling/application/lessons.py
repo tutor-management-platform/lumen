@@ -5,14 +5,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError
-from lumen.core.usecase import UseCase
-from lumen.identity.domain.user import TutorProfile
+from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.workspace.domain.workspace import Workspace
+from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
 MAX_RANGE = timedelta(days=62)
 
@@ -57,8 +56,8 @@ class CreateLessonUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     calendar_queue: LessonCalendarQueue
-    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
-    get_profile: UseCase[[UserId], TutorProfile | None]
+    get_workspace: GetWorkspaceUseCase
+    get_profile: GetTutorProfileUseCase
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
         price = command.price
@@ -94,7 +93,7 @@ class UpdateLessonUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     calendar_queue: LessonCalendarQueue
-    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
+    get_workspace: GetWorkspaceUseCase
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand

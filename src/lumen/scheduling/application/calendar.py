@@ -4,8 +4,8 @@ from pydantic import BaseModel
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox import Outbox
-from lumen.core.usecase import UseCase
-from lumen.identity.domain.user import User
+from lumen.identity.application.integrations import GetProviderAccessTokenUseCase
+from lumen.identity.application.users import GetCurrentUserUseCase
 from lumen.scheduling.application.ports import (
     CalendarEvent,
     CalendarNotFoundError,
@@ -13,8 +13,8 @@ from lumen.scheduling.application.ports import (
 )
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import CalendarSyncRepository, LessonRepository
-from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
-from lumen.workspace.domain.workspace import Workspace
+from lumen.shared.domain.ids import LessonId, UserId
+from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
 CALENDAR_NAME = "Lumen"
 
@@ -43,8 +43,8 @@ class SetUpCalendarUseCase:
     calendar_sync_repo: CalendarSyncRepository
     lesson_repo: LessonRepository
     outbox: Outbox
-    get_access_token: UseCase[[UserId], str | None]
-    get_user: UseCase[[UserId], User]
+    get_access_token: GetProviderAccessTokenUseCase
+    get_user: GetCurrentUserUseCase
     calendar_provider: CalendarProvider
 
     async def __call__(self, tutor_id: UserId) -> None:
@@ -78,8 +78,8 @@ class SyncLessonCalendarUseCase:
     calendar_sync_repo: CalendarSyncRepository
     lesson_repo: LessonRepository
     outbox: Outbox
-    get_workspace: UseCase[[UserId, WorkspaceId], Workspace]
-    get_access_token: UseCase[[UserId], str | None]
+    get_workspace: GetWorkspaceUseCase
+    get_access_token: GetProviderAccessTokenUseCase
     calendar_provider: CalendarProvider
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:

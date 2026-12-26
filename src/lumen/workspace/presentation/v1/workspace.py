@@ -17,12 +17,12 @@ from lumen.workspace.presentation.dependencies.workspace import (
     CreateWorkspaceUseCaseDep,
     DetachMaterialFromWorkspaceUseCaseDep,
     GetStudentWorkspaceUseCaseDep,
+    GetWorkspaceMaterialsUseCaseDep,
+    GetWorkspaceMembersUseCaseDep,
     GetWorkspacesUseCaseDep,
     GetWorkspaceUseCaseDep,
     RemoveStudentFromWorkspaceUseCaseDep,
     UpdateWorkspaceUseCaseDep,
-    WorkspaceMaterialsUseCaseDep,
-    WorkspaceMembersUseCaseDep,
 )
 from lumen.workspace.presentation.schemas.workspace import (
     AddWorkspaceMemberRequest,
@@ -127,7 +127,7 @@ async def add_member(
 async def get_members(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
-    use_case: WorkspaceMembersUseCaseDep,
+    use_case: GetWorkspaceMembersUseCaseDep,
 ) -> list[WorkspaceMemberResponse]:
     members = await use_case(tutor_id, workspace_id)
     return [WorkspaceMemberResponse.of(member) for member in members]
@@ -162,7 +162,7 @@ async def get_workspace_materials(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
     page_request: PageRequestDep,
-    use_case: WorkspaceMaterialsUseCaseDep,
+    use_case: GetWorkspaceMaterialsUseCaseDep,
 ) -> PageResponse[WorkspaceMaterialResponse]:
     page = await use_case(tutor_id, workspace_id, page_request)
     return PageResponse.of(

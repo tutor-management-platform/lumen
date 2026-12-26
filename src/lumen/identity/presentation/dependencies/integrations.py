@@ -3,20 +3,18 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from lumen.core.deps import UowDep
 from lumen.core.google import GoogleClient
 from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
-from lumen.core.usecase import UseCase
 from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.application.integrations import (
     DisableIntegrationPermissionUseCase,
     GetProviderAccessTokenUseCase,
     IntegrationCatalog,
-    IntegrationStatus,
     LinkProviderAccountUseCase,
     ListIntegrationsUseCase,
 )
-from lumen.identity.application.oauth import OAuthUserInfo
 from lumen.identity.application.ports import ProviderTokenRefresher, ProviderTokenRevoker
 from lumen.identity.domain.oauth import IntegrationPermission, OAuthProvider
 from lumen.identity.domain.ports import OAuthConnectionRepository
@@ -25,11 +23,9 @@ from lumen.identity.presentation.dependencies.adapters import (
     GoogleOAuthClientDep,
     OAuthConnectionRepositoryDep,
     SettingsDep,
-    UowDep,
     ZoomOAuthClientDep,
 )
 from lumen.identity.presentation.oauth_consent import OAuthConsentClient
-from lumen.shared.domain.ids import UserId
 
 
 def get_link_provider_account_use_case(
@@ -39,13 +35,12 @@ def get_link_provider_account_use_case(
 
 
 LinkProviderAccountUseCaseDep = Annotated[
-    UseCase[[UserId, OAuthUserInfo, str], None],
-    Depends(get_link_provider_account_use_case),
+    LinkProviderAccountUseCase, Depends(get_link_provider_account_use_case)
 ]
 
 
 def get_integration_catalog(settings: SettingsDep) -> IntegrationCatalog:
-    return IntegrationCatalog.build_integration_catalog(settings)
+    return IntegrationCatalog.build(settings)
 
 
 IntegrationCatalogDep = Annotated[IntegrationCatalog, Depends(get_integration_catalog)]
@@ -79,8 +74,7 @@ def get_google_access_token_use_case(
 
 
 GetGoogleAccessTokenUseCaseDep = Annotated[
-    UseCase[[UserId], str | None],
-    Depends(get_google_access_token_use_case),
+    GetProviderAccessTokenUseCase, Depends(get_google_access_token_use_case)
 ]
 
 
@@ -98,8 +92,7 @@ def get_zoom_access_token_use_case(
 
 
 GetZoomAccessTokenUseCaseDep = Annotated[
-    UseCase[[UserId], str | None],
-    Depends(get_zoom_access_token_use_case),
+    GetProviderAccessTokenUseCase, Depends(get_zoom_access_token_use_case)
 ]
 
 
@@ -145,8 +138,7 @@ def get_list_integrations_use_case(
 
 
 ListIntegrationsUseCaseDep = Annotated[
-    UseCase[[UserId], list[IntegrationStatus]],
-    Depends(get_list_integrations_use_case),
+    ListIntegrationsUseCase, Depends(get_list_integrations_use_case)
 ]
 
 
@@ -163,6 +155,5 @@ def get_disable_integration_permission_use_case(
 
 
 DisableIntegrationPermissionUseCaseDep = Annotated[
-    UseCase[[UserId, OAuthProvider, IntegrationPermission], None],
-    Depends(get_disable_integration_permission_use_case),
+    DisableIntegrationPermissionUseCase, Depends(get_disable_integration_permission_use_case)
 ]

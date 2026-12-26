@@ -10,8 +10,8 @@ from lumen.identity.presentation.dependencies.integrations import (
     GetZoomAccessTokenUseCaseDep,
 )
 from lumen.identity.presentation.dependencies.users import (
-    CurrentUserUseCaseDep,
-    TutorProfileUseCaseDep,
+    GetCurrentUserUseCaseDep,
+    GetTutorProfileUseCaseDep,
 )
 from lumen.identity.presentation.router import router
 
@@ -19,10 +19,10 @@ __all__ = [
     "CurrentStudentId",
     "CurrentTutorId",
     "CurrentUserId",
-    "CurrentUserUseCaseDep",
+    "GetCurrentUserUseCaseDep",
     "GetGoogleAccessTokenUseCaseDep",
+    "GetTutorProfileUseCaseDep",
     "GetZoomAccessTokenUseCaseDep",
-    "TutorProfileUseCaseDep",
     "UserRepositoryDep",
     "router",
     "user_rate_limit_key",

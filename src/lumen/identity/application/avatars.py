@@ -12,8 +12,7 @@ from lumen.core.errors import (
     StorageUnavailableError,
 )
 from lumen.core.storage import FileStorage, PresignedUpload
-from lumen.core.usecase import UseCase
-from lumen.identity.application.users import UserProfile
+from lumen.identity.application.users import GetUserProfileUseCase, UserProfile
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import AVATAR_EXTENSIONS, avatar_mime_type
 from lumen.shared.domain.ids import UserId
@@ -63,7 +62,7 @@ class ConfirmAvatarUploadUseCase:
     uow: UnitOfWork
     user_repo: UserRepository
     storage: FileStorage
-    get_user_profile: UseCase[[UserId], UserProfile]
+    get_user_profile: GetUserProfileUseCase
 
     async def __call__(self, user_id: UserId, command: ConfirmAvatarUploadCommand) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)

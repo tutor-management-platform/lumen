@@ -61,7 +61,7 @@ class IntegrationCatalog:
         self._integrations = {integration.provider: integration for integration in integrations}
 
     @classmethod
-    def build_integration_catalog(cls, settings: Settings) -> Self:
+    def build(cls, settings: Settings) -> Self:
         return cls(
             [
                 Integration(

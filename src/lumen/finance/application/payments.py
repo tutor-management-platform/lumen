@@ -5,15 +5,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.errors import InvalidInputError
-from lumen.core.usecase import UseCase
 from lumen.finance.domain.payment import MAX_NOTE_LENGTH, Payment, PaymentFilter, PaymentMethod
 from lumen.finance.domain.ports import PaymentRepository
-from lumen.identity.domain.user import User
+from lumen.identity.application.users import GetCurrentUserUseCase
 from lumen.shared.domain.ids import PaymentId, TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.pagination import Page, PageRequest
-from lumen.student.application.students import StudentEntry
+from lumen.student.application.students import GetStudentDetailUseCase
 
 
 class RecordPaymentCommand(BaseModel):
@@ -30,8 +29,8 @@ class RecordPaymentCommand(BaseModel):
 class RecordPaymentUseCase:
     uow: UnitOfWork
     payment_repo: PaymentRepository
-    get_student: UseCase[[UserId, TutorStudentId], StudentEntry]
-    get_user: UseCase[[UserId], User]
+    get_student: GetStudentDetailUseCase
+    get_user: GetCurrentUserUseCase
 
     async def __call__(self, tutor_id: UserId, command: RecordPaymentCommand) -> Payment:
         await self.get_student(tutor_id, command.tutor_student_id)

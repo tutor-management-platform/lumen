@@ -1,21 +1,20 @@
 from dataclasses import dataclass
 
-from lumen.core.usecase import UseCase
 from lumen.finance.domain.balance import Balance, BalanceCalculator, MonthlyFigure
 from lumen.finance.domain.ports import PaymentRepository
-from lumen.identity.domain.user import User
-from lumen.scheduling.application.billing import BillableLesson
+from lumen.identity.application.users import GetCurrentUserUseCase
+from lumen.scheduling.application.billing import GetBillableLessonsUseCase
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.mixins import utcnow
-from lumen.workspace.domain.workspace import WorkspaceMembership
+from lumen.workspace.application.members import GetMembershipHistoryUseCase
 
 
 @dataclass(frozen=True, slots=True)
 class GetBalancesUseCase:
     payment_repo: PaymentRepository
-    get_billable_lessons: UseCase[[UserId], list[BillableLesson]]
-    get_membership_history: UseCase[[UserId], list[WorkspaceMembership]]
-    get_user: UseCase[[UserId], User]
+    get_billable_lessons: GetBillableLessonsUseCase
+    get_membership_history: GetMembershipHistoryUseCase
+    get_user: GetCurrentUserUseCase
     calculator: BalanceCalculator
 
     async def __call__(
@@ -37,9 +36,9 @@ class GetBalancesUseCase:
 @dataclass(frozen=True, slots=True)
 class GetMonthlyFiguresUseCase:
     payment_repo: PaymentRepository
-    get_billable_lessons: UseCase[[UserId], list[BillableLesson]]
-    get_membership_history: UseCase[[UserId], list[WorkspaceMembership]]
-    get_user: UseCase[[UserId], User]
+    get_billable_lessons: GetBillableLessonsUseCase
+    get_membership_history: GetMembershipHistoryUseCase
+    get_user: GetCurrentUserUseCase
     calculator: BalanceCalculator
 
     async def __call__(self, tutor_id: UserId, months: int) -> list[MonthlyFigure]:
