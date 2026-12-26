@@ -32,6 +32,9 @@ class TestReserveAvatarUpload:
     def use_case(self, user_repo, file_storage) -> ReserveAvatarUploadUseCase:
         return ReserveAvatarUploadUseCase(user_repo, file_storage)
 
+    # GIVEN an image of an allowed type
+    # WHEN the user reserves an upload for it
+    # THEN the key is in the folder of this user and has the extension of the type
     @pytest.mark.parametrize(
         ("mime_type", "extension"), [("image/png", ".png"), ("image/jpeg", ".jpg")], ids=str
     )
@@ -43,15 +46,24 @@ class TestReserveAvatarUpload:
         assert upload.key.startswith(f"avatars/{user.id}/")
         assert upload.key.endswith(extension)
 
+    # GIVEN a content type in mixed case
+    # WHEN the user reserves an upload with it
+    # THEN the link is signed for the type in lower case
     async def test_signs_the_normalised_content_type(self, use_case, user):
         upload = await use_case(user.id, command(mime_type="Image/PNG"))
 
         assert upload.required_headers["Content-Type"] == "image/png"
 
+    # GIVEN a file that is not an image
+    # WHEN the user reserves an upload for it
+    # THEN the type is refused
     async def test_rejects_a_non_image(self, use_case, user):
         with pytest.raises(InvalidInputError):
             await use_case(user.id, command(mime_type="application/pdf"))
 
+    # GIVEN a user who no longer exists
+    # WHEN an upload is reserved
+    # THEN the user is reported as not found
     async def test_rejects_an_unknown_user(self, use_case, user_repo, user):
         user_repo.get_by_id.return_value = None
 
@@ -75,6 +87,9 @@ class TestConfirmAvatarUpload:
             GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), file_storage),
         )
 
+    # GIVEN an image that the user has uploaded
+    # WHEN the user confirms the upload
+    # THEN the image is the avatar of the user, and the profile has a link to it
     async def test_points_the_user_at_the_uploaded_avatar(
         self, use_case, user, user_repo, uow, file_storage
     ):
@@ -87,6 +102,9 @@ class TestConfirmAvatarUpload:
         user_repo.update.assert_awaited_once_with(user)
         uow.commit.assert_awaited_once()
 
+    # GIVEN a user with an avatar and a newly uploaded image
+    # WHEN the user confirms the upload
+    # THEN the file of the old avatar is deleted
     async def test_deletes_the_replaced_avatar(self, use_case, user, file_storage):
         previous = uploaded(file_storage, user)
         user.change_avatar(previous)
@@ -96,6 +114,9 @@ class TestConfirmAvatarUpload:
 
         assert file_storage.deleted == [previous]
 
+    # GIVEN a key that belongs to another user, another folder or was never reserved
+    # WHEN the user confirms an upload with it
+    # THEN the key is refused
     @pytest.mark.parametrize(
         "key",
         [
@@ -110,12 +131,18 @@ class TestConfirmAvatarUpload:
         with pytest.raises(InvalidInputError):
             await use_case(user.id, ConfirmAvatarUploadCommand(key=key(user)))
 
+    # GIVEN a reserved key without an uploaded file
+    # WHEN the user confirms the upload
+    # THEN the request is refused
     async def test_rejects_a_key_that_was_never_uploaded(self, use_case, user):
         key = build_key(user.avatar_prefix, "me.png")
 
         with pytest.raises(InvalidStateError):
             await use_case(user.id, ConfirmAvatarUploadCommand(key=key))
 
+    # GIVEN an uploaded file that is not an image
+    # WHEN the user confirms the upload
+    # THEN the file is refused and deleted, and the user does not change
     async def test_discards_an_upload_that_is_not_an_image(
         self, use_case, user, user_repo, file_storage
     ):
@@ -133,6 +160,9 @@ class TestDeleteAvatar:
     def use_case(self, uow, user_repo, file_storage) -> DeleteAvatarUseCase:
         return DeleteAvatarUseCase(uow, user_repo, file_storage)
 
+    # GIVEN a user with an avatar
+    # WHEN the user deletes it
+    # THEN the user has no avatar, and its file is deleted
     async def test_clears_the_avatar_and_removes_the_file(
         self, use_case, user, user_repo, uow, file_storage
     ):
@@ -145,6 +175,9 @@ class TestDeleteAvatar:
         uow.commit.assert_awaited_once()
         assert file_storage.deleted == [f"avatars/{user.id}/old.png"]
 
+    # GIVEN a user without an avatar
+    # WHEN the user deletes it
+    # THEN nothing is stored or deleted
     async def test_does_nothing_without_an_avatar(self, use_case, user, user_repo, file_storage):
         await use_case(user.id)
 

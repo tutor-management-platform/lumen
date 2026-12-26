@@ -26,6 +26,9 @@ KEY = "SNdLUf62447iFOPdMpivf3hxftozC0oCTYk7F-sboCI="
 
 class TestUserRepository:
     class TestSave:
+        # GIVEN a user with every field filled or with the optional ones empty
+        # WHEN the user is stored and read back
+        # THEN the stored user has the same values
         @pytest.mark.parametrize(
             "filled", [True, False], ids=["every-field", "optional-fields-empty"]
         )
@@ -49,10 +52,10 @@ class TestUserRepository:
 
             assert (await users.get_by_id(user.id)).model_dump() == user.model_dump()
 
+        # GIVEN a stored user
+        # WHEN the profile and the password change and the user is saved again
+        # THEN the same row holds every new value
         async def test_updates_an_existing_user_instead_of_inserting(self, users, make_stored_user):
-            """GIVEN a stored user
-            WHEN the profile and the password change and the user is saved again
-            THEN the same row holds every new value"""
             user = make_stored_user()
             await users.create(user)
 
@@ -63,12 +66,12 @@ class TestUserRepository:
             assert (await users.get_by_id(user.id)).model_dump() == user.model_dump()
             assert len(await users.get_by_ids([user.id])) == 1
 
+        # GIVEN a user whose password and profile changed after a login had read the row
+        # WHEN that login is recorded
+        # THEN only the time of the login and of the update are new
         async def test_records_a_login_without_touching_the_rest_of_the_row(
             self, users, make_stored_user
         ):
-            """GIVEN a user whose password and profile changed after a login had read the row
-            WHEN that login is recorded
-            THEN only the time of the login and of the update are new"""
             stale = make_stored_user()
             await users.create(stale)
             current = stale.model_copy()
@@ -84,6 +87,9 @@ class TestUserRepository:
                 "updated_at": stale.updated_at,
             }
 
+        # GIVEN a stored user
+        # WHEN another user is stored with the same address in a different letter case
+        # THEN the database refuses it
         async def test_refuses_an_email_that_differs_only_by_case(self, users, make_stored_user):
             user = make_stored_user()
             await users.create(user)
@@ -94,6 +100,9 @@ class TestUserRepository:
                 )
 
     class TestQueries:
+        # GIVEN a stored user
+        # WHEN a user is read by this id and by an unknown one, with a lock and without it
+        # THEN the stored user is found, and nothing is returned for the unknown id
         async def test_finds_a_user_for_update_and_nothing_for_an_unknown_id(
             self, users, make_stored_user
         ):
@@ -104,10 +113,10 @@ class TestUserRepository:
             assert await users.get_for_update(UserId(uuid4())) is None
             assert await users.get_by_id(UserId(uuid4())) is None
 
+        # GIVEN a session that has loaded a user whom another session changed since
+        # WHEN the first session reads the user for an update
+        # THEN it gets the committed change, not the row it had loaded
         async def test_reads_the_row_again_when_it_locks_it(self, session, users, make_stored_user):
-            """GIVEN a session that has loaded a user whom another session changed since
-            WHEN the first session reads the user for an update
-            THEN it gets the committed change, not the row it had loaded"""
             user = make_stored_user()
             await users.create(user)
             await session.commit()
@@ -122,12 +131,12 @@ class TestUserRepository:
             assert loaded is not None
             assert (locked.password_hash, locked.token_version) == ("second-hash", 1)
 
+        # GIVEN a user locked for an update
+        # WHEN another session stores a row that refers to that user
+        # THEN it does not wait for the lock
         async def test_a_locked_user_can_still_be_referenced_by_a_new_row(
             self, session, users, make_stored_user
         ):
-            """GIVEN a user locked for an update
-            WHEN another session stores a row that refers to that user
-            THEN it does not wait for the lock"""
             user = make_stored_user()
             await users.create(user)
             await session.commit()
@@ -138,6 +147,9 @@ class TestUserRepository:
                 await SqlAlchemyTutorProfileRepository(other).create(TutorProfile(user_id=user.id))
                 await other.commit()
 
+        # GIVEN a stored user
+        # WHEN a user is looked up by the address in mixed case and by an unknown address
+        # THEN the first lookup finds the user, and the second finds nothing
         async def test_finds_by_email_in_any_case(self, users, make_stored_user):
             user = make_stored_user()
             await users.create(user)
@@ -145,12 +157,18 @@ class TestUserRepository:
             assert await users.get_by_email("Tutor@LUMEN.io") == user
             assert await users.get_by_email("nobody@lumen.io") is None
 
+        # GIVEN a stored user
+        # WHEN an address is checked in mixed case, and then an unknown one
+        # THEN the first is taken, and the second is free
         async def test_reports_an_existing_email_in_any_case(self, users, make_stored_user):
             await users.create(make_stored_user())
 
             assert await users.exists_by_email("TUTOR@lumen.io")
             assert not await users.exists_by_email("other@lumen.io")
 
+        # GIVEN two stored users
+        # WHEN users are read by both ids and an unknown one, and by an empty list
+        # THEN both are returned, and the empty list returns nothing
         async def test_finds_several_users_by_id(self, users, make_stored_user):
             first = make_stored_user("first@lumen.io")
             second = make_stored_user("second@lumen.io")
@@ -163,6 +181,9 @@ class TestUserRepository:
             assert await users.get_by_ids([]) == []
 
     class TestDelete:
+        # GIVEN a stored user
+        # WHEN the user is deleted
+        # THEN the user can no longer be read
         async def test_deletes_by_id(self, users, make_stored_user):
             user = make_stored_user()
             await users.create(user)
@@ -171,6 +192,9 @@ class TestUserRepository:
 
             assert await users.get_by_id(user.id) is None
 
+        # GIVEN users deactivated 40 days ago and today, and an active user
+        # WHEN users deactivated more than 30 days ago are deleted
+        # THEN only the first one is removed, and the key of their avatar is returned
         async def test_deletes_only_users_deactivated_before_the_cutoff(
             self, users, make_stored_user
         ):
@@ -193,6 +217,9 @@ class TestUserRepository:
 
 
 class TestTutorProfileRepository:
+    # GIVEN a tutor profile with a price or without one
+    # WHEN it is stored and read back
+    # THEN the price and its currency are the same
     @pytest.mark.parametrize(
         "price",
         [None, Money(amount=Decimal("150.00"), currency="EUR")],
@@ -210,6 +237,9 @@ class TestTutorProfileRepository:
 
         assert (await profiles.get_by_user_id(user.id)).default_lesson_price == price
 
+    # GIVEN a stored tutor profile
+    # WHEN its price is changed and updated
+    # THEN the new price is read back
     async def test_updates_an_existing_profile(self, users, profiles, make_stored_user):
         user = make_stored_user()
         await users.create(user)
@@ -223,9 +253,15 @@ class TestTutorProfileRepository:
             amount=Decimal("200.00"), currency="PLN"
         )
 
+    # GIVEN an id that belongs to no user
+    # WHEN the tutor profile is read by it
+    # THEN nothing is returned
     async def test_returns_nothing_for_an_unknown_user(self, profiles):
         assert await profiles.get_by_user_id(UserId(uuid4())) is None
 
+    # GIVEN a stored tutor profile
+    # WHEN its user is deleted
+    # THEN the profile is removed too
     async def test_is_removed_together_with_its_user(
         self, users, profiles, session, make_stored_user
     ):
@@ -284,6 +320,9 @@ class TestOAuthConnectionRepository:
         return build
 
     class TestSave:
+        # GIVEN a connection with tokens or without them
+        # WHEN it is stored and read back
+        # THEN the stored connection has the same values
         @pytest.mark.parametrize(
             "with_tokens", [True, False], ids=["with-tokens", "without-tokens"]
         )
@@ -301,6 +340,9 @@ class TestOAuthConnectionRepository:
                 exclude={"created_at", "updated_at"}
             )
 
+        # GIVEN a stored connection
+        # WHEN its tokens are renewed and updated
+        # THEN the new token is read back, and there is still one row
         async def test_updates_the_same_google_account_instead_of_inserting(
             self, connections, make_connection, session
         ):
@@ -314,6 +356,9 @@ class TestOAuthConnectionRepository:
             assert loaded.access_token == "second-access"
             assert await count_rows(session) == 1
 
+        # GIVEN a Google account connected by one user
+        # WHEN the same account is stored for another user
+        # THEN the database refuses it
         async def test_refuses_a_second_row_for_the_same_google_account(
             self, connections, make_connection, users, make_stored_user
         ):
@@ -324,21 +369,21 @@ class TestOAuthConnectionRepository:
             with pytest.raises(IntegrityError):
                 await connections.create(make_connection(user_id=other.id))
 
+        # GIVEN a user with a Google account connected
+        # WHEN another Google account is stored for the same user
+        # THEN the database refuses the row
         async def test_refuses_a_second_google_account_of_the_same_user(
             self, connections, make_connection
         ):
-            """GIVEN a user with a Google account connected
-            WHEN another Google account is stored for the same user
-            THEN the database refuses the row"""
             await connections.create(make_connection())
 
             with pytest.raises(IntegrityError, match="uq_oauth_connection_user_id_provider"):
                 await connections.create(make_connection(provider_user_id="google-sub-2"))
 
+        # GIVEN a user with a Google account connected
+        # WHEN a Zoom account is stored for the same user
+        # THEN each provider returns its own account
         async def test_stores_zoom_next_to_google(self, connections, make_connection, stored_user):
-            """GIVEN a user with a Google account connected
-            WHEN a Zoom account is stored for the same user
-            THEN each provider returns its own account"""
             await connections.create(make_connection())
 
             await connections.create(
@@ -352,12 +397,12 @@ class TestOAuthConnectionRepository:
                 "zoom-user-1",
             )
 
+        # GIVEN a user with a Google account connected
+        # WHEN another user connects a different Google account
+        # THEN each user has their own account
         async def test_stores_a_google_account_for_each_user(
             self, connections, make_connection, users, make_stored_user, stored_user
         ):
-            """GIVEN a user with a Google account connected
-            WHEN another user connects a different Google account
-            THEN each user has their own account"""
             await connections.create(make_connection())
             other = make_stored_user("second@lumen.io")
             await users.create(other)
@@ -374,6 +419,9 @@ class TestOAuthConnectionRepository:
             )
 
     class TestEncryptionAtRest:
+        # GIVEN a connection with tokens
+        # WHEN it is stored
+        # THEN neither token can be read in the table
         async def test_never_stores_a_token_in_the_clear(
             self, connections, make_connection, session
         ):
@@ -383,6 +431,9 @@ class TestOAuthConnectionRepository:
             assert "access-token" not in stored.access_token_encrypted
             assert "refresh-token" not in stored.refresh_token_encrypted
 
+        # GIVEN a connection without a refresh token
+        # WHEN it is stored
+        # THEN the column of the refresh token is null
         async def test_leaves_a_missing_token_null_rather_than_encrypting_nothing(
             self, connections, make_connection, session
         ):
@@ -390,6 +441,9 @@ class TestOAuthConnectionRepository:
 
             assert (await stored_columns(session)).refresh_token_encrypted is None
 
+        # GIVEN a connection stored with one encryption key
+        # WHEN it is read with another key
+        # THEN an error says that the token could not be decrypted
         async def test_a_reader_with_another_key_cannot_decrypt(
             self, session, make_connection, connections
         ):
@@ -402,9 +456,15 @@ class TestOAuthConnectionRepository:
                 await stranger.get_by_provider_user_id(OAuthProvider.GOOGLE, "google-sub-1")
 
     class TestQueries:
+        # GIVEN an empty table of connections
+        # WHEN a connection is looked up by an unknown Google account
+        # THEN nothing is returned
         async def test_returns_nothing_for_an_unknown_google_account(self, connections):
             assert await connections.get_by_provider_user_id(OAuthProvider.GOOGLE, "nobody") is None
 
+        # GIVEN a stored Google connection of a user
+        # WHEN the connection is looked up for this user and for an unknown one
+        # THEN only the first lookup finds it
         async def test_finds_by_user_and_provider(self, connections, make_connection, stored_user):
             await connections.create(make_connection())
 
@@ -421,13 +481,13 @@ class TestOAuthConnectionRepository:
             await session.commit()
             return connection
 
+        # GIVEN a stored Google account
+        # WHEN it is found by its id at Google, for an update or not
+        # THEN another session is kept from the row only in the first case
         @pytest.mark.parametrize("for_update", [False, True], ids=["plain-read", "for-update"])
         async def test_finding_by_google_account_locks_the_row_only_for_an_update(
             self, session, connections, stored, for_update
         ):
-            """GIVEN a stored Google account
-            WHEN it is found by its id at Google, for an update or not
-            THEN another session is kept from the row only in the first case"""
             await connections.get_by_provider_user_id(
                 OAuthProvider.GOOGLE, "google-sub-1", for_update=for_update
             )
@@ -442,12 +502,12 @@ class TestOAuthConnectionRepository:
                 else:
                     assert (await lock).scalar_one() == stored.id
 
+        # GIVEN a session that has loaded a Google account whose tokens changed since
+        # WHEN the first session finds the account for an update
+        # THEN it gets the committed tokens, not the ones it had loaded
         async def test_reads_the_row_again_when_it_locks_it(
             self, session, connections, stored, encryptor
         ):
-            """GIVEN a session that has loaded a Google account whose tokens changed since
-            WHEN the first session finds the account for an update
-            THEN it gets the committed tokens, not the ones it had loaded"""
             loaded = await session.get(OAuthConnectionModel, stored.id)
             async with AsyncSession(session.bind) as other:
                 stored.renew_tokens("second-access", None, None)
@@ -462,6 +522,9 @@ class TestOAuthConnectionRepository:
             assert locked.access_token == "second-access"
 
     class TestCascade:
+        # GIVEN a user with a stored connection
+        # WHEN the user is deleted
+        # THEN the connection is removed too
         async def test_is_removed_together_with_its_user(
             self, connections, make_connection, users, stored_user, session
         ):
