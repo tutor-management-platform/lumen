@@ -46,6 +46,9 @@ def category_routes(category_id) -> list[tuple[str, str, dict | None]]:
 
 
 class TestMaterialAccess:
+    # GIVEN a material of the tutor
+    # WHEN a missing material is requested on every route, then this one by another tutor
+    # THEN the API answers 404 each time, and the material and its file do not change
     async def test_hides_a_missing_or_foreign_material_on_every_route(
         self, client, signed_in, material, file_storage, sign_in_as, answers
     ):
@@ -61,6 +64,9 @@ class TestMaterialAccess:
         assert (await client.get(f"/api/materials/{material['id']}")).json() == material
         assert file_storage.deleted == []
 
+    # GIVEN a material of the tutor
+    # WHEN a student requests every material route
+    # THEN the API answers 403 each time
     async def test_refuses_a_student_on_every_route(self, client, material, sign_in_as, answers):
         await sign_in_as("john@lumen.io", "STUDENT")
         table = [
@@ -74,6 +80,9 @@ class TestMaterialAccess:
 
 
 class TestCreateMaterial:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a material
+    # THEN the API returns the material and a link to upload its file with the right type
     async def test_hands_back_the_material_and_an_upload_ticket(self, client, signed_in):
         response = await client.post("/api/materials", json=MATERIAL_PAYLOAD)
 
@@ -94,6 +103,9 @@ class TestCreateMaterial:
         assert body["upload"]["url"].startswith("http")
         assert body["upload"]["requiredHeaders"]["Content-Type"] == "application/pdf"
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a material with a file size of zero
+    # THEN the API answers 400
     async def test_rejects_a_non_positive_size(self, client, signed_in):
         response = await client.post("/api/materials", json=MATERIAL_PAYLOAD | {"fileSizeBytes": 0})
 
@@ -101,6 +113,9 @@ class TestCreateMaterial:
 
 
 class TestGetMaterials:
+    # GIVEN a material of the tutor
+    # WHEN the tutor lists the materials and opens this one
+    # THEN the list has one material, and the opened one has the same fields
     async def test_lists_and_returns_the_material(self, client, material):
         listed = (await client.get("/api/materials")).json()
         single = (await client.get(f"/api/materials/{material['id']}")).json()
@@ -111,6 +126,9 @@ class TestGetMaterials:
 
 
 class TestUpdateMaterial:
+    # GIVEN a material with a title and a description
+    # WHEN the tutor changes the description, then the title, then sends the description as null
+    # THEN each request changes only the field that was sent, and null clears the description
     async def test_writes_what_is_sent_keeps_what_is_left_out_and_clears_a_null(
         self, client, material
     ):
@@ -129,16 +147,19 @@ class TestUpdateMaterial:
         listed = (await client.get("/api/materials")).json()["content"][0]
         assert (listed["title"], listed["description"]) == ("Past simple", None)
 
+    # GIVEN a material
+    # WHEN the tutor sends its title as null
+    # THEN the API answers 400
     async def test_rejects_a_title_sent_as_null(self, client, material):
-        """GIVEN a material
-        WHEN the tutor sends its title as null
-        THEN the API answers 400"""
         response = await client.patch(f"/api/materials/{material['id']}", json={"title": None})
 
         assert response.status_code == 400
 
 
 class TestDownloadUrl:
+    # GIVEN a material of the tutor
+    # WHEN the tutor asks for a download link
+    # THEN the API returns a link to the file storage
     async def test_signs_a_link_for_the_stored_file(self, client, material):
         response = await client.get(f"/api/materials/{material['id']}/download-url")
 
@@ -147,6 +168,9 @@ class TestDownloadUrl:
 
 
 class TestDeleteMaterial:
+    # GIVEN a material of the tutor
+    # WHEN the tutor deletes it
+    # THEN its file is removed from the storage, and the list is empty
     async def test_removes_the_row_and_the_stored_file(self, client, material, file_storage):
         response = await client.delete(f"/api/materials/{material['id']}")
 
@@ -157,6 +181,9 @@ class TestDeleteMaterial:
 
 
 class TestCategoryAccess:
+    # GIVEN a category of the tutor
+    # WHEN a missing category is requested on every route, then this one by another tutor
+    # THEN the API answers 404 each time, also when a material is put in it, and nothing changes
     async def test_hides_a_missing_or_foreign_category_on_every_route(
         self, client, signed_in, category, sign_in_as, answers
     ):
@@ -179,6 +206,9 @@ class TestCategoryAccess:
         await client.post("/api/auth/login", json=signed_in)
         assert (await client.get("/api/material-categories")).json() == [category]
 
+    # GIVEN a category of the tutor with a material in it
+    # WHEN another tutor filters the materials by this category and by an unknown one
+    # THEN both answers are the same
     async def test_a_foreign_category_filters_like_an_unknown_one(
         self, client, category, sign_in_as
     ):
@@ -192,6 +222,9 @@ class TestCategoryAccess:
 
         assert (foreign.status_code, foreign.json()) == (200, unknown.json())
 
+    # GIVEN a category of the tutor
+    # WHEN a student requests every category route
+    # THEN the API answers 403 each time
     async def test_refuses_a_student_on_every_route(self, client, category, sign_in_as, answers):
         await sign_in_as("john@lumen.io", "STUDENT")
         table = [
@@ -205,6 +238,9 @@ class TestCategoryAccess:
 
 
 class TestCreateMaterialCategory:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a category without a colour and one with a colour
+    # THEN the first gets the default colour, and the list is ordered by name
     async def test_creates_and_lists_coloured_categories_by_name(self, client, signed_in):
         grammar = await client.post("/api/material-categories", json={"name": "Grammar"})
         history = await client.post(
@@ -218,11 +254,17 @@ class TestCreateMaterialCategory:
             grammar.json(),
         ]
 
+    # GIVEN a category named Grammar
+    # WHEN the tutor creates a category with the same name in upper case
+    # THEN the API answers 409
     async def test_rejects_a_duplicate_name_of_another_casing(self, client, category):
         response = await client.post("/api/material-categories", json={"name": "GRAMMAR"})
 
         assert response.status_code == 409
 
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a category with a blank name or an unknown colour
+    # THEN the API answers 400
     @pytest.mark.parametrize(
         "body",
         [{"name": "   "}, {"name": "Vocabulary", "color": "CHARTREUSE"}],
@@ -235,6 +277,9 @@ class TestCreateMaterialCategory:
 
 
 class TestGetMaterialCategory:
+    # GIVEN a category of the tutor
+    # WHEN the tutor opens it by id
+    # THEN the API returns the same category
     async def test_returns_the_single_category(self, client, category):
         response = await client.get(f"/api/material-categories/{category['id']}")
 
@@ -243,6 +288,9 @@ class TestGetMaterialCategory:
 
 
 class TestUpdateMaterialCategory:
+    # GIVEN a category with the amber colour
+    # WHEN the tutor changes only its name
+    # THEN the name changes, and the colour stays amber
     async def test_renames_and_keeps_the_colour(self, client, signed_in):
         created = (
             await client.post(
@@ -257,6 +305,9 @@ class TestUpdateMaterialCategory:
         assert response.status_code == 200
         assert (response.json()["name"], response.json()["color"]) == ("Vocabulary", "AMBER")
 
+    # GIVEN a category named Grammar
+    # WHEN the tutor changes only its colour
+    # THEN the colour changes, and the name stays
     async def test_recolours_without_renaming(self, client, category):
         response = await client.patch(
             f"/api/material-categories/{category['id']}", json={"color": "PINK"}
@@ -265,17 +316,20 @@ class TestUpdateMaterialCategory:
         assert response.status_code == 200
         assert (response.json()["name"], response.json()["color"]) == ("Grammar", "PINK")
 
+    # GIVEN a material category
+    # WHEN the tutor sends its name or its colour as null
+    # THEN the API answers 400
     @pytest.mark.parametrize("field", ["name", "color"])
     async def test_rejects_a_field_sent_as_null(self, client, category, field):
-        """GIVEN a material category
-        WHEN the tutor sends its name or its colour as null
-        THEN the API answers 400"""
         response = await client.patch(
             f"/api/material-categories/{category['id']}", json={field: None}
         )
 
         assert response.status_code == 400
 
+    # GIVEN two categories of the tutor
+    # WHEN the tutor renames one of them to the name of the other
+    # THEN the API answers 409
     async def test_rejects_a_name_another_category_already_uses(self, client, category):
         await client.post("/api/material-categories", json={"name": "Vocabulary"})
 
@@ -287,6 +341,9 @@ class TestUpdateMaterialCategory:
 
 
 class TestDeleteMaterialCategory:
+    # GIVEN a category of the tutor
+    # WHEN the tutor deletes it
+    # THEN the API answers 204, and the category is neither listed nor opened by id
     async def test_removes_the_category(self, client, category):
         response = await client.delete(f"/api/material-categories/{category['id']}")
 
