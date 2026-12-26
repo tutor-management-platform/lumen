@@ -17,7 +17,7 @@ async def invite(client, email: str = "john@lumen.io", headers=None):
 
 
 async def pending(client) -> list[dict]:
-    return (await client.get("/api/students/invitations")).json()["content"]
+    return (await client.get("/api/students/invitations")).json()["data"]["content"]
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ class TestGetStudents:
     async def test_returns_a_page(self, client, roster_entry):
         response = await client.get("/api/students")
 
-        body = response.json()
+        body = response.json()["data"]
         assert response.status_code == 200
         assert {key: body[key] for key in ("totalElements", "totalPages", "page", "size")} == {
             "totalElements": 1,
@@ -72,12 +72,11 @@ class TestGetStudents:
     # WHEN the tutor filters the students by status in different letter cases
     # THEN the student is found by "active" in any case and not found by "archived"
     async def test_filters_by_status_in_any_casing(self, client, roster_entry):
-        totals = {
-            value: (await client.get("/api/students", params={"status": value})).json()[
-                "totalElements"
-            ]
+        pages = {
+            value: await client.get("/api/students", params={"status": value})
             for value in ("ACTIVE", "active", "Active", "ARCHIVED")
         }
+        totals = {value: page.json()["data"]["totalElements"] for value, page in pages.items()}
 
         assert totals == {"ACTIVE": 1, "active": 1, "Active": 1, "ARCHIVED": 0}
 
@@ -91,7 +90,7 @@ class TestGetStudents:
     # WHEN the tutor asks for the second page with one student per page
     # THEN the page is empty, and the total is still one
     async def test_honours_the_page_size(self, client, roster_entry):
-        body = (await client.get("/api/students", params={"page": 1, "size": 1})).json()
+        body = (await client.get("/api/students", params={"page": 1, "size": 1})).json()["data"]
 
         assert body["content"] == []
         assert body["totalElements"] == 1
@@ -105,7 +104,7 @@ class TestGetStudent:
         response = await client.get(f"/api/students/{roster_entry['id']}")
 
         assert response.status_code == 200
-        assert response.json()["id"] == roster_entry["id"]
+        assert response.json()["data"]["id"] == roster_entry["id"]
 
 
 class TestTenantIsolation:
@@ -139,7 +138,7 @@ class TestTenantIsolation:
             for method, url in ROUTES
         }
         await client.post("/api/auth/login", json=signed_in)
-        stored = (await client.get(f"/api/students/{roster_entry['id']}")).json()
+        stored = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
 
         assert statuses == {f"{method} {url}": 404 for method, url in ROUTES}
         assert stored["status"] == "ACTIVE"
@@ -156,7 +155,7 @@ class TestUpdateStudent:
         )
 
         assert response.status_code == 204
-        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
+        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
         assert body["notes"] == "Prefers evenings"
         assert body["customLessonPrice"] == "120.00"
         assert body["currency"] == "PLN"
@@ -188,7 +187,7 @@ class TestUpdateStudent:
         response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
 
         assert response.status_code == 204
-        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()
+        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
         assert (body["notes"], body["customLessonPrice"], body["currency"]) == expected
 
     # GIVEN a student of the tutor
@@ -223,10 +222,10 @@ class TestArchiveAndActivate:
         url = f"/api/students/{roster_entry['id']}"
 
         archived = await client.patch(f"{url}/archive")
-        archived_status = (await client.get(url)).json()["status"]
+        archived_status = (await client.get(url)).json()["data"]["status"]
         archived_twice = await client.patch(f"{url}/archive")
         activated = await client.patch(f"{url}/activate")
-        active_status = (await client.get(url)).json()["status"]
+        active_status = (await client.get(url)).json()["data"]["status"]
         activated_twice = await client.patch(f"{url}/activate")
 
         assert (archived.status_code, archived_status, archived_twice.status_code) == (
@@ -251,8 +250,8 @@ class TestInvite:
         response = await invite(client)
 
         assert response.status_code == 202
-        assert response.json()["email"] == "john@lumen.io"
-        assert response.json()["lastSentAt"] is None
+        assert response.json()["data"]["email"] == "john@lumen.io"
+        assert response.json()["data"]["lastSentAt"] is None
         assert email_sender.messages == []
 
         await email_sender.deliver()
@@ -330,7 +329,7 @@ class TestInvite:
         response = await invite(client)
 
         assert response.status_code == 202
-        assert response.json()["expired"] is False
+        assert response.json()["data"]["expired"] is False
         assert (await client.get(f"/api/invitations/{invited}")).status_code == 404
         await email_sender.deliver()
         fresh = email_sender.token_for("john@lumen.io")
@@ -364,7 +363,7 @@ class TestList:
         response = await client.get("/api/students/invitations")
 
         assert response.status_code == 200
-        assert response.json()["content"] == []
+        assert response.json()["data"]["content"] == []
 
     # GIVEN a pending invitation of the tutor
     # WHEN another tutor lists the invitations and revokes this one by id
@@ -380,7 +379,7 @@ class TestList:
         listed = await client.get("/api/students/invitations", headers=headers)
         revoked = await client.delete(f"/api/students/invitations/{invitation_id}", headers=headers)
 
-        assert listed.json()["content"] == []
+        assert listed.json()["data"]["content"] == []
         assert revoked.status_code == 404
 
 
@@ -394,7 +393,7 @@ class TestPreview:
         response = await client.get(f"/api/invitations/{invited}")
 
         assert response.status_code == 200
-        body = response.json()
+        body = response.json()["data"]
         assert body["tutorName"] == "Ada Lovelace"
         assert body["email"] == "john@lumen.io"
         assert body["status"] == "PENDING"
@@ -415,8 +414,8 @@ class TestAccept:
         response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
 
         assert response.status_code == 201
-        assert response.json()["email"] == "john@lumen.io"
-        roster = (await client.get("/api/students")).json()["content"]
+        assert response.json()["data"]["email"] == "john@lumen.io"
+        roster = (await client.get("/api/students")).json()["data"]["content"]
         assert [entry["email"] for entry in roster] == ["john@lumen.io"]
         assert (await pending(client)) == []
 
@@ -464,7 +463,8 @@ class TestDeclineAndRevoke:
         response = await client.post(f"/api/invitations/{invited}/decline")
 
         assert response.status_code == 204
-        assert (await client.get(f"/api/invitations/{invited}")).json()["status"] == "DECLINED"
+        preview = await client.get(f"/api/invitations/{invited}")
+        assert preview.json()["data"]["status"] == "DECLINED"
 
     # GIVEN a declined invitation
     # WHEN the invited student accepts it
@@ -485,7 +485,8 @@ class TestDeclineAndRevoke:
         response = await client.delete(f"/api/students/invitations/{invitation_id}")
 
         assert response.status_code == 204
-        assert (await client.get(f"/api/invitations/{invited}")).json()["status"] == "REVOKED"
+        preview = await client.get(f"/api/invitations/{invited}")
+        assert preview.json()["data"]["status"] == "REVOKED"
 
     # GIVEN an expired invitation
     # WHEN the tutor revokes it

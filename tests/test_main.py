@@ -64,6 +64,55 @@ async def test_operation_ids_are_unique_camel_case_route_names(client):
     assert len(ids) == len(set(ids))
 
 
+# GIVEN the OpenAPI schema of the application
+# WHEN the success responses of every route under /api are read
+# THEN they describe the envelope, except for the routes that answer without a JSON body
+async def test_every_json_response_is_described_with_the_envelope(client):
+    async with client:
+        schema = (await client.get("/openapi.json")).json()
+
+    without_envelope = {
+        operation["operationId"]
+        for path, operations in schema["paths"].items()
+        for operation in operations.values()
+        for status, response in operation["responses"].items()
+        for media in response.get("content", {}).values()
+        if status.startswith("2")
+        and set(media["schema"].get("properties", {})) != {"status", "timestamp", "data"}
+    }
+    assert without_envelope == {
+        "health",
+        "register",
+        "requestPasswordReset",
+        "googleAuthorization",
+        "googleCallback",
+        "connectIntegration",
+        "integrationCallback",
+    }
+
+
+# GIVEN the OpenAPI schema of the application
+# WHEN the error responses of every route under /api are read
+# THEN they all have the common error body, and the default 422 of the framework is not there
+async def test_every_error_response_is_described_with_the_common_body(client):
+    async with client:
+        schema = (await client.get("/openapi.json")).json()
+
+    error_schemas = [
+        {
+            status: response["content"]["application/json"]["schema"]
+            for status, response in operation["responses"].items()
+            if status[0] in "45"
+        }
+        for path, operations in schema["paths"].items()
+        if path.startswith("/api")
+        for operation in operations.values()
+    ]
+    error_body = {"$ref": "#/components/schemas/ErrorResponse"}
+    assert all(schemas == {"4XX": error_body, "5XX": error_body} for schemas in error_schemas)
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+
+
 def client_with_ip_probe(settings) -> httpx.AsyncClient:
     app = create_app(settings)
 

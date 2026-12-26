@@ -326,7 +326,7 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
             f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
         )
         assert accepted.status_code == 201
-        return accepted.json()
+        return accepted.json()["data"]
 
     return run
 
@@ -334,7 +334,7 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
 @pytest.fixture
 def add_to_roster(client):
     async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> str:
-        tutor_id = (await client.get("/api/users/me", headers=tutor_headers)).json()["id"]
+        tutor_id = (await client.get("/api/users/me", headers=tutor_headers)).json()["data"]["id"]
         async with get_session_factory()() as session:
             student_id = await session.scalar(
                 sa.text('SELECT id FROM "user" WHERE email = :email'),

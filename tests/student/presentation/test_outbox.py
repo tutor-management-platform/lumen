@@ -15,11 +15,11 @@ async def scalar(query: str) -> object:
 
 
 async def pending(client) -> list[dict]:
-    return (await client.get("/api/students/invitations")).json()["content"]
+    return (await client.get("/api/students/invitations")).json()["data"]["content"]
 
 
 async def revoked(client) -> list[dict]:
-    return (await client.get("/api/students/invitations?status=REVOKED")).json()["content"]
+    return (await client.get("/api/students/invitations?status=REVOKED")).json()["data"]["content"]
 
 
 class TestSendInvitationEmail:
@@ -35,7 +35,7 @@ class TestSendInvitationEmail:
     # WHEN the outbox is processed
     # THEN no email is sent, and the message is done
     async def test_a_revoked_invitation_is_never_emailed(self, client, signed_in, email_sender):
-        invitation_id = (await invite(client)).json()["id"]
+        invitation_id = (await invite(client)).json()["data"]["id"]
         await client.delete(f"/api/students/invitations/{invitation_id}")
 
         await email_sender.deliver()
@@ -85,7 +85,7 @@ class TestSendInvitationEmail:
 
     @pytest.fixture
     async def revoked_during_the_send(self, client, signed_in, email_sender, interrupt) -> None:
-        invitation_id = (await invite(client)).json()["id"]
+        invitation_id = (await invite(client)).json()["data"]["id"]
         interrupt(
             type(email_sender),
             "send",

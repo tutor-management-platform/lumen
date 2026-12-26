@@ -84,7 +84,7 @@ def relay(client, google_calendar) -> OutboxRelay:
 
 @pytest.fixture
 async def user_id(client, signed_in) -> UUID:
-    return UUID((await client.get("/api/users/me")).json()["id"])
+    return UUID((await client.get("/api/users/me")).json()["data"]["id"])
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ async def lesson(client, signed_in) -> dict:
         json={"title": "Past simple", "scheduledStart": start, "durationMinutes": 60},
     )
     assert response.status_code == 201
-    return response.json()
+    return response.json()["data"]
 
 
 @pytest.fixture

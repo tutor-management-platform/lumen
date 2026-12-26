@@ -28,14 +28,14 @@ ANSWER_LINK = {"kind": "LINK", "url": "https://docs.example.com/answer", "name":
 async def titles(client, headers, query: str = "") -> list[tuple[str, str]]:
     response = await client.get(f"/api/homeworks{query}", headers=headers)
     assert response.status_code == 200
-    return [(item["title"], item["status"]) for item in response.json()["content"]]
+    return [(item["title"], item["status"]) for item in response.json()["data"]["content"]]
 
 
 class TestHomework:
     @pytest.fixture
     async def workspace(self, client, tutor) -> dict:
         response = await client.post("/api/workspaces", json={"name": "Math"}, headers=tutor)
-        return response.json()
+        return response.json()["data"]
 
     @pytest.fixture
     async def homework(self, client, tutor, workspace) -> dict:
@@ -50,7 +50,7 @@ class TestHomework:
             headers=tutor,
         )
         assert response.status_code == 201
-        return response.json()
+        return response.json()["data"]
 
     class TestCreate:
         # GIVEN a tutor with a class
@@ -137,7 +137,7 @@ class TestHomework:
 
             response = await client.get("/api/homeworks?page=1&size=1", headers=tutor)
 
-            body = response.json()
+            body = response.json()["data"]
             assert [item["id"] for item in body.pop("content")] == [later]
             assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
@@ -171,7 +171,7 @@ class TestHomework:
             )
 
             assert response.status_code == 204
-            [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+            [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["data"]["content"]
             assert stored["dueDate"] == due_date
 
         # GIVEN a homework of the tutor
@@ -218,9 +218,8 @@ class TestHomework:
 
 
 async def material_of(client, headers) -> str:
-    return (await client.post("/api/materials", json=MATERIAL, headers=headers)).json()["material"][
-        "id"
-    ]
+    response = await client.post("/api/materials", json=MATERIAL, headers=headers)
+    return response.json()["data"]["material"]["id"]
 
 
 def attachments_url(homework_id: str, tail: str = "attachments") -> str:
@@ -232,7 +231,7 @@ async def reserve_worksheet(client, homework_id: str, headers) -> dict:
         attachments_url(homework_id, "attachments/uploads"), json=WORKSHEET_UPLOAD, headers=headers
     )
     assert response.status_code == 201
-    return response.json()
+    return response.json()["data"]
 
 
 async def attach_file(client, homework_id: str, headers, file_storage) -> dict:
@@ -244,7 +243,7 @@ async def attach_file(client, homework_id: str, headers, file_storage) -> dict:
         headers=headers,
     )
     assert response.status_code == 201
-    return response.json()
+    return response.json()["data"]
 
 
 class TestHomeworkAttachments:
@@ -266,7 +265,7 @@ class TestHomeworkAttachments:
             assert upload["key"].startswith(f"homeworks/{homework}/")
             assert upload["url"].startswith(f"https://storage.test/homeworks/{homework}/")
             assert upload["requiredHeaders"]["Content-Type"] == "application/pdf"
-            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
 
         # GIVEN a file that the tutor has uploaded for a homework
         # WHEN the tutor attaches it
@@ -284,10 +283,8 @@ class TestHomeworkAttachments:
                 2_048,
             )
             assert "url" not in attachment
-            assert [
-                item["id"]
-                for item in (await client.get(attachments_url(homework), headers=tutor)).json()
-            ] == [attachment["id"]]
+            listing = await client.get(attachments_url(homework), headers=tutor)
+            assert [item["id"] for item in listing.json()["data"]] == [attachment["id"]]
 
         # GIVEN a reserved key without an uploaded file
         # WHEN the tutor attaches it
@@ -302,7 +299,7 @@ class TestHomeworkAttachments:
             )
 
             assert response.status_code == 409
-            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
 
         # GIVEN a file uploaded for one homework
         # WHEN the tutor attaches it to another homework
@@ -345,7 +342,7 @@ class TestHomeworkAttachments:
             )
 
             assert response.status_code == 201
-            body = response.json()
+            body = response.json()["data"]
             assert set(body) == {"id", "kind", "source", "name", "attachedAt", "url"}
             assert body["url"] == "https://example.com/reading"
             assert body["name"] == "Reading"
@@ -381,8 +378,8 @@ class TestHomeworkAttachments:
             )
 
             assert first.status_code == 201
-            assert first.json()["source"] == "LIBRARY"
-            assert first.json()["name"] == "Present perfect"
+            assert first.json()["data"]["source"] == "LIBRARY"
+            assert first.json()["data"]["name"] == "Present perfect"
             assert again.status_code == 409
 
     class TestList:
@@ -401,7 +398,7 @@ class TestHomeworkAttachments:
             response = await client.get(attachments_url(homework), headers=tutor)
 
             assert response.status_code == 200
-            assert [(item["kind"], item["source"]) for item in response.json()] == [
+            assert [(item["kind"], item["source"]) for item in response.json()["data"]] == [
                 ("LINK", "UPLOAD"),
                 ("FILE", "LIBRARY"),
                 ("FILE", "UPLOAD"),
@@ -419,7 +416,7 @@ class TestHomeworkAttachments:
             )
 
             assert response.status_code == 200
-            assert response.json()["url"].startswith("https://storage.test/")
+            assert response.json()["data"]["url"].startswith("https://storage.test/")
 
         # GIVEN a homework with an attached material
         # WHEN the tutor downloads it
@@ -441,7 +438,7 @@ class TestHomeworkAttachments:
         async def test_has_nothing_to_download_for_a_link(self, client, homework, tutor):
             link = (
                 await client.post(attachments_url(homework), json=READING_LINK, headers=tutor)
-            ).json()
+            ).json()["data"]
 
             response = await client.get(
                 f"{attachments_url(homework)}/{link['id']}/download-url", headers=tutor
@@ -463,7 +460,7 @@ class TestHomeworkAttachments:
             )
 
             assert response.status_code == 204
-            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
             assert file_storage.deleted == list(file_storage.reserved)
 
         # GIVEN a homework with an attached material
@@ -479,7 +476,7 @@ class TestHomeworkAttachments:
             response = await client.delete(f"{attachments_url(homework)}/{material}", headers=tutor)
 
             assert response.status_code == 204
-            assert (await client.get(attachments_url(homework), headers=tutor)).json() == []
+            assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
             assert (
                 await client.get(f"/api/materials/{material}", headers=tutor)
             ).status_code == 200
@@ -556,7 +553,8 @@ class TestHomeworkAttachments:
 
             assert (download.status_code, detach.status_code) == (404, 404)
             assert file_storage.deleted == []
-            assert len((await client.get(attachments_url(homework), headers=tutor)).json()) == 1
+            listing = await client.get(attachments_url(homework), headers=tutor)
+            assert len(listing.json()["data"]) == 1
 
         # GIVEN a material of another tutor
         # WHEN the tutor attaches it to the own homework
@@ -638,10 +636,14 @@ class TestHomeworkAttachments:
 
             assert listing.status_code == 200
             assert (
-                listing.json()
-                == (await client.get(attachments_url(homework), headers=tutor)).json()
+                listing.json()["data"]
+                == (await client.get(attachments_url(homework), headers=tutor)).json()["data"]
             )
-            assert [item["source"] for item in listing.json()] == ["UPLOAD", "UPLOAD", "LIBRARY"]
+            assert [item["source"] for item in listing.json()["data"]] == [
+                "UPLOAD",
+                "UPLOAD",
+                "LIBRARY",
+            ]
 
         # GIVEN a homework with a file and a material
         # WHEN a student of the class downloads both
@@ -663,7 +665,9 @@ class TestHomeworkAttachments:
             )
 
             assert (upload.status_code, library.status_code) == (200, 200)
-            assert upload.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+            assert upload.json()["data"]["url"].startswith(
+                f"https://storage.test/homeworks/{homework}/"
+            )
 
         # GIVEN a student who attends another class of the same tutor
         # WHEN the student opens the attachments and downloads the file
@@ -695,7 +699,7 @@ async def submit(client, homework_id: str, headers, answer: str | None = None):
 async def add(client, homework_id: str, headers, body: dict) -> dict:
     response = await client.post(own_url(homework_id, "/attachments"), json=body, headers=headers)
     assert response.status_code == 201
-    return response.json()
+    return response.json()["data"]
 
 
 async def reserve_answer(client, homework_id: str, headers) -> dict:
@@ -703,7 +707,7 @@ async def reserve_answer(client, homework_id: str, headers) -> dict:
         own_url(homework_id, "/attachments/uploads"), json=ANSWER_UPLOAD, headers=headers
     )
     assert response.status_code == 201
-    return response.json()
+    return response.json()["data"]
 
 
 async def upload(client, homework_id: str, headers, file_storage) -> dict:
@@ -715,7 +719,7 @@ async def upload(client, homework_id: str, headers, file_storage) -> dict:
 
 
 async def workspace_of(client, homework_id: str, tutor) -> str:
-    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["content"]
+    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["data"]["content"]
     return next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
 
 
@@ -738,7 +742,7 @@ class TestHomeworkSubmission:
             self, client, homework, student, file_storage
         ):
             reserved = await reserve_answer(client, homework, student)
-            submission = (await client.get(own_url(homework), headers=student)).json()
+            submission = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert reserved["key"].startswith(
                 f"homeworks/{homework}/submissions/{submission['id']}/"
             )
@@ -755,7 +759,7 @@ class TestHomeworkSubmission:
 
             assert (attachment["kind"], attachment["name"]) == ("FILE", "a.pdf")
             assert attachment["fileSizeBytes"] == 2_048
-            submission = (await client.get(own_url(homework), headers=student)).json()
+            submission = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert submission["status"] == "DRAFT"
             assert submission["attachments"] == [attachment]
 
@@ -774,9 +778,8 @@ class TestHomeworkSubmission:
             )
 
             assert response.status_code == 409
-            assert (await client.get(own_url(homework), headers=student)).json()[
-                "attachments"
-            ] == []
+            own = await client.get(own_url(homework), headers=student)
+            assert own.json()["data"]["attachments"] == []
 
         # GIVEN a student with a homework
         # WHEN the student attaches a link
@@ -795,7 +798,7 @@ class TestHomeworkSubmission:
             await upload(client, homework, student, file_storage)
             await add(client, homework, student, ANSWER_LINK)
 
-            submission = (await client.get(own_url(homework), headers=student)).json()
+            submission = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert [item["kind"] for item in submission["attachments"]] == ["FILE", "LINK"]
 
         # GIVEN a student who has not started the homework
@@ -814,7 +817,7 @@ class TestHomeworkSubmission:
             )
 
             assert [response.status_code for response in responses] == [201, 201, 201]
-            submission = (await client.get(own_url(homework), headers=student)).json()
+            submission = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert len(submission["attachments"]) == 3
 
         # GIVEN a student with a homework
@@ -841,9 +844,8 @@ class TestHomeworkSubmission:
 
             assert response.status_code == 204
             assert len(file_storage.deleted) == 1
-            assert (await client.get(own_url(homework), headers=student)).json()[
-                "attachments"
-            ] == []
+            own = await client.get(own_url(homework), headers=student)
+            assert own.json()["data"]["attachments"] == []
 
         # GIVEN a submission with a file
         # WHEN the student downloads the file
@@ -856,7 +858,9 @@ class TestHomeworkSubmission:
             )
 
             assert response.status_code == 200
-            assert response.json()["url"].startswith(f"https://storage.test/homeworks/{homework}/")
+            assert response.json()["data"]["url"].startswith(
+                f"https://storage.test/homeworks/{homework}/"
+            )
 
         # GIVEN a student who has not started the homework
         # WHEN the student opens the submission
@@ -865,7 +869,7 @@ class TestHomeworkSubmission:
             response = await client.get(own_url(homework), headers=student)
 
             assert response.status_code == 200
-            assert response.json() is None
+            assert response.json()["data"] is None
 
     class TestSubmit:
         # GIVEN a homework that is due tomorrow
@@ -878,7 +882,7 @@ class TestHomeworkSubmission:
             response = await submit(client, homework, student, "x = 4")
 
             assert response.status_code == 200
-            body = response.json()
+            body = response.json()["data"]
             assert (body["status"], body["answer"]) == ("SUBMITTED_ON_TIME", "x = 4")
             assert body["submittedAt"] is not None
 
@@ -895,7 +899,7 @@ class TestHomeworkSubmission:
             response = await submit(client, homework, student)
 
             assert response.status_code == 200
-            assert response.json()["status"] == "SUBMITTED_LATE"
+            assert response.json()["data"]["status"] == "SUBMITTED_LATE"
 
         # GIVEN a homework without a due date
         # WHEN the student hands it in
@@ -903,7 +907,9 @@ class TestHomeworkSubmission:
         async def test_without_a_due_date_it_is_on_time(self, client, homework, student):
             await add(client, homework, student, ANSWER_LINK)
 
-            assert (await submit(client, homework, student)).json()["status"] == "SUBMITTED_ON_TIME"
+            response = await submit(client, homework, student)
+
+            assert response.json()["data"]["status"] == "SUBMITTED_ON_TIME"
 
         # GIVEN a student who has not started the homework
         # WHEN the student hands it in with a blank answer
@@ -912,7 +918,7 @@ class TestHomeworkSubmission:
             response = await submit(client, homework, student, "   ")
 
             assert response.status_code == 400
-            assert (await client.get(own_url(homework), headers=student)).json() is None
+            assert (await client.get(own_url(homework), headers=student)).json()["data"] is None
 
         # GIVEN a homework that is already handed in
         # WHEN the student attaches a link and hands it in with another answer
@@ -925,7 +931,7 @@ class TestHomeworkSubmission:
 
             response = await submit(client, homework, student, "second")
 
-            body = response.json()
+            body = response.json()["data"]
             assert body["answer"] == "second"
             assert [item["kind"] for item in body["attachments"]] == ["LINK"]
 
@@ -939,7 +945,7 @@ class TestHomeworkSubmission:
 
             await add(client, homework, student, ANSWER_LINK)
 
-            body = (await client.get(own_url(homework), headers=student)).json()
+            body = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert (body["status"], body["submittedAt"]) == ("DRAFT", None)
 
         # GIVEN two students of one class
@@ -953,7 +959,8 @@ class TestHomeworkSubmission:
 
             await submit(client, homework, other_student, "theirs")
 
-            assert (await client.get(own_url(homework), headers=student)).json()["answer"] == "mine"
+            own = await client.get(own_url(homework), headers=student)
+            assert own.json()["data"]["answer"] == "mine"
 
     class TestScoping:
         # GIVEN a tutor with a homework
@@ -1015,10 +1022,10 @@ class TestHomeworkSubmission:
                 own_url(homework, f"/attachments/{attachment_id}"), headers=other_student
             )
 
-            assert theirs.json() is None
+            assert theirs.json()["data"] is None
             assert (download.status_code, removal.status_code) == (404, 404)
             assert file_storage.deleted == []
-            own = (await client.get(own_url(homework), headers=student)).json()
+            own = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert [item["id"] for item in own["attachments"]] == [attachment_id]
 
         # GIVEN two students of one class
@@ -1031,8 +1038,8 @@ class TestHomeworkSubmission:
             await upload(client, homework, student, file_storage)
             await add(client, homework, other_student, ANSWER_LINK)
 
-            mine = (await client.get(own_url(homework), headers=student)).json()
-            theirs = (await client.get(own_url(homework), headers=other_student)).json()
+            mine = (await client.get(own_url(homework), headers=student)).json()["data"]
+            theirs = (await client.get(own_url(homework), headers=other_student)).json()["data"]
 
             assert mine["id"] != theirs["id"]
             assert [item["kind"] for item in mine["attachments"]] == ["FILE"]
@@ -1064,7 +1071,7 @@ class TestHomeworkSubmission:
                 409,
                 409,
             )
-            body = (await client.get(own_url(homework), headers=student)).json()
+            body = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert (body["status"], len(body["attachments"])) == ("DRAFT", 1)
 
     class TestLeavingTheWorkspace:
@@ -1076,8 +1083,8 @@ class TestHomeworkSubmission:
         ):
             await submit(client, homework, student, "x = 4")
             workspace_id = await workspace_of(client, homework, tutor)
-            student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
-            roster = (await client.get("/api/students", headers=tutor)).json()["content"]
+            student_id = (await client.get("/api/users/me", headers=student)).json()["data"]["id"]
+            roster = (await client.get("/api/students", headers=tutor)).json()["data"]["content"]
             tutor_student_id = next(
                 item["id"] for item in roster if item["studentId"] == student_id
             )
@@ -1087,9 +1094,8 @@ class TestHomeworkSubmission:
             )
 
             assert response.status_code == 409
-            assert (await client.get(own_url(homework), headers=student)).json()[
-                "answer"
-            ] == "x = 4"
+            own = await client.get(own_url(homework), headers=student)
+            assert own.json()["data"]["answer"] == "x = 4"
 
 
 def review_url(homework_id: str, tail: str = "") -> str:
@@ -1101,7 +1107,7 @@ async def hand_in(client, homework_id: str, headers, answer: str = "x = 4") -> d
         own_url(homework_id, "/submit"), json={"answer": answer}, headers=headers
     )
     assert response.status_code == 200
-    return response.json()
+    return response.json()["data"]
 
 
 async def grade(client, homework_id: str, submission_id: str, headers, body: dict):
@@ -1134,7 +1140,7 @@ class TestHomeworkReview:
             response = await client.get(review_url(homework), headers=tutor)
 
             assert response.status_code == 200
-            by_email = {item["email"]: item["submission"] for item in response.json()}
+            by_email = {item["email"]: item["submission"] for item in response.json()["data"]}
             assert by_email["mary@lumen.io"] is None
             assert by_email["john@lumen.io"]["id"] == submitted["id"]
             assert by_email["john@lumen.io"]["status"] == "SUBMITTED_ON_TIME"
@@ -1146,7 +1152,7 @@ class TestHomeworkReview:
         async def test_a_draft_counts_as_not_submitted(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
 
-            entries = (await client.get(review_url(homework), headers=tutor)).json()
+            entries = (await client.get(review_url(homework), headers=tutor)).json()["data"]
 
             assert [item["submission"] for item in entries] == [None, None]
 
@@ -1157,7 +1163,7 @@ class TestHomeworkReview:
             submitted = await hand_in(client, homework, student)
             await grade(client, homework, submitted["id"], tutor, {"grade": 7})
 
-            entries = (await client.get(review_url(homework), headers=tutor)).json()
+            entries = (await client.get(review_url(homework), headers=tutor)).json()["data"]
 
             graded = next(item["submission"] for item in entries if item["submission"])
             assert (graded["status"], graded["grade"]) == ("REVIEWED", 7)
@@ -1192,15 +1198,17 @@ class TestHomeworkReview:
             response = await client.get(review_url(homework, f"/{submitted['id']}"), headers=tutor)
 
             assert response.status_code == 200
-            assert response.json()["answer"] == "My essay"
-            assert [item["url"] for item in response.json()["attachments"]] == [ANSWER_LINK["url"]]
+            assert response.json()["data"]["answer"] == "My essay"
+            assert [item["url"] for item in response.json()["data"]["attachments"]] == [
+                ANSWER_LINK["url"]
+            ]
 
         # GIVEN a student with a draft
         # WHEN the tutor opens it by its id
         # THEN the API answers 404
         async def test_hides_a_draft(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
-            draft = (await client.get(own_url(homework), headers=student)).json()
+            draft = (await client.get(own_url(homework), headers=student)).json()["data"]
 
             response = await client.get(review_url(homework, f"/{draft['id']}"), headers=tutor)
 
@@ -1219,24 +1227,23 @@ class TestHomeworkReview:
                 },
                 headers=student,
             )
-            key = reserved.json()["key"]
+            key = reserved.json()["data"]["key"]
             file_storage.finish_upload(key)
             file = await client.post(
                 own_url(homework, "/attachments"),
                 json={"kind": "FILE", "key": key, "fileName": "answer.pdf"},
                 headers=student,
             )
+            file_id = file.json()["data"]["id"]
             submitted = await hand_in(client, homework, student)
 
             response = await client.get(
-                review_url(
-                    homework, f"/{submitted['id']}/attachments/{file.json()['id']}/download-url"
-                ),
+                review_url(homework, f"/{submitted['id']}/attachments/{file_id}/download-url"),
                 headers=tutor,
             )
 
             assert response.status_code == 200
-            assert response.json()["url"]
+            assert response.json()["data"]["url"]
 
         # GIVEN a submission to a homework of another tutor
         # WHEN it is opened
@@ -1266,8 +1273,9 @@ class TestHomeworkReview:
             )
 
             assert response.status_code == 200
-            assert (response.json()["status"], response.json()["grade"]) == ("REVIEWED", 9)
-            own = (await client.get(own_url(homework), headers=student)).json()
+            reviewed = response.json()["data"]
+            assert (reviewed["status"], reviewed["grade"]) == ("REVIEWED", 9)
+            own = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert (own["grade"], own["feedback"]) == (9, "Neat work")
             assert own["feedbackAt"] is not None
 
@@ -1284,7 +1292,7 @@ class TestHomeworkReview:
                 client, homework, submitted["id"], tutor, {"grade": 8, "feedback": "Better"}
             )
 
-            own = (await client.get(own_url(homework), headers=student)).json()
+            own = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert (own["grade"], own["feedback"]) == (8, "Better")
 
         # GIVEN a submission that is already graded
@@ -1322,7 +1330,7 @@ class TestHomeworkReview:
         # THEN the API answers 404
         async def test_cannot_grade_a_draft(self, client, homework, tutor, student):
             await client.post(own_url(homework, "/attachments"), json=ANSWER_LINK, headers=student)
-            draft = (await client.get(own_url(homework), headers=student)).json()
+            draft = (await client.get(own_url(homework), headers=student)).json()["data"]
 
             response = await grade(client, homework, draft["id"], tutor, {"grade": 7})
 
@@ -1369,7 +1377,7 @@ class TestSubmissionLock:
                 response = await client.get(url, headers=request.getfixturevalue(reader))
 
         assert response.status_code == 200
-        assert response.json()["id"] == submitted["id"]
+        assert response.json()["data"]["id"] == submitted["id"]
 
     # GIVEN a file uploaded for a submission
     # WHEN it is attached and the storage is asked about it
@@ -1414,7 +1422,7 @@ class TestSubmissionLock:
             headers=student,
         )
 
-        own = (await client.get(own_url(homework), headers=student)).json()
+        own = (await client.get(own_url(homework), headers=student)).json()["data"]
         assert response.status_code == 409
         assert (own["status"], own["grade"], len(own["attachments"])) == ("REVIEWED", 9, 1)
 
@@ -1438,7 +1446,7 @@ class TestSubmissionLock:
             lambda: client.request(method, own_url(homework, tail), json=body, headers=student),
         )
 
-        own = (await client.get(own_url(homework), headers=student)).json()
+        own = (await client.get(own_url(homework), headers=student)).json()["data"]
         assert (graded.status_code, changed.status_code) == (200, 409)
         assert (own["status"], own["answer"], own["grade"]) == ("REVIEWED", "x = 4", 9)
         assert len(own["attachments"]) == 1
@@ -1456,7 +1464,7 @@ class TestSubmissionLock:
             lambda: grade(client, homework, submitted["id"], tutor, {"grade": 9}),
         )
 
-        own = (await client.get(own_url(homework), headers=student)).json()
+        own = (await client.get(own_url(homework), headers=student)).json()["data"]
         assert (attached.status_code, graded.status_code) == (201, 404)
         assert (own["status"], own["grade"], len(own["attachments"])) == ("DRAFT", None, 2)
 
@@ -1496,8 +1504,8 @@ def student_routes(homework_id, attachment_id) -> list[tuple[str, str, dict | No
 
 
 async def roster_entry_of(client, tutor, student) -> str:
-    student_id = (await client.get("/api/users/me", headers=student)).json()["id"]
-    roster = (await client.get("/api/students", headers=tutor)).json()["content"]
+    student_id = (await client.get("/api/users/me", headers=student)).json()["data"]["id"]
+    roster = (await client.get("/api/students", headers=tutor)).json()["data"]["content"]
     return next(item["id"] for item in roster if item["studentId"] == student_id)
 
 
@@ -1535,7 +1543,7 @@ class TestForeignIds:
         assert answered[0] == answered[1]
         assert set(answered[0].values()) == {(404, "Homework not found: <id>")}
         assert await titles(client, tutor) == [("Essay", "TODO")]
-        own = (await client.get(own_url(homework), headers=student)).json()
+        own = (await client.get(own_url(homework), headers=student)).json()["data"]
         assert (own["status"], own["grade"]) == ("SUBMITTED_ON_TIME", None)
 
     # GIVEN a homework of a class that the student does not attend
@@ -1616,7 +1624,7 @@ class TestForeignIds:
     ):
         elsewhere = await homework_of(client, tutor)
         link = await client.post(attachments_url(elsewhere), json=READING_LINK, headers=tutor)
-        link_id = link.json()["id"]
+        link_id = link.json()["data"]["id"]
 
         for hidden in (link_id, str(uuid4())):
             path = f"{attachments_url(homework)}/{hidden}"
@@ -1626,7 +1634,7 @@ class TestForeignIds:
                 (204, ""),
             ]
 
-        kept = (await client.get(attachments_url(elsewhere), headers=tutor)).json()
+        kept = (await client.get(attachments_url(elsewhere), headers=tutor)).json()["data"]
         assert [item["id"] for item in kept] == [link_id]
 
     # GIVEN a submission to another homework of the same tutor

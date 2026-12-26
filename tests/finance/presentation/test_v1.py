@@ -32,10 +32,10 @@ class TestGetBalances:
         paid_on = (utcnow() - timedelta(days=1)).date().isoformat()
         await client.post("/api/payments", json=payload | {"amount": "100.00", "paidOn": paid_on})
 
-        everyone = (await client.get("/api/balances")).json()
+        everyone = (await client.get("/api/balances")).json()["data"]
         narrowed = (
             await client.get("/api/balances", params={"tutorStudentId": roster_entry})
-        ).json()
+        ).json()["data"]
 
         assert everyone == [
             {
@@ -57,7 +57,7 @@ class TestGetBalances:
     async def test_skips_lessons_before_the_student_joined(self, client, schedule, workspace):
         await schedule(3)
 
-        assert (await client.get("/api/balances")).json() == []
+        assert (await client.get("/api/balances")).json()["data"] == []
 
     # GIVEN a payment of the tutor
     # WHEN another tutor opens the balances
@@ -66,7 +66,7 @@ class TestGetBalances:
         await client.post("/api/payments", json=payload)
         await client.post("/api/auth/login", json=other_tutor)
 
-        assert (await client.get("/api/balances")).json() == []
+        assert (await client.get("/api/balances")).json()["data"] == []
 
 
 class TestGetMonthlyFigures:
@@ -80,8 +80,8 @@ class TestGetMonthlyFigures:
         await client.post("/api/payments", json=payload | {"amount": "100.00", "paidOn": paid_on})
         current_month = utcnow().astimezone(WARSAW).date().replace(day=1).isoformat()
 
-        year = (await client.get("/api/finance/monthly")).json()
-        quarter = (await client.get("/api/finance/monthly", params={"months": 3})).json()
+        year = (await client.get("/api/finance/monthly")).json()["data"]
+        quarter = (await client.get("/api/finance/monthly", params={"months": 3})).json()["data"]
 
         assert len(year) == 12
         assert {row["currency"] for row in year} == {"PLN"}
@@ -94,7 +94,7 @@ class TestGetMonthlyFigures:
     # WHEN the tutor opens the monthly figures
     # THEN the list is empty
     async def test_answers_nothing_without_money(self, client, signed_in):
-        assert (await client.get("/api/finance/monthly")).json() == []
+        assert (await client.get("/api/finance/monthly")).json()["data"] == []
 
     # GIVEN a signed-in tutor
     # WHEN the tutor asks for the figures of 0 or 25 months
@@ -114,7 +114,7 @@ class TestGetMonthlyFigures:
         await client.post("/api/payments", json=payload)
         await client.post("/api/auth/login", json=other_tutor)
 
-        assert (await client.get("/api/finance/monthly")).json() == []
+        assert (await client.get("/api/finance/monthly")).json()["data"] == []
 
     # GIVEN a signed-in student
     # WHEN the student opens the monthly figures and the balances
@@ -133,7 +133,7 @@ class TestGetMonthlyFigures:
 async def record(client, payload, **overrides) -> dict:
     response = await client.post("/api/payments", json=payload | overrides)
     assert response.status_code == 201, response.text
-    return response.json()
+    return response.json()["data"]
 
 
 class TestAccess:
@@ -147,14 +147,14 @@ class TestAccess:
         await client.post("/api/auth/login", json=other_tutor)
 
         recorded = await client.post("/api/payments", json=payload)
-        listed = (await client.get("/api/payments")).json()["content"]
+        listed = (await client.get("/api/payments")).json()["data"]["content"]
         deleted = await client.delete(f"/api/payments/{payment['id']}")
 
         assert (recorded.status_code, listed, deleted.status_code) == (404, [], 404)
         await client.post("/api/auth/login", json=signed_in)
-        assert [item["id"] for item in (await client.get("/api/payments")).json()["content"]] == [
-            payment["id"]
-        ]
+        assert [
+            item["id"] for item in (await client.get("/api/payments")).json()["data"]["content"]
+        ] == [payment["id"]]
 
     # GIVEN a payment for a student of the tutor
     # WHEN another tutor filters by this student and by an unknown one
@@ -171,7 +171,7 @@ class TestAccess:
             for entry_id in (roster_entry, uuid4())
         ]
 
-        assert (foreign.status_code, foreign.json()) == (200, unknown.json())
+        assert (foreign.status_code, foreign.json()["data"]) == (200, unknown.json()["data"])
 
     # GIVEN a signed-in student
     # WHEN the student records, lists and deletes payments
@@ -238,7 +238,7 @@ class TestRecordPayment:
         }
 
         assert codes == dict.fromkeys(invalid, 400)
-        assert (await client.get("/api/payments")).json()["totalElements"] == 0
+        assert (await client.get("/api/payments")).json()["data"]["totalElements"] == 0
 
 
 class TestGetPayments:
@@ -249,7 +249,7 @@ class TestGetPayments:
         older = await record(client, payload, paidOn="2026-11-01")
         newer = await record(client, payload, paidOn="2026-11-09")
 
-        body = (await client.get("/api/payments")).json()
+        body = (await client.get("/api/payments")).json()["data"]
 
         assert [item["id"] for item in body["content"]] == [newer["id"], older["id"]]
         assert body["totalElements"] == 2
@@ -272,7 +272,7 @@ class TestGetPayments:
                     "method": "CARD",
                 },
             )
-        ).json()
+        ).json()["data"]
 
         assert [item["id"] for item in body["content"]] == [match["id"]]
 
@@ -297,4 +297,4 @@ class TestDeletePayment:
         response = await client.delete(f"/api/payments/{payment['id']}")
 
         assert response.status_code == 204
-        assert (await client.get("/api/payments")).json()["content"] == []
+        assert (await client.get("/api/payments")).json()["data"]["content"] == []

@@ -227,7 +227,7 @@ class TestChangePassword:
 
         assert (response.status_code, response.content) == (204, b"")
         client.cookies = response.cookies
-        assert (await client.get("/api/users/me")).json()["email"] == signed_in["email"]
+        assert (await client.get("/api/users/me")).json()["data"]["email"] == signed_in["email"]
         assert (await client.post("/api/auth/refresh")).status_code == 204
 
     # GIVEN the cookies a login sets
@@ -560,7 +560,7 @@ class TestPasswordResetForGoogleAccount:
     ):
         await self.reset(client, email_sender)
         via_google = await client.get("/api/auth/callback/google")
-        google_id = (await client.get("/api/users/me")).json()["id"]
+        google_id = (await client.get("/api/users/me")).json()["data"]["id"]
         client.cookies.clear()
         login = await client.post(
             "/api/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
@@ -569,7 +569,7 @@ class TestPasswordResetForGoogleAccount:
         assert via_google.status_code == 302
         assert cookie_attributes(via_google, "access_token")["value"]
         assert login.status_code == 204
-        assert (await client.get("/api/users/me")).json()["id"] == google_id
+        assert (await client.get("/api/users/me")).json()["data"]["id"] == google_id
 
     # GIVEN a Google user with a password whose Google sign-in is in flight
     # WHEN the password is changed on another device before that sign-in is saved
@@ -613,7 +613,7 @@ class TestPasswordResetForGoogleAccount:
             "/api/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
         )
         assert login.status_code == 204
-        assert (await client.get("/api/users/me")).json()["photoUrl"] is not None
+        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is not None
 
 
 LOGIN_LIMIT = 5

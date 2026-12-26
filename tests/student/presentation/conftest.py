@@ -13,7 +13,7 @@ async def student_account(client, signed_in, student_credentials) -> str:
         json=student_credentials | {"fullName": "John Doe", "role": "STUDENT"},
     )
     await client.post("/api/auth/login", json=student_credentials)
-    student_id = (await client.get("/api/users/me")).json()["id"]
+    student_id = (await client.get("/api/users/me")).json()["data"]["id"]
 
     await client.post("/api/auth/login", json=signed_in)
     return student_id
