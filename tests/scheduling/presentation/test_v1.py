@@ -325,6 +325,8 @@ class TestGetLessons:
         assert set(body[0]) == {
             "id",
             "workspaceId",
+            "seriesId",
+            "isSeriesException",
             "title",
             "scheduledStart",
             "durationMinutes",
@@ -1510,3 +1512,495 @@ class TestCalendarQueue:
         await client.delete(f"/api/lessons/{lesson['id']}")
 
         assert await queued_calendar_changes() == [UUID(lesson["id"])]
+
+
+@pytest.fixture
+def series_payload() -> dict:
+    return {
+        "weekdays": ["TU", "TH"],
+        "intervalWeeks": 1,
+        "startTime": "17:00",
+        "firstDate": "2099-09-01",
+        "lessonCount": 3,
+        "durationMinutes": 60,
+    }
+
+
+@pytest.fixture
+async def series(client, signed_in, series_payload) -> dict:
+    return (await client.post("/api/lessons/series", json=series_payload)).json()["data"]
+
+
+async def lessons_from_september(client) -> list[dict]:
+    response = await client.get(
+        "/api/lessons", params={"from": "2099-09-01T00:00:00Z", "to": "2099-11-01T00:00:00Z"}
+    )
+    return response.json()["data"]
+
+
+async def all_series(client) -> list[dict]:
+    return (await client.get("/api/lessons/series")).json()["data"]
+
+
+class TestCreateLessonSeries:
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a series of three lessons on Tuesdays and Thursdays
+    # THEN the calendar has these three lessons, and each of them names the series
+    async def test_creates_the_lessons_of_the_series(self, client, signed_in, series_payload):
+        response = await client.post("/api/lessons/series", json=series_payload)
+
+        assert response.status_code == 201
+        series_id = response.json()["data"]["id"]
+        lessons = await lessons_from_september(client)
+        assert [
+            (lesson["scheduledStart"], lesson["seriesId"], lesson["isSeriesException"])
+            for lesson in lessons
+        ] == [
+            ("2099-09-01T15:00:00Z", series_id, False),
+            ("2099-09-03T15:00:00Z", series_id, False),
+            ("2099-09-08T15:00:00Z", series_id, False),
+        ]
+
+    # GIVEN a class of the tutor
+    # WHEN the tutor creates a series in it with all optional fields and a number of lessons
+    # THEN the API returns the fields, the rule with the date of the last lesson, and the counts
+    async def test_answers_the_series(self, client, workspace, series_payload):
+        response = await client.post(
+            "/api/lessons/series",
+            json=series_payload
+            | {
+                "workspaceId": workspace["id"],
+                "title": "Past simple",
+                "description": "Bring the workbook",
+                "meetingUrl": MEET,
+                "price": "150.00",
+                "currency": "PLN",
+            },
+        )
+
+        body = response.json()["data"]
+        assert UUID(body.pop("id"))
+        assert body.pop("createdAt").endswith("Z")
+        assert body.pop("updatedAt").endswith("Z")
+        assert body == {
+            "workspaceId": workspace["id"],
+            "title": "Past simple",
+            "description": "Bring the workbook",
+            "meetingUrl": MEET,
+            "durationMinutes": 60,
+            "price": "150.00",
+            "currency": "PLN",
+            "weekdays": ["TU", "TH"],
+            "intervalWeeks": 1,
+            "startTime": "17:00:00",
+            "timezone": "Europe/Warsaw",
+            "firstDate": "2099-09-01",
+            "endDate": "2099-09-08",
+            "nextLessonStart": "2099-09-01T15:00:00Z",
+            "startedLessons": 0,
+            "remainingLessons": 3,
+        }
+
+    # GIVEN a tutor in Warsaw, where the clocks go back on 25 October 2099
+    # WHEN the tutor creates a series at 17:00 every second week around this date
+    # THEN every lesson is at 17:00 in Warsaw, which is one hour later in UTC after the change
+    async def test_keeps_the_local_time_when_the_clocks_change(
+        self, client, signed_in, series_payload
+    ):
+        change = {
+            "weekdays": ["TU"],
+            "intervalWeeks": 2,
+            "firstDate": "2099-09-29",
+            "endDate": "2099-10-31",
+            "lessonCount": None,
+        }
+
+        await client.post("/api/lessons/series", json=series_payload | change)
+
+        assert [lesson["scheduledStart"] for lesson in await lessons_from_september(client)] == [
+            "2099-09-29T15:00:00Z",
+            "2099-10-13T15:00:00Z",
+            "2099-10-27T16:00:00Z",
+        ]
+
+    # GIVEN a class with a price
+    # WHEN the tutor creates a series in it without a price
+    # THEN the series and its lessons have the price of the class
+    async def test_inherits_the_workspace_price(self, client, signed_in, series_payload):
+        workspace = (
+            await client.post(
+                "/api/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
+            )
+        ).json()["data"]
+
+        series = (
+            await client.post(
+                "/api/lessons/series", json=series_payload | {"workspaceId": workspace["id"]}
+            )
+        ).json()["data"]
+
+        [summary, *_] = await lessons_from_september(client)
+        lesson = (await client.get(f"/api/lessons/{summary['id']}")).json()["data"]
+        assert (series["price"], series["currency"]) == ("90.00", "PLN")
+        assert (lesson["price"], lesson["currency"]) == ("90.00", "PLN")
+        assert lesson["workspaceId"] == workspace["id"]
+
+    # GIVEN a Zoom link generated for the form
+    # WHEN the tutor creates a series with it
+    # THEN every lesson has the same link
+    async def test_shares_one_link_between_the_lessons(self, client, signed_in, series_payload):
+        await client.post("/api/lessons/series", json=series_payload | {"meetingUrl": ZOOM})
+
+        lessons = await lessons_from_september(client)
+        assert len(lessons) == 3
+        for lesson in lessons:
+            body = (await client.get(f"/api/lessons/{lesson['id']}")).json()["data"]
+            assert body["meetingUrl"] == ZOOM
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates the longest series, a lesson of 23 hours on each of 365 days
+    # THEN all lessons are created, and the last one is exactly 52 weeks after the first
+    async def test_creates_the_longest_series(self, client, signed_in, series_payload):
+        change = {
+            "weekdays": ["MO", "TU", "WE", "TH", "FR", "SA", "SU"],
+            "lessonCount": 365,
+            "durationMinutes": 1380,
+        }
+
+        response = await client.post("/api/lessons/series", json=series_payload | change)
+
+        assert response.status_code == 201
+        assert response.json()["data"]["endDate"] == "2100-08-31"
+        assert response.json()["data"]["remainingLessons"] == 365
+
+    # GIVEN a class of the tutor
+    # WHEN another tutor creates a series in it and in a class that does not exist
+    # THEN both answers are the same 404, and no lesson is created
+    async def test_hides_another_tutors_workspace(
+        self, client, workspace, another_tutor, series_payload
+    ):
+        for workspace_id in (workspace["id"], str(uuid4())):
+            response = await client.post(
+                "/api/lessons/series", json=series_payload | {"workspaceId": workspace_id}
+            )
+
+            assert response.status_code == 404
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Workspace not found: {workspace_id}",
+            }
+
+        assert await lesson_count() == 0
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a series with one wrong field
+    # THEN the API answers 400 and names the field
+    @pytest.mark.parametrize(
+        ("change", "field"),
+        [
+            ({"weekdays": []}, "weekdays"),
+            ({"weekdays": ["TU"] * 8}, "weekdays"),
+            ({"weekdays": ["XX"]}, "weekdays.0"),
+            ({"intervalWeeks": 0}, "intervalWeeks"),
+            ({"intervalWeeks": 5}, "intervalWeeks"),
+            ({"intervalWeeks": None}, "intervalWeeks"),
+            ({"startTime": "17:00Z"}, "startTime"),
+            ({"startTime": "17:00+02:00"}, "startTime"),
+            ({"startTime": "24:00"}, "startTime"),
+            ({"startTime": "17:00:30"}, "startTime"),
+            ({"startTime": "17:00:00.5"}, "startTime"),
+            ({"firstDate": "1999-12-31"}, "firstDate"),
+            ({"firstDate": "9999-12-31"}, "firstDate"),
+            ({"endDate": "9999-12-31", "lessonCount": None}, "endDate"),
+            ({"lessonCount": 0}, "lessonCount"),
+            ({"lessonCount": 366}, "lessonCount"),
+            ({"durationMinutes": 0}, "durationMinutes"),
+            ({"durationMinutes": 1381}, "durationMinutes"),
+            ({"title": "x" * 256}, "title"),
+        ],
+        ids=[
+            "no-weekdays",
+            "eight-weekdays",
+            "unknown-weekday",
+            "interval-0",
+            "interval-5",
+            "no-interval",
+            "time-in-utc",
+            "time-with-offset",
+            "time-after-midnight",
+            "time-with-seconds",
+            "time-with-a-fraction",
+            "first-date-too-early",
+            "first-date-too-late",
+            "end-date-too-late",
+            "count-0",
+            "count-366",
+            "zero-duration",
+            "duration-over-23-hours",
+            "long-title",
+        ],
+    )
+    async def test_rejects_a_wrong_field(self, client, signed_in, series_payload, change, field):
+        response = await client.post("/api/lessons/series", json=series_payload | change)
+
+        assert response.status_code == 400
+        assert [error["field"] for error in response.json()["errors"]] == [field]
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a series with two ends, without an end or with half a price
+    # THEN the API answers 400 and says which fields belong together
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            (
+                {"endDate": "2099-09-30"},
+                "exactly one of end date and lesson count must be given",
+            ),
+            (
+                {"lessonCount": None},
+                "exactly one of end date and lesson count must be given",
+            ),
+            ({"price": "150.00"}, "price and currency must be given together"),
+        ],
+        ids=["two-ends", "no-end", "price-without-currency"],
+    )
+    async def test_rejects_fields_that_do_not_fit_together(
+        self, client, signed_in, series_payload, change, message
+    ):
+        response = await client.post("/api/lessons/series", json=series_payload | change)
+
+        assert response.status_code == 400
+        assert response.json()["errors"] == [{"message": message}]
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a series that ends before its first lesson or after 52 weeks
+    # THEN the API answers 400, and nothing is saved
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"endDate": "2099-08-31", "lessonCount": None},
+            {"weekdays": ["MO"], "endDate": "2099-09-06", "lessonCount": None},
+            {"firstDate": "2098-09-02", "endDate": "2099-09-02", "lessonCount": None},
+            {"weekdays": ["TU"], "lessonCount": 54},
+            {"weekdays": ["TU"], "intervalWeeks": 4, "lessonCount": 365},
+        ],
+        ids=[
+            "end-before-start",
+            "no-weekday-before-end",
+            "end-after-52-weeks",
+            "count-after-52-weeks",
+            "count-after-28-years",
+        ],
+    )
+    async def test_rejects_a_wrong_period(self, client, signed_in, series_payload, change):
+        response = await client.post("/api/lessons/series", json=series_payload | change)
+
+        assert response.status_code == 400
+        assert error_body(response).keys() == {"status", "message"}
+        assert await all_series(client) == []
+        assert await lesson_count() == 0
+
+
+class TestLessonSeriesConflicts:
+    @pytest.fixture
+    async def taken(self, client, signed_in, payload) -> list[dict]:
+        starts = ["2099-09-01T14:30:00Z", "2099-09-08T15:30:00Z"]
+        return [
+            (await client.post("/api/lessons", json=payload | {"scheduledStart": start})).json()[
+                "data"
+            ]
+            for start in starts
+        ]
+
+    # GIVEN lessons that overlap the first and the last date of a series
+    # WHEN the tutor creates the series
+    # THEN the API answers 409 with both dates and the lessons in the way, and nothing is saved
+    async def test_names_every_date_that_is_taken(self, client, taken, series_payload):
+        response = await client.post("/api/lessons/series", json=series_payload)
+
+        assert response.status_code == 409
+        assert response.json()["conflicts"] == [
+            {"scheduledStart": "2099-09-01T15:00:00Z", "conflictingId": taken[0]["id"]},
+            {"scheduledStart": "2099-09-08T15:00:00Z", "conflictingId": taken[1]["id"]},
+        ]
+        assert await all_series(client) == []
+        assert await lesson_count() == 2
+
+    # GIVEN lessons that overlap the first and the last date of a series
+    # WHEN the tutor creates the series and skips the conflicts
+    # THEN only the free date gets a lesson, and the rule of the series stays the same
+    async def test_skips_the_dates_that_are_taken(self, client, taken, series_payload):
+        response = await client.post(
+            "/api/lessons/series", params={"skipConflicts": "true"}, json=series_payload
+        )
+
+        assert response.status_code == 201
+        body = response.json()["data"]
+        assert (body["firstDate"], body["endDate"]) == ("2099-09-01", "2099-09-08")
+        assert (body["nextLessonStart"], body["remainingLessons"]) == ("2099-09-03T15:00:00Z", 1)
+        assert [
+            (lesson["scheduledStart"], lesson["seriesId"])
+            for lesson in await lessons_from_september(client)
+        ] == [
+            ("2099-09-01T14:30:00Z", None),
+            ("2099-09-03T15:00:00Z", body["id"]),
+            ("2099-09-08T15:30:00Z", None),
+        ]
+
+    # GIVEN a series
+    # WHEN the tutor creates the same series again and skips the conflicts
+    # THEN no date is left, and the API answers 409 with all dates and saves nothing
+    async def test_refuses_a_series_without_a_free_date(self, client, series, series_payload):
+        response = await client.post(
+            "/api/lessons/series", params={"skipConflicts": "true"}, json=series_payload
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflicts"] == [
+            {"scheduledStart": lesson["scheduledStart"], "conflictingId": lesson["id"]}
+            for lesson in await lessons_from_september(client)
+        ]
+        assert [item["id"] for item in await all_series(client)] == [series["id"]]
+        assert await lesson_count() == 3
+
+    # GIVEN a cancelled lesson at the time of a series
+    # WHEN the tutor creates the series
+    # THEN the cancelled lesson is not in the way
+    async def test_ignores_a_cancelled_lesson(self, client, lesson, series_payload):
+        await client.patch(
+            f"/api/lessons/{lesson['id']}/status", json={"status": "CANCELLED", "chargeable": False}
+        )
+
+        response = await client.post(
+            "/api/lessons/series", json=series_payload | {"startTime": "19:00"}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["data"]["remainingLessons"] == 3
+
+    # GIVEN a lesson of another tutor at the time of a series
+    # WHEN the tutor creates the series
+    # THEN the lesson of the other tutor is not in the way
+    async def test_ignores_the_lessons_of_another_tutor(
+        self, client, taken, another_tutor, series_payload
+    ):
+        response = await client.post("/api/lessons/series", json=series_payload)
+
+        assert response.status_code == 201
+
+    # GIVEN two requests for the same series that both found the dates free
+    # WHEN the first one is saved before the second one
+    # THEN the second one gets a 409 with every date and the lessons of the first one
+    async def test_answers_the_same_conflict_after_a_lost_race(
+        self, client, signed_in, series_payload, overlap
+    ):
+        async def create():
+            return await client.post("/api/lessons/series", json=series_payload)
+
+        first, second = await overlap(create, create)
+
+        assert (first.status_code, second.status_code) == (201, 409)
+        assert second.json()["conflicts"] == [
+            {"scheduledStart": lesson["scheduledStart"], "conflictingId": lesson["id"]}
+            for lesson in await lessons_from_september(client)
+        ]
+        assert await lesson_count() == 3
+
+
+class TestGetLessonSeries:
+    # GIVEN a series of the tutor
+    # WHEN the tutor opens it by id and lists all series
+    # THEN both return the series as it was created
+    async def test_answers_the_series(self, client, series):
+        response = await client.get(f"/api/lessons/series/{series['id']}")
+
+        assert response.status_code == 200
+        assert response.json()["data"] == series
+        assert await all_series(client) == [series]
+
+    # GIVEN a finished series, one that starts in October and one that starts in September
+    # WHEN the tutor lists the series
+    # THEN they are ordered by the next lesson, and the finished one is last
+    async def test_orders_the_series_by_the_next_lesson(self, client, signed_in, series_payload):
+        for first_date in ("2020-09-01", "2099-10-01", "2099-09-01"):
+            await client.post(
+                "/api/lessons/series", json=series_payload | {"firstDate": first_date}
+            )
+
+        listed = await all_series(client)
+
+        assert [
+            (item["nextLessonStart"], item["startedLessons"], item["remainingLessons"])
+            for item in listed
+        ] == [
+            ("2099-09-01T15:00:00Z", 0, 3),
+            ("2099-10-01T15:00:00Z", 0, 3),
+            (None, 3, 0),
+        ]
+
+    # GIVEN a series whose first lesson is cancelled
+    # WHEN the tutor opens the series
+    # THEN the cancelled lesson is neither counted nor the next one
+    async def test_leaves_out_a_cancelled_lesson(self, client, series):
+        [first, *_] = await lessons_from_september(client)
+        await client.patch(
+            f"/api/lessons/{first['id']}/status", json={"status": "CANCELLED", "chargeable": True}
+        )
+
+        body = (await client.get(f"/api/lessons/series/{series['id']}")).json()["data"]
+
+        assert body["nextLessonStart"] == "2099-09-03T15:00:00Z"
+        assert (body["startedLessons"], body["remainingLessons"]) == (0, 2)
+
+    # GIVEN a series of the tutor
+    # WHEN another tutor opens it and one that does not exist, and lists all series
+    # THEN both answers are the same 404, and the list is empty
+    async def test_hides_another_tutors_series(self, client, series, another_tutor):
+        for series_id in (series["id"], str(uuid4())):
+            response = await client.get(f"/api/lessons/series/{series_id}")
+
+            assert response.status_code == 404
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Lesson series not found: {series_id}",
+            }
+
+        assert await all_series(client) == []
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor opens a series by something that is not an id
+    # THEN the API answers 400
+    async def test_rejects_a_malformed_id(self, client, signed_in):
+        assert (await client.get("/api/lessons/series/first")).status_code == 400
+
+    # GIVEN a signed-in student
+    # WHEN the student creates, lists or opens a series
+    # THEN the API answers 403
+    @pytest.mark.parametrize(
+        ("method", "suffix"),
+        [("POST", ""), ("GET", ""), ("GET", f"/{uuid4()}")],
+        ids=["create", "list", "get"],
+    )
+    async def test_rejects_a_student(self, client, series_payload, method, suffix):
+        sam = {"email": "sam@lumen.io", "password": "s3cret-password"}
+        await client.post("/api/auth/register", json=sam | {"fullName": "Sam", "role": "STUDENT"})
+        await client.post("/api/auth/login", json=sam)
+
+        response = await client.request(
+            method,
+            f"/api/lessons/series{suffix}",
+            json=series_payload if method == "POST" else None,
+        )
+
+        assert response.status_code == 403
+
+    # GIVEN a lesson that was created on its own
+    # WHEN the tutor opens it and lists the lessons
+    # THEN it has no series and is not an exception
+    async def test_leaves_a_standalone_lesson_without_a_series(self, client, lesson):
+        opened = (await client.get(f"/api/lessons/{lesson['id']}")).json()["data"]
+        [listed] = await lessons_from_september(client)
+
+        for body in (lesson, opened, listed):
+            assert body["seriesId"] is None
+            assert body["isSeriesException"] is False
