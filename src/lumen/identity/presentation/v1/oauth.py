@@ -31,7 +31,7 @@ SIGNUP_SESSION_KEY = "google_signup"
 SIGNUP_ROLE_SESSION_KEY = "google_signup_role"
 
 
-@router.get("/google")
+@router.get("/google", status_code=status.HTTP_302_FOUND, response_class=RedirectResponse)
 async def google_authorization(
     request: Request,
     client: GoogleOAuthClientDep,
@@ -50,7 +50,12 @@ async def google_authorization(
         return failure_redirect(settings.oauth_frontend_redirect_url, error)
 
 
-@router.get("/callback/google", name=CALLBACK_ROUTE)
+@router.get(
+    "/callback/google",
+    name=CALLBACK_ROUTE,
+    status_code=status.HTTP_302_FOUND,
+    response_class=RedirectResponse,
+)
 async def google_callback(
     request: Request,
     client: GoogleOAuthClientDep,
