@@ -68,10 +68,16 @@ class GoogleCalendarProvider(CalendarProvider):
 
 
 def _fields(event: CalendarEvent) -> dict[str, Any]:
-    return {
+    fields: dict[str, Any] = {
         "summary": event.summary,
         "description": event.description,
         "location": event.location,
         "start": {"dateTime": event.start.isoformat()},
         "end": {"dateTime": event.end.isoformat()},
     }
+    if event.time_zone is not None:
+        fields["start"]["timeZone"] = event.time_zone
+        fields["end"]["timeZone"] = event.time_zone
+    if event.recurrence is not None:
+        fields["recurrence"] = event.recurrence
+    return fields

@@ -27,6 +27,22 @@ FIELDS = {
     "end": {"dateTime": "2026-09-01T18:00:00+00:00"},
 }
 
+RECURRENCE = [
+    "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;UNTIL=20261229T225959Z",
+    "EXDATE;TZID=Europe/Warsaw:20260908T190000,20260922T190000",
+]
+RECURRING_EVENT = EVENT.model_copy(update={"time_zone": "Europe/Warsaw", "recurrence": RECURRENCE})
+RECURRING_FIELDS = FIELDS | {
+    "start": {"dateTime": "2026-09-01T17:00:00+00:00", "timeZone": "Europe/Warsaw"},
+    "end": {"dateTime": "2026-09-01T18:00:00+00:00", "timeZone": "Europe/Warsaw"},
+    "recurrence": RECURRENCE,
+}
+LESSON_AND_SERIES = pytest.mark.parametrize(
+    ("event", "fields"),
+    [(EVENT, FIELDS), (RECURRING_EVENT, RECURRING_FIELDS)],
+    ids=["lesson", "series"],
+)
+
 
 class GoogleStub:
     def __init__(self, *statuses: int, body: dict[str, object] | None = None) -> None:
@@ -73,29 +89,31 @@ class TestCreateCalendar:
 
 
 class TestInsertEvent:
-    # GIVEN an event of a lesson
+    # GIVEN an event of a lesson or a recurring event of a series
     # WHEN it is inserted
-    # THEN it is posted with its own id and all of its fields
-    async def test_sends_the_event_under_its_own_id(self):
+    # THEN it is posted with its own id and all of its fields, the recurrence only for a series
+    @LESSON_AND_SERIES
+    async def test_sends_the_event_under_its_own_id(self, event, fields):
         stub = GoogleStub()
 
-        await provider(stub).insert_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
+        await provider(stub).insert_event(ACCESS_TOKEN, CALENDAR_ID, event)
 
         assert stub.requests[0].method == "POST"
-        assert stub.sent == {"id": EVENT.id, **FIELDS}
+        assert stub.sent == {"id": event.id, **fields}
 
-    # GIVEN an event whose id is already used in the calendar
+    # GIVEN an event of a lesson or a series whose id is already used in the calendar
     # WHEN it is inserted
     # THEN the existing event is changed to the same fields and confirmed again
-    async def test_restores_an_event_whose_id_is_taken(self):
+    @LESSON_AND_SERIES
+    async def test_restores_an_event_whose_id_is_taken(self, event, fields):
         stub = GoogleStub(409, 200)
 
-        await provider(stub).insert_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
+        await provider(stub).insert_event(ACCESS_TOKEN, CALENDAR_ID, event)
 
         patch = stub.requests[1]
         assert patch.method == "PATCH"
-        assert patch.url.path.endswith(f"/events/{EVENT.id}")
-        assert json.loads(patch.content) == FIELDS | {"status": "confirmed"}
+        assert patch.url.path.endswith(f"/events/{event.id}")
+        assert json.loads(patch.content) == fields | {"status": "confirmed"}
 
     # GIVEN a calendar that no longer exists
     # WHEN an event is inserted into it
@@ -113,16 +131,17 @@ class TestInsertEvent:
 
 
 class TestUpdateEvent:
-    # GIVEN an event in the calendar
+    # GIVEN an event of a lesson or a series in the calendar
     # WHEN it is updated
     # THEN the fields are sent without the status, so an event deleted by the tutor stays deleted
-    async def test_leaves_the_status_alone(self):
+    @LESSON_AND_SERIES
+    async def test_leaves_the_status_alone(self, event, fields):
         stub = GoogleStub()
 
-        await provider(stub).update_event(ACCESS_TOKEN, CALENDAR_ID, EVENT)
+        await provider(stub).update_event(ACCESS_TOKEN, CALENDAR_ID, event)
 
         assert stub.requests[0].method == "PATCH"
-        assert stub.sent == FIELDS
+        assert stub.sent == fields
 
     # GIVEN an event that the tutor deleted in Google
     # WHEN it is updated
