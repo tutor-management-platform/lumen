@@ -50,22 +50,54 @@ class TestEnqueue:
         return LessonCalendarQueue(calendar_sync_repo, outbox)
 
     # GIVEN a tutor with an active calendar
-    # WHEN a lesson of this tutor is put in the queue
-    # THEN a message to sync the lesson is in the outbox
+    # WHEN a lesson without a series is put in the queue
+    # THEN only a message to sync the lesson is in the outbox
     async def test_queues_a_lesson_of_a_synced_tutor(self, queue, outbox, tutor_id, lesson):
-        await queue.enqueue(tutor_id, lesson.id)
+        await queue.enqueue_lesson(lesson)
 
         outbox.enqueue.assert_awaited_once_with(lesson.id, SyncLessonCalendar(tutor_id=tutor_id))
 
+    # GIVEN a lesson that follows a series or is an exception of it
+    # WHEN the lesson is put in the queue
+    # THEN both the lesson and its series are queued
+    @pytest.mark.parametrize("is_series_exception", [False, True])
+    async def test_queues_a_lesson_together_with_its_series(
+        self, queue, outbox, tutor_id, make_lesson, is_series_exception
+    ):
+        series_id = LessonSeriesId(uuid4())
+        lesson = make_lesson(series_id=series_id, is_series_exception=is_series_exception)
+
+        await queue.enqueue_lesson(lesson)
+
+        assert outbox.enqueue.await_args_list == [
+            call(lesson.id, SyncLessonCalendar(tutor_id=tutor_id)),
+            call(series_id, SyncSeriesCalendar(tutor_id=tutor_id)),
+        ]
+
+    # GIVEN two lessons and two series
+    # WHEN they are put in the queue together
+    # THEN each has a message, lessons first, and the calendar is checked once
+    async def test_queues_lessons_before_series(self, queue, calendar_sync_repo, outbox, tutor_id):
+        lesson_ids = [LessonId(uuid4()), LessonId(uuid4())]
+        series_ids = [LessonSeriesId(uuid4()), LessonSeriesId(uuid4())]
+
+        await queue.enqueue(tutor_id, lesson_ids, series_ids)
+
+        assert outbox.enqueue.await_args_list == [
+            *[call(lesson_id, SyncLessonCalendar(tutor_id=tutor_id)) for lesson_id in lesson_ids],
+            *[call(series_id, SyncSeriesCalendar(tutor_id=tutor_id)) for series_id in series_ids],
+        ]
+        calendar_sync_repo.get_active_calendar.assert_awaited_once_with(tutor_id)
+
     # GIVEN a tutor without an active calendar
-    # WHEN a lesson of this tutor is put in the queue
+    # WHEN a lesson and a series of this tutor are put in the queue
     # THEN the outbox stays empty
     async def test_skips_a_tutor_without_an_active_calendar(
         self, queue, calendar_sync_repo, outbox, tutor_id, lesson
     ):
         calendar_sync_repo.get_active_calendar.return_value = None
 
-        await queue.enqueue(tutor_id, lesson.id)
+        await queue.enqueue(tutor_id, [lesson.id], [LessonSeriesId(uuid4())])
 
         outbox.enqueue.assert_not_awaited()
 

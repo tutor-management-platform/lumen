@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -63,14 +63,27 @@ def recurrence_lines(rule: RecurrenceRule, lesson_starts: Sequence[datetime]) ->
     return lines
 
 
+@dataclass(frozen=True, slots=True)
 class LessonCalendarQueue:
-    def __init__(self, calendar_sync_repo: CalendarSyncRepository, outbox: Outbox) -> None:
-        self.calendar_sync_repo = calendar_sync_repo
-        self.outbox = outbox
+    calendar_sync_repo: CalendarSyncRepository
+    outbox: Outbox
 
-    async def enqueue(self, tutor_id: UserId, lesson_id: LessonId) -> None:
-        if await self.calendar_sync_repo.get_active_calendar(tutor_id) is not None:
+    async def enqueue_lesson(self, lesson: Lesson) -> None:
+        series_ids = [lesson.series_id] if lesson.series_id is not None else []
+        await self.enqueue(lesson.tutor_id, [lesson.id], series_ids)
+
+    async def enqueue(
+        self,
+        tutor_id: UserId,
+        lesson_ids: Iterable[LessonId],
+        series_ids: Iterable[LessonSeriesId],
+    ) -> None:
+        if await self.calendar_sync_repo.get_active_calendar(tutor_id) is None:
+            return
+        for lesson_id in lesson_ids:
             await self.outbox.enqueue(lesson_id, SyncLessonCalendar(tutor_id=tutor_id))
+        for series_id in series_ids:
+            await self.outbox.enqueue(series_id, SyncSeriesCalendar(tutor_id=tutor_id))
 
 
 @dataclass(frozen=True, slots=True)

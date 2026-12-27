@@ -71,13 +71,17 @@ class TestCreateLesson:
 
     # GIVEN a tutor
     # WHEN the tutor creates a lesson
-    # THEN the lesson is queued for the calendar
+    # THEN the lesson is queued for the calendar before the commit
     async def test_queues_the_lesson_for_the_calendar(
-        self, use_case, calendar_queue, tutor_id, command
+        self, use_case, calendar_queue, uow, tutor_id, command
     ):
+        order = Mock()
+        order.attach_mock(calendar_queue.enqueue_lesson, "queue_lesson")
+        order.attach_mock(uow.commit, "commit")
+
         created = await use_case(tutor_id, command)
 
-        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, created.id)
+        assert order.mock_calls == [call.queue_lesson(created), call.commit()]
 
     # GIVEN a class of the tutor
     # WHEN the tutor creates a lesson with the class, a title, a description and a link
@@ -279,13 +283,17 @@ class TestUpdateLesson:
 
     # GIVEN a lesson of the tutor
     # WHEN the tutor changes its title
-    # THEN the lesson is queued for the calendar
+    # THEN the lesson is queued for the calendar before the commit
     async def test_queues_the_lesson_for_the_calendar(
-        self, use_case, calendar_queue, tutor_id, lesson
+        self, use_case, calendar_queue, uow, tutor_id, lesson
     ):
+        order = Mock()
+        order.attach_mock(calendar_queue.enqueue_lesson, "queue_lesson")
+        order.attach_mock(uow.commit, "commit")
+
         await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
 
-        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
+        assert order.mock_calls == [call.queue_lesson(lesson), call.commit()]
 
     # GIVEN a lesson of a series, or one without a series
     # WHEN the tutor updates it
@@ -361,7 +369,7 @@ class TestUpdateLesson:
         lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         get_workspace.assert_not_awaited()
         lesson_repo.update.assert_not_awaited()
-        calendar_queue.enqueue.assert_not_awaited()
+        calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
     class TestMeetingLink:
@@ -405,15 +413,18 @@ class TestChangeLessonStatus:
 
     # GIVEN a scheduled lesson
     # WHEN the tutor cancels it
-    # THEN the lesson is queued for the calendar
+    # THEN the lesson is queued for the calendar before the commit
     async def test_queues_the_lesson_for_the_calendar(
-        self, use_case, calendar_queue, tutor_id, lesson
+        self, use_case, calendar_queue, uow, tutor_id, lesson
     ):
         command = ChangeLessonStatusCommand(status=LessonStatus.CANCELLED, chargeable=False)
+        order = Mock()
+        order.attach_mock(calendar_queue.enqueue_lesson, "queue_lesson")
+        order.attach_mock(uow.commit, "commit")
 
         await use_case(tutor_id, lesson.id, command)
 
-        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
+        assert order.mock_calls == [call.queue_lesson(lesson), call.commit()]
 
     # GIVEN a scheduled lesson
     # WHEN the tutor marks it as completed
@@ -440,7 +451,7 @@ class TestChangeLessonStatus:
 
         lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         lesson_repo.update.assert_not_awaited()
-        calendar_queue.enqueue.assert_not_awaited()
+        calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
 
@@ -463,9 +474,9 @@ class TestDeleteLesson:
 
     # GIVEN a lesson of a series
     # WHEN the tutor deletes it
-    # THEN the series is locked before the lesson goes, and is deleted after it if it is empty
+    # THEN the lesson goes between the lock and the check for an empty series, then it is queued
     async def test_locks_the_series_and_removes_it_when_it_is_empty(
-        self, use_case, lesson_repo, series_repo, uow, tutor_id, make_lesson
+        self, use_case, lesson_repo, series_repo, calendar_queue, uow, tutor_id, make_lesson
     ):
         lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
         lesson_repo.get_for_tutor.return_value = lesson
@@ -473,6 +484,7 @@ class TestDeleteLesson:
         order.attach_mock(series_repo.get_for_update, "lock_series")
         order.attach_mock(lesson_repo.delete, "delete_lesson")
         order.attach_mock(series_repo.delete_if_empty, "delete_series")
+        order.attach_mock(calendar_queue.enqueue_lesson, "queue_lesson")
         order.attach_mock(uow.commit, "commit")
 
         await use_case(tutor_id, lesson.id)
@@ -481,6 +493,7 @@ class TestDeleteLesson:
             call.lock_series(tutor_id, lesson.series_id),
             call.delete_lesson(lesson.id),
             call.delete_series(lesson.series_id),
+            call.queue_lesson(lesson),
             call.commit(),
         ]
 
@@ -492,7 +505,7 @@ class TestDeleteLesson:
     ):
         await use_case(tutor_id, lesson.id)
 
-        calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
+        calendar_queue.enqueue_lesson.assert_awaited_once_with(lesson)
 
     # GIVEN a lesson that the tutor does not have
     # WHEN the tutor deletes it
@@ -507,7 +520,7 @@ class TestDeleteLesson:
 
         lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
         lesson_repo.delete.assert_not_awaited()
-        calendar_queue.enqueue.assert_not_awaited()
+        calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
 
