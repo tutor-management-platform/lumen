@@ -13,6 +13,7 @@ from lumen.workspace.application.workspaces import (
     ArchiveWorkspaceUseCase,
     CreateWorkspaceCommand,
     CreateWorkspaceUseCase,
+    GetAccessibleWorkspaceUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -138,6 +139,67 @@ class TestGetWorkspace:
             await use_case(tutor_id, workspace.id)
 
         workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+
+
+class TestGetAccessibleWorkspace:
+    @pytest.fixture
+    def use_case(self, workspace_repo, get_tutor_student_ids) -> GetAccessibleWorkspaceUseCase:
+        return GetAccessibleWorkspaceUseCase(workspace_repo, get_tutor_student_ids)
+
+    # GIVEN a class of the tutor
+    # WHEN the tutor opens it
+    # THEN the class is loaded by its tutor
+    async def test_returns_the_workspace_of_its_tutor(
+        self, use_case, workspace_repo, workspace, tutor_claims, tutor_id
+    ):
+        assert await use_case(tutor_claims, workspace.id) == workspace
+
+        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        workspace_repo.get_for_student.assert_not_awaited()
+
+    # GIVEN a student who is in an active class
+    # WHEN the student opens it
+    # THEN the class is loaded through the roster entries of the student
+    async def test_returns_an_active_workspace_to_a_member(
+        self, use_case, workspace_repo, workspace, student_claims, roster_entry
+    ):
+        assert await use_case(student_claims, workspace.id) == workspace
+
+        workspace_repo.get_for_student.assert_awaited_once_with([roster_entry.id], workspace.id)
+        workspace_repo.get_for_tutor.assert_not_awaited()
+
+    # GIVEN a student who is not in the class or was removed from it
+    # WHEN the student opens it
+    # THEN the class is not found
+    @pytest.mark.usefixtures("foreign_workspace")
+    async def test_hides_a_workspace_from_a_student_outside_it(
+        self, use_case, workspace, student_claims
+    ):
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_claims, workspace.id)
+
+    # GIVEN a student who is in an archived class
+    # WHEN the student opens it
+    # THEN the class is not found
+    async def test_hides_an_archived_workspace_from_a_member(
+        self, use_case, workspace_repo, make_workspace, student_claims
+    ):
+        archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
+        workspace_repo.get_for_student.return_value = archived
+
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_claims, archived.id)
+
+    # GIVEN an archived class of the tutor
+    # WHEN the tutor opens it
+    # THEN the class is returned
+    async def test_keeps_an_archived_workspace_for_its_tutor(
+        self, use_case, workspace_repo, make_workspace, tutor_claims
+    ):
+        archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
+        workspace_repo.get_for_tutor.return_value = archived
+
+        assert await use_case(tutor_claims, archived.id) == archived
 
 
 class TestGetWorkspaces:
