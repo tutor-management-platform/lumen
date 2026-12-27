@@ -16,6 +16,7 @@ from lumen.workspace.presentation.dependencies.workspace import (
     CreateWorkspaceUseCaseDep,
     DetachMaterialFromWorkspaceUseCaseDep,
     GetStudentWorkspaceUseCaseDep,
+    GetWorkspaceMaterialDownloadUrlUseCaseDep,
     GetWorkspaceMaterialsUseCaseDep,
     GetWorkspaceMembersUseCaseDep,
     GetWorkspacesUseCaseDep,
@@ -29,6 +30,7 @@ from lumen.workspace.presentation.schemas.workspace import (
     CreateWorkspaceRequest,
     StudentWorkspaceResponse,
     UpdateWorkspaceRequest,
+    WorkspaceMaterialDownloadResponse,
     WorkspaceMaterialResponse,
     WorkspaceMemberResponse,
     WorkspaceResponse,
@@ -159,16 +161,26 @@ async def attach_material(
 @router.get("/{workspace_id}/materials")
 async def get_workspace_materials(
     workspace_id: WorkspaceId,
-    tutor_id: CurrentTutorId,
+    claims: CurrentClaims,
     page_request: PageRequestDep,
     use_case: GetWorkspaceMaterialsUseCaseDep,
 ) -> PageResponse[WorkspaceMaterialResponse]:
-    page = await use_case(tutor_id, workspace_id, page_request)
+    page = await use_case(claims, workspace_id, page_request)
     return PageResponse.of(
         [WorkspaceMaterialResponse.of(entry) for entry in page.items],
         page_request,
         page.total,
     )
+
+
+@router.get("/{workspace_id}/materials/{material_id}/download-url")
+async def get_workspace_material_download_url(
+    workspace_id: WorkspaceId,
+    material_id: MaterialId,
+    claims: CurrentClaims,
+    use_case: GetWorkspaceMaterialDownloadUrlUseCaseDep,
+) -> WorkspaceMaterialDownloadResponse:
+    return WorkspaceMaterialDownloadResponse(url=await use_case(claims, workspace_id, material_id))
 
 
 @router.delete("/{workspace_id}/materials/{material_id}", status_code=status.HTTP_204_NO_CONTENT)

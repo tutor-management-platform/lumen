@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 
 from lumen.shared.errors import InvalidStateError, ResourceAlreadyExistsError, ResourceNotFoundError
@@ -5,11 +7,28 @@ from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.application.materials import (
     AttachMaterialToWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,
+    GetWorkspaceMaterialDownloadUrlUseCase,
     GetWorkspaceMaterialsUseCase,
 )
+from lumen.workspace.application.workspaces import GetAccessibleWorkspaceUseCase
 from lumen.workspace.domain.workspace import WorkspaceMaterial, WorkspaceStatus
 
 PAGE = PageRequest(page=0, size=20)
+
+
+@pytest.fixture
+def get_accessible_workspace(
+    workspace_repo, get_tutor_student_ids
+) -> GetAccessibleWorkspaceUseCase:
+    return GetAccessibleWorkspaceUseCase(workspace_repo, get_tutor_student_ids)
+
+
+@pytest.fixture
+def archived_for_members(workspace_repo, make_workspace):
+    archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
+    workspace_repo.get_for_tutor.return_value = archived
+    workspace_repo.get_for_student.return_value = archived
+    return archived
 
 
 class TestAttachMaterialToWorkspace:
@@ -136,33 +155,51 @@ class TestDetachMaterialFromWorkspace:
 class TestGetWorkspaceMaterials:
     @pytest.fixture
     def use_case(
-        self, workspace_repo, attachment_repo, get_materials_by_ids
+        self, attachment_repo, get_accessible_workspace, get_materials_by_ids
     ) -> GetWorkspaceMaterialsUseCase:
-        return GetWorkspaceMaterialsUseCase(workspace_repo, attachment_repo, get_materials_by_ids)
+        return GetWorkspaceMaterialsUseCase(
+            attachment_repo, get_accessible_workspace, get_materials_by_ids
+        )
 
-    # GIVEN a class with attached materials
-    # WHEN the tutor opens a page of them
-    # THEN the materials are returned with the time they were attached and the total number
-    async def test_returns_a_page_of_attached_materials(
-        self,
-        use_case,
-        attachment_repo,
-        get_materials_by_ids,
-        workspace,
-        tutor_id,
-        material,
-    ):
+    @pytest.fixture
+    def attached(self, attachment_repo, get_materials_by_ids, workspace, make_material):
+        material = make_material(category_id=uuid4())
         attachment = WorkspaceMaterial(workspace_id=workspace.id, material_id=material.id)
         attachment_repo.list_by_workspace.return_value = Page(items=[attachment], total=11)
         get_materials_by_ids.return_value = [material]
+        return material, attachment
 
-        page = await use_case(tutor_id, workspace.id, PAGE)
+    # GIVEN a class with an attached material in a category
+    # WHEN the tutor opens a page of them
+    # THEN the material is returned with its category, the time it was attached and the total
+    async def test_returns_a_page_of_attached_materials(
+        self, use_case, attachment_repo, get_materials_by_ids, attached, workspace, tutor_claims
+    ):
+        material, attachment = attached
+
+        page = await use_case(tutor_claims, workspace.id, PAGE)
 
         assert [entry.material.id for entry in page.items] == [material.id]
+        assert [entry.material.category_id for entry in page.items] == [material.category_id]
         assert [entry.attached_at for entry in page.items] == [attachment.attached_at]
         assert page.total == 11
         attachment_repo.list_by_workspace.assert_awaited_once_with(workspace.id, PAGE)
-        get_materials_by_ids.assert_awaited_once_with(tutor_id, [material.id])
+        get_materials_by_ids.assert_awaited_once_with(workspace.tutor_id, [material.id])
+
+    # GIVEN a student in a class with an attached material in a category
+    # WHEN the student opens a page of them
+    # THEN the material of the tutor is returned without its category
+    async def test_shows_a_member_the_materials_without_a_category(
+        self, use_case, get_materials_by_ids, attached, workspace, student_claims
+    ):
+        material, _ = attached
+
+        page = await use_case(student_claims, workspace.id, PAGE)
+
+        assert [entry.material.id for entry in page.items] == [material.id]
+        assert [entry.material.category_id for entry in page.items] == [None]
+        assert page.total == 11
+        get_materials_by_ids.assert_awaited_once_with(workspace.tutor_id, [material.id])
 
     # GIVEN a class with a newer and an older material
     # WHEN the tutor opens a page of them
@@ -173,7 +210,7 @@ class TestGetWorkspaceMaterials:
         attachment_repo,
         get_materials_by_ids,
         workspace,
-        tutor_id,
+        tutor_claims,
         make_material,
     ):
         older = make_material(title="Older")
@@ -187,19 +224,143 @@ class TestGetWorkspaceMaterials:
         )
         get_materials_by_ids.return_value = [newer, older]
 
-        page = await use_case(tutor_id, workspace.id, PAGE)
+        page = await use_case(tutor_claims, workspace.id, PAGE)
 
         assert [entry.material.title for entry in page.items] == ["Newer", "Older"]
 
-    # GIVEN a class that does not exist or belongs to another tutor
-    # WHEN its materials are opened
+    # GIVEN a class that is missing, foreign or that the student is not or no longer in
+    # WHEN the tutor or the student opens its materials
     # THEN the class is not found, and no material is read
     @pytest.mark.usefixtures("foreign_workspace")
-    async def test_hides_a_workspace_that_is_missing_or_foreign(
-        self, use_case, workspace_repo, attachment_repo, workspace, tutor_id
+    @pytest.mark.parametrize("claims", ["tutor_claims", "student_claims"])
+    async def test_hides_a_workspace_out_of_reach(
+        self, use_case, attachment_repo, workspace, claims, request
     ):
         with pytest.raises(ResourceNotFoundError, match="Workspace"):
-            await use_case(tutor_id, workspace.id, PAGE)
+            await use_case(request.getfixturevalue(claims), workspace.id, PAGE)
 
-        workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
         attachment_repo.list_by_workspace.assert_not_awaited()
+
+    # GIVEN an archived class
+    # WHEN a member opens its materials
+    # THEN the class is not found, and no material is read
+    async def test_hides_an_archived_workspace_from_a_member(
+        self, use_case, attachment_repo, archived_for_members, student_claims
+    ):
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_claims, archived_for_members.id, PAGE)
+
+        attachment_repo.list_by_workspace.assert_not_awaited()
+
+    # GIVEN an archived class
+    # WHEN its tutor opens its materials
+    # THEN the page is returned
+    async def test_keeps_an_archived_workspace_for_its_tutor(
+        self, use_case, attachment_repo, archived_for_members, tutor_claims
+    ):
+        await use_case(tutor_claims, archived_for_members.id, PAGE)
+
+        attachment_repo.list_by_workspace.assert_awaited_once_with(archived_for_members.id, PAGE)
+
+
+class TestGetWorkspaceMaterialDownloadUrl:
+    @pytest.fixture
+    def use_case(
+        self, attachment_repo, storage, get_accessible_workspace, get_materials_by_ids
+    ) -> GetWorkspaceMaterialDownloadUrlUseCase:
+        return GetWorkspaceMaterialDownloadUrlUseCase(
+            attachment_repo, storage, get_accessible_workspace, get_materials_by_ids
+        )
+
+    @pytest.fixture
+    def attached(self, attachment_repo, get_materials_by_ids, material) -> None:
+        attachment_repo.exists.return_value = True
+        get_materials_by_ids.return_value = [material]
+
+    # GIVEN a material attached to a class
+    # WHEN the tutor or a member asks for its download link
+    # THEN the key of the material of the tutor is signed under the file name
+    @pytest.mark.usefixtures("attached")
+    @pytest.mark.parametrize("claims", ["tutor_claims", "student_claims"])
+    async def test_signs_an_attached_material(
+        self,
+        use_case,
+        attachment_repo,
+        storage,
+        get_materials_by_ids,
+        workspace,
+        material,
+        claims,
+        request,
+    ):
+        url = await use_case(request.getfixturevalue(claims), workspace.id, material.id)
+
+        assert url == "https://storage.test/download"
+        attachment_repo.exists.assert_awaited_once_with(workspace.id, material.id)
+        get_materials_by_ids.assert_awaited_once_with(workspace.tutor_id, [material.id])
+        storage.generate_presigned_download_url.assert_awaited_once_with(
+            material.s3_object_key, material.file_name
+        )
+
+    # GIVEN a material that is not or no longer attached to the class
+    # WHEN a member asks for its download link
+    # THEN the material is not found, and nothing is signed
+    async def test_hides_a_material_not_attached_to_the_workspace(
+        self, use_case, storage, get_materials_by_ids, workspace, material, student_claims
+    ):
+        with pytest.raises(ResourceNotFoundError, match="WorkspaceMaterial"):
+            await use_case(student_claims, workspace.id, material.id)
+
+        get_materials_by_ids.assert_not_awaited()
+        storage.generate_presigned_download_url.assert_not_awaited()
+
+    # GIVEN an attached material that is gone from the library of the tutor
+    # WHEN a member asks for its download link
+    # THEN the material is not found, and nothing is signed
+    async def test_hides_a_material_missing_from_the_library(
+        self, use_case, attachment_repo, storage, workspace, material, student_claims
+    ):
+        attachment_repo.exists.return_value = True
+
+        with pytest.raises(ResourceNotFoundError, match="WorkspaceMaterial"):
+            await use_case(student_claims, workspace.id, material.id)
+
+        storage.generate_presigned_download_url.assert_not_awaited()
+
+    # GIVEN a class that is missing, foreign or that the student is not or no longer in
+    # WHEN the tutor or the student asks for the download link of a material in it
+    # THEN the class is not found, and nothing is signed
+    @pytest.mark.usefixtures("foreign_workspace", "attached")
+    @pytest.mark.parametrize("claims", ["tutor_claims", "student_claims"])
+    async def test_hides_a_workspace_out_of_reach(
+        self, use_case, attachment_repo, storage, workspace, material, claims, request
+    ):
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(request.getfixturevalue(claims), workspace.id, material.id)
+
+        attachment_repo.exists.assert_not_awaited()
+        storage.generate_presigned_download_url.assert_not_awaited()
+
+    # GIVEN a material attached to an archived class
+    # WHEN a member asks for its download link
+    # THEN the class is not found, and nothing is signed
+    @pytest.mark.usefixtures("attached")
+    async def test_hides_an_archived_workspace_from_a_member(
+        self, use_case, storage, archived_for_members, material, student_claims
+    ):
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_claims, archived_for_members.id, material.id)
+
+        storage.generate_presigned_download_url.assert_not_awaited()
+
+    # GIVEN a material attached to an archived class
+    # WHEN its tutor asks for its download link
+    # THEN the link is signed
+    @pytest.mark.usefixtures("attached")
+    async def test_keeps_an_archived_workspace_for_its_tutor(
+        self, use_case, archived_for_members, material, tutor_claims
+    ):
+        assert (
+            await use_case(tutor_claims, archived_for_members.id, material.id)
+            == "https://storage.test/download"
+        )

@@ -162,6 +162,10 @@ class AttachWorkspaceMaterialRequest(BaseSchema):
     material_id: MaterialId
 
 
+class WorkspaceMaterialDownloadResponse(BaseSchema):
+    url: str
+
+
 class WorkspaceMaterialResponse(BaseSchema):
     id: MaterialId
     title: str

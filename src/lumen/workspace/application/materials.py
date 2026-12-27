@@ -3,14 +3,22 @@ from dataclasses import dataclass
 from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.storage import FileStorage
+from lumen.identity.application.ports import AccessClaims
+from lumen.identity.domain.user import Role
 from lumen.material.application.materials import (
     GetMaterialsByIdsUseCase,
     GetMaterialUseCase,
     MaterialSummary,
 )
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
-from lumen.shared.errors import InvalidStateError, ResourceAlreadyExistsError
+from lumen.shared.errors import (
+    InvalidStateError,
+    ResourceAlreadyExistsError,
+    ResourceNotFoundError,
+)
 from lumen.shared.pagination import Page, PageRequest
+from lumen.workspace.application.workspaces import GetAccessibleWorkspaceUseCase
 from lumen.workspace.domain.ports import WorkspaceMaterialRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import WorkspaceMaterial
 
@@ -66,30 +74,57 @@ class DetachMaterialFromWorkspaceUseCase:
 
 @dataclass(frozen=True, slots=True)
 class GetWorkspaceMaterialsUseCase:
-    workspace_repo: WorkspaceRepository
     attachment_repo: WorkspaceMaterialRepository
+    get_accessible_workspace: GetAccessibleWorkspaceUseCase
     get_materials_by_ids: GetMaterialsByIdsUseCase
 
     async def __call__(
-        self, tutor_id: UserId, workspace_id: WorkspaceId, page: PageRequest
+        self, claims: AccessClaims, workspace_id: WorkspaceId, page: PageRequest
     ) -> Page[WorkspaceMaterialEntry]:
-        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        workspace = await self.get_accessible_workspace(claims, workspace_id)
 
         attachments = await self.attachment_repo.list_by_workspace(workspace_id, page)
         materials = await self.get_materials_by_ids(
-            tutor_id, [attachment.material_id for attachment in attachments.items]
+            workspace.tutor_id, [attachment.material_id for attachment in attachments.items]
         )
         attached_at_by_id = {
             attachment.material_id: attachment.attached_at for attachment in attachments.items
         }
+        hide_category = claims.role is Role.STUDENT
 
         return Page(
             items=[
                 WorkspaceMaterialEntry(
-                    material=MaterialSummary.of(material),
+                    material=MaterialSummary.of(material).model_copy(update={"category_id": None})
+                    if hide_category
+                    else MaterialSummary.of(material),
                     attached_at=attached_at_by_id[material.id],
                 )
                 for material in materials
             ],
             total=attachments.total,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GetWorkspaceMaterialDownloadUrlUseCase:
+    attachment_repo: WorkspaceMaterialRepository
+    storage: FileStorage
+    get_accessible_workspace: GetAccessibleWorkspaceUseCase
+    get_materials_by_ids: GetMaterialsByIdsUseCase
+
+    async def __call__(
+        self, claims: AccessClaims, workspace_id: WorkspaceId, material_id: MaterialId
+    ) -> str:
+        workspace = await self.get_accessible_workspace(claims, workspace_id)
+
+        materials = (
+            await self.get_materials_by_ids(workspace.tutor_id, [material_id])
+            if await self.attachment_repo.exists(workspace_id, material_id)
+            else []
+        )
+        if not materials:
+            raise ResourceNotFoundError("WorkspaceMaterial", material_id)
+        return await self.storage.generate_presigned_download_url(
+            materials[0].s3_object_key, materials[0].file_name
         )
