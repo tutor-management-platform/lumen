@@ -87,13 +87,17 @@ class RecurrenceRule(BaseModel):
         return self.model_copy(update={"last_date": dates[-1] if dates else self.first_date})
 
     def since(self, moment: datetime) -> Self:
+        first_date = next(day for day, start in self.starts_by_date.items() if start >= moment)
+        return self.between(first_date, self.last_date)
+
+    def between(self, first_date: date, last_date: date) -> Self:
         return self.starting(
             weekdays=self.weekdays,
             interval_weeks=self.interval_weeks,
             start_time=self.start_time,
             timezone=self.timezone,
-            first_date=next(day for day, start in self.starts_by_date.items() if start >= moment),
-            end=self.last_date,
+            first_date=first_date,
+            end=last_date,
         )
 
     def moved(self, start: datetime, new_start: datetime) -> Self:
@@ -107,14 +111,13 @@ class RecurrenceRule(BaseModel):
         first_date = min(
             self.moved_date(item, start, new_start) for item in self.starts if item >= start
         )
-        rule = self.starting(
-            weekdays=tuple(new_weekday if day == weekday else day for day in self.weekdays),
-            interval_weeks=self.interval_weeks,
-            start_time=time(local.hour, local.minute),
-            timezone=self.timezone,
-            first_date=first_date,
-            end=min(self.last_date, first_date + timedelta(weeks=52)),
+        new_rule = self.model_copy(
+            update={
+                "weekdays": tuple(new_weekday if day == weekday else day for day in self.weekdays),
+                "start_time": time(local.hour, local.minute),
+            }
         )
+        rule = new_rule.between(first_date, min(self.last_date, first_date + timedelta(weeks=52)))
         if rule.starts_by_date.get(new_date) != new_start:
             raise InvalidInputError(f"A series cannot repeat from {local.isoformat()}")
         return rule

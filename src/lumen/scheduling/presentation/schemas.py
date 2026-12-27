@@ -291,14 +291,15 @@ class LessonSeriesResponse(BaseSchema):
     def of(cls, summary: LessonSeriesSummary) -> Self:
         series = summary.series
         rule = series.rule
-        price = series.price
+        details = series.details
+        price = details.price
         return cls(
             id=series.id,
-            workspace_id=series.workspace_id,
-            title=series.title,
-            description=series.description,
-            meeting_url=series.meeting_url,
-            duration_minutes=series.duration_minutes,
+            workspace_id=details.workspace_id,
+            title=details.title,
+            description=details.description,
+            meeting_url=details.meeting_url,
+            duration_minutes=details.duration_minutes,
             price=price.amount if price else None,
             currency=price.currency if price else None,
             weekdays=rule.weekdays,

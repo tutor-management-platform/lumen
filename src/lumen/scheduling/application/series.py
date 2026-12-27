@@ -15,7 +15,7 @@ from lumen.scheduling.application.lessons import (
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries, LessonSeriesSummary
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, ScheduleConflictError
@@ -28,6 +28,17 @@ class CreateLessonSeriesCommand(LessonFields):
     start_time: time
     first_date: date
     end: date | int
+
+
+def changed_details(details: LessonDetails, command: UpdateLessonCommand) -> LessonDetails:
+    return LessonDetails(
+        workspace_id=sent_or(command.workspace_id, details.workspace_id),
+        title=sent_or(command.title, details.title),
+        description=sent_or(command.description, details.description),
+        meeting_url=sent_or(command.meeting_url, details.meeting_url),
+        duration_minutes=sent_or(command.duration_minutes, details.duration_minutes),
+        price=sent_or(command.price, details.price),
+    )
 
 
 async def leave_out_taken(
@@ -75,10 +86,6 @@ class CreateLessonSeriesUseCase:
         price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
         series = LessonSeries(
             tutor_id=tutor_id,
-            workspace_id=command.workspace_id,
-            title=command.title,
-            description=command.description,
-            meeting_url=command.meeting_url or None,
             rule=RecurrenceRule.starting(
                 weekdays=command.weekdays,
                 interval_weeks=command.interval_weeks,
@@ -87,8 +94,14 @@ class CreateLessonSeriesUseCase:
                 first_date=command.first_date,
                 end=command.end,
             ),
-            duration_minutes=command.duration_minutes,
-            price=price,
+            details=LessonDetails(
+                workspace_id=command.workspace_id,
+                title=command.title,
+                description=command.description,
+                meeting_url=command.meeting_url or None,
+                duration_minutes=command.duration_minutes,
+                price=price,
+            ),
         )
 
         lessons = await leave_out_taken(self.lesson_repo, series.lessons(), skip_conflicts)
@@ -138,18 +151,13 @@ class UpdateFollowingLessonsUseCase:
             await self.get_workspace(tutor_id, command.workspace_id)
 
         now = utcnow()
-        changes_exception = lesson.is_series_exception and lesson.scheduled_start > now
+        changes_exception = lesson.is_series_exception and not lesson.has_started(now)
         change = series.change_following(
             lesson,
             lessons,
             now,
             scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-            workspace_id=sent_or(command.workspace_id, series.workspace_id),
-            title=sent_or(command.title, series.title),
-            description=sent_or(command.description, series.description),
-            meeting_url=sent_or(command.meeting_url, series.meeting_url),
-            duration_minutes=sent_or(command.duration_minutes, series.duration_minutes),
-            price=sent_or(command.price, series.price),
+            details=changed_details(series.details, command),
         )
 
         if change.earlier_series is not None:

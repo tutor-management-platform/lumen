@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.recurrence import Weekday
-from lumen.scheduling.domain.series import LessonSeries, SeriesChange
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
@@ -21,9 +21,8 @@ def make_series(make_rule, tutor_id):
     def build(duration_minutes=60, **rule) -> tuple[LessonSeries, list[Lesson]]:
         series = LessonSeries(
             tutor_id=tutor_id,
-            title="Past simple",
             rule=make_rule(**({"end": 4} | rule)),
-            duration_minutes=duration_minutes,
+            details=LessonDetails(title="Past simple", duration_minutes=duration_minutes),
         )
         return series, series.lessons()
 
@@ -35,18 +34,16 @@ def change(
     lesson: Lesson,
     lessons: list[Lesson],
     now: datetime = BEFORE_ALL,
-    **overrides,
+    scheduled_start: datetime | None = None,
+    **details,
 ) -> SeriesChange:
-    unchanged = {
-        "scheduled_start": lesson.scheduled_start,
-        "workspace_id": series.workspace_id,
-        "title": series.title,
-        "description": series.description,
-        "meeting_url": series.meeting_url,
-        "duration_minutes": series.duration_minutes,
-        "price": series.price,
-    }
-    return series.change_following(lesson, lessons, now, **(unchanged | overrides))
+    return series.change_following(
+        lesson,
+        lessons,
+        now,
+        scheduled_start=scheduled_start or lesson.scheduled_start,
+        details=series.details.model_copy(update=details),
+    )
 
 
 def starts(lessons: list[Lesson]) -> list[datetime]:
@@ -63,7 +60,6 @@ class TestLessons:
     # THEN there is a scheduled lesson for each start, with the fields of the series
     def test_copies_the_fields_of_the_series(self, make_rule, tutor_id):
         shared = {
-            "tutor_id": tutor_id,
             "workspace_id": WorkspaceId(uuid4()),
             "title": "Past simple",
             "description": "Bring the workbook",
@@ -71,7 +67,7 @@ class TestLessons:
             "duration_minutes": 90,
             "price": Money(amount=Decimal("150.00"), currency="PLN"),
         }
-        series = LessonSeries(rule=make_rule(), **shared)
+        series = LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=LessonDetails(**shared))
 
         lessons = series.lessons()
 
@@ -79,7 +75,7 @@ class TestLessons:
         assert len({lesson.id for lesson in lessons}) == 3
         for lesson in lessons:
             assert {name: getattr(lesson, name) for name in shared} == shared
-            assert lesson.series_id == series.id
+            assert (lesson.tutor_id, lesson.series_id) == (tutor_id, series.id)
             assert lesson.is_series_exception is False
             assert lesson.status is LessonStatus.SCHEDULED
 
@@ -91,7 +87,9 @@ class TestLessons:
     ):
         rule = make_rule(weekdays=tuple(Weekday), first_date=date(2027, 3, 26), end=4)
 
-        lessons = LessonSeries(tutor_id=tutor_id, rule=rule, duration_minutes=23 * 60).lessons()
+        details = LessonDetails(duration_minutes=23 * 60)
+
+        lessons = LessonSeries(tutor_id=tutor_id, rule=rule, details=details).lessons()
 
         assert all(
             earlier.scheduled_end <= later.scheduled_start for earlier, later in pairwise(lessons)
@@ -101,8 +99,10 @@ class TestLessons:
     # WHEN a series is made with it
     # THEN it is refused, because on the day of 23 hours the lessons would overlap
     def test_refuses_a_lesson_longer_than_the_shortest_day(self, make_rule, tutor_id):
-        with pytest.raises(ValidationError, match="duration_minutes"):
-            LessonSeries(tutor_id=tutor_id, rule=make_rule(), duration_minutes=23 * 60 + 1)
+        details = LessonDetails(duration_minutes=23 * 60 + 1)
+
+        with pytest.raises(ValidationError, match="lasts up to 1380 minutes"):
+            LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=details)
 
 
 class TestChangeFollowingWithoutAMove:
@@ -128,7 +128,7 @@ class TestChangeFollowingWithoutAMove:
         assert ids(result.updated_lessons) == old_ids
         assert starts(result.updated_lessons) == old_starts
         assert series.rule == rule
-        for changed in [series, *result.updated_lessons]:
+        for changed in [series.details, *result.updated_lessons]:
             assert {name: getattr(changed, name) for name in fields} == fields
 
     # GIVEN a series that was changed long ago, with a lesson that the tutor completed by hand
@@ -156,12 +156,12 @@ class TestChangeFollowingWithoutAMove:
         result = change(series, lessons[2], lessons, title="Present perfect")
 
         assert result.earlier_series.id != series_id
-        assert result.earlier_series.title == "Past simple"
+        assert result.earlier_series.details.title == "Past simple"
         assert result.earlier_series.rule == rule.before(warsaw(9, 15))
         assert result.earlier_lesson_ids == ids(lessons[:2])
         assert [lesson.title for lesson in lessons[:2]] == ["Past simple"] * 2
         assert series.id == series_id
-        assert series.title == "Present perfect"
+        assert series.details.title == "Present perfect"
         assert series.rule == rule.since(warsaw(9, 15))
         assert ids(result.updated_lessons) == ids(lessons[2:])
         assert result.deleted_lesson_ids == []

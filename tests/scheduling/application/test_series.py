@@ -18,7 +18,7 @@ from lumen.scheduling.application.series import (
 )
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonSeries, SeriesChange
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
@@ -118,7 +118,7 @@ class TestCreateLessonSeries:
 
         series, lessons = saved(series_repo, lesson_repo)
         assert len(lessons) == 3
-        for item in [series, *lessons]:
+        for item in [series.details, *lessons]:
             assert item.model_dump(include=set(fields)) == fields
 
     # GIVEN an empty link
@@ -134,7 +134,7 @@ class TestCreateLessonSeries:
         )
 
         series, lessons = saved(series_repo, lesson_repo)
-        for item in [series, *lessons]:
+        for item in [series.details, *lessons]:
             assert item.meeting_url is None
 
     # GIVEN a price in the profile, and in some cases also in the class and in the request
@@ -171,7 +171,7 @@ class TestCreateLessonSeries:
         )
 
         series, lessons = saved(series_repo, lesson_repo)
-        assert [item.price for item in [series, *lessons]] == [expected] * 4
+        assert [item.price for item in [series.details, *lessons]] == [expected] * 4
 
     # GIVEN a series without conflicts
     # WHEN the tutor creates it
@@ -322,10 +322,6 @@ class TestListLessonSeries:
 def series(tutor_id, workspace) -> LessonSeries:
     return LessonSeries(
         tutor_id=tutor_id,
-        workspace_id=workspace.id,
-        title="Past simple",
-        description="Bring the workbook",
-        meeting_url="https://meet.google.com/abc-mnop-xyz",
         rule=RecurrenceRule(
             weekdays=(Weekday.TU,),
             interval_weeks=1,
@@ -334,8 +330,14 @@ def series(tutor_id, workspace) -> LessonSeries:
             first_date=date(2099, 9, 1),
             last_date=date(2099, 9, 22),
         ),
-        duration_minutes=60,
-        price=PRICE,
+        details=LessonDetails(
+            workspace_id=workspace.id,
+            title="Past simple",
+            description="Bring the workbook",
+            meeting_url="https://meet.google.com/abc-mnop-xyz",
+            duration_minutes=60,
+            price=PRICE,
+        ),
     )
 
 
@@ -403,7 +405,7 @@ class TestUpdateFollowingLessons:
     # WHEN the tutor updates the following lessons without a single field
     # THEN the domain gets the values of the series and the start of the lesson
     async def test_keeps_the_values_of_the_series(
-        self, use_case, series_repo, change_following, tutor_id, series, lessons, workspace
+        self, use_case, series_repo, change_following, tutor_id, series, lessons
     ):
         lessons[1].title = "Old title"
         method = change_following(updated_lessons=lessons[1:])
@@ -414,12 +416,7 @@ class TestUpdateFollowingLessons:
         assert method.call_args.args[:2] == (lessons[1], lessons)
         assert method.call_args.kwargs == {
             "scheduled_start": lessons[1].scheduled_start,
-            "workspace_id": workspace.id,
-            "title": "Past simple",
-            "description": "Bring the workbook",
-            "meeting_url": "https://meet.google.com/abc-mnop-xyz",
-            "duration_minutes": 60,
-            "price": PRICE,
+            "details": series.details,
         }
 
     # GIVEN a series with every field filled
@@ -454,7 +451,9 @@ class TestUpdateFollowingLessons:
 
         await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(**sent), skip_conflicts=False)
 
-        assert {name: method.call_args.kwargs[name] for name in sent} == sent
+        passed = method.call_args.kwargs
+        passed |= dict(passed.pop("details"))
+        assert {name: passed[name] for name in sent} == sent
 
     # GIVEN a change that splits the series, deletes lessons and updates them
     # WHEN the tutor updates the following lessons

@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonDetails, LessonSeriesSummary
 from lumen.scheduling.infrastructure.models import LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
@@ -87,9 +87,11 @@ class TestUpdate:
     # THEN the new values are read back, and the other series is the same
     async def test_updates_only_the_given_series(self, series_repo, store_series, tutor_id):
         changed, untouched = await store_series(), await store_series()
-        changed.title = "Renamed"
-        changed.duration_minutes = 90
-        changed.price = Money(amount=Decimal("150.00"), currency="PLN")
+        changed.details = LessonDetails(
+            title="Renamed",
+            duration_minutes=90,
+            price=Money(amount=Decimal("150.00"), currency="PLN"),
+        )
         changed.rule = RecurrenceRule(
             weekdays=(Weekday.TH,),
             interval_weeks=2,
@@ -162,7 +164,7 @@ class TestGetForUpdate:
         series = await store_series()
         loaded = await session.get(LessonSeriesModel, series.id)
         await session.commit()
-        series.title = "Renamed"
+        series.details = LessonDetails(title="Renamed", duration_minutes=60)
         await SqlAlchemyLessonSeriesRepository(other_session).update(series)
         await other_session.commit()
         assert loaded.title is None
@@ -274,4 +276,5 @@ class TestWorkspaceLink:
 
         await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
 
-        assert (await series_repo.get_for_tutor(tutor_id, series.id)).series.workspace_id is None
+        summary = await series_repo.get_for_tutor(tutor_id, series.id)
+        assert summary.series.details.workspace_id is None
