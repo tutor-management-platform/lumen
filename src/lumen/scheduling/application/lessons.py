@@ -1,17 +1,32 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.application.users import GetTutorProfileUseCase
+from lumen.identity.application.users import (
+    GetTutorProfileUseCase,
+    GetUserSummariesUseCase,
+    UserSummary,
+)
 from lumen.scheduling.application.calendar import LessonCalendarQueue
+from lumen.scheduling.domain.absence import Attendance, LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
+from lumen.scheduling.domain.ports import (
+    LessonAbsenceRepository,
+    LessonRepository,
+    LessonSeriesRepository,
+)
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
-from lumen.workspace.application.workspaces import GetWorkspaceUseCase
+from lumen.workspace.application.members import GetStudentMembershipHistoryUseCase
+from lumen.workspace.application.workspaces import (
+    GetAccessibleWorkspaceIdsUseCase,
+    GetWorkspaceUseCase,
+)
 
 MAX_RANGE = timedelta(days=62)
 
@@ -50,6 +65,13 @@ class UpdateLessonCommand(UpdateLessonFields):
     scheduled_start: AwareDatetime | MISSING = MISSING
 
 
+class StudentLesson(BaseModel):
+    lesson: Lesson
+    tutor: UserSummary
+    attendance: Attendance | None
+    pays: bool | None
+
+
 class ChangeLessonStatusCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -71,6 +93,23 @@ async def resolve_price(
         profile = await get_profile(tutor_id)
         price = profile.default_lesson_price if profile else None
     return price
+
+
+def check_range(start: datetime, end: datetime) -> None:
+    if start >= end:
+        raise InvalidInputError("Range start must be before its end")
+    if end - start > MAX_RANGE:
+        raise InvalidInputError(f"Range must not exceed {MAX_RANGE.days} days")
+
+
+def attendance_of(
+    lesson: Lesson, now: datetime, joined: bool, absence: LessonAbsence | None
+) -> Attendance | None:
+    if absence is not None:
+        return Attendance.ABSENT
+    if joined and lesson.status_at(now) is LessonStatus.COMPLETED:
+        return Attendance.ATTENDED
+    return None
 
 
 def sent_or[T](sent: T | MISSING, current: T) -> T:
@@ -204,9 +243,94 @@ class GetLessonsUseCase:
         status: LessonStatus | None = None,
         workspace_id: WorkspaceId | None = None,
     ) -> list[Lesson]:
-        if start >= end:
-            raise InvalidInputError("Range start must be before its end")
-        if end - start > MAX_RANGE:
-            raise InvalidInputError(f"Range must not exceed {MAX_RANGE.days} days")
+        check_range(start, end)
 
         return await self.lesson_repo.list_in_range(tutor_id, start, end, status, workspace_id)
+
+
+@dataclass(frozen=True, slots=True)
+class DescribeStudentLessonsUseCase:
+    absence_repo: LessonAbsenceRepository
+    get_membership_history: GetStudentMembershipHistoryUseCase
+    get_users: GetUserSummariesUseCase
+
+    async def __call__(self, student_id: UserId, lessons: Sequence[Lesson]) -> list[StudentLesson]:
+        if not lessons:
+            return []
+        now = utcnow()
+        workspace_ids = {lesson.workspace_id for lesson in lessons}
+        periods = [
+            period
+            for period in await self.get_membership_history(student_id)
+            if period.workspace_id in workspace_ids
+        ]
+        absences = {
+            absence.lesson_id: absence
+            for absence in await self.absence_repo.list_for_students(
+                [lesson.id for lesson in lessons],
+                list({period.tutor_student_id for period in periods}),
+            )
+        }
+        tutors = {
+            tutor.id: tutor
+            for tutor in await self.get_users(list({lesson.tutor_id for lesson in lessons}))
+        }
+
+        described = []
+        for lesson in lessons:
+            joined = any(
+                period.workspace_id == lesson.workspace_id and period.covers(lesson.scheduled_start)
+                for period in periods
+            )
+            absence = absences.get(lesson.id)
+            described.append(
+                StudentLesson(
+                    lesson=lesson,
+                    tutor=tutors[lesson.tutor_id],
+                    attendance=attendance_of(lesson, now, joined, absence),
+                    pays=lesson.is_charged_to_member(
+                        now, joined, absence is not None and not absence.chargeable
+                    ),
+                )
+            )
+        return described
+
+
+@dataclass(frozen=True, slots=True)
+class GetStudentLessonsUseCase:
+    lesson_repo: LessonRepository
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase
+    describe: DescribeStudentLessonsUseCase
+
+    async def __call__(
+        self,
+        student_id: UserId,
+        start: datetime,
+        end: datetime,
+        status: LessonStatus | None = None,
+        workspace_id: WorkspaceId | None = None,
+    ) -> list[StudentLesson]:
+        check_range(start, end)
+
+        workspace_ids = await self.get_accessible_workspace_ids(student_id)
+        if workspace_id is not None:
+            workspace_ids = [workspace_id] if workspace_id in workspace_ids else []
+        if not workspace_ids:
+            return []
+
+        lessons = await self.lesson_repo.list_in_workspaces(workspace_ids, start, end, status)
+        return await self.describe(student_id, lessons)
+
+
+@dataclass(frozen=True, slots=True)
+class GetStudentLessonUseCase:
+    lesson_repo: LessonRepository
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCase
+    describe: DescribeStudentLessonsUseCase
+
+    async def __call__(self, student_id: UserId, lesson_id: LessonId) -> StudentLesson:
+        lesson = await self.lesson_repo.get_in_workspaces(
+            await self.get_accessible_workspace_ids(student_id), lesson_id
+        )
+        [described] = await self.describe(student_id, [lesson])
+        return described

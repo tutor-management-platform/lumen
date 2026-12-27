@@ -1,3 +1,5 @@
+from enum import StrEnum
+
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lumen.shared.domain.ids import LessonId, TutorStudentId
@@ -12,3 +14,8 @@ class LessonAbsence(BaseModel):
     chargeable: bool
     notified: bool
     created_at: AwareDatetime = Field(default_factory=utcnow)
+
+
+class Attendance(StrEnum):
+    ATTENDED = "ATTENDED"
+    ABSENT = "ABSENT"

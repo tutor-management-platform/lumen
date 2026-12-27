@@ -12,12 +12,14 @@ from lumen.scheduling.application.attendance import LessonParticipant, SetLesson
 from lumen.scheduling.application.lessons import (
     ChangeLessonStatusCommand,
     CreateLessonCommand,
+    StudentLesson,
     UpdateLessonCommand,
 )
 from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     UpdateLessonSeriesCommand,
 )
+from lumen.scheduling.domain.absence import Attendance
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.recurrence import Weekday
 from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary
@@ -301,6 +303,64 @@ class LessonResponse(BaseSchema):
             chargeable=lesson.is_chargeable_at(now),
             price=price.amount if price else None,
             currency=price.currency if price else None,
+            created_at=lesson.created_at,
+            updated_at=lesson.updated_at,
+        )
+
+
+class LessonTutorResponse(BaseSchema):
+    id: UserId
+    full_name: str
+
+
+class StudentLessonSummaryResponse(BaseSchema):
+    id: LessonId
+    workspace_id: WorkspaceId | None
+    title: str | None
+    scheduled_start: UtcTimestamp
+    duration_minutes: int
+    status: LessonStatus
+    meeting_url: str | None
+    tutor: LessonTutorResponse
+    attendance: Attendance | None
+    pays: bool | None
+
+    @classmethod
+    def of(cls, entry: StudentLesson) -> Self:
+        lesson = entry.lesson
+        return cls(
+            id=lesson.id,
+            workspace_id=lesson.workspace_id,
+            title=lesson.title,
+            scheduled_start=lesson.scheduled_start,
+            duration_minutes=lesson.duration_minutes,
+            status=lesson.status_at(utcnow()),
+            meeting_url=lesson.meeting_url,
+            tutor=LessonTutorResponse(id=entry.tutor.id, full_name=entry.tutor.full_name),
+            attendance=entry.attendance,
+            pays=entry.pays,
+        )
+
+
+class StudentLessonResponse(StudentLessonSummaryResponse):
+    tutor_id: UserId
+    series_id: LessonSeriesId | None
+    is_series_exception: bool
+    description: str | None
+    chargeable: bool
+    created_at: UtcTimestamp
+    updated_at: UtcTimestamp
+
+    @classmethod
+    def of(cls, entry: StudentLesson) -> Self:
+        lesson = entry.lesson
+        return cls(
+            **StudentLessonSummaryResponse.of(entry).model_dump(),
+            tutor_id=lesson.tutor_id,
+            series_id=lesson.series_id,
+            is_series_exception=lesson.is_series_exception,
+            description=lesson.description,
+            chargeable=lesson.is_chargeable_at(utcnow()),
             created_at=lesson.created_at,
             updated_at=lesson.updated_at,
         )

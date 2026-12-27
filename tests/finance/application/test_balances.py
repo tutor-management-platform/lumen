@@ -7,8 +7,14 @@ import pytest
 
 from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
 from lumen.finance.domain.balance import BalanceCalculator, MonthTotal, PaymentTotal
-from lumen.scheduling.application.billing import BillableLesson
-from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.user import Role
+from lumen.scheduling.application.billing import BillableLesson, GetBillableLessonsUseCase
+from lumen.scheduling.application.lessons import DescribeStudentLessonsUseCase
+from lumen.scheduling.domain.absence import LessonAbsence
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
+from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.workspace.domain.workspace import WorkspaceMembership
@@ -180,3 +186,97 @@ class TestGetMonthlyFigures:
         get_billable_lessons.assert_awaited_once_with(tutor_id)
         get_membership_history.assert_awaited_once_with(tutor_id)
         payment_repo.totals_by_month.assert_awaited_once_with(tutor_id, figures[0].month)
+
+
+class TestChargesMatchWhatTheStudentSees:
+    @pytest.fixture
+    def joined(self) -> datetime:
+        return utcnow() - timedelta(days=30)
+
+    @pytest.fixture
+    def lessons(self, tutor_id, joined) -> dict[str, Lesson]:
+        price = Money(amount=Decimal("90.00"), currency="PLN")
+
+        def lesson(start: datetime, **overrides) -> Lesson:
+            defaults = {
+                "tutor_id": tutor_id,
+                "workspace_id": WORKSPACE_ID,
+                "scheduled_start": start,
+                "duration_minutes": 60,
+                "price": price,
+            }
+            return Lesson(**(defaults | overrides))
+
+        def cancelled(start: datetime, chargeable: bool) -> Lesson:
+            built = lesson(start)
+            built.change_status(LessonStatus.CANCELLED, chargeable)
+            return built
+
+        past, later = utcnow() - timedelta(days=3), utcnow() + timedelta(days=3)
+        return {
+            "scheduled": lesson(later),
+            "completed": lesson(past),
+            "without a price": lesson(past, price=None),
+            "cancelled with payment": cancelled(past, chargeable=True),
+            "planned and cancelled with payment": cancelled(later, chargeable=True),
+            "cancelled without payment": cancelled(past, chargeable=False),
+            "charged absence": lesson(past - timedelta(days=1)),
+            "excused absence": lesson(past - timedelta(days=2)),
+            "before joining": lesson(joined - timedelta(days=1)),
+        }
+
+    @pytest.fixture
+    def membership(self, tutor_student_id, joined) -> WorkspaceMembership:
+        return WorkspaceMembership(
+            workspace_id=WORKSPACE_ID, tutor_student_id=tutor_student_id, added_at=joined
+        )
+
+    @pytest.fixture
+    def absence_repo(self, lessons, tutor_student_id) -> AsyncMock:
+        absences = [
+            LessonAbsence(
+                lesson_id=lessons[name].id,
+                tutor_student_id=tutor_student_id,
+                chargeable=chargeable,
+                notified=True,
+            )
+            for name, chargeable in (("charged absence", True), ("excused absence", False))
+        ]
+        repo = AsyncMock(spec=LessonAbsenceRepository)
+        repo.list_for_students.return_value = absences
+        repo.list_uncharged_for_tutor.return_value = [
+            absence for absence in absences if not absence.chargeable
+        ]
+        return repo
+
+    # GIVEN lessons in every state that decides a charge, for one member of the class
+    # WHEN the balance charges them and the student sees whether each one is paid
+    # THEN the student pays exactly for the lessons the balance charges
+    async def test_pays_matches_the_charges_of_the_balance(
+        self, lessons, membership, absence_repo, tutor_id, tutor_student_id
+    ):
+        lesson_repo = AsyncMock(spec=LessonRepository)
+        lesson_repo.list_billable.return_value = list(lessons.values())
+        tutor = UserSummary(
+            id=tutor_id, full_name="Ada Lovelace", email="ada@lumen.io", role=Role.TUTOR
+        )
+        describe = DescribeStudentLessonsUseCase(
+            absence_repo, AsyncMock(return_value=[membership]), AsyncMock(return_value=[tutor])
+        )
+
+        charges = BalanceCalculator().charges(
+            await GetBillableLessonsUseCase(lesson_repo, absence_repo)(tutor_id), [membership]
+        )
+        seen = await describe(UserId(uuid4()), list(lessons.values()))
+
+        charged = {charge.lesson_id for charge in charges}
+        assert {name: lesson.id in charged for name, lesson in lessons.items()} == {
+            name: entry.pays is True for name, entry in zip(lessons, seen, strict=True)
+        }
+        assert {name for name, lesson in lessons.items() if lesson.id in charged} == {
+            "completed",
+            "cancelled with payment",
+            "planned and cancelled with payment",
+            "charged absence",
+        }
+        assert all(charge.tutor_student_id == tutor_student_id for charge in charges)

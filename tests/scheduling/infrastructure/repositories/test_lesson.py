@@ -21,6 +21,8 @@ from lumen.shared.errors import (
     ScheduleConflict,
     ScheduleConflictError,
 )
+from lumen.workspace.domain.workspace import Workspace
+from lumen.workspace.infrastructure.repositories.workspace import SqlAlchemyWorkspaceRepository
 
 from ..conftest import SCHEDULED_START
 
@@ -482,6 +484,101 @@ class TestListBillable:
         await lessons.create(make_lesson(workspace_id=workspace.id, price=PRICE))
 
         assert await lessons.list_billable(other_tutor_id, SCHEDULED_START + DAY) == []
+
+    # GIVEN a lesson cancelled with payment due, planned after the cutoff
+    # WHEN the billable lessons before the cutoff are listed
+    # THEN the cancellation is charged already
+    async def test_charges_a_cancellation_planned_after_the_cutoff(
+        self, lessons, make_lesson, workspace, tutor_id
+    ):
+        planned = make_lesson(
+            workspace_id=workspace.id,
+            price=PRICE,
+            scheduled_start=SCHEDULED_START + DAY,
+            status=LessonStatus.CANCELLED,
+            chargeable=True,
+        )
+        await lessons.create(planned)
+
+        listed = await lessons.list_billable(tutor_id, SCHEDULED_START)
+
+        assert [lesson.id for lesson in listed] == [planned.id]
+
+
+class TestInWorkspaces:
+    @pytest.fixture
+    async def other_workspace(self, session, other_tutor_id) -> Workspace:
+        workspace = Workspace(tutor_id=other_tutor_id, name="Physics")
+        await SqlAlchemyWorkspaceRepository(session).create(workspace)
+        return workspace
+
+    # GIVEN lessons of two tutors in their classes, one without a class, one in a third class
+    # WHEN the lessons of the first two classes are listed for a day
+    # THEN the lessons of both classes on that day are returned in order of their start
+    async def test_lists_the_lessons_of_the_workspaces_in_the_range(
+        self, lessons, make_lesson, workspace, other_workspace, other_tutor_id, tutor_id
+    ):
+        later = make_lesson(
+            workspace_id=other_workspace.id,
+            tutor_id=other_tutor_id,
+            scheduled_start=SCHEDULED_START + timedelta(hours=2),
+        )
+        first = make_lesson(workspace_id=workspace.id)
+        unrelated = Workspace(tutor_id=tutor_id, name="Chemistry")
+        await SqlAlchemyWorkspaceRepository(lessons.session).create(unrelated)
+        for lesson in (
+            later,
+            first,
+            make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=4)),
+            make_lesson(workspace_id=unrelated.id, scheduled_start=SCHEDULED_START - DAY),
+            make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + DAY),
+        ):
+            await lessons.create(lesson)
+
+        listed = await lessons.list_in_workspaces(
+            [workspace.id, other_workspace.id, unrelated.id], DAY_START, DAY_END, None
+        )
+
+        assert [lesson.id for lesson in listed] == [first.id, later.id]
+
+    # GIVEN a cancelled and a scheduled lesson of a class
+    # WHEN the cancelled lessons of the class are listed
+    # THEN only the cancelled one is returned
+    async def test_filters_by_status(self, lessons, make_lesson, workspace):
+        cancelled = make_lesson(workspace_id=workspace.id, status=LessonStatus.CANCELLED)
+        await lessons.create(cancelled)
+        await lessons.create(
+            make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + DAY / 2)
+        )
+
+        listed = await lessons.list_in_workspaces(
+            [workspace.id], DAY_START, DAY_END, LessonStatus.CANCELLED
+        )
+
+        assert [lesson.id for lesson in listed] == [cancelled.id]
+
+    # GIVEN a lesson of a class and one without a class
+    # WHEN each is opened within the class
+    # THEN the first is returned, and the second is not found
+    async def test_gets_only_a_lesson_of_the_workspaces(self, lessons, make_lesson, workspace):
+        own = make_lesson(workspace_id=workspace.id)
+        loose = make_lesson(scheduled_start=SCHEDULED_START + DAY)
+        await lessons.create(own)
+        await lessons.create(loose)
+
+        assert (await lessons.get_in_workspaces([workspace.id], own.id)).id == own.id
+        with pytest.raises(ResourceNotFoundError, match="Lesson"):
+            await lessons.get_in_workspaces([workspace.id], loose.id)
+
+    # GIVEN a lesson of a class
+    # WHEN it is opened without any class to see
+    # THEN it is not found
+    async def test_gets_nothing_without_workspaces(self, lessons, make_lesson, workspace):
+        own = make_lesson(workspace_id=workspace.id)
+        await lessons.create(own)
+
+        with pytest.raises(ResourceNotFoundError, match="Lesson"):
+            await lessons.get_in_workspaces([], own.id)
 
 
 class TestListUpcomingIds:

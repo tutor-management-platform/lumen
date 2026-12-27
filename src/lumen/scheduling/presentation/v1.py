@@ -1,11 +1,12 @@
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, assert_never
 
 from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import AwareDatetime
 
 from lumen.core.ratelimit.decorators import limit
-from lumen.identity.presentation import CurrentTutorId
+from lumen.identity.domain.user import Role
+from lumen.identity.presentation import CurrentClaims, CurrentTutorId
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.presentation.dependencies import (
     ChangeLessonStatusUseCaseDep,
@@ -19,6 +20,8 @@ from lumen.scheduling.presentation.dependencies import (
     GetLessonSeriesUseCaseDep,
     GetLessonsUseCaseDep,
     GetLessonUseCaseDep,
+    GetStudentLessonsUseCaseDep,
+    GetStudentLessonUseCaseDep,
     ListLessonSeriesUseCaseDep,
     MeetingPlatformDep,
     ResetLessonAttendanceUseCaseDep,
@@ -38,6 +41,8 @@ from lumen.scheduling.presentation.schemas import (
     LessonSummaryResponse,
     MeetingResponse,
     SetLessonAttendanceRequest,
+    StudentLessonResponse,
+    StudentLessonSummaryResponse,
     UpcomingLessonsAction,
     UpdateLessonRequest,
     UpdateLessonSeriesRequest,
@@ -72,15 +77,27 @@ async def create_meeting(
 
 @router.get("")
 async def get_lessons(
-    tutor_id: CurrentTutorId,
-    use_case: GetLessonsUseCaseDep,
+    claims: CurrentClaims,
+    get_tutor_lessons: GetLessonsUseCaseDep,
+    get_student_lessons: GetStudentLessonsUseCaseDep,
     start: Annotated[AwareDatetime, Query(alias="from")],
     end: Annotated[AwareDatetime, Query(alias="to")],
     status_filter: Annotated[LessonStatus | None, Query(alias="status")] = None,
     workspace_id: Annotated[WorkspaceId | None, Query(alias="workspaceId")] = None,
-) -> list[LessonSummaryResponse]:
-    lessons = await use_case(tutor_id, start, end, status_filter, workspace_id)
-    return [LessonSummaryResponse.of(lesson) for lesson in lessons]
+) -> list[LessonSummaryResponse] | list[StudentLessonSummaryResponse]:
+    match claims.role:
+        case Role.TUTOR:
+            lessons = await get_tutor_lessons(
+                claims.user_id, start, end, status_filter, workspace_id
+            )
+            return [LessonSummaryResponse.of(lesson) for lesson in lessons]
+        case Role.STUDENT:
+            entries = await get_student_lessons(
+                claims.user_id, start, end, status_filter, workspace_id
+            )
+            return [StudentLessonSummaryResponse.of(entry) for entry in entries]
+        case _:
+            assert_never(claims.role)
 
 
 @router.post("/series", status_code=status.HTTP_201_CREATED)
@@ -136,10 +153,17 @@ async def delete_lesson_series(
 @router.get("/{lesson_id}")
 async def get_lesson(
     lesson_id: LessonId,
-    tutor_id: CurrentTutorId,
-    use_case: GetLessonUseCaseDep,
-) -> LessonResponse:
-    return LessonResponse.of(await use_case(tutor_id, lesson_id))
+    claims: CurrentClaims,
+    get_tutor_lesson: GetLessonUseCaseDep,
+    get_student_lesson: GetStudentLessonUseCaseDep,
+) -> LessonResponse | StudentLessonResponse:
+    match claims.role:
+        case Role.TUTOR:
+            return LessonResponse.of(await get_tutor_lesson(claims.user_id, lesson_id))
+        case Role.STUDENT:
+            return StudentLessonResponse.of(await get_student_lesson(claims.user_id, lesson_id))
+        case _:
+            assert_never(claims.role)
 
 
 @router.patch("/{lesson_id}")

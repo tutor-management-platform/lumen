@@ -93,14 +93,14 @@ def _utc(moment: datetime) -> datetime:
 
 
 def _filters(
-    tutor_id: UserId,
+    owner: ColumnElement[bool],
     start: datetime,
     end: datetime,
     status: LessonStatus | None,
     workspace_id: WorkspaceId | None,
 ) -> list[ColumnElement[bool]]:
     filters: list[ColumnElement[bool]] = [
-        LessonModel.tutor_id == tutor_id,
+        owner,
         LessonModel.scheduled_start < end,
         start < SCHEDULED_END,
     ]
@@ -276,8 +276,45 @@ class SqlAlchemyLessonRepository(LessonRepository):
             (
                 await self.session.execute(
                     select(LessonModel)
-                    .where(*_filters(tutor_id, start, end, status, workspace_id))
+                    .where(
+                        *_filters(
+                            LessonModel.tutor_id == tutor_id, start, end, status, workspace_id
+                        )
+                    )
                     .order_by(LessonModel.scheduled_start)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [lesson_mapper.to_domain(model) for model in models]
+
+    async def get_in_workspaces(
+        self, workspace_ids: Sequence[WorkspaceId], lesson_id: LessonId
+    ) -> Lesson:
+        model = await self.session.scalar(
+            select(LessonModel).where(
+                LessonModel.id == lesson_id, LessonModel.workspace_id.in_(workspace_ids)
+            )
+        )
+        if model is None:
+            raise ResourceNotFoundError("Lesson", lesson_id)
+        return lesson_mapper.to_domain(model)
+
+    async def list_in_workspaces(
+        self,
+        workspace_ids: Sequence[WorkspaceId],
+        start: datetime,
+        end: datetime,
+        status: LessonStatus | None,
+    ) -> list[Lesson]:
+        owner = LessonModel.workspace_id.in_(workspace_ids)
+        models = (
+            (
+                await self.session.execute(
+                    select(LessonModel)
+                    .where(*_filters(owner, start, end, status, None))
+                    .order_by(LessonModel.scheduled_start, LessonModel.id)
                 )
             )
             .scalars()
@@ -294,9 +331,11 @@ class SqlAlchemyLessonRepository(LessonRepository):
                         LessonModel.tutor_id == tutor_id,
                         LessonModel.workspace_id.is_not(None),
                         LessonModel.price.is_not(None),
-                        LessonModel.scheduled_start < until,
                         or_(
-                            LessonModel.status != LessonStatus.CANCELLED.value,
+                            and_(
+                                LessonModel.status != LessonStatus.CANCELLED.value,
+                                LessonModel.scheduled_start < until,
+                            ),
                             LessonModel.chargeable,
                         ),
                     )

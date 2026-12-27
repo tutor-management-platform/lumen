@@ -362,3 +362,86 @@ class TestMarkAsSeriesException:
         lesson.mark_as_series_exception()
 
         assert lesson.is_series_exception is False
+
+
+AFTER_END = LESSON_END + timedelta(hours=1)
+
+
+class TestIsChargedToMember:
+    @pytest.fixture
+    def priced(self, make_lesson):
+        def build(**overrides):
+            return make_lesson(
+                **({"workspace_id": WorkspaceId(uuid4()), "price": PRICE} | overrides)
+            )
+
+        return build
+
+    # GIVEN a lesson of a class with a price that has not ended yet
+    # WHEN a member asks whether it is charged
+    # THEN there is no answer yet
+    def test_has_no_answer_while_the_lesson_is_scheduled(self, priced):
+        assert priced().is_charged_to_member(BEFORE_START, joined=True, excused=False) is None
+
+    # GIVEN a lesson of a class with a price that has ended
+    # WHEN a member who was in the class asks whether it is charged
+    # THEN it is charged
+    def test_charges_a_completed_lesson(self, priced):
+        assert priced().is_charged_to_member(AFTER_END, joined=True, excused=False) is True
+
+    # GIVEN a completed lesson of a class without a price
+    # WHEN a member asks whether it is charged
+    # THEN it is not charged
+    def test_does_not_charge_a_lesson_without_a_price(self, priced):
+        lesson = priced(price=None)
+
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False
+
+    # GIVEN a lesson cancelled with payment due, now and before its date
+    # WHEN a member asks whether it is charged
+    # THEN it is charged
+    @pytest.mark.parametrize("now", [BEFORE_START, AFTER_END], ids=["planned", "past"])
+    def test_charges_a_lesson_cancelled_with_payment(self, priced, now):
+        lesson = priced()
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        assert lesson.is_charged_to_member(now, joined=True, excused=False) is True
+
+    # GIVEN a lesson cancelled without payment
+    # WHEN a member asks whether it is charged
+    # THEN it is not charged
+    def test_does_not_charge_a_lesson_cancelled_without_payment(self, priced):
+        lesson = priced()
+        lesson.change_status(LessonStatus.CANCELLED)
+
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False
+
+    # GIVEN a completed lesson that a member missed, with or without being excused from payment
+    # WHEN the member asks whether it is charged
+    # THEN only the absence without an excuse is charged
+    @pytest.mark.parametrize(("excused", "charged"), [(False, True), (True, False)])
+    def test_charges_an_absence_unless_it_is_excused(self, priced, excused, charged):
+        assert priced().is_charged_to_member(AFTER_END, joined=True, excused=excused) is charged
+
+    # GIVEN a lesson cancelled with payment due that a member missed with an excuse
+    # WHEN the member asks whether it is charged
+    # THEN the excuse does not apply, and it is charged
+    def test_ignores_an_excuse_for_a_cancelled_lesson(self, priced):
+        lesson = priced()
+        lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=True) is True
+
+    # GIVEN a completed lesson that started before the student joined the class
+    # WHEN the student asks whether it is charged
+    # THEN it is not charged
+    def test_does_not_charge_a_lesson_before_the_student_joined(self, priced):
+        assert priced().is_charged_to_member(AFTER_END, joined=False, excused=False) is False
+
+    # GIVEN a completed lesson with a price but without a class
+    # WHEN it is asked whether it is charged
+    # THEN it is not charged
+    def test_does_not_charge_a_lesson_without_a_workspace(self, priced):
+        lesson = priced(workspace_id=None)
+
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False

@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +47,23 @@ class SqlAlchemyLessonAbsenceRepository(LessonAbsenceRepository):
                     select(LessonAbsenceModel)
                     .where(LessonAbsenceModel.lesson_id == lesson_id)
                     .order_by(LessonAbsenceModel.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [lesson_absence_mapper.to_domain(model) for model in models]
+
+    async def list_for_students(
+        self, lesson_ids: Sequence[LessonId], tutor_student_ids: Sequence[TutorStudentId]
+    ) -> list[LessonAbsence]:
+        models = (
+            (
+                await self.session.execute(
+                    select(LessonAbsenceModel).where(
+                        LessonAbsenceModel.lesson_id.in_(lesson_ids),
+                        LessonAbsenceModel.tutor_student_id.in_(tutor_student_ids),
+                    )
                 )
             )
             .scalars()
