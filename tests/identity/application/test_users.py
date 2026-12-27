@@ -14,6 +14,7 @@ from lumen.identity.application.users import (
     GetCurrentUserUseCase,
     GetTutorProfileUseCase,
     GetUserProfileUseCase,
+    GetUserSummariesUseCase,
     PurgeDeactivatedUsersUseCase,
     ReactivateUserUseCase,
     UpdateUserCommand,
@@ -40,6 +41,19 @@ def user_repo(user_repo, user) -> AsyncMock:
 def password_hasher(password_hasher) -> AsyncMock:
     password_hasher.hash.return_value = "new-hash"
     return password_hasher
+
+
+class TestGetUserSummaries:
+    # GIVEN an existing user
+    # WHEN the users are requested by a list of ids
+    # THEN all of them are read at once and returned as summaries
+    async def test_returns_the_summaries_of_the_users(self, user_repo, user):
+        user_repo.get_by_ids.return_value = [user]
+
+        [found] = await GetUserSummariesUseCase(user_repo)([user.id])
+
+        assert (found.id, found.full_name) == (user.id, user.full_name)
+        user_repo.get_by_ids.assert_awaited_once_with([user.id])
 
 
 class TestGetCurrentUser:

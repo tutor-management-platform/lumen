@@ -17,6 +17,7 @@ from lumen.identity.presentation.dependencies.integrations import (
 from lumen.identity.presentation.dependencies.users import (
     GetCurrentUserUseCaseDep,
     GetTutorProfileUseCaseDep,
+    GetUserSummariesUseCaseDep,
     get_current_user_use_case,
 )
 from lumen.identity.presentation.router import router
@@ -29,6 +30,7 @@ __all__ = [
     "GetCurrentUserUseCaseDep",
     "GetGoogleAccessTokenUseCaseDep",
     "GetTutorProfileUseCaseDep",
+    "GetUserSummariesUseCaseDep",
     "GetZoomAccessTokenUseCaseDep",
     "UserRepositoryDep",
     "get_current_user_use_case",
