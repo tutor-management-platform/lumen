@@ -1,12 +1,12 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
 from lumen.scheduling.domain.lesson import Lesson
-from lumen.scheduling.domain.recurrence import RecurrenceRule
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
@@ -44,6 +44,49 @@ class LessonSeries(TimestampMixin):
     def lessons(self) -> list[Lesson]:
         return [self._lesson_at(start) for start in self.rule.starts]
 
+    def change(
+        self,
+        lessons: Sequence[Lesson],
+        now: datetime,
+        weekdays: tuple[Weekday, ...],
+        interval_weeks: int,
+        start_time: time,
+        last_date: date,
+        details: LessonDetails,
+    ) -> "SeriesChange":
+        started_lessons = [item for item in lessons if item.has_started(now)]
+        upcoming_by_date = {
+            self.rule.date_of(item.scheduled_start): item
+            for item in lessons
+            if not item.has_started(now) and not item.is_series_exception
+        }
+        self._check_dates(upcoming_by_date, now, weekdays, start_time, last_date)
+
+        changes_pattern = (set(weekdays), interval_weeks, start_time) != self.rule.pattern
+        changes_time = changes_pattern or details.duration_minutes != self.details.duration_minutes
+        splits = changes_time and any(not item.is_series_exception for item in started_lessons)
+        if changes_pattern or splits:
+            rule = self.rule.changed(now, weekdays, interval_weeks, start_time, last_date)
+        else:
+            rule = self.rule.until(last_date)
+        earlier_series = self._earlier_series(_right_after(now), rule) if splits else None
+        earlier_lesson_ids = [item.id for item in started_lessons] if splits else []
+
+        created_starts = self._added_starts(rule, now)
+        deleted_lesson_ids = _ids_off_the_rule(upcoming_by_date, rule)
+        lessons_left = len(lessons) - len(earlier_lesson_ids) - len(deleted_lesson_ids)
+        if not lessons_left and not created_starts:
+            raise InvalidInputError("The series would have no lessons left")
+
+        self._update(rule, details)
+        return SeriesChange(
+            earlier_series=earlier_series,
+            earlier_lesson_ids=earlier_lesson_ids,
+            updated_lessons=self._update_lessons(upcoming_by_date),
+            created_lessons=[self._lesson_at(start) for start in created_starts],
+            deleted_lesson_ids=deleted_lesson_ids,
+        )
+
     def change_following(
         self,
         lesson: Lesson,
@@ -64,7 +107,7 @@ class LessonSeries(TimestampMixin):
         ]
         if not following_lessons:
             if lesson.is_series_exception and not lesson.has_started(now):
-                return SeriesChange(None, [], [], [])
+                return SeriesChange(None, [], [], [], [])
             raise InvalidInputError("The series has no lessons left to change")
         if details.duration_minutes > MAX_LESSON_MINUTES:
             raise InvalidInputError(
@@ -95,6 +138,7 @@ class LessonSeries(TimestampMixin):
             earlier_series=earlier_series,
             earlier_lesson_ids=[item.id for item in earlier_lessons] if splits else [],
             updated_lessons=self._update_lessons(following_by_date),
+            created_lessons=[],
             deleted_lesson_ids=_ids_off_the_rule(following_by_date, rule),
         )
 
@@ -108,6 +152,21 @@ class LessonSeries(TimestampMixin):
         self._update(self.rule.before(since), self.details)
         return following_lesson_ids
 
+    def _check_dates(
+        self,
+        upcoming_dates: Collection[date],
+        now: datetime,
+        weekdays: tuple[Weekday, ...],
+        start_time: time,
+        last_date: date,
+    ) -> None:
+        today = self.rule.date_of(now)
+        if last_date != self.rule.last_date and last_date < today:
+            raise InvalidInputError(f"The series cannot end on {last_date}, before today")
+        moves_today = today in upcoming_dates and self.rule.weekday_of(now) in weekdays
+        if moves_today and datetime.combine(today, start_time, self.rule.timezone) <= now:
+            raise InvalidInputError(f"The lesson of today cannot move to {start_time:%H:%M}")
+
     def _earlier_series(self, since: datetime, following_rule: RecurrenceRule) -> "LessonSeries":
         rule = self.rule.before(since)
         if following_rule.first_date <= rule.last_date:
@@ -116,6 +175,14 @@ class LessonSeries(TimestampMixin):
                 f"not to {following_rule.first_date}"
             )
         return self.model_copy(update={"id": LessonSeriesId(uuid7()), "rule": rule})
+
+    def _added_starts(self, new_rule: RecurrenceRule, now: datetime) -> list[datetime]:
+        old_dates = self.rule.starts_by_date
+        return [
+            start
+            for day, start in new_rule.starts_by_date.items()
+            if start > now and day not in old_dates
+        ]
 
     def _update(self, rule: RecurrenceRule, details: LessonDetails) -> None:
         self.rule = rule
@@ -167,6 +234,7 @@ class SeriesChange:
     earlier_series: LessonSeries | None
     earlier_lesson_ids: list[LessonId]
     updated_lessons: list[Lesson]
+    created_lessons: list[Lesson]
     deleted_lesson_ids: list[LessonId]
 
 

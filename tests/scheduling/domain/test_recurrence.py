@@ -5,7 +5,17 @@ import pytest
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.shared.errors import InvalidInputError
 
-from .conftest import NEW_YORK, TUESDAY, WARSAW, local_dates, warsaw
+from .conftest import BEFORE_ALL, NEW_YORK, TUESDAY, WARSAW, local_dates, warsaw
+
+
+def change_rule(rule: RecurrenceRule, now: datetime, **overrides) -> RecurrenceRule:
+    unchanged = {
+        "weekdays": rule.weekdays,
+        "interval_weeks": rule.interval_weeks,
+        "start_time": rule.start_time,
+        "last_date": rule.last_date,
+    }
+    return rule.changed(now, **(unchanged | overrides))
 
 
 class TestWeekdays:
@@ -388,6 +398,178 @@ class TestMoved:
 
         with pytest.raises(InvalidInputError):
             rule.moved(rule.starts[0], new_start)
+
+
+class TestChanged:
+    # GIVEN a rule for every Tuesday, at the start of a lesson or on the Wednesday after it
+    # WHEN the weekdays or the interval change
+    # THEN the new rule begins in the week of the next Tuesday, not in the week that had its lesson
+    @pytest.mark.parametrize(
+        ("overrides", "expected"),
+        [
+            ({"weekdays": (Weekday.TH,)}, [17, 24]),
+            ({"weekdays": (Weekday.TU, Weekday.TH)}, [15, 17, 22, 24, 29]),
+            ({"interval_weeks": 2}, [15, 29]),
+            ({"weekdays": (Weekday.TH, Weekday.MO), "interval_weeks": 2}, [14, 17, 28]),
+        ],
+    )
+    @pytest.mark.parametrize("now", [warsaw(9, 8), warsaw(9, 9, 12)])
+    def test_begins_in_the_week_of_the_next_date(self, make_rule, overrides, expected, now):
+        rule = make_rule(end=date(2026, 9, 30))
+
+        changed = change_rule(rule, now, **overrides)
+
+        assert local_dates(changed) == [date(2026, 9, day) for day in expected]
+        assert changed.last_date == date(2026, 9, 30)
+
+    # GIVEN a rule that starts in two months
+    # WHEN it moves from Tuesday to Thursday
+    # THEN it begins on the Thursday of its first week
+    def test_begins_in_the_first_week_of_a_rule_that_has_not_started(self, make_rule):
+        changed = change_rule(make_rule(), warsaw(7, 1), weekdays=(Weekday.TH,))
+
+        assert local_dates(changed) == [date(2026, 9, 3), date(2026, 9, 10)]
+
+    # GIVEN a rule for every Tuesday, on the Monday before a lesson
+    # WHEN it moves to another weekday or to Monday at a time that is ahead or has passed
+    # THEN it begins in this week if the new day is still ahead, otherwise in the next one
+    @pytest.mark.parametrize(
+        ("weekday", "hour", "first_day"),
+        [
+            (Weekday.TH, 18, 10),
+            (Weekday.MO, 18, 7),
+            (Weekday.MO, 12, 14),
+            (Weekday.MO, 9, 14),
+        ],
+    )
+    def test_begins_at_the_first_start_that_is_ahead(self, make_rule, weekday, hour, first_day):
+        rule = make_rule(end=date(2026, 9, 30))
+
+        changed = change_rule(rule, warsaw(9, 7, 12), weekdays=(weekday,), start_time=time(hour, 0))
+
+        assert changed.starts[0] == warsaw(9, first_day, hour)
+
+    # GIVEN a rule for Tuesday and Thursday at 18:00, on a Tuesday at 18:00 or at 19:00
+    # WHEN the time changes to 20:00
+    # THEN the new rule begins on Thursday, without a second lesson on this Tuesday
+    @pytest.mark.parametrize("now", [warsaw(9, 8), warsaw(9, 8, 19)])
+    def test_does_not_repeat_a_day_that_had_its_lesson(self, make_rule, now):
+        rule = make_rule(weekdays=(Weekday.TU, Weekday.TH), end=date(2026, 9, 15))
+
+        changed = change_rule(rule, now, start_time=time(20, 0))
+
+        assert changed.starts == [warsaw(9, 10, 20), warsaw(9, 15, 20)]
+
+    # GIVEN a rule with an interval from 1 to 4 weeks, in the week after its first lesson
+    # WHEN the interval stays while the time changes, or the interval itself changes
+    # THEN the week of the next date has lessons and the new interval counts from it
+    @pytest.mark.parametrize(
+        ("old", "new", "expected"),
+        [
+            (1, 1, [date(2026, 9, 15), date(2026, 9, 22)]),
+            (2, 2, [date(2026, 9, 15), date(2026, 9, 29)]),
+            (3, 3, [date(2026, 9, 22), date(2026, 10, 13)]),
+            (4, 4, [date(2026, 9, 29), date(2026, 10, 27)]),
+            (1, 4, [date(2026, 9, 15), date(2026, 10, 13)]),
+            (2, 1, [date(2026, 9, 15), date(2026, 9, 22)]),
+            (4, 3, [date(2026, 9, 29), date(2026, 10, 20)]),
+        ],
+    )
+    def test_counts_the_interval_from_the_week_of_the_next_date(
+        self, make_rule, old, new, expected
+    ):
+        rule = make_rule(interval_weeks=old, end=date(2026, 12, 31))
+
+        changed = change_rule(rule, warsaw(9, 9), interval_weeks=new, start_time=time(9, 0))
+
+        assert local_dates(changed)[:2] == expected
+
+    # GIVEN a rule for Tuesday and Thursday, on a Tuesday after the lesson
+    # WHEN it changes to every third Monday
+    # THEN it begins three weeks after the Monday of this week, which has passed
+    def test_skips_to_the_next_week_of_the_interval(self, make_rule):
+        rule = make_rule(weekdays=(Weekday.TU, Weekday.TH), end=date(2026, 10, 31))
+
+        changed = change_rule(rule, warsaw(9, 8, 19), weekdays=(Weekday.MO,), interval_weeks=3)
+
+        assert local_dates(changed) == [date(2026, 9, 28), date(2026, 10, 19)]
+
+    # GIVEN a rule for every second Tuesday that ended on September 15
+    # WHEN it gets a later end and another weekday a week after that
+    # THEN it begins in the week of September 29, the next date it would have without an end
+    def test_continues_a_finished_rule(self, make_rule):
+        rule = make_rule(interval_weeks=2, end=2)
+
+        changed = change_rule(
+            rule, warsaw(9, 22), weekdays=(Weekday.MO,), last_date=date(2026, 10, 12)
+        )
+
+        assert local_dates(changed) == [date(2026, 9, 28), date(2026, 10, 12)]
+
+    # GIVEN a rule for Sunday evenings in New York, which are Mondays in UTC
+    # WHEN it moves to Monday before the first lesson
+    # THEN it begins on the Monday of the same week in New York
+    def test_takes_the_week_in_the_timezone_of_the_rule(self, make_rule):
+        rule = make_rule(
+            weekdays=(Weekday.SU,),
+            first_date=date(2026, 9, 6),
+            start_time=time(21, 0),
+            timezone=NEW_YORK,
+        )
+
+        changed = change_rule(rule, BEFORE_ALL, weekdays=(Weekday.MO,))
+
+        assert changed.first_date == date(2026, 8, 31)
+        assert changed.starts[0] == datetime(2026, 9, 1, 1, 0, tzinfo=UTC)
+
+    # GIVEN a rule in summer time
+    # WHEN the time changes to 19:00 in the week before the clocks go back
+    # THEN the new rule has 19:00 of the local time
+    def test_keeps_the_local_time_after_a_clock_change(self, make_rule):
+        rule = make_rule(first_date=date(2026, 10, 13), end=3)
+
+        changed = change_rule(rule, warsaw(10, 14), start_time=time(19, 0))
+
+        assert changed.starts == [
+            datetime(2026, 10, 20, 17, 0, tzinfo=UTC),
+            datetime(2026, 10, 27, 18, 0, tzinfo=UTC),
+        ]
+
+    # GIVEN a rule of exactly 52 weeks that has not started
+    # WHEN it moves from Tuesday to Monday with the same end
+    # THEN the end moves too, to 52 weeks after the new first date
+    def test_caps_an_end_that_does_not_change(self, make_rule):
+        changed = change_rule(make_rule(end=53), BEFORE_ALL, weekdays=(Weekday.MO,))
+
+        assert changed.first_date == date(2026, 8, 31)
+        assert changed.last_date == date(2026, 8, 31) + timedelta(weeks=52)
+
+    # GIVEN a rule for every Tuesday, on the Wednesday before September 15
+    # WHEN the end changes to 52 weeks after the new first date or to one day more
+    # THEN only the first one is accepted
+    def test_refuses_a_changed_end_after_52_weeks(self, make_rule):
+        rule, now = make_rule(), warsaw(9, 9)
+        latest = date(2026, 9, 15) + timedelta(weeks=52)
+
+        assert change_rule(rule, now, last_date=latest).last_date == latest
+        with pytest.raises(InvalidInputError):
+            change_rule(rule, now, last_date=latest + timedelta(days=1))
+
+    # GIVEN a rule that ends on Tuesday, September 15
+    # WHEN it moves to Thursday with the same end
+    # THEN it is refused, because the first Thursday is after the end
+    def test_refuses_when_no_date_is_left(self, make_rule):
+        with pytest.raises(InvalidInputError):
+            change_rule(make_rule(end=3), warsaw(9, 9), weekdays=(Weekday.TH,))
+
+    # GIVEN a rule for Sundays, a week before the clocks go from 02:00 to 03:00
+    # WHEN the time changes to 02:30
+    # THEN it is refused, because the first new lesson would be at a time that does not exist
+    def test_refuses_to_begin_at_a_time_that_does_not_exist(self, make_rule):
+        rule = make_rule(weekdays=(Weekday.SU,), first_date=date(2027, 3, 21))
+
+        with pytest.raises(InvalidInputError):
+            change_rule(rule, warsaw(3, 22, year=2027), start_time=time(2, 30))
 
 
 class TestStoredForm:

@@ -90,6 +90,9 @@ class RecurrenceRule(BaseModel):
         first_date = next(day for day, start in self.starts_by_date.items() if start >= moment)
         return self.between(first_date, self.last_date)
 
+    def until(self, last_date: date) -> Self:
+        return self.between(self.first_date, last_date)
+
     def between(self, first_date: date, last_date: date) -> Self:
         return self.starting(
             weekdays=self.weekdays,
@@ -122,6 +125,39 @@ class RecurrenceRule(BaseModel):
             raise InvalidInputError(f"A series cannot repeat from {local.isoformat()}")
         return rule
 
+    def changed(
+        self,
+        now: datetime,
+        weekdays: tuple[Weekday, ...],
+        interval_weeks: int,
+        start_time: time,
+        last_date: date,
+    ) -> Self:
+        week = _monday(self.next_date(now))
+        new_rule = self.model_copy(
+            update={
+                "weekdays": weekdays,
+                "interval_weeks": interval_weeks,
+                "start_time": start_time,
+                "first_date": week,
+                "last_date": week + timedelta(weeks=interval_weeks + 1),
+            }
+        )
+        started_dates = {day for day, start in self.starts_by_date.items() if start <= now}
+        first_date = next(
+            day
+            for day, start in new_rule.starts_by_date.items()
+            if start > now and day not in started_dates
+        )
+        if last_date == self.last_date:
+            last_date = min(last_date, first_date + timedelta(weeks=52))
+        return new_rule.between(first_date, last_date)
+
+    def next_date(self, now: datetime) -> date:
+        latest = max(self.first_date, self.date_of(now)) + timedelta(weeks=self.interval_weeks)
+        extended = self.model_copy(update={"last_date": latest})
+        return next(day for day, start in extended.starts_by_date.items() if start > now)
+
     def moved_date(self, moment: datetime, start: datetime, new_start: datetime) -> date:
         old_date, new_date = self.date_of(start), self.date_of(new_start)
         if self.weekday_of(moment) == self.weekday_of(start):
@@ -134,6 +170,10 @@ class RecurrenceRule(BaseModel):
 
     def date_of(self, moment: datetime) -> date:
         return moment.astimezone(self.timezone).date()
+
+    @property
+    def pattern(self) -> tuple[set[Weekday], int, time]:
+        return set(self.weekdays), self.interval_weeks, self.start_time
 
     @property
     def rrule(self) -> str:

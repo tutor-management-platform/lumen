@@ -381,6 +381,7 @@ class TestUpdateFollowingLessons:
                 "earlier_series": None,
                 "earlier_lesson_ids": [],
                 "updated_lessons": [],
+                "created_lessons": [],
                 "deleted_lesson_ids": [],
             }
             method = Mock(return_value=SeriesChange(**(defaults | overrides)))

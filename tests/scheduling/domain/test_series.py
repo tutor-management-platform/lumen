@@ -46,6 +46,24 @@ def change(
     )
 
 
+def change_all(
+    series: LessonSeries, lessons: list[Lesson], now: datetime = BEFORE_ALL, **overrides
+) -> SeriesChange:
+    rule = {
+        "weekdays": series.rule.weekdays,
+        "interval_weeks": series.rule.interval_weeks,
+        "start_time": series.rule.start_time,
+        "last_date": series.rule.last_date,
+    }
+    details = {name: overrides.pop(name) for name in overrides.keys() - rule.keys()}
+    return series.change(
+        lessons,
+        now,
+        **(rule | overrides),
+        details=series.details.model_copy(update=details),
+    )
+
+
 def starts(lessons: list[Lesson]) -> list[datetime]:
     return [lesson.scheduled_start for lesson in lessons]
 
@@ -103,6 +121,322 @@ class TestLessons:
 
         with pytest.raises(ValidationError, match="lasts up to 1380 minutes"):
             LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=details)
+
+
+class TestChange:
+    # GIVEN a series in which no lesson has started
+    # WHEN every field but the days and the time is changed
+    # THEN the series and all its lessons have the new values, without a split
+    def test_changes_every_field_in_place(self, make_series):
+        series, lessons = make_series()
+        rule, old_starts = series.rule, starts(lessons)
+        before = series.updated_at = BEFORE_ALL - timedelta(days=365)
+        fields = {
+            "workspace_id": WorkspaceId(uuid4()),
+            "title": "Present perfect",
+            "description": "Bring the workbook",
+            "meeting_url": "https://meet.google.com/abc-mnop-xyz",
+            "duration_minutes": 90,
+            "price": Money(amount=Decimal("150.00"), currency="PLN"),
+        }
+
+        result = change_all(series, lessons, **fields)
+
+        assert result == SeriesChange(None, [], lessons, [], [])
+        assert starts(lessons) == old_starts
+        assert series.rule == rule
+        assert series.updated_at > before
+        for changed in [series.details, *lessons]:
+            assert {name: getattr(changed, name) for name in fields} == fields
+
+    # GIVEN a series with a started lesson, an exception ahead and two regular lessons ahead
+    # WHEN the title is changed
+    # THEN only the regular lessons ahead get it, and the series is not split
+    @pytest.mark.parametrize("now", [warsaw(9, 1), warsaw(9, 1, 19)])
+    def test_leaves_started_lessons_and_exceptions_alone(self, make_series, now):
+        series, lessons = make_series()
+        lessons[1].mark_as_series_exception()
+        rule = series.rule
+
+        result = change_all(series, lessons, now, title="Present perfect")
+
+        assert result == SeriesChange(None, [], lessons[2:], [], [])
+        assert series.rule == rule
+        assert [lesson.title for lesson in lessons] == [
+            "Past simple",
+            "Past simple",
+            "Present perfect",
+            "Present perfect",
+        ]
+
+    # GIVEN a series that ends on September 22, after its first lesson
+    # WHEN the end moves three weeks later
+    # THEN the new dates get lessons with the new title, and the first date of the rule stays
+    def test_creates_lessons_up_to_a_later_end(self, make_series):
+        series, lessons = make_series()
+
+        result = change_all(
+            series,
+            lessons,
+            warsaw(9, 2),
+            last_date=date(2026, 10, 13),
+            title="Present perfect",
+        )
+
+        assert result.earlier_series is None
+        assert ids(result.updated_lessons) == ids(lessons[1:])
+        assert starts(result.created_lessons) == [warsaw(9, 29), warsaw(10, 6), warsaw(10, 13)]
+        assert {lesson.title for lesson in result.created_lessons} == {"Present perfect"}
+        assert {lesson.series_id for lesson in result.created_lessons} == {series.id}
+        assert series.rule.first_date == TUESDAY
+        assert series.rule.last_date == date(2026, 10, 13)
+
+    # GIVEN a series on the day of its second lesson, with an exception on the last date
+    # WHEN the end moves to today, before the lesson of today or after it
+    # THEN the later regular lesson is deleted, the lesson of today and the exception stay
+    @pytest.mark.parametrize(("hour", "updated"), [(12, 1), (19, 0)])
+    def test_deletes_lessons_after_an_earlier_end(self, make_series, hour, updated):
+        series, lessons = make_series()
+        lessons[3].mark_as_series_exception()
+
+        result = change_all(series, lessons, warsaw(9, 8, hour), last_date=date(2026, 9, 8))
+
+        assert result == SeriesChange(None, [], lessons[1 : 1 + updated], [], [lessons[2].id])
+        assert local_dates(series.rule) == [date(2026, 9, 1), date(2026, 9, 8)]
+
+    # GIVEN a series for Tuesday and Thursday in which no lesson has started
+    # WHEN it changes to Tuesday and Friday at 9:00
+    # THEN the Tuesdays keep their rows, the Thursdays are deleted and the Fridays are created
+    def test_compares_the_old_and_the_new_dates_by_day(self, make_series):
+        series, lessons = make_series(weekdays=(Weekday.TU, Weekday.TH), end=date(2026, 9, 11))
+        tuesday_ids, thursday_ids = ids(lessons[::2]), ids(lessons[1::2])
+
+        result = change_all(
+            series, lessons, weekdays=(Weekday.TU, Weekday.FR), start_time=time(9, 0)
+        )
+
+        assert result.earlier_series is None
+        assert ids(result.updated_lessons) == tuesday_ids
+        assert starts(result.updated_lessons) == [warsaw(9, 1, 9), warsaw(9, 8, 9)]
+        assert result.deleted_lesson_ids == thursday_ids
+        assert starts(result.created_lessons) == [warsaw(9, 4, 9), warsaw(9, 11, 9)]
+
+    # GIVEN a lesson that the tutor completed by hand before its start
+    # WHEN the time of the series changes
+    # THEN the lesson keeps its status and creation time
+    def test_keeps_the_status_and_the_creation_time(self, make_series):
+        series, lessons = make_series()
+        lessons[0].change_status(LessonStatus.COMPLETED)
+        created_at = lessons[0].created_at
+
+        result = change_all(series, lessons, start_time=time(9, 0))
+
+        assert result.updated_lessons[0].status is LessonStatus.COMPLETED
+        assert result.updated_lessons[0].created_at == created_at
+
+    # GIVEN a series with a date deleted by hand and a date whose lesson is an exception
+    # WHEN the time and the end change
+    # THEN these dates do not get a lesson, the dates after the old end do
+    def test_does_not_bring_back_a_date_without_a_regular_lesson(self, make_series):
+        series, lessons = make_series()
+        lessons[2].mark_as_series_exception()
+
+        result = change_all(
+            series,
+            [lessons[0], lessons[2], lessons[3]],
+            start_time=time(9, 0),
+            last_date=date(2026, 9, 29),
+        )
+
+        assert starts(result.updated_lessons) == [warsaw(9, 1, 9), warsaw(9, 22, 9)]
+        assert starts(result.created_lessons) == [warsaw(9, 29, 9)]
+        assert result.deleted_lesson_ids == []
+        assert lessons[2].scheduled_start == warsaw(9, 15)
+
+    # GIVEN an evening series in New York, where a lesson is already the next day in UTC
+    # WHEN the time moves two hours earlier, to the same day in UTC
+    # THEN all lessons keep their rows
+    def test_compares_the_days_in_the_timezone_of_the_series(self, make_series):
+        series, lessons = make_series(start_time=time(21, 0), timezone=NEW_YORK)
+        old_starts = starts(lessons)
+
+        result = change_all(series, lessons, start_time=time(19, 0))
+
+        assert result == SeriesChange(None, [], lessons, [], [])
+        assert starts(lessons) == [start - timedelta(hours=2) for start in old_starts]
+
+    # GIVEN a series whose first two lessons have started, the second one is an exception
+    # WHEN the time changes, at the start of the second lesson or a day later
+    # THEN both go to a new series with the old values, and the rest keeps the id of the series
+    @pytest.mark.parametrize("now", [warsaw(9, 8), warsaw(9, 9)])
+    def test_splits_started_lessons_off(self, make_series, now):
+        series, lessons = make_series()
+        lessons[1].mark_as_series_exception()
+        lessons[3].mark_as_series_exception()
+        before = series.model_copy()
+
+        result = change_all(series, lessons, now, start_time=time(9, 0), title="Present perfect")
+
+        assert result.earlier_series.id != before.id
+        assert result.earlier_series == before.model_copy(
+            update={"id": result.earlier_series.id, "rule": before.rule.before(warsaw(9, 15))}
+        )
+        assert result.earlier_lesson_ids == ids(lessons[:2])
+        assert series.id == before.id
+        assert series.rule.starts == [warsaw(9, 15, 9), warsaw(9, 22, 9)]
+        assert ids(result.updated_lessons) == [lessons[2].id]
+        assert result.created_lessons == result.deleted_lesson_ids == []
+        assert starts(lessons) == [
+            warsaw(9, 1),
+            warsaw(9, 8),
+            warsaw(9, 15, 9),
+            warsaw(9, 22),
+        ]
+
+    # GIVEN a series for Tuesday and Thursday, after its first lesson
+    # WHEN one part of it changes, or the same weekdays come in another order
+    # THEN it is split only by the days, the interval, the time and the duration
+    @pytest.mark.parametrize(
+        ("overrides", "splits"),
+        [
+            ({"weekdays": (Weekday.TU,)}, True),
+            ({"interval_weeks": 2}, True),
+            ({"start_time": time(18, 30)}, True),
+            ({"duration_minutes": 90}, True),
+            ({"weekdays": (Weekday.TH, Weekday.TU)}, False),
+            ({"last_date": date(2026, 9, 30)}, False),
+            ({"title": "Present perfect"}, False),
+        ],
+    )
+    def test_splits_only_when_the_pattern_or_the_duration_changes(
+        self, make_series, overrides, splits
+    ):
+        series, lessons = make_series(weekdays=(Weekday.TU, Weekday.TH), end=8)
+
+        result = change_all(series, lessons, warsaw(9, 1, 19), **overrides)
+
+        assert (result.earlier_series is not None) is splits
+        assert result.earlier_lesson_ids == ([lessons[0].id] if splits else [])
+        assert (series.rule.first_date == TUESDAY) is not splits
+
+    # GIVEN a series in which only an exception has started
+    # WHEN the time or the duration changes
+    # THEN the series changes in place and the exception stays in it
+    @pytest.mark.parametrize("overrides", [{"start_time": time(9, 0)}, {"duration_minutes": 90}])
+    def test_does_not_split_exceptions_off(self, make_series, overrides):
+        series, lessons = make_series()
+        lessons[0].mark_as_series_exception()
+
+        result = change_all(series, lessons, warsaw(9, 2), **overrides)
+
+        assert result == SeriesChange(None, [], lessons[1:], [], [])
+        assert lessons[0].scheduled_start == warsaw(9, 1)
+        assert lessons[0].duration_minutes == 60
+
+    # GIVEN a series whose last lesson has started
+    # WHEN it gets a new title
+    # THEN the series is renamed and no lesson changes
+    def test_renames_a_finished_series(self, make_series):
+        series, lessons = make_series()
+        rule = series.rule
+
+        result = change_all(series, lessons, warsaw(10, 7), title="Present perfect")
+
+        assert result == SeriesChange(None, [], [], [], [])
+        assert series.details.title == "Present perfect"
+        assert series.rule == rule
+        assert {lesson.title for lesson in lessons} == {"Past simple"}
+
+    # GIVEN a series that ended on September 22, more than two weeks ago
+    # WHEN it gets a later end, alone or together with another weekday
+    # THEN only dates ahead get lessons, and only the new weekday splits the series
+    @pytest.mark.parametrize(
+        ("overrides", "splits", "created_days"),
+        [({}, False, [13, 20]), ({"weekdays": (Weekday.MO,)}, True, [12, 19])],
+    )
+    def test_continues_a_finished_series(self, make_series, overrides, splits, created_days):
+        series, lessons = make_series()
+
+        result = change_all(
+            series, lessons, warsaw(10, 7), last_date=date(2026, 10, 20), **overrides
+        )
+
+        assert (result.earlier_series is not None) is splits
+        assert starts(result.created_lessons) == [warsaw(10, day) for day in created_days]
+        assert result.updated_lessons == result.deleted_lesson_ids == []
+
+    # GIVEN a series on the day of its second lesson, two hours before the lesson at 18:00
+    # WHEN the lesson of today is an exception and the time changes to 9:00, or today is dropped
+    # THEN the change is accepted, because no regular lesson moves to the past
+    @pytest.mark.parametrize(
+        ("is_exception", "weekday", "deleted"),
+        [(True, Weekday.TU, 0), (False, Weekday.WE, 3)],
+    )
+    def test_accepts_a_passed_time_when_today_has_no_lesson_to_move(
+        self, make_series, is_exception, weekday, deleted
+    ):
+        series, lessons = make_series()
+        lessons[1].is_series_exception = is_exception
+
+        result = change_all(
+            series,
+            lessons,
+            warsaw(9, 8, 16),
+            weekdays=(weekday,),
+            start_time=time(9, 0),
+            last_date=date(2026, 9, 30),
+        )
+
+        assert len(result.deleted_lesson_ids) == deleted
+        assert result.created_lessons[-1].scheduled_start > warsaw(9, 22)
+
+    # GIVEN a series on the day of its second lesson, two hours before the lesson
+    # WHEN the new end is wrong, no date is left, or the lesson of today moves to a passed time
+    # THEN it is refused, and the series and its lessons stay as they are
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"last_date": date(2026, 9, 7)},
+            {"last_date": TUESDAY + timedelta(weeks=52, days=1)},
+            {"start_time": time(16, 0)},
+            {"start_time": time(9, 0)},
+            {"weekdays": (Weekday.MO,), "last_date": date(2026, 9, 13)},
+        ],
+        ids=["end-yesterday", "end-too-late", "now", "passed-today", "no-date-left"],
+    )
+    def test_refuses_without_changing_anything(self, make_series, overrides):
+        series, lessons = make_series()
+        before = series.model_copy(), [lesson.model_copy() for lesson in lessons]
+
+        with pytest.raises(InvalidInputError):
+            change_all(
+                series, lessons, warsaw(9, 8, 16), **({"title": "Present perfect"} | overrides)
+            )
+
+        assert (series, lessons) == before
+
+    # GIVEN a series whose first date was deleted by hand
+    # WHEN the end moves to that date, before the first lesson that is left
+    # THEN it is refused, because the series would have no lessons
+    def test_refuses_to_delete_every_lesson(self, make_series):
+        series, lessons = make_series()
+
+        with pytest.raises(InvalidInputError):
+            change_all(series, lessons[1:], last_date=TUESDAY)
+
+    # GIVEN a started series whose lessons ahead were deleted by hand, all or all but an exception
+    # WHEN the duration changes, which moves the started lesson to another series
+    # THEN it is accepted only when the exception stays in the series
+    def test_needs_a_lesson_after_a_split(self, make_series):
+        series, lessons = make_series()
+        lessons[3].mark_as_series_exception()
+
+        with pytest.raises(InvalidInputError):
+            change_all(series, lessons[:1], warsaw(9, 2), duration_minutes=90)
+        result = change_all(series, [lessons[0], lessons[3]], warsaw(9, 2), duration_minutes=90)
+
+        assert result.earlier_lesson_ids == [lessons[0].id]
+        assert result.updated_lessons == result.created_lessons == []
 
 
 class TestChangeFollowingWithoutAMove:
@@ -269,7 +603,7 @@ class TestChangeFollowingWithoutAMove:
             series, lessons[3], lessons, title="Present perfect", duration_minutes=23 * 60 + 1
         )
 
-        assert result == SeriesChange(None, [], [], [])
+        assert result == SeriesChange(None, [], [], [], [])
         assert series == before
 
     # GIVEN a series whose last lesson has started, a regular one or an exception
