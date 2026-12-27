@@ -222,6 +222,7 @@ class TestOutboxRelay:
             assert started == [
                 {
                     "SyncLessonCalendar",
+                    "SyncSeriesCalendar",
                     "SetUpCalendar",
                     "IntegrationPermissionsChanged",
                     "SendInvitationEmail",
