@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
@@ -279,3 +279,54 @@ class TestChangeStatus:
         lesson.change_status(LessonStatus.COMPLETED)
 
         assert lesson.updated_at > before
+
+    # GIVEN a lesson of a series
+    # WHEN its status is changed
+    # THEN only a cancelled lesson becomes an exception of the series
+    @pytest.mark.parametrize(
+        ("status", "is_exception"),
+        [
+            (LessonStatus.CANCELLED, True),
+            (LessonStatus.COMPLETED, False),
+            (LessonStatus.SCHEDULED, False),
+        ],
+    )
+    def test_makes_a_cancelled_lesson_an_exception(self, make_lesson, status, is_exception):
+        lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
+
+        lesson.change_status(status)
+
+        assert lesson.is_series_exception is is_exception
+
+    # GIVEN a cancelled lesson of a series
+    # WHEN it is scheduled again
+    # THEN it is still an exception
+    def test_keeps_the_exception_when_a_lesson_is_scheduled_again(self, make_lesson):
+        lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
+        lesson.change_status(LessonStatus.CANCELLED)
+
+        lesson.change_status(LessonStatus.SCHEDULED)
+
+        assert lesson.is_series_exception is True
+
+
+class TestMarkAsSeriesException:
+    # GIVEN a lesson of a series
+    # WHEN it is marked as an exception
+    # THEN it is one and stays in the series
+    def test_marks_a_lesson_of_a_series(self, make_lesson):
+        series_id = LessonSeriesId(uuid4())
+        lesson = make_lesson(series_id=series_id)
+
+        lesson.mark_as_series_exception()
+
+        assert lesson.is_series_exception is True
+        assert lesson.series_id == series_id
+
+    # GIVEN a lesson without a series
+    # WHEN it is marked as an exception
+    # THEN it is not one
+    def test_ignores_a_lesson_without_a_series(self, lesson):
+        lesson.mark_as_series_exception()
+
+        assert lesson.is_series_exception is False
