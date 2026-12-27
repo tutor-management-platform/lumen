@@ -178,6 +178,27 @@ class TestScheduledEnd:
         assert lesson.scheduled_end == LESSON_END
 
 
+class TestFollowsSeries:
+    # GIVEN a lesson without a series, a regular lesson of a series and an exception of it
+    # WHEN each is asked whether it follows a series
+    # THEN only the regular lesson does
+    @pytest.mark.parametrize(
+        ("series_id", "is_series_exception", "follows"),
+        [
+            (None, False, False),
+            (LessonSeriesId(uuid4()), False, True),
+            (LessonSeriesId(uuid4()), True, False),
+        ],
+        ids=["standalone", "regular", "exception"],
+    )
+    def test_follows_only_as_a_regular_lesson(
+        self, make_lesson, series_id, is_series_exception, follows
+    ):
+        lesson = make_lesson(series_id=series_id, is_series_exception=is_series_exception)
+
+        assert lesson.follows_series is follows
+
+
 class TestHasStarted:
     # GIVEN a lesson at 17:00 UTC
     # WHEN it is one microsecond before the start, or exactly the start

@@ -244,6 +244,14 @@ class SqlAlchemyLessonRepository(LessonRepository):
             key=lambda lesson: lesson.scheduled_start,
         )
 
+    async def list_regular_starts(self, series_id: LessonSeriesId) -> list[datetime]:
+        starts = await self.session.scalars(
+            select(LessonModel.scheduled_start)
+            .where(LessonModel.series_id == series_id, ~LessonModel.is_series_exception)
+            .order_by(LessonModel.scheduled_start)
+        )
+        return list(starts)
+
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None:
         model = await self.session.get(LessonModel, lesson_id)
         return lesson_mapper.to_domain(model) if model else None
@@ -307,6 +315,7 @@ class SqlAlchemyLessonRepository(LessonRepository):
                     select(LessonModel.id).where(
                         LessonModel.tutor_id == tutor_id,
                         LessonModel.status != LessonStatus.CANCELLED.value,
+                        or_(LessonModel.series_id.is_(None), LessonModel.is_series_exception),
                         func.now() < SCHEDULED_END,
                     )
                 )

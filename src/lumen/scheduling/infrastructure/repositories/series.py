@@ -10,6 +10,7 @@ from lumen.scheduling.domain.ports import LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule
 from lumen.scheduling.domain.series import LessonDetails, LessonSeries, LessonSeriesSummary
 from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
+from lumen.scheduling.infrastructure.repositories.lesson import SCHEDULED_END
 from lumen.shared.domain.ids import LessonSeriesId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import ResourceNotFoundError
@@ -79,6 +80,10 @@ class SqlAlchemyLessonSeriesRepository(LessonSeriesRepository):
             )
         )
 
+    async def get_by_id(self, series_id: LessonSeriesId) -> LessonSeries | None:
+        model = await self.session.get(LessonSeriesModel, series_id)
+        return lesson_series_mapper.to_domain(model) if model else None
+
     async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries:
         model = await self.session.scalar(
             select(LessonSeriesModel)
@@ -100,6 +105,19 @@ class SqlAlchemyLessonSeriesRepository(LessonSeriesRepository):
 
     async def list_for_tutor(self, tutor_id: UserId) -> list[LessonSeriesSummary]:
         return await self._summaries(tutor_id)
+
+    async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonSeriesId]:
+        series_ids = await self.session.scalars(
+            select(LessonSeriesModel.id).where(
+                LessonSeriesModel.tutor_id == tutor_id,
+                exists().where(
+                    LessonModel.series_id == LessonSeriesModel.id,
+                    ~LessonModel.is_series_exception,
+                    func.now() < SCHEDULED_END,
+                ),
+            )
+        )
+        return list(series_ids)
 
     async def _summaries(
         self, tutor_id: UserId, *filters: ColumnElement[bool]

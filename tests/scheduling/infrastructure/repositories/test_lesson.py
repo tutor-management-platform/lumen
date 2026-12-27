@@ -518,6 +518,27 @@ class TestListUpcomingIds:
 
         assert await lessons.list_upcoming_ids(other_tutor_id) == []
 
+    # GIVEN a series with an upcoming lesson, exception and cancelled lesson
+    # WHEN the ids of the upcoming lessons are listed
+    # THEN only the exception is returned
+    async def test_skips_the_lessons_that_follow_a_series(
+        self, lessons, make_lesson, store_series, tutor_id
+    ):
+        series = await store_series()
+        exception = make_lesson(
+            series_id=series.id, is_series_exception=True, scheduled_start=utcnow() + DAY
+        )
+        cancelled = make_lesson(
+            series_id=series.id,
+            is_series_exception=True,
+            status=LessonStatus.CANCELLED,
+            scheduled_start=utcnow() + 2 * DAY,
+        )
+        regular = make_lesson(series_id=series.id, scheduled_start=utcnow() + 3 * DAY)
+        await lessons.create_many([exception, cancelled, regular])
+
+        assert await lessons.list_upcoming_ids(tutor_id) == [exception.id]
+
 
 class TestOverlap:
     # GIVEN a stored lesson
@@ -1042,3 +1063,36 @@ class TestListForUpdate:
         )
         with pytest.raises(DBAPIError, match="lock timeout"):
             await SqlAlchemyLessonRepository(other_session).list_for_update(series.id)
+
+
+class TestListRegularStarts:
+    # GIVEN a series with two lessons, an exception and a cancelled lesson, and lessons outside it
+    # WHEN the regular starts of the series are listed
+    # THEN they are the starts of the two lessons, the earlier one first
+    async def test_lists_the_starts_of_the_lessons_that_follow_the_series(
+        self, lessons, make_lesson, store_series
+    ):
+        series, other = await store_series(), await store_series()
+        later = make_lesson(series_id=series.id, scheduled_start=SCHEDULED_START + 7 * DAY)
+        earlier = make_lesson(series_id=series.id)
+        exception = make_lesson(
+            series_id=series.id,
+            is_series_exception=True,
+            scheduled_start=SCHEDULED_START + DAY,
+        )
+        cancelled = make_lesson(
+            series_id=series.id,
+            is_series_exception=True,
+            status=LessonStatus.CANCELLED,
+            scheduled_start=SCHEDULED_START + 2 * DAY,
+        )
+        of_other_series = make_lesson(series_id=other.id, scheduled_start=SCHEDULED_START + 3 * DAY)
+        standalone = make_lesson(scheduled_start=SCHEDULED_START + 4 * DAY)
+        await lessons.create_many(
+            [later, earlier, exception, cancelled, of_other_series, standalone]
+        )
+
+        assert await lessons.list_regular_starts(series.id) == [
+            earlier.scheduled_start,
+            later.scheduled_start,
+        ]

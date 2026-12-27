@@ -51,6 +51,9 @@ class LessonRepository(Protocol):
     async def list_for_update(self, series_id: LessonSeriesId) -> list[Lesson]: ...
 
     @abstractmethod
+    async def list_regular_starts(self, series_id: LessonSeriesId) -> list[datetime]: ...
+
+    @abstractmethod
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None: ...
 
     @abstractmethod
@@ -84,6 +87,9 @@ class LessonSeriesRepository(Protocol):
     async def delete_if_empty(self, series_id: LessonSeriesId) -> None: ...
 
     @abstractmethod
+    async def get_by_id(self, series_id: LessonSeriesId) -> LessonSeries | None: ...
+
+    @abstractmethod
     async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries: ...
 
     @abstractmethod
@@ -93,6 +99,9 @@ class LessonSeriesRepository(Protocol):
 
     @abstractmethod
     async def list_for_tutor(self, tutor_id: UserId) -> list[LessonSeriesSummary]: ...
+
+    @abstractmethod
+    async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonSeriesId]: ...
 
 
 class LessonAbsenceRepository(Protocol):

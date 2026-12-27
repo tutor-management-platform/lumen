@@ -1,8 +1,10 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, call
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
+from dateutil.rrule import rrulestr
 
 from lumen.core.outbox import Outbox
 from lumen.scheduling.application.calendar import (
@@ -12,6 +14,8 @@ from lumen.scheduling.application.calendar import (
     SetUpCalendarUseCase,
     SyncLessonCalendar,
     SyncLessonCalendarUseCase,
+    SyncSeriesCalendar,
+    SyncSeriesCalendarUseCase,
 )
 from lumen.scheduling.application.ports import (
     CalendarEvent,
@@ -20,7 +24,9 @@ from lumen.scheduling.application.ports import (
 )
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import CalendarEventRepository, CalendarSyncRepository
-from lumen.shared.domain.ids import LessonId
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries
+from lumen.shared.domain.ids import LessonId, LessonSeriesId
 
 ACCESS_TOKEN = "ya29.access"
 CALENDAR_ID = "lumen@group.calendar.google.com"
@@ -75,6 +81,15 @@ class TestSetUpCalendar:
         return lesson_repo
 
     @pytest.fixture
+    def upcoming_series(self) -> list[LessonSeriesId]:
+        return [LessonSeriesId(uuid4())]
+
+    @pytest.fixture
+    def series_repo(self, series_repo, upcoming_series) -> AsyncMock:
+        series_repo.list_upcoming_ids.return_value = upcoming_series
+        return series_repo
+
+    @pytest.fixture
     def calendar_sync_repo(self) -> AsyncMock:
         repo = AsyncMock(spec=CalendarSyncRepository)
         repo.get_active_calendar.return_value = None
@@ -101,6 +116,7 @@ class TestSetUpCalendar:
         uow,
         calendar_sync_repo,
         lesson_repo,
+        series_repo,
         outbox,
         get_access_token,
         get_user,
@@ -110,6 +126,7 @@ class TestSetUpCalendar:
             uow,
             calendar_sync_repo,
             lesson_repo,
+            series_repo,
             outbox,
             get_access_token,
             get_user,
@@ -138,21 +155,28 @@ class TestSetUpCalendar:
             calendar_sync_repo.activate.assert_awaited_once_with(tutor_id, NEW_CALENDAR_ID)
             uow.commit.assert_awaited_once()
 
-        # GIVEN a tutor with two upcoming lessons
+        # GIVEN a tutor with two upcoming lessons and an upcoming series
         # WHEN the calendar is set up
-        # THEN both lessons are queued for the calendar
-        async def test_queues_the_upcoming_lessons(self, use_case, outbox, upcoming, tutor_id):
+        # THEN both lessons and the series are queued for the calendar
+        async def test_queues_the_upcoming_lessons_and_series(
+            self, use_case, lesson_repo, series_repo, outbox, upcoming, upcoming_series, tutor_id
+        ):
             await use_case(tutor_id)
 
-            event = SyncLessonCalendar(tutor_id=tutor_id)
             assert outbox.enqueue.await_args_list == [
-                call(lesson_id, event) for lesson_id in upcoming
+                *[call(lesson_id, SyncLessonCalendar(tutor_id=tutor_id)) for lesson_id in upcoming],
+                *[
+                    call(series_id, SyncSeriesCalendar(tutor_id=tutor_id))
+                    for series_id in upcoming_series
+                ],
             ]
+            lesson_repo.list_upcoming_ids.assert_awaited_once_with(tutor_id)
+            series_repo.list_upcoming_ids.assert_awaited_once_with(tutor_id)
 
     class TestKnownCalendar:
         # GIVEN a tutor whose calendar is known but paused
         # WHEN the calendar is set up
-        # THEN the same calendar is activated without a new one, and the lessons are queued
+        # THEN the same calendar is activated without a new one, and the events are queued
         async def test_resumes_a_paused_calendar(
             self, use_case, calendar_sync_repo, calendar_provider, outbox, tutor_id
         ):
@@ -162,7 +186,7 @@ class TestSetUpCalendar:
 
             calendar_provider.create_calendar.assert_not_awaited()
             calendar_sync_repo.activate.assert_awaited_once_with(tutor_id, CALENDAR_ID)
-            assert outbox.enqueue.await_count == 2
+            assert outbox.enqueue.await_count == 3
 
         # GIVEN a tutor with an active calendar
         # WHEN the calendar is set up again
@@ -425,19 +449,176 @@ class TestSyncLessonCalendar:
 
         assert sent_event(send_event).summary == "Lesson"
 
-    # GIVEN a lesson that is deleted or cancelled
+    # GIVEN a lesson of a series that was changed by hand
+    # WHEN the lesson is synced
+    # THEN it has an event of its own
+    async def test_sends_an_exception_of_a_series(self, sync, send_event, make_lesson, lesson_repo):
+        exception = make_lesson(series_id=LessonSeriesId(uuid4()), is_series_exception=True)
+        lesson_repo.get_by_id.return_value = exception
+
+        await sync()
+
+        assert sent_event(send_event).id == exception.id.hex
+
+    # GIVEN a lesson that is deleted, cancelled or follows a series
     # WHEN the lesson is synced
     # THEN it has no event of its own
-    @pytest.mark.parametrize("state", ["deleted", "cancelled"])
+    @pytest.mark.parametrize("state", ["deleted", "cancelled", "follows-series"])
     async def test_sends_no_event(
         self, sync, lesson_repo, send_event, make_lesson, tutor_id, lesson, uow, state
     ):
         lesson_repo.get_by_id.return_value = {
             "deleted": None,
             "cancelled": make_lesson(status=LessonStatus.CANCELLED),
+            "follows-series": make_lesson(series_id=LessonSeriesId(uuid4())),
         }[state]
 
         await sync()
 
         send_event.assert_awaited_once_with(tutor_id, lesson.id, None)
+        uow.commit.assert_awaited_once()
+
+
+def starts_in_google(event: CalendarEvent) -> list[datetime]:
+    dtstart = event.start.astimezone(ZoneInfo(event.time_zone))
+    return list(rrulestr("\n".join(event.recurrence), dtstart=dtstart, tzids=ZoneInfo))
+
+
+class TestSyncSeriesCalendar:
+    @pytest.fixture
+    def series(self, tutor_id, workspace) -> LessonSeries:
+        return LessonSeries(
+            tutor_id=tutor_id,
+            rule=RecurrenceRule.starting(
+                weekdays=(Weekday.TU,),
+                interval_weeks=1,
+                start_time=time(18),
+                timezone=ZoneInfo("Europe/Warsaw"),
+                first_date=date(2027, 3, 16),
+                end=5,
+            ),
+            details=LessonDetails(
+                workspace_id=workspace.id,
+                description="Bring the workbook",
+                meeting_url="https://meet.google.com/abc-mnop-xyz",
+                duration_minutes=45,
+            ),
+        )
+
+    @pytest.fixture
+    def series_repo(self, series_repo, series) -> AsyncMock:
+        series_repo.get_by_id.return_value = series
+        return series_repo
+
+    @pytest.fixture
+    def lesson_repo(self, lesson_repo, series) -> AsyncMock:
+        lesson_repo.list_regular_starts.return_value = series.rule.starts
+        return lesson_repo
+
+    @pytest.fixture
+    def use_case(
+        self, uow, lesson_repo, series_repo, get_workspace, send_event
+    ) -> SyncSeriesCalendarUseCase:
+        return SyncSeriesCalendarUseCase(uow, lesson_repo, series_repo, get_workspace, send_event)
+
+    # GIVEN a series of a class in which every lesson follows the rule
+    # WHEN the series is synced
+    # THEN one repeating event without excluded dates is sent and saved
+    async def test_sends_the_series_as_one_event(self, use_case, send_event, tutor_id, series, uow):
+        await use_case(tutor_id, series.id)
+
+        send_event.assert_awaited_once_with(
+            tutor_id,
+            series.id,
+            CalendarEvent(
+                id=series.id.hex,
+                summary="Math",
+                description="Bring the workbook",
+                location="https://meet.google.com/abc-mnop-xyz",
+                start=datetime(2027, 3, 16, 17, tzinfo=UTC),
+                end=datetime(2027, 3, 16, 17, 45, tzinfo=UTC),
+                time_zone="Europe/Warsaw",
+                recurrence=["RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;UNTIL=20270413T215959Z"],
+            ),
+        )
+        uow.commit.assert_awaited_once()
+
+    # GIVEN a series at 18:00 in Warsaw without a lesson before and one after the change of time
+    # WHEN the series is synced
+    # THEN one line excludes both dates at 18:00 of local time
+    async def test_excludes_the_missing_lessons_in_local_time(
+        self, use_case, lesson_repo, send_event, tutor_id, series
+    ):
+        first, _, third, _, fifth = series.rule.starts
+        lesson_repo.list_regular_starts.return_value = [first, third, fifth]
+
+        await use_case(tutor_id, series.id)
+
+        assert sent_event(send_event).recurrence == [
+            f"RRULE:{series.rule.rrule}",
+            "EXDATE;TZID=Europe/Warsaw:20270323T180000,20270406T180000",
+        ]
+
+    # GIVEN a series without its first lesson
+    # WHEN the series is synced
+    # THEN the event starts at the second lesson, and the first date is not excluded
+    async def test_starts_at_the_first_lesson_left(
+        self, use_case, lesson_repo, send_event, tutor_id, series
+    ):
+        lesson_starts = series.rule.starts[1:]
+        lesson_repo.list_regular_starts.return_value = lesson_starts
+
+        await use_case(tutor_id, series.id)
+
+        event = sent_event(send_event)
+        assert (event.start, event.end) == (
+            lesson_starts[0],
+            lesson_starts[0] + timedelta(minutes=45),
+        )
+        assert event.recurrence == [f"RRULE:{series.rule.rrule}"]
+
+    # GIVEN a series on Monday and Wednesday, every week or every second one, without some lessons
+    # WHEN the event is read by another parser of repeating events
+    # THEN it has exactly the lessons of the series, also after the change to summer time
+    @pytest.mark.parametrize("interval_weeks", [1, 2])
+    @pytest.mark.parametrize(
+        "missing",
+        [set(), {0}, {0, 1}, {2, 3}, {0, 3, 7}],
+        ids=["none", "first", "first-two", "middle", "first-middle-last"],
+    )
+    async def test_repeats_exactly_at_the_lessons(
+        self, use_case, lesson_repo, send_event, tutor_id, series, interval_weeks, missing
+    ):
+        series.rule = RecurrenceRule.starting(
+            weekdays=(Weekday.MO, Weekday.WE),
+            interval_weeks=interval_weeks,
+            start_time=time(18),
+            timezone=ZoneInfo("Europe/Warsaw"),
+            first_date=date(2027, 3, 10),
+            end=8,
+        )
+        lesson_starts = [
+            start for index, start in enumerate(series.rule.starts) if index not in missing
+        ]
+        lesson_repo.list_regular_starts.return_value = lesson_starts
+
+        await use_case(tutor_id, series.id)
+
+        assert starts_in_google(sent_event(send_event)) == lesson_starts
+
+    # GIVEN a series that is deleted, or has no lessons left that follow it
+    # WHEN the series is synced
+    # THEN it has no event
+    @pytest.mark.parametrize("state", ["deleted", "no-lessons"])
+    async def test_sends_no_event(
+        self, use_case, lesson_repo, series_repo, send_event, tutor_id, series, uow, state
+    ):
+        if state == "deleted":
+            series_repo.get_by_id.return_value = None
+        else:
+            lesson_repo.list_regular_starts.return_value = []
+
+        await use_case(tutor_id, series.id)
+
+        send_event.assert_awaited_once_with(tutor_id, series.id, None)
         uow.commit.assert_awaited_once()

@@ -138,6 +138,22 @@ class TestDeleteIfEmpty:
         assert await lessons.list_for_update(series.id) == [lesson]
 
 
+class TestGetById:
+    # GIVEN two stored series
+    # WHEN one of them is read by id
+    # THEN it is the same series
+    async def test_answers_the_series(self, series_repo, store_series):
+        series, _ = await store_series(), await store_series()
+
+        assert await series_repo.get_by_id(series.id) == series
+
+    # GIVEN no series
+    # WHEN a series is read by an unknown id
+    # THEN the answer is none
+    async def test_answers_none_for_an_unknown_id(self, series_repo):
+        assert await series_repo.get_by_id(LessonSeriesId(uuid4())) is None
+
+
 class TestGetForUpdate:
     # GIVEN a series that does not exist or belongs to another tutor
     # WHEN the tutor reads it for an update
@@ -263,6 +279,55 @@ class TestListForTutor:
         await store_series(utcnow() + DAY)
 
         assert await series_repo.list_for_tutor(other_tutor_id) == []
+
+
+class TestListUpcomingIds:
+    # GIVEN a series with lessons ahead, one with a running lesson, an ended one and an empty one
+    # WHEN the ids of the upcoming series are listed
+    # THEN the first two are returned, each of them once
+    async def test_lists_the_series_with_a_lesson_that_has_not_ended(
+        self, series_repo, store_series, tutor_id
+    ):
+        now = utcnow()
+        ahead = await store_series(now + DAY, now + 8 * DAY)
+        running = await store_series(now - 7 * DAY, now - timedelta(minutes=30))
+        await store_series(now - 8 * DAY, now - DAY)
+        await store_series()
+
+        assert sorted(await series_repo.list_upcoming_ids(tutor_id)) == sorted(
+            [ahead.id, running.id]
+        )
+
+    # GIVEN a series with an ended lesson, whose only lesson ahead is an exception or is cancelled
+    # WHEN the ids of the upcoming series are listed
+    # THEN the list is empty
+    @pytest.mark.parametrize(
+        "status", [LessonStatus.SCHEDULED, LessonStatus.CANCELLED], ids=["exception", "cancelled"]
+    )
+    async def test_skips_a_series_with_only_an_exception_ahead(
+        self, series_repo, lessons, store_series, make_lesson, tutor_id, status
+    ):
+        series = await store_series(utcnow() - DAY)
+        await lessons.create(
+            make_lesson(
+                series_id=series.id,
+                is_series_exception=True,
+                status=status,
+                scheduled_start=utcnow() + DAY,
+            )
+        )
+
+        assert await series_repo.list_upcoming_ids(tutor_id) == []
+
+    # GIVEN a series of the tutor with a lesson ahead
+    # WHEN the ids of the upcoming series of another tutor are listed
+    # THEN the list is empty
+    async def test_skips_the_series_of_another_tutor(
+        self, series_repo, store_series, other_tutor_id
+    ):
+        await store_series(utcnow() + DAY)
+
+        assert await series_repo.list_upcoming_ids(other_tutor_id) == []
 
 
 class TestWorkspaceLink:
