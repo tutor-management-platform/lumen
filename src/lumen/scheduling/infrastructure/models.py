@@ -130,3 +130,12 @@ class CalendarEventModel(Base):
         ForeignKey("lesson.id", ondelete="CASCADE"), primary_key=True
     )
     calendar_id: Mapped[str] = mapped_column(String(255))
+
+
+class CalendarSeriesEventModel(Base):
+    __tablename__ = "calendar_series_event"
+
+    series_id: Mapped[LessonSeriesId] = mapped_column(
+        ForeignKey("lesson_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    calendar_id: Mapped[str] = mapped_column(String(255))

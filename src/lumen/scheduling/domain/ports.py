@@ -2,6 +2,7 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
@@ -50,6 +51,9 @@ class LessonRepository(Protocol):
     async def list_for_update(self, series_id: LessonSeriesId) -> list[Lesson]: ...
 
     @abstractmethod
+    async def list_regular_starts(self, series_id: LessonSeriesId) -> list[datetime]: ...
+
+    @abstractmethod
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None: ...
 
     @abstractmethod
@@ -83,6 +87,9 @@ class LessonSeriesRepository(Protocol):
     async def delete_if_empty(self, series_id: LessonSeriesId) -> None: ...
 
     @abstractmethod
+    async def get_by_id(self, series_id: LessonSeriesId) -> LessonSeries | None: ...
+
+    @abstractmethod
     async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries: ...
 
     @abstractmethod
@@ -92,6 +99,9 @@ class LessonSeriesRepository(Protocol):
 
     @abstractmethod
     async def list_for_tutor(self, tutor_id: UserId) -> list[LessonSeriesSummary]: ...
+
+    @abstractmethod
+    async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonSeriesId]: ...
 
 
 class LessonAbsenceRepository(Protocol):
@@ -124,11 +134,13 @@ class CalendarSyncRepository(Protocol):
     @abstractmethod
     async def delete_calendar(self, tutor_id: UserId, calendar_id: str) -> None: ...
 
+
+class CalendarEventRepository(Protocol):
     @abstractmethod
-    async def get_event_calendar(self, lesson_id: LessonId) -> str | None: ...
+    async def get_calendar(self, owner_id: UUID) -> str | None: ...
 
     @abstractmethod
-    async def save_event(self, lesson_id: LessonId, calendar_id: str) -> None: ...
+    async def save(self, owner_id: UUID, calendar_id: str) -> None: ...
 
     @abstractmethod
-    async def delete_event(self, lesson_id: LessonId) -> None: ...
+    async def delete(self, owner_id: UUID) -> None: ...

@@ -129,12 +129,13 @@ def get_create_lesson_series_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_user: GetCurrentUserUseCaseDep,
     get_workspace: GetWorkspaceUseCaseDep,
     get_profile: GetTutorProfileUseCaseDep,
 ) -> CreateLessonSeriesUseCase:
     return CreateLessonSeriesUseCase(
-        uow, lesson_repo, series_repo, get_user, get_workspace, get_profile
+        uow, lesson_repo, series_repo, calendar_queue, get_user, get_workspace, get_profile
     )
 
 
@@ -165,9 +166,10 @@ def get_update_lesson_series_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
 ) -> UpdateLessonSeriesUseCase:
-    return UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+    return UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, calendar_queue, get_workspace)
 
 
 UpdateLessonSeriesUseCaseDep = Annotated[
@@ -176,9 +178,12 @@ UpdateLessonSeriesUseCaseDep = Annotated[
 
 
 def get_delete_lesson_series_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep, series_repo: LessonSeriesRepositoryDep
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
 ) -> DeleteLessonSeriesUseCase:
-    return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+    return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
 
 DeleteLessonSeriesUseCaseDep = Annotated[
@@ -246,9 +251,12 @@ def get_update_following_lessons_use_case(
     uow: UowDep,
     lesson_repo: LessonRepositoryDep,
     series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
     get_workspace: GetWorkspaceUseCaseDep,
 ) -> UpdateFollowingLessonsUseCase:
-    return UpdateFollowingLessonsUseCase(uow, lesson_repo, series_repo, get_workspace)
+    return UpdateFollowingLessonsUseCase(
+        uow, lesson_repo, series_repo, calendar_queue, get_workspace
+    )
 
 
 UpdateFollowingLessonsUseCaseDep = Annotated[
@@ -257,9 +265,12 @@ UpdateFollowingLessonsUseCaseDep = Annotated[
 
 
 def get_delete_following_lessons_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep, series_repo: LessonSeriesRepositoryDep
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
 ) -> DeleteFollowingLessonsUseCase:
-    return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo)
+    return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
 
 DeleteFollowingLessonsUseCaseDep = Annotated[

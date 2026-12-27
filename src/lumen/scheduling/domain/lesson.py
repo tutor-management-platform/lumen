@@ -45,6 +45,10 @@ class Lesson(TimestampMixin):
     def scheduled_end(self) -> datetime:
         return self.scheduled_start + timedelta(minutes=self.duration_minutes)
 
+    @property
+    def follows_series(self) -> bool:
+        return self.series_id is not None and not self.is_series_exception
+
     def has_started(self, now: datetime) -> bool:
         return self.scheduled_start <= now
 

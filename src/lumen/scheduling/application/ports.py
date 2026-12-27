@@ -13,6 +13,8 @@ class CalendarEvent(BaseModel):
     location: str | None
     start: AwareDatetime
     end: AwareDatetime
+    time_zone: str | None = None
+    recurrence: list[str] | None = None
 
 
 class CalendarNotFoundError(ExternalServiceError):

@@ -115,7 +115,7 @@ class CreateLessonUseCase:
             price=price,
         )
         await self.lesson_repo.create(lesson)
-        await self.calendar_queue.enqueue(tutor_id, lesson.id)
+        await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()
 
         return lesson
@@ -139,7 +139,7 @@ class UpdateLessonUseCase:
         apply_changes(lesson, command)
         lesson.mark_as_series_exception()
         await self.lesson_repo.update(lesson)
-        await self.calendar_queue.enqueue(tutor_id, lesson.id)
+        await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()
 
         return lesson
@@ -158,7 +158,7 @@ class ChangeLessonStatusUseCase:
 
         lesson.change_status(command.status, command.chargeable)
         await self.lesson_repo.update(lesson)
-        await self.calendar_queue.enqueue(tutor_id, lesson.id)
+        await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()
 
         return lesson
@@ -180,7 +180,7 @@ class DeleteLessonUseCase:
             await self.series_repo.get_for_update(tutor_id, lesson.series_id)
             await self.lesson_repo.delete(lesson_id)
             await self.series_repo.delete_if_empty(lesson.series_id)
-        await self.calendar_queue.enqueue(tutor_id, lesson_id)
+        await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()
 
 

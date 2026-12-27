@@ -61,10 +61,10 @@ class TestCreateLessonSeries:
 
     @pytest.fixture
     def use_case(
-        self, uow, lesson_repo, series_repo, get_user, get_workspace, get_profile
+        self, uow, lesson_repo, series_repo, calendar_queue, get_user, get_workspace, get_profile
     ) -> CreateLessonSeriesUseCase:
         return CreateLessonSeriesUseCase(
-            uow, lesson_repo, series_repo, get_user, get_workspace, get_profile
+            uow, lesson_repo, series_repo, calendar_queue, get_user, get_workspace, get_profile
         )
 
     @pytest.fixture
@@ -79,10 +79,11 @@ class TestCreateLessonSeries:
         )
 
     @pytest.fixture
-    def assert_nothing_saved(self, uow, lesson_repo, series_repo):
+    def assert_nothing_saved(self, uow, lesson_repo, series_repo, calendar_queue):
         def check() -> None:
             series_repo.create.assert_not_awaited()
             lesson_repo.create_many.assert_not_awaited()
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
         return check
@@ -179,13 +180,14 @@ class TestCreateLessonSeries:
 
     # GIVEN a series without conflicts
     # WHEN the tutor creates it
-    # THEN the series is written before its lessons, the commit is last, and the summary is returned
-    async def test_commits_after_the_series_its_lessons_and_the_summary(
-        self, use_case, uow, lesson_repo, series_repo, tutor_id, command
+    # THEN the series goes before its lessons, only the series is queued, and the commit is last
+    async def test_queues_the_series_between_the_writes_and_the_commit(
+        self, use_case, uow, lesson_repo, series_repo, calendar_queue, tutor_id, command
     ):
         order = Mock()
         order.attach_mock(series_repo.create, "create_series")
         order.attach_mock(lesson_repo.create_many, "create_lessons")
+        order.attach_mock(calendar_queue.enqueue, "queue")
         order.attach_mock(series_repo.get_for_tutor, "read_summary")
         order.attach_mock(uow.commit, "commit")
 
@@ -194,10 +196,14 @@ class TestCreateLessonSeries:
         assert [name for name, *_ in order.mock_calls] == [
             "create_series",
             "create_lessons",
+            "queue",
             "read_summary",
             "commit",
         ]
         series, _ = saved(series_repo, lesson_repo)
+        calendar_queue.enqueue.assert_awaited_once_with(
+            tutor_id, lesson_ids=[], series_ids=[series.id]
+        )
         series_repo.get_for_tutor.assert_awaited_once_with(tutor_id, series.id)
         assert summary is sentinel.summary
 
@@ -283,10 +289,10 @@ class TestCreateLessonSeries:
 
         # GIVEN a date that another request takes after the check
         # WHEN the lessons are written
-        # THEN the conflict from the database reaches the caller, and there is no commit
+        # THEN the conflict from the database reaches the caller, with no message and no commit
         @pytest.mark.parametrize("skip_conflicts", [False, True])
         async def test_reports_a_date_taken_after_the_check(
-            self, use_case, uow, lesson_repo, tutor_id, command, skip_conflicts
+            self, use_case, uow, lesson_repo, calendar_queue, tutor_id, command, skip_conflicts
         ):
             error = ScheduleConflictError([ScheduleConflict(STARTS[1], uuid4())])
             lesson_repo.create_many.side_effect = error
@@ -295,6 +301,7 @@ class TestCreateLessonSeries:
                 await use_case(tutor_id, command, skip_conflicts=skip_conflicts)
 
             assert raised.value is error
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
 
@@ -359,7 +366,7 @@ def locked(lesson_repo, series_repo, series, lessons) -> None:
 
 
 @pytest.fixture
-def writes(uow, lesson_repo, series_repo) -> Mock:
+def writes(uow, lesson_repo, series_repo, calendar_queue) -> Mock:
     order = Mock()
     order.attach_mock(series_repo.create, "create_series")
     order.attach_mock(series_repo.update, "update_series")
@@ -375,6 +382,7 @@ def writes(uow, lesson_repo, series_repo) -> Mock:
         "create_many",
     ):
         order.attach_mock(getattr(lesson_repo, method), method)
+    order.attach_mock(calendar_queue.enqueue, "queue")
     order.attach_mock(uow.commit, "commit")
     return order
 
@@ -411,8 +419,12 @@ class TestUpdateLessonSeries:
         return partial(install_change, "change")
 
     @pytest.fixture
-    def use_case(self, uow, lesson_repo, series_repo, get_workspace) -> UpdateLessonSeriesUseCase:
-        return UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+    def use_case(
+        self, uow, lesson_repo, series_repo, calendar_queue, get_workspace
+    ) -> UpdateLessonSeriesUseCase:
+        return UpdateLessonSeriesUseCase(
+            uow, lesson_repo, series_repo, calendar_queue, get_workspace
+        )
 
     # GIVEN a series with every field filled
     # WHEN the tutor updates it without a single field
@@ -476,7 +488,7 @@ class TestUpdateLessonSeries:
 
     # GIVEN a change that splits the series and deletes, updates and creates lessons
     # WHEN the tutor updates the series
-    # THEN the deletions go before the conflict check, and the summary is read before the commit
+    # THEN the deletions go before the conflict check, and only both series are queued
     async def test_writes_a_split_in_order(
         self, use_case, writes, change, tutor_id, series, lessons
     ):
@@ -502,6 +514,7 @@ class TestUpdateLessonSeries:
             call.delete_many([]),
             call.update_many([lessons[1]]),
             call.create_many([lessons[2]]),
+            call.queue(tutor_id, lesson_ids=[], series_ids=[series.id, earlier.id]),
             call.read_summary(tutor_id, series.id),
             call.commit(),
         ]
@@ -509,7 +522,7 @@ class TestUpdateLessonSeries:
 
     # GIVEN a change that touches no lesson, like a new title of a finished series
     # WHEN the tutor updates the series
-    # THEN only the row of the series is written
+    # THEN only the row of the series is written, and the series is queued
     async def test_writes_a_change_without_lessons(
         self, use_case, writes, change, tutor_id, series
     ):
@@ -522,6 +535,7 @@ class TestUpdateLessonSeries:
             call.delete_many([]),
             call.find_conflicts([]),
             call.delete_many([]),
+            call.queue(tutor_id, lesson_ids=[], series_ids=[series.id]),
             call.read_summary(tutor_id, series.id),
             call.commit(),
         ]
@@ -560,9 +574,9 @@ class TestUpdateLessonSeries:
 
     # GIVEN an updated and a created lesson on dates that are taken by other lessons
     # WHEN the tutor updates the series without the permission to skip dates
-    # THEN both conflicts are reported, no lesson is written, and there is no commit
+    # THEN both conflicts are reported, no lesson is written or queued, and there is no commit
     async def test_reports_every_taken_date(
-        self, use_case, uow, lesson_repo, change, tutor_id, series, lessons
+        self, use_case, uow, lesson_repo, calendar_queue, change, tutor_id, series, lessons
     ):
         conflicts = [ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:3]]
         lesson_repo.find_conflicts.return_value = conflicts
@@ -574,11 +588,12 @@ class TestUpdateLessonSeries:
         assert error.value.conflicts == conflicts
         lesson_repo.update_many.assert_not_awaited()
         lesson_repo.create_many.assert_not_awaited()
+        calendar_queue.enqueue.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
     # GIVEN a change where only one created lesson is on a free date
     # WHEN the tutor updates the series and lets it skip dates
-    # THEN the taken updated lesson is deleted, and only the free lesson is created
+    # THEN the taken updated lesson is deleted but not queued, and only the free one is created
     async def test_leaves_out_the_taken_dates(
         self, use_case, writes, lesson_repo, change, tutor_id, series, lessons
     ):
@@ -595,6 +610,7 @@ class TestUpdateLessonSeries:
             call.find_conflicts(lessons[:3]),
             call.delete_many([lessons[0].id]),
             call.create_many([lessons[2]]),
+            call.queue(tutor_id, lesson_ids=[], series_ids=[series.id]),
             call.read_summary(tutor_id, series.id),
             call.commit(),
         ]
@@ -603,16 +619,17 @@ class TestUpdateLessonSeries:
 @pytest.mark.usefixtures("locked")
 class TestDeleteLessonSeries:
     @pytest.fixture
-    def use_case(self, uow, lesson_repo, series_repo) -> DeleteLessonSeriesUseCase:
-        return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+    def use_case(self, uow, lesson_repo, series_repo, calendar_queue) -> DeleteLessonSeriesUseCase:
+        return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
-    # GIVEN a lesson that starts right now, and later a changed, a cancelled and a regular one
+    # GIVEN a changed lesson that starts now, and later a changed, a cancelled and a regular one
     # WHEN the tutor deletes the series with its lessons
-    # THEN the later ones are deleted, and the rest leave the series before it is deleted
+    # THEN the later ones are deleted, and the series, the changed and the cancelled one are queued
     async def test_deletes_the_upcoming_lessons(
         self, use_case, writes, freeze_now, tutor_id, series, lessons
     ):
         freeze_now(lessons[0].scheduled_start)
+        lessons[0].is_series_exception = True
         lessons[1].is_series_exception = True
         lessons[2].change_status(LessonStatus.CANCELLED)
 
@@ -622,18 +639,27 @@ class TestDeleteLessonSeries:
             call.delete_many([lesson.id for lesson in lessons[1:]]),
             call.detach_from_series(series.id),
             call.delete_if_empty(series.id),
+            call.queue(tutor_id, lesson_ids=[lessons[1].id, lessons[2].id], series_ids=[series.id]),
             call.commit(),
         ]
 
-    # GIVEN a series with upcoming lessons
+    # GIVEN a lesson that starts right now, and later a changed one and two regular ones
     # WHEN the tutor deletes the series and keeps its lessons
-    # THEN no lesson is deleted, and all of them leave the series before it is deleted
-    async def test_keeps_the_lessons(self, use_case, writes, tutor_id, series):
+    # THEN no lesson is deleted, all leave the series, and it is queued with the later ones
+    async def test_keeps_the_lessons(self, use_case, writes, freeze_now, tutor_id, series, lessons):
+        freeze_now(lessons[0].scheduled_start)
+        lessons[1].is_series_exception = True
+
         await use_case(tutor_id, series.id, keep_lessons=True)
 
         assert writes.mock_calls == [
             call.detach_from_series(series.id),
             call.delete_if_empty(series.id),
+            call.queue(
+                tutor_id,
+                lesson_ids=[lesson.id for lesson in lessons[1:]],
+                series_ids=[series.id],
+            ),
             call.commit(),
         ]
 
@@ -647,6 +673,7 @@ class TestLockWholeSeries:
         uow,
         lesson_repo,
         series_repo,
+        calendar_queue,
         get_workspace,
         install_change,
         tutor_id,
@@ -654,11 +681,13 @@ class TestLockWholeSeries:
     ):
         async def update() -> None:
             install_change("change")
-            use_case = UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+            use_case = UpdateLessonSeriesUseCase(
+                uow, lesson_repo, series_repo, calendar_queue, get_workspace
+            )
             await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=True)
 
         async def delete() -> None:
-            use_case = DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+            use_case = DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo, calendar_queue)
             await use_case(tutor_id, series.id, keep_lessons=False)
 
         return {"update": update, "delete": delete}[request.param]
@@ -702,9 +731,11 @@ class TestUpdateFollowingLessons:
 
     @pytest.fixture
     def use_case(
-        self, uow, lesson_repo, series_repo, get_workspace
+        self, uow, lesson_repo, series_repo, calendar_queue, get_workspace
     ) -> UpdateFollowingLessonsUseCase:
-        return UpdateFollowingLessonsUseCase(uow, lesson_repo, series_repo, get_workspace)
+        return UpdateFollowingLessonsUseCase(
+            uow, lesson_repo, series_repo, calendar_queue, get_workspace
+        )
 
     @pytest.fixture
     def exception(self, lessons) -> Lesson:
@@ -768,7 +799,7 @@ class TestUpdateFollowingLessons:
 
     # GIVEN a change that splits the series, deletes lessons and updates them
     # WHEN the tutor updates the following lessons
-    # THEN the new series goes before its lessons, and the deletions before the conflict check
+    # THEN the deletions go before the conflict check, and only both series are queued
     async def test_writes_a_split_in_order(
         self, use_case, writes, change_following, tutor_id, series, lessons
     ):
@@ -790,12 +821,13 @@ class TestUpdateFollowingLessons:
             call.find_conflicts(lessons[1:3]),
             call.delete_many([]),
             call.update_many(lessons[1:3]),
+            call.queue(tutor_id, lesson_ids=[], series_ids=[series.id, earlier.id]),
             call.commit(),
         ]
 
     # GIVEN a change that only updates lessons, and the opened one is not the earliest of them
     # WHEN the tutor updates the following lessons
-    # THEN no lesson is deleted or moved to another series, and the opened one is returned
+    # THEN no lesson is deleted, moved or queued, and the opened one is returned
     async def test_answers_the_opened_lesson(
         self, use_case, writes, change_following, tutor_id, series, lessons
     ):
@@ -811,6 +843,7 @@ class TestUpdateFollowingLessons:
             call.find_conflicts(lessons),
             call.delete_many([]),
             call.update_many(lessons),
+            call.queue(tutor_id, lesson_ids=[], series_ids=[series.id]),
             call.commit(),
         ]
         assert answer is lessons[1]
@@ -864,7 +897,7 @@ class TestUpdateFollowingLessons:
     class TestException:
         # GIVEN an opened lesson that was changed on its own, and later lessons of the rule
         # WHEN the tutor updates the following lessons
-        # THEN the opened lesson takes the sent fields before the others, and it is returned
+        # THEN the opened lesson takes the sent fields first, is queued with the series and returned
         async def test_changes_the_opened_lesson_too(
             self, use_case, writes, change_following, tutor_id, series, lessons, exception
         ):
@@ -885,6 +918,7 @@ class TestUpdateFollowingLessons:
                 call.find_conflicts(lessons[2:]),
                 call.delete_many([]),
                 call.update_many(lessons[2:]),
+                call.queue(tutor_id, lesson_ids=[exception.id], series_ids=[series.id]),
                 call.commit(),
             ]
             assert answer is exception
@@ -913,9 +947,18 @@ class TestUpdateFollowingLessons:
 
         # GIVEN an opened lesson that was changed on its own and starts right now
         # WHEN the tutor updates the following lessons
-        # THEN the opened lesson stays as it is, and the earliest updated lesson is returned
+        # THEN the opened lesson is not changed or queued, and the earliest updated one is returned
         async def test_leaves_a_started_lesson_alone(
-            self, use_case, lesson_repo, change_following, freeze_now, tutor_id, lessons, exception
+            self,
+            use_case,
+            lesson_repo,
+            calendar_queue,
+            change_following,
+            freeze_now,
+            tutor_id,
+            series,
+            lessons,
+            exception,
         ):
             freeze_now(exception.scheduled_start)
             change_following(updated_lessons=lessons[2:])
@@ -927,12 +970,23 @@ class TestUpdateFollowingLessons:
             assert answer is lessons[2]
             assert exception.title == "Exam"
             lesson_repo.update.assert_not_awaited()
+            calendar_queue.enqueue.assert_awaited_once_with(
+                tutor_id, lesson_ids=[], series_ids=[series.id]
+            )
 
         # GIVEN an opened lesson that was changed on its own and gets into another lesson
         # WHEN the tutor updates the following lessons and lets them skip dates
-        # THEN the overlap of the opened lesson is reported, and there is no commit
+        # THEN the overlap of the opened lesson is reported, with no message and no commit
         async def test_reports_the_overlap_of_the_opened_lesson(
-            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons, exception
+            self,
+            use_case,
+            uow,
+            lesson_repo,
+            calendar_queue,
+            change_following,
+            tutor_id,
+            lessons,
+            exception,
         ):
             error = ResourceConflictError("Lesson overlaps an existing lesson", uuid4())
             lesson_repo.update.side_effect = error
@@ -947,14 +1001,15 @@ class TestUpdateFollowingLessons:
                 )
 
             assert raised.value is error
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
     class TestConflicts:
         # GIVEN two following lessons on dates that are taken by other lessons
         # WHEN the tutor updates the following lessons without the permission to skip dates
-        # THEN both conflicts are reported, no lesson is written, and there is no commit
+        # THEN both conflicts are reported, no lesson is written or queued, and there is no commit
         async def test_reports_every_taken_date(
-            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+            self, use_case, uow, lesson_repo, calendar_queue, change_following, tutor_id, lessons
         ):
             conflicts = [
                 ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:3]
@@ -967,11 +1022,12 @@ class TestUpdateFollowingLessons:
 
             assert error.value.conflicts == conflicts
             lesson_repo.update_many.assert_not_awaited()
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
         # GIVEN an opened lesson and a later one on dates that are taken by other lessons
         # WHEN the tutor updates the following lessons and lets them skip dates
-        # THEN both are deleted, the others are saved, and the earliest saved one is returned
+        # THEN both are deleted but not queued, and the earliest of the saved ones is returned
         async def test_leaves_out_the_taken_dates(
             self, use_case, writes, lesson_repo, change_following, tutor_id, series, lessons
         ):
@@ -991,15 +1047,16 @@ class TestUpdateFollowingLessons:
                 call.find_conflicts(lessons),
                 call.delete_many([lessons[0].id, lessons[2].id]),
                 call.update_many([lessons[1], lessons[3]]),
+                call.queue(tutor_id, lesson_ids=[], series_ids=[series.id]),
                 call.commit(),
             ]
             assert answer is lessons[1]
 
         # GIVEN following lessons whose dates are all taken by other lessons
         # WHEN the tutor updates them and lets them skip dates
-        # THEN all the conflicts are reported, no lesson is written, and there is no commit
+        # THEN all the conflicts are reported, nothing is updated or queued, and there is no commit
         async def test_reports_a_change_without_a_free_date(
-            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+            self, use_case, uow, lesson_repo, calendar_queue, change_following, tutor_id, lessons
         ):
             conflicts = [
                 ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:]
@@ -1012,13 +1069,14 @@ class TestUpdateFollowingLessons:
 
             assert error.value.conflicts == conflicts
             lesson_repo.update_many.assert_not_awaited()
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
         # GIVEN a date that another request takes after the check
         # WHEN the following lessons are updated
-        # THEN the conflict from the database reaches the caller, and there is no commit
+        # THEN the conflict from the database reaches the caller, with no message and no commit
         async def test_reports_a_date_taken_after_the_check(
-            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+            self, use_case, uow, lesson_repo, calendar_queue, change_following, tutor_id, lessons
         ):
             error = ScheduleConflictError([ScheduleConflict(STARTS[1], uuid4())])
             lesson_repo.update_many.side_effect = error
@@ -1028,6 +1086,7 @@ class TestUpdateFollowingLessons:
                 await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
 
             assert raised.value is error
+            calendar_queue.enqueue.assert_not_awaited()
             uow.commit.assert_not_awaited()
 
 
@@ -1040,15 +1099,20 @@ class TestDeleteFollowingLessons:
         return method
 
     @pytest.fixture
-    def use_case(self, uow, lesson_repo, series_repo) -> DeleteFollowingLessonsUseCase:
-        return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo)
+    def use_case(
+        self, uow, lesson_repo, series_repo, calendar_queue
+    ) -> DeleteFollowingLessonsUseCase:
+        return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
-    # GIVEN a series of the tutor
-    # WHEN the tutor deletes a lesson with the following ones
-    # THEN the lessons go before the check for an empty series, and the commit is last
+    # GIVEN a series with a changed lesson before the opened one and another one after it
+    # WHEN the tutor deletes the opened lesson with the following ones
+    # THEN they go before the check for an empty series, and only the later changed one is queued
     async def test_deletes_the_lessons_the_domain_names(
         self, use_case, writes, series_repo, cut_following, tutor_id, series, lessons
     ):
+        lessons[0].is_series_exception = True
+        lessons[2].is_series_exception = True
+
         await use_case(tutor_id, lessons[1].id)
 
         series_repo.get_for_update.assert_awaited_once_with(tutor_id, series.id)
@@ -1057,6 +1121,7 @@ class TestDeleteFollowingLessons:
             call.delete_many([lesson.id for lesson in lessons[1:]]),
             call.update_series(series),
             call.delete_if_empty(series.id),
+            call.queue(tutor_id, lesson_ids=[lessons[2].id], series_ids=[series.id]),
             call.commit(),
         ]
 
@@ -1077,15 +1142,26 @@ class TestDeleteFollowingLessons:
 @pytest.mark.usefixtures("locked")
 class TestLockSeries:
     @pytest.fixture(params=["update", "delete"])
-    def run(self, request, uow, lesson_repo, series_repo, get_workspace, tutor_id, lessons):
+    def run(
+        self,
+        request,
+        uow,
+        lesson_repo,
+        series_repo,
+        calendar_queue,
+        get_workspace,
+        tutor_id,
+        lessons,
+    ):
         async def update() -> None:
-            use_case = UpdateFollowingLessonsUseCase(uow, lesson_repo, series_repo, get_workspace)
+            use_case = UpdateFollowingLessonsUseCase(
+                uow, lesson_repo, series_repo, calendar_queue, get_workspace
+            )
             await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
 
         async def delete() -> None:
-            await DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo)(
-                tutor_id, lessons[1].id
-            )
+            use_case = DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo, calendar_queue)
+            await use_case(tutor_id, lessons[1].id)
 
         return {"update": update, "delete": delete}[request.param]
 

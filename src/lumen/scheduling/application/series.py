@@ -5,6 +5,7 @@ from pydantic import MISSING
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetCurrentUserUseCase, GetTutorProfileUseCase
+from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.lessons import (
     LessonFields,
     UpdateLessonCommand,
@@ -94,6 +95,12 @@ async def save_change(
     return free
 
 
+def changed_series_ids(series: LessonSeries, change: SeriesChange) -> list[LessonSeriesId]:
+    if change.earlier_series is None:
+        return [series.id]
+    return [series.id, change.earlier_series.id]
+
+
 async def lock_series(
     tutor_id: UserId,
     lesson_id: LessonId,
@@ -117,6 +124,7 @@ class CreateLessonSeriesUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     series_repo: LessonSeriesRepository
+    calendar_queue: LessonCalendarQueue
     get_user: GetCurrentUserUseCase
     get_workspace: GetWorkspaceUseCase
     get_profile: GetTutorProfileUseCase
@@ -150,6 +158,7 @@ class CreateLessonSeriesUseCase:
 
         await self.series_repo.create(series)
         await self.lesson_repo.create_many(lessons)
+        await self.calendar_queue.enqueue(tutor_id, lesson_ids=[], series_ids=[series.id])
         summary = await self.series_repo.get_for_tutor(tutor_id, series.id)
         await self.uow.commit()
 
@@ -177,6 +186,7 @@ class UpdateLessonSeriesUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     series_repo: LessonSeriesRepository
+    calendar_queue: LessonCalendarQueue
     get_workspace: GetWorkspaceUseCase
 
     async def __call__(
@@ -202,6 +212,9 @@ class UpdateLessonSeriesUseCase:
         )
 
         await save_change(self.lesson_repo, self.series_repo, series, change, skip_conflicts)
+        await self.calendar_queue.enqueue(
+            tutor_id, lesson_ids=[], series_ids=changed_series_ids(series, change)
+        )
         summary = await self.series_repo.get_for_tutor(tutor_id, series_id)
         await self.uow.commit()
 
@@ -213,6 +226,7 @@ class DeleteLessonSeriesUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     series_repo: LessonSeriesRepository
+    calendar_queue: LessonCalendarQueue
 
     async def __call__(
         self, tutor_id: UserId, series_id: LessonSeriesId, keep_lessons: bool
@@ -220,13 +234,21 @@ class DeleteLessonSeriesUseCase:
         await self.series_repo.get_for_update(tutor_id, series_id)
         lessons = await self.lesson_repo.list_for_update(series_id)
 
+        now = utcnow()
+        upcoming_lessons = [lesson for lesson in lessons if not lesson.has_started(now)]
         if not keep_lessons:
-            now = utcnow()
-            await self.lesson_repo.delete_many(
-                [lesson.id for lesson in lessons if not lesson.has_started(now)]
-            )
+            await self.lesson_repo.delete_many([lesson.id for lesson in upcoming_lessons])
         await self.lesson_repo.detach_from_series(series_id)
         await self.series_repo.delete_if_empty(series_id)
+        await self.calendar_queue.enqueue(
+            tutor_id,
+            lesson_ids=[
+                lesson.id
+                for lesson in upcoming_lessons
+                if keep_lessons or lesson.is_series_exception
+            ],
+            series_ids=[series_id],
+        )
         await self.uow.commit()
 
 
@@ -235,6 +257,7 @@ class UpdateFollowingLessonsUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     series_repo: LessonSeriesRepository
+    calendar_queue: LessonCalendarQueue
     get_workspace: GetWorkspaceUseCase
 
     async def __call__(
@@ -266,6 +289,11 @@ class UpdateFollowingLessonsUseCase:
         saved_lessons = await save_change(
             self.lesson_repo, self.series_repo, series, change, skip_conflicts
         )
+        await self.calendar_queue.enqueue(
+            tutor_id,
+            lesson_ids=[lesson.id] if changes_exception else [],
+            series_ids=changed_series_ids(series, change),
+        )
         await self.uow.commit()
 
         if changes_exception or lesson in saved_lessons:
@@ -278,13 +306,24 @@ class DeleteFollowingLessonsUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     series_repo: LessonSeriesRepository
+    calendar_queue: LessonCalendarQueue
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
         series, lesson, lessons = await lock_series(
             tutor_id, lesson_id, self.lesson_repo, self.series_repo
         )
 
-        await self.lesson_repo.delete_many(series.cut_following(lesson, lessons, utcnow()))
+        deleted_lesson_ids = series.cut_following(lesson, lessons, utcnow())
+        deleted_exception_ids = [
+            item.id
+            for item in lessons
+            if item.is_series_exception and item.id in deleted_lesson_ids
+        ]
+
+        await self.lesson_repo.delete_many(deleted_lesson_ids)
         await self.series_repo.update(series)
         await self.series_repo.delete_if_empty(series.id)
+        await self.calendar_queue.enqueue(
+            tutor_id, lesson_ids=deleted_exception_ids, series_ids=[series.id]
+        )
         await self.uow.commit()
