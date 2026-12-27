@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, sentinel
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -9,7 +9,11 @@ from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.user import Role, User
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
-from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
+from lumen.scheduling.domain.ports import (
+    LessonAbsenceRepository,
+    LessonRepository,
+    LessonSeriesRepository,
+)
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.workspace.application.members import WorkspaceMember
 from lumen.workspace.domain.workspace import WorkspaceMembership
@@ -25,6 +29,13 @@ def lesson_repo(lesson) -> AsyncMock:
     repo = AsyncMock(spec=LessonRepository)
     repo.get_by_id.return_value = lesson
     repo.get_for_tutor.return_value = lesson
+    return repo
+
+
+@pytest.fixture
+def series_repo() -> AsyncMock:
+    repo = AsyncMock(spec=LessonSeriesRepository)
+    repo.get_for_tutor.return_value = sentinel.summary
     return repo
 
 

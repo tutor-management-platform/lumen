@@ -16,6 +16,7 @@ from lumen.identity.presentation.dependencies.integrations import (
 )
 from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
+from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.presentation.dependencies import (
     get_google_meet_provider,
     get_zoom_meeting_provider,
@@ -2004,3 +2005,718 @@ class TestGetLessonSeries:
         for body in (lesson, opened, listed):
             assert body["seriesId"] is None
             assert body["isSeriesException"] is False
+
+
+STARTS = [
+    "2099-09-01T15:00:00Z",
+    "2099-09-08T15:00:00Z",
+    "2099-09-15T15:00:00Z",
+    "2099-09-22T15:00:00Z",
+]
+CANCELLED = {"status": "CANCELLED", "chargeable": False}
+
+
+@pytest.fixture
+def weekly_payload(series_payload) -> dict:
+    return series_payload | {"weekdays": ["TU"], "lessonCount": 4, "title": "Past simple"}
+
+
+@pytest.fixture
+async def weekly(client, signed_in, weekly_payload) -> list[dict]:
+    await client.post("/api/lessons/series", json=weekly_payload)
+    return await lessons_from_september(client)
+
+
+@pytest.fixture
+async def started_weekly(client, signed_in, weekly_payload) -> list[dict]:
+    next_lesson = utcnow().date() + timedelta(days=3)
+    await client.post(
+        "/api/lessons/series",
+        json=weekly_payload
+        | {
+            "weekdays": [["MO", "TU", "WE", "TH", "FR", "SA", "SU"][next_lesson.weekday()]],
+            "firstDate": (next_lesson - timedelta(weeks=2)).isoformat(),
+        },
+    )
+    return await lessons_around_now(client)
+
+
+async def lessons_around_now(client) -> list[dict]:
+    response = await client.get(
+        "/api/lessons",
+        params={"from": starting_in(-timedelta(days=30)), "to": starting_in(timedelta(days=30))},
+    )
+    return response.json()["data"]
+
+
+async def lesson_by_id(client, lesson_id: str) -> dict:
+    return (await client.get(f"/api/lessons/{lesson_id}")).json()["data"]
+
+
+async def stored(client) -> tuple[list[dict], list[dict]]:
+    return (
+        [
+            await lesson_by_id(client, lesson["id"])
+            for lesson in [*await lessons_around_now(client), *await lessons_from_september(client)]
+        ],
+        await all_series(client),
+    )
+
+
+def starts(lessons: list[dict]) -> list[str]:
+    return [lesson["scheduledStart"] for lesson in lessons]
+
+
+def ids(lessons: list[dict]) -> list[str]:
+    return [lesson["id"] for lesson in lessons]
+
+
+def update_following(client, lesson: dict, change: dict, **params: str):
+    return client.patch(
+        f"/api/lessons/{lesson['id']}", params={"scope": "following"} | params, json=change
+    )
+
+
+def delete_following(client, lesson: dict):
+    return client.delete(f"/api/lessons/{lesson['id']}", params={"scope": "following"})
+
+
+class TestUpdateOneLessonOfASeries:
+    # GIVEN a weekly series
+    # WHEN the tutor updates one lesson without a scope, or with the scope of this lesson
+    # THEN only this lesson changes and becomes an exception, and the series stays the same
+    @pytest.mark.parametrize("params", [{}, {"scope": "this"}], ids=["default", "this"])
+    async def test_changes_only_this_lesson(self, client, weekly, params):
+        series = await all_series(client)
+        change = {"title": "Exam", "scheduledStart": "2099-09-09T10:00:00Z"}
+
+        response = await client.patch(f"/api/lessons/{weekly[1]['id']}", params=params, json=change)
+
+        assert response.status_code == 200
+        changed = weekly[1] | change | {"isSeriesException": True}
+        assert response.json()["data"].items() >= changed.items()
+        assert await lessons_from_september(client) == [weekly[0], changed, *weekly[2:]]
+        assert await all_series(client) == series
+
+    # GIVEN a weekly series
+    # WHEN the tutor cancels one lesson, or marks it as completed
+    # THEN only the cancelled lesson becomes an exception
+    @pytest.mark.parametrize(
+        ("status", "is_exception"), [(CANCELLED, True), ({"status": "COMPLETED"}, False)]
+    )
+    async def test_marks_a_cancelled_lesson_as_an_exception(
+        self, client, weekly, status, is_exception
+    ):
+        response = await client.patch(f"/api/lessons/{weekly[1]['id']}/status", json=status)
+
+        assert response.json()["data"]["isSeriesException"] is is_exception
+        assert [lesson["isSeriesException"] for lesson in await lessons_from_september(client)] == [
+            False,
+            is_exception,
+            False,
+            False,
+        ]
+
+
+class TestUpdateFollowingLessons:
+    # GIVEN a weekly series
+    # WHEN the tutor changes the fields of its first lesson and the following ones
+    # THEN the same lessons and the same series have the new values, and there is no second series
+    async def test_changes_the_whole_series_in_place(self, client, weekly, workspace):
+        change = {
+            "workspaceId": workspace["id"],
+            "title": "Present perfect",
+            "description": "Bring the workbook",
+            "meetingUrl": MEET,
+            "price": "150.00",
+            "currency": "PLN",
+        }
+
+        response = await update_following(client, weekly[0], change)
+
+        assert response.status_code == 200
+        assert response.json()["data"] == await lesson_by_id(client, weekly[0]["id"])
+        lessons, [series] = await stored(client)
+        assert (ids(lessons), starts(lessons)) == (ids(weekly), STARTS)
+        for item in [series, *lessons]:
+            assert item.items() >= change.items()
+        assert {lesson["isSeriesException"] for lesson in lessons} == {False}
+        assert (series["id"], series["firstDate"], series["endDate"]) == (
+            weekly[0]["seriesId"],
+            "2099-09-01",
+            "2099-09-22",
+        )
+
+    # GIVEN a weekly series
+    # WHEN the tutor changes the title from the third lesson on
+    # THEN the first two lessons go to a new series that ends before, and the others keep the old id
+    async def test_splits_the_series_in_the_middle(self, client, weekly):
+        response = await update_following(client, weekly[2], {"title": "Present perfect"})
+
+        assert response.json()["data"]["id"] == weekly[2]["id"]
+        lessons, [earlier, later] = await stored(client)
+        assert ids(lessons) == ids(weekly)
+        assert later["id"] == weekly[0]["seriesId"]
+        assert [(lesson["title"], lesson["seriesId"]) for lesson in lessons] == [
+            *[("Past simple", earlier["id"])] * 2,
+            *[("Present perfect", later["id"])] * 2,
+        ]
+        assert [
+            (item["title"], item["firstDate"], item["endDate"], item["remainingLessons"])
+            for item in (earlier, later)
+        ] == [
+            ("Past simple", "2099-09-01", "2099-09-08", 2),
+            ("Present perfect", "2099-09-15", "2099-09-22", 2),
+        ]
+
+    # GIVEN a weekly series on Tuesdays
+    # WHEN the tutor moves the second lesson and the following ones to Wednesday
+    # THEN the first lesson stays, the same lessons are on Wednesdays up to the end of the series
+    async def test_moves_the_lessons_to_another_weekday(self, client, weekly):
+        response = await update_following(
+            client, weekly[1], {"scheduledStart": "2099-09-09T15:00:00Z"}
+        )
+
+        assert response.status_code == 200
+        lessons, [earlier, later] = await stored(client)
+        assert ids(lessons) == ids(weekly[:3])
+        assert starts(lessons) == [STARTS[0], "2099-09-09T15:00:00Z", "2099-09-16T15:00:00Z"]
+        assert response.json()["data"] == lessons[1]
+        assert [lesson["seriesId"] for lesson in lessons] == [
+            earlier["id"],
+            later["id"],
+            later["id"],
+        ]
+        assert (earlier["weekdays"], earlier["endDate"]) == (["TU"], "2099-09-01")
+        assert (later["weekdays"], later["firstDate"], later["endDate"]) == (
+            ["WE"],
+            "2099-09-09",
+            "2099-09-22",
+        )
+        assert later["id"] == weekly[0]["seriesId"]
+
+    # GIVEN a weekly series whose last three lessons were deleted by hand
+    # WHEN the tutor moves the lesson that is left, with the following ones, to the next week
+    # THEN the lesson is on its new date, and the other deleted lessons do not come back
+    async def test_moves_a_lesson_to_a_date_without_one(self, client, weekly):
+        for lesson in weekly[1:]:
+            await client.delete(f"/api/lessons/{lesson['id']}")
+
+        response = await update_following(client, weekly[0], {"scheduledStart": STARTS[1]})
+
+        assert response.status_code == 200
+        assert response.json()["data"]["scheduledStart"] == STARTS[1]
+        assert starts(await lessons_from_september(client)) == [STARTS[1]]
+
+    # GIVEN a series in a class, with a student who is marked absent in the second lesson
+    # WHEN the tutor moves all lessons to Wednesday, one hour later
+    # THEN the lessons up to the end date keep their ids, and the absence is still there
+    async def test_keeps_the_lessons_and_the_attendance(
+        self, client, workspace, rostered_student, weekly_payload
+    ):
+        await client.post(
+            f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": rostered_student}
+        )
+        await client.post(
+            "/api/lessons/series", json=weekly_payload | {"workspaceId": workspace["id"]}
+        )
+        before = await lessons_from_september(client)
+        attendance = f"/api/lessons/{before[1]['id']}/attendance"
+        await client.put(f"{attendance}/{rostered_student}", json=ABSENT_MARK)
+
+        await update_following(client, before[0], {"scheduledStart": "2099-09-02T16:00:00Z"})
+
+        after = await lessons_from_september(client)
+        assert ids(after) == ids(before[:3])
+        assert starts(after) == [
+            "2099-09-02T16:00:00Z",
+            "2099-09-09T16:00:00Z",
+            "2099-09-16T16:00:00Z",
+        ]
+        [participant] = (await client.get(attendance)).json()["data"]
+        assert participant.items() >= ABSENT_MARK.items()
+        [series] = await all_series(client)
+        assert series["startTime"] == "18:00:00"
+
+    # GIVEN lessons of two hours on every day of the week
+    # WHEN the tutor moves them so far that each one reaches the old time of its neighbour
+    # THEN all of them move, and no lesson is reported as taken
+    @pytest.mark.parametrize(
+        ("start_time", "new_start", "last_start"),
+        [
+            ("01:00", "2099-09-01T21:30:00Z", "2099-09-07T21:30:00Z"),
+            ("23:30", "2099-08-31T23:00:00Z", "2099-09-06T23:00:00Z"),
+        ],
+        ids=["later", "earlier"],
+    )
+    async def test_moves_daily_lessons_across_each_other(
+        self, client, signed_in, weekly_payload, start_time, new_start, last_start
+    ):
+        await client.post(
+            "/api/lessons/series",
+            json=weekly_payload
+            | {
+                "weekdays": ["MO", "TU", "WE", "TH", "FR", "SA", "SU"],
+                "lessonCount": 7,
+                "startTime": start_time,
+                "durationMinutes": 120,
+            },
+        )
+        params = {"from": "2099-08-30T00:00:00Z", "to": "2099-09-30T00:00:00Z"}
+        before = (await client.get("/api/lessons", params=params)).json()["data"]
+
+        response = await update_following(client, before[0], {"scheduledStart": new_start})
+
+        assert response.status_code == 200
+        after = (await client.get("/api/lessons", params=params)).json()["data"]
+        assert ids(after) == ids(before)
+        assert (after[0]["scheduledStart"], after[-1]["scheduledStart"]) == (new_start, last_start)
+
+    # GIVEN lessons of three hours that start at 23:00 on Mondays and Tuesdays
+    # WHEN the tutor moves the Mondays to Wednesdays at 01:00
+    # THEN both weekdays move, although each lesson enters the old time of the other one
+    async def test_moves_two_weekdays_into_the_old_time_of_each_other(
+        self, client, signed_in, weekly_payload
+    ):
+        await client.post(
+            "/api/lessons/series",
+            json=weekly_payload
+            | {
+                "weekdays": ["MO", "TU"],
+                "firstDate": "2099-09-07",
+                "startTime": "23:00",
+                "durationMinutes": 180,
+            },
+        )
+        before = await lessons_from_september(client)
+
+        response = await update_following(
+            client, before[0], {"scheduledStart": "2099-09-08T23:00:00Z"}
+        )
+
+        assert response.status_code == 200
+        assert [
+            (lesson["id"], lesson["scheduledStart"])
+            for lesson in await lessons_from_september(client)
+        ] == [
+            (before[1]["id"], "2099-09-07T23:00:00Z"),
+            (before[0]["id"], "2099-09-08T23:00:00Z"),
+            (before[3]["id"], "2099-09-14T23:00:00Z"),
+        ]
+
+    # GIVEN a weekly series with two started lessons and two upcoming ones
+    # WHEN the tutor changes the title from an upcoming lesson, or from a started one
+    # THEN only the upcoming lessons change, the first of them is returned, and there is no split
+    @pytest.mark.parametrize("opened", [2, 0], ids=["upcoming", "started"])
+    async def test_leaves_started_lessons_alone(self, client, started_weekly, opened):
+        response = await update_following(client, started_weekly[opened], {"title": "Exam"})
+
+        assert response.status_code == 200
+        assert response.json()["data"]["id"] == started_weekly[2]["id"]
+        lessons, [series] = await stored(client)
+        assert ids(lessons) == ids(started_weekly)
+        assert [lesson["title"] for lesson in lessons] == ["Past simple"] * 2 + ["Exam"] * 2
+        assert (series["title"], series["startedLessons"], series["remainingLessons"]) == (
+            "Exam",
+            2,
+            2,
+        )
+
+    # GIVEN a weekly series with two started lessons and two upcoming ones
+    # WHEN the tutor changes the duration of the upcoming ones
+    # THEN the started lessons go to a series of their own with the old duration
+    async def test_splits_off_the_started_lessons(self, client, started_weekly):
+        await update_following(client, started_weekly[2], {"durationMinutes": 90})
+
+        lessons, [later, earlier] = await stored(client)
+        assert ids(lessons) == ids(started_weekly)
+        assert [(lesson["durationMinutes"], lesson["seriesId"]) for lesson in lessons] == [
+            *[(60, earlier["id"])] * 2,
+            *[(90, later["id"])] * 2,
+        ]
+        assert [(item["durationMinutes"], item["startedLessons"]) for item in (earlier, later)] == [
+            (60, 2),
+            (90, 0),
+        ]
+        assert later["id"] == started_weekly[0]["seriesId"]
+
+    # GIVEN a series whose third lesson was cancelled and whose second one was moved on its own
+    # WHEN the tutor changes the title and the time of all lessons
+    # THEN these two lessons keep their values, and the others change
+    async def test_keeps_the_exceptions(self, client, weekly):
+        await client.patch(
+            f"/api/lessons/{weekly[1]['id']}",
+            json={"title": "Exam", "scheduledStart": "2099-09-09T10:00:00Z"},
+        )
+        await client.patch(f"/api/lessons/{weekly[2]['id']}/status", json=CANCELLED)
+        exceptions = [await lesson_by_id(client, lesson["id"]) for lesson in weekly[1:3]]
+
+        await update_following(
+            client,
+            weekly[0],
+            {"title": "Present perfect", "scheduledStart": "2099-09-01T16:00:00Z"},
+        )
+
+        lessons, [_] = await stored(client)
+        assert lessons[1:3] == exceptions
+        assert [(lesson["title"], lesson["scheduledStart"]) for lesson in lessons[::3]] == [
+            ("Present perfect", "2099-09-01T16:00:00Z"),
+            ("Present perfect", "2099-09-22T16:00:00Z"),
+        ]
+
+    # GIVEN a series whose second lesson was moved on its own
+    # WHEN the tutor opens this lesson and changes the title of the following ones
+    # THEN this lesson changes too and is returned, and it stays an exception at its own time
+    async def test_changes_an_opened_exception(self, client, weekly):
+        moved = {"scheduledStart": "2099-09-09T10:00:00Z"}
+        await client.patch(f"/api/lessons/{weekly[1]['id']}", json=moved)
+
+        response = await update_following(client, weekly[1], {"title": "Exam"})
+
+        body = response.json()["data"]
+        assert body.items() >= ({"id": weekly[1]["id"], "isSeriesException": True} | moved).items()
+        lessons, [earlier, later] = await stored(client)
+        assert [lesson["title"] for lesson in lessons] == ["Past simple", *["Exam"] * 3]
+        assert lessons[1] == body
+        assert [lesson["seriesId"] for lesson in lessons] == [
+            earlier["id"],
+            *[later["id"]] * 3,
+        ]
+
+    # GIVEN a weekly series on Tuesdays and Thursdays, or a lesson without a series
+    # WHEN the tutor asks for a change that the series cannot take
+    # THEN the API answers 400 with a message, and nothing changes
+    @pytest.mark.parametrize(
+        ("opened", "change"),
+        [
+            (0, {"scheduledStart": "2020-09-01T15:00:00Z"}),
+            (0, {"scheduledStart": "2099-09-03T15:00:00Z"}),
+            (0, {"scheduledStart": "2099-09-01T15:00:30Z"}),
+            (0, {"scheduledStart": "2099-09-30T15:00:00Z"}),
+            (2, {"scheduledStart": "2099-09-02T15:00:00Z"}),
+            (1, {"scheduledStart": "2099-09-04T15:00:00Z"}),
+            (0, {"durationMinutes": 1381}),
+            (3, {"title": "Exam"}),
+        ],
+        ids=[
+            "past",
+            "taken-weekday",
+            "seconds",
+            "after-the-end",
+            "before-an-earlier-lesson",
+            "exception",
+            "too-long",
+            "no-series",
+        ],
+    )
+    async def test_refuses_a_forbidden_change(
+        self, client, signed_in, series_payload, payload, opened, change
+    ):
+        await client.post("/api/lessons/series", json=series_payload)
+        await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-20T10:00:00Z"})
+        lessons = await lessons_from_september(client)
+        await client.patch(f"/api/lessons/{lessons[1]['id']}", json={"title": "Exam"})
+        before = await stored(client)
+
+        response = await update_following(client, lessons[opened], change)
+
+        assert response.status_code == 400
+        assert error_body(response).keys() == {"status", "message"}
+        assert await stored(client) == before
+
+    # GIVEN a series whose lessons have all started
+    # WHEN the tutor changes the following lessons or deletes them
+    # THEN the API answers 400, and nothing changes
+    async def test_refuses_a_finished_series(self, client, signed_in, weekly_payload):
+        first_date = (utcnow() - timedelta(days=20)).date().isoformat()
+        await client.post(
+            "/api/lessons/series", json=weekly_payload | {"firstDate": first_date, "lessonCount": 1}
+        )
+        before = await stored(client)
+        [lesson] = before[0]
+
+        updated = await update_following(client, lesson, {"title": "Exam"})
+        deleted = await delete_following(client, lesson)
+
+        assert (updated.status_code, deleted.status_code) == (400, 400)
+        assert await stored(client) == before
+
+    # GIVEN a weekly series
+    # WHEN the tutor updates or deletes a lesson with a scope that does not exist
+    # THEN the API answers 400 and names the field, and nothing changes
+    @pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+    async def test_rejects_an_unknown_scope(self, client, weekly, method):
+        response = await client.request(
+            method,
+            f"/api/lessons/{weekly[0]['id']}",
+            params={"scope": "all"},
+            json={"title": "Exam"} if method == "PATCH" else None,
+        )
+
+        assert response.status_code == 400
+        assert [error["field"] for error in response.json()["errors"]] == ["scope"]
+        assert await lessons_from_september(client) == weekly
+
+    # GIVEN a class of another tutor
+    # WHEN the tutor moves the following lessons to it and to a class that does not exist
+    # THEN both answers are the same 404, and nothing changes
+    async def test_hides_another_tutors_workspace(
+        self, client, workspace, another_tutor, weekly_payload
+    ):
+        await client.post("/api/lessons/series", json=weekly_payload)
+        lessons = await lessons_from_september(client)
+
+        for workspace_id in (workspace["id"], str(uuid4())):
+            response = await update_following(client, lessons[0], {"workspaceId": workspace_id})
+
+            assert response.status_code == 404
+            assert response.json()["message"] == f"Workspace not found: {workspace_id}"
+
+        assert await lessons_from_september(client) == lessons
+
+
+class TestFollowingLessonsConflicts:
+    @pytest.fixture
+    async def taken(self, client, weekly, payload) -> list[dict]:
+        return [
+            (await client.post("/api/lessons", json=payload | {"scheduledStart": start})).json()[
+                "data"
+            ]
+            for start in ("2099-09-08T17:30:00Z", "2099-09-22T16:30:00Z")
+        ]
+
+    # GIVEN a weekly series, and two other lessons at the time it moves to
+    # WHEN the tutor moves the following lessons from the first one on
+    # THEN the API answers 409 with both dates and the lessons in the way, and nothing changes
+    async def test_names_every_date_that_is_taken(self, client, weekly, taken):
+        before = await stored(client)
+
+        response = await update_following(
+            client, weekly[0], {"scheduledStart": "2099-09-01T17:00:00Z"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflicts"] == [
+            {"scheduledStart": "2099-09-08T17:00:00Z", "conflictingId": taken[0]["id"]},
+            {"scheduledStart": "2099-09-22T17:00:00Z", "conflictingId": taken[1]["id"]},
+        ]
+        assert await stored(client) == before
+
+    # GIVEN a weekly series, and other lessons at the time and on the weekday it moves to
+    # WHEN the tutor moves the second lesson and the following ones to Wednesday
+    # THEN the split, the deletion and the new dates are all taken back after the 409
+    async def test_takes_back_a_split_after_a_conflict(self, client, weekly, payload):
+        await client.post("/api/lessons", json=payload | {"scheduledStart": "2099-09-16T15:30:00Z"})
+        before = await stored(client)
+
+        response = await update_following(
+            client, weekly[1], {"scheduledStart": "2099-09-09T15:00:00Z"}
+        )
+
+        assert response.status_code == 409
+        assert [item["scheduledStart"] for item in response.json()["conflicts"]] == [
+            "2099-09-16T15:00:00Z"
+        ]
+        assert await stored(client) == before
+
+    # GIVEN a weekly series, and two other lessons at the time it moves to
+    # WHEN the tutor moves the following lessons and skips the conflicts
+    # THEN the free dates move, and the taken dates have no lesson of the series
+    async def test_skips_the_dates_that_are_taken(self, client, weekly, taken):
+        response = await update_following(
+            client, weekly[0], {"scheduledStart": "2099-09-01T17:00:00Z"}, skipConflicts="true"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["data"]["id"] == weekly[0]["id"]
+        assert [
+            (lesson["id"], lesson["scheduledStart"])
+            for lesson in await lessons_from_september(client)
+        ] == [
+            (weekly[0]["id"], "2099-09-01T17:00:00Z"),
+            (taken[0]["id"], "2099-09-08T17:30:00Z"),
+            (weekly[2]["id"], "2099-09-15T17:00:00Z"),
+            (taken[1]["id"], "2099-09-22T16:30:00Z"),
+        ]
+
+    # GIVEN the last lesson of a series, and another lesson at the time it moves to
+    # WHEN the tutor moves it and skips the conflicts
+    # THEN no date is left, and the API answers 409 and changes nothing
+    async def test_refuses_a_change_without_a_free_date(self, client, weekly, taken):
+        before = await stored(client)
+
+        response = await update_following(
+            client, weekly[3], {"scheduledStart": "2099-09-22T17:00:00Z"}, skipConflicts="true"
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflicts"] == [
+            {"scheduledStart": "2099-09-22T17:00:00Z", "conflictingId": taken[1]["id"]}
+        ]
+        assert await stored(client) == before
+
+    # GIVEN an opened lesson that was moved on its own, with another lesson right after it
+    # WHEN the tutor makes the following lessons longer and skips the conflicts
+    # THEN the API answers 409 with the lesson in the way, and nothing changes
+    async def test_reports_the_overlap_of_an_opened_exception(self, client, weekly, payload):
+        await client.patch(
+            f"/api/lessons/{weekly[1]['id']}", json={"scheduledStart": "2099-09-09T10:00:00Z"}
+        )
+        neighbour = await client.post(
+            "/api/lessons", json=payload | {"scheduledStart": "2099-09-09T11:00:00Z"}
+        )
+        before = await stored(client)
+
+        response = await update_following(
+            client, weekly[1], {"durationMinutes": 90}, skipConflicts="true"
+        )
+
+        assert response.status_code == 409
+        assert response.json()["conflictingId"] == neighbour.json()["data"]["id"]
+        assert await stored(client) == before
+
+
+class TestDeleteLessonsOfASeries:
+    # GIVEN a weekly series
+    # WHEN the tutor deletes one lesson without a scope, or with the scope of this lesson
+    # THEN only this lesson is gone, and the rule of the series stays the same
+    @pytest.mark.parametrize("params", [{}, {"scope": "this"}], ids=["default", "this"])
+    async def test_deletes_only_this_lesson(self, client, weekly, params):
+        response = await client.delete(f"/api/lessons/{weekly[3]['id']}", params=params)
+
+        assert response.status_code == 204
+        assert await lessons_from_september(client) == weekly[:3]
+        [series] = await all_series(client)
+        assert (series["endDate"], series["remainingLessons"]) == ("2099-09-22", 3)
+
+    # GIVEN a series whose third lesson was changed and whose fourth one was cancelled
+    # WHEN the tutor deletes the second lesson and the following ones
+    # THEN only the first lesson is left, and the series ends on its date
+    async def test_deletes_the_following_lessons(self, client, weekly):
+        await client.patch(f"/api/lessons/{weekly[2]['id']}", json={"title": "Exam"})
+        await client.patch(f"/api/lessons/{weekly[3]['id']}/status", json=CANCELLED)
+
+        response = await delete_following(client, weekly[1])
+
+        assert response.status_code == 204
+        assert await lessons_from_september(client) == weekly[:1]
+        [series] = await all_series(client)
+        assert (series["id"], series["endDate"]) == (weekly[0]["seriesId"], "2099-09-01")
+
+    # GIVEN a weekly series
+    # WHEN the tutor deletes its lessons one by one, or the first one with the following ones
+    # THEN the series is gone with the last lesson
+    @pytest.mark.parametrize("scope", ["this", "following"])
+    async def test_deletes_a_series_without_lessons(self, client, weekly, scope):
+        for lesson in weekly if scope == "this" else weekly[:1]:
+            assert len(await all_series(client)) == 1
+            await client.delete(f"/api/lessons/{lesson['id']}", params={"scope": scope})
+
+        assert await all_series(client) == []
+        assert await lesson_count() == 0
+
+    # GIVEN a weekly series with two started lessons and two upcoming ones
+    # WHEN the tutor deletes the first lesson with the following ones
+    # THEN the started lessons stay, and the series ends with them
+    async def test_keeps_the_started_lessons(self, client, started_weekly):
+        response = await delete_following(client, started_weekly[0])
+
+        assert response.status_code == 204
+        assert await lessons_around_now(client) == started_weekly[:2]
+        [series] = await all_series(client)
+        assert (series["startedLessons"], series["remainingLessons"]) == (2, 0)
+
+    # GIVEN a lesson without a series
+    # WHEN the tutor deletes it with the following ones
+    # THEN the API answers 400, and the lesson stays
+    async def test_refuses_a_lesson_without_a_series(self, client, lesson):
+        response = await delete_following(client, lesson)
+
+        assert response.status_code == 400
+        assert await lesson_count() == 1
+
+
+class TestFollowingLessonsOfAnotherRequest:
+    # GIVEN a weekly series of the tutor
+    # WHEN another tutor updates or deletes its following lessons and those of an unknown lesson
+    # THEN both answers are the same 404, and the series of the first tutor stays the same
+    @pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+    async def test_hides_another_tutors_lesson(
+        self, client, weekly, signed_in, another_tutor, method
+    ):
+        for lesson_id in (weekly[0]["id"], str(uuid4())):
+            response = await client.request(
+                method,
+                f"/api/lessons/{lesson_id}",
+                params={"scope": "following"},
+                json={"title": "Taken"} if method == "PATCH" else None,
+            )
+
+            assert response.status_code == 404
+            assert response.json()["message"] == f"Lesson not found: {lesson_id}"
+
+        await client.post("/api/auth/login", json=signed_in)
+        assert await lessons_from_september(client) == weekly
+
+    # GIVEN two requests that change different fields of the same series at the same time
+    # WHEN the first one is saved while the second one waits
+    # THEN the series and its lessons have both changes
+    async def test_keeps_both_simultaneous_updates(self, client, weekly, overlap):
+        first, second = await overlap(
+            lambda: update_following(client, weekly[0], {"title": "Exam"}),
+            lambda: update_following(client, weekly[0], {"description": "Bring the workbook"}),
+        )
+
+        assert (first.status_code, second.status_code) == (200, 200)
+        lessons, [series] = await stored(client)
+        assert len(lessons) == 4
+        for item in [series, *lessons]:
+            assert (item["title"], item["description"]) == ("Exam", "Bring the workbook")
+
+    # GIVEN a request that deletes the following lessons, and one that updates them
+    # WHEN the update waits until the lessons are deleted
+    # THEN the update answers 404, and no lesson comes back
+    async def test_does_not_bring_back_deleted_lessons(self, client, weekly, overlap):
+        deleted, updated = await overlap(
+            lambda: delete_following(client, weekly[1]),
+            lambda: update_following(client, weekly[2], {"scheduledStart": "2099-09-16T15:00:00Z"}),
+        )
+
+        assert (deleted.status_code, updated.status_code) == (204, 404)
+        assert updated.json()["message"] == f"Lesson not found: {weekly[2]['id']}"
+        assert await lessons_from_september(client) == weekly[:1]
+
+    # GIVEN a series with one lesson left
+    # WHEN the tutor deletes this lesson, and updates it with the following ones at the same time
+    # THEN the update waits and answers 404, and the lesson and the series are gone
+    async def test_updates_while_the_last_lesson_is_deleted(self, client, weekly, overlap):
+        for lesson in weekly[1:]:
+            await client.delete(f"/api/lessons/{lesson['id']}")
+
+        deleted, updated = await overlap(
+            lambda: client.delete(f"/api/lessons/{weekly[0]['id']}"),
+            lambda: update_following(client, weekly[0], {"title": "Exam"}),
+            at=(SqlAlchemyLessonRepository, "delete"),
+            before=False,
+        )
+
+        assert (deleted.status_code, updated.status_code) == (204, 404)
+        assert await lesson_count() == 0
+        assert await all_series(client) == []
+
+    # GIVEN a series with two lessons left
+    # WHEN the tutor deletes both of them on their own at the same time
+    # THEN the series is gone with them
+    async def test_deletes_the_series_after_two_simultaneous_deletions(
+        self, client, weekly, overlap
+    ):
+        await delete_following(client, weekly[2])
+
+        first, second = await overlap(
+            lambda: client.delete(f"/api/lessons/{weekly[0]['id']}"),
+            lambda: client.delete(f"/api/lessons/{weekly[1]['id']}"),
+        )
+
+        assert (first.status_code, second.status_code) == (204, 204)
+        assert await lesson_count() == 0
+        assert await all_series(client) == []
