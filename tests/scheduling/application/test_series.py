@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from functools import partial
 from unittest.mock import AsyncMock, Mock, call, sentinel
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -12,11 +13,14 @@ from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     CreateLessonSeriesUseCase,
     DeleteFollowingLessonsUseCase,
+    DeleteLessonSeriesUseCase,
     GetLessonSeriesUseCase,
     ListLessonSeriesUseCase,
     UpdateFollowingLessonsUseCase,
+    UpdateLessonSeriesCommand,
+    UpdateLessonSeriesUseCase,
 )
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
@@ -360,35 +364,341 @@ def writes(uow, lesson_repo, series_repo) -> Mock:
     order.attach_mock(series_repo.create, "create_series")
     order.attach_mock(series_repo.update, "update_series")
     order.attach_mock(series_repo.delete_if_empty, "delete_if_empty")
+    order.attach_mock(series_repo.get_for_tutor, "read_summary")
     for method in (
         "move_to_series",
+        "detach_from_series",
         "delete_many",
         "update",
         "find_conflicts",
         "update_many",
+        "create_many",
     ):
         order.attach_mock(getattr(lesson_repo, method), method)
     order.attach_mock(uow.commit, "commit")
     return order
 
 
+@pytest.fixture
+def install_change(monkeypatch):
+    def install(method_name: str, **overrides) -> Mock:
+        defaults = {
+            "earlier_series": None,
+            "earlier_lesson_ids": [],
+            "updated_lessons": [],
+            "created_lessons": [],
+            "deleted_lesson_ids": [],
+        }
+        method = Mock(return_value=SeriesChange(**(defaults | overrides)))
+        monkeypatch.setattr(LessonSeries, method_name, method)
+        return method
+
+    return install
+
+
+@pytest.fixture
+def freeze_now(monkeypatch):
+    def freeze(now: datetime) -> None:
+        monkeypatch.setattr("lumen.scheduling.application.series.utcnow", lambda: now)
+
+    return freeze
+
+
+@pytest.mark.usefixtures("locked")
+class TestUpdateLessonSeries:
+    @pytest.fixture
+    def change(self, install_change):
+        return partial(install_change, "change")
+
+    @pytest.fixture
+    def use_case(self, uow, lesson_repo, series_repo, get_workspace) -> UpdateLessonSeriesUseCase:
+        return UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+
+    # GIVEN a series with every field filled
+    # WHEN the tutor updates it without a single field
+    # THEN the domain gets all the lessons, the current time and the values of the series
+    async def test_keeps_the_values_of_the_series(
+        self, use_case, change, freeze_now, tutor_id, series, lessons
+    ):
+        now = datetime(2099, 9, 2, tzinfo=UTC)
+        freeze_now(now)
+        method = change(updated_lessons=lessons[1:])
+
+        await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=False)
+
+        method.assert_called_once_with(
+            lessons,
+            now,
+            weekdays=(Weekday.TU,),
+            interval_weeks=1,
+            start_time=time(17),
+            last_date=date(2099, 9, 22),
+            details=series.details,
+        )
+
+    # GIVEN a series with every field filled
+    # WHEN the tutor sends a new value for each field, or null for the optional ones
+    # THEN the domain gets what was sent
+    @pytest.mark.parametrize(
+        "sent",
+        [
+            {
+                "weekdays": (Weekday.MO, Weekday.TH),
+                "interval_weeks": 2,
+                "start_time": time(18, 30),
+                "end_date": date(2099, 12, 1),
+                "workspace_id": WorkspaceId(uuid4()),
+                "title": "Present perfect",
+                "description": "No homework",
+                "meeting_url": "https://meet.lumen.io/abc",
+                "duration_minutes": 90,
+                "price": DEFAULT_PRICE,
+            },
+            {
+                "workspace_id": None,
+                "title": None,
+                "description": None,
+                "meeting_url": None,
+                "price": None,
+            },
+        ],
+        ids=["values", "nulls"],
+    )
+    async def test_passes_the_sent_values(self, use_case, change, tutor_id, series, lessons, sent):
+        method = change(updated_lessons=lessons)
+
+        await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(**sent), skip_conflicts=False)
+
+        passed = method.call_args.kwargs
+        passed["end_date"] = passed.pop("last_date")
+        passed |= dict(passed.pop("details"))
+        assert {name: passed[name] for name in sent} == sent
+
+    # GIVEN a change that splits the series and deletes, updates and creates lessons
+    # WHEN the tutor updates the series
+    # THEN the deletions go before the conflict check, and the summary is read before the commit
+    async def test_writes_a_split_in_order(
+        self, use_case, writes, change, tutor_id, series, lessons
+    ):
+        earlier = series.model_copy(update={"id": LessonSeriesId(uuid4())})
+        change(
+            earlier_series=earlier,
+            earlier_lesson_ids=[lessons[0].id],
+            updated_lessons=[lessons[1]],
+            created_lessons=[lessons[2]],
+            deleted_lesson_ids=[lessons[3].id],
+        )
+
+        summary = await use_case(
+            tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=False
+        )
+
+        assert writes.mock_calls == [
+            call.create_series(earlier),
+            call.move_to_series([lessons[0].id], earlier.id),
+            call.update_series(series),
+            call.delete_many([lessons[3].id]),
+            call.find_conflicts(lessons[1:3]),
+            call.delete_many([]),
+            call.update_many([lessons[1]]),
+            call.create_many([lessons[2]]),
+            call.read_summary(tutor_id, series.id),
+            call.commit(),
+        ]
+        assert summary is sentinel.summary
+
+    # GIVEN a change that touches no lesson, like a new title of a finished series
+    # WHEN the tutor updates the series
+    # THEN only the row of the series is written
+    async def test_writes_a_change_without_lessons(
+        self, use_case, writes, change, tutor_id, series
+    ):
+        change()
+
+        await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=False)
+
+        assert writes.mock_calls == [
+            call.update_series(series),
+            call.delete_many([]),
+            call.find_conflicts([]),
+            call.delete_many([]),
+            call.read_summary(tutor_id, series.id),
+            call.commit(),
+        ]
+
+    # GIVEN a class that the tutor does not have
+    # WHEN the tutor moves the series to it
+    # THEN the class is reported as not found, and nothing is written
+    async def test_rejects_a_workspace_the_tutor_does_not_have(
+        self, use_case, writes, get_workspace, tutor_id, series, workspace
+    ):
+        get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(
+                tutor_id,
+                series.id,
+                UpdateLessonSeriesCommand(workspace_id=workspace.id),
+                skip_conflicts=False,
+            )
+
+        get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
+        assert writes.mock_calls == []
+
+    # GIVEN a change that the domain refuses
+    # WHEN the tutor updates the series
+    # THEN the error reaches the caller, and nothing is written
+    async def test_writes_nothing_when_the_domain_refuses(
+        self, use_case, writes, change, tutor_id, series
+    ):
+        change().side_effect = InvalidInputError("Refused")
+
+        with pytest.raises(InvalidInputError, match="Refused"):
+            await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=True)
+
+        assert writes.mock_calls == []
+
+    # GIVEN an updated and a created lesson on dates that are taken by other lessons
+    # WHEN the tutor updates the series without the permission to skip dates
+    # THEN both conflicts are reported, no lesson is written, and there is no commit
+    async def test_reports_every_taken_date(
+        self, use_case, uow, lesson_repo, change, tutor_id, series, lessons
+    ):
+        conflicts = [ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:3]]
+        lesson_repo.find_conflicts.return_value = conflicts
+        change(updated_lessons=lessons[:2], created_lessons=lessons[2:])
+
+        with pytest.raises(ScheduleConflictError) as error:
+            await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=False)
+
+        assert error.value.conflicts == conflicts
+        lesson_repo.update_many.assert_not_awaited()
+        lesson_repo.create_many.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
+    # GIVEN a change where only one created lesson is on a free date
+    # WHEN the tutor updates the series and lets it skip dates
+    # THEN the taken updated lesson is deleted, and only the free lesson is created
+    async def test_leaves_out_the_taken_dates(
+        self, use_case, writes, lesson_repo, change, tutor_id, series, lessons
+    ):
+        lesson_repo.find_conflicts.return_value = [
+            ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[:2]
+        ]
+        change(updated_lessons=[lessons[0]], created_lessons=lessons[1:3])
+
+        await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=True)
+
+        assert writes.mock_calls == [
+            call.update_series(series),
+            call.delete_many([]),
+            call.find_conflicts(lessons[:3]),
+            call.delete_many([lessons[0].id]),
+            call.create_many([lessons[2]]),
+            call.read_summary(tutor_id, series.id),
+            call.commit(),
+        ]
+
+
+@pytest.mark.usefixtures("locked")
+class TestDeleteLessonSeries:
+    @pytest.fixture
+    def use_case(self, uow, lesson_repo, series_repo) -> DeleteLessonSeriesUseCase:
+        return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+
+    # GIVEN a lesson that starts right now, and later a changed, a cancelled and a regular one
+    # WHEN the tutor deletes the series with its lessons
+    # THEN the later ones are deleted, and the rest leave the series before it is deleted
+    async def test_deletes_the_upcoming_lessons(
+        self, use_case, writes, freeze_now, tutor_id, series, lessons
+    ):
+        freeze_now(lessons[0].scheduled_start)
+        lessons[1].is_series_exception = True
+        lessons[2].change_status(LessonStatus.CANCELLED)
+
+        await use_case(tutor_id, series.id, keep_lessons=False)
+
+        assert writes.mock_calls == [
+            call.delete_many([lesson.id for lesson in lessons[1:]]),
+            call.detach_from_series(series.id),
+            call.delete_if_empty(series.id),
+            call.commit(),
+        ]
+
+    # GIVEN a series with upcoming lessons
+    # WHEN the tutor deletes the series and keeps its lessons
+    # THEN no lesson is deleted, and all of them leave the series before it is deleted
+    async def test_keeps_the_lessons(self, use_case, writes, tutor_id, series):
+        await use_case(tutor_id, series.id, keep_lessons=True)
+
+        assert writes.mock_calls == [
+            call.detach_from_series(series.id),
+            call.delete_if_empty(series.id),
+            call.commit(),
+        ]
+
+
+@pytest.mark.usefixtures("locked")
+class TestLockWholeSeries:
+    @pytest.fixture(params=["update", "delete"])
+    def run(
+        self,
+        request,
+        uow,
+        lesson_repo,
+        series_repo,
+        get_workspace,
+        install_change,
+        tutor_id,
+        series,
+    ):
+        async def update() -> None:
+            install_change("change")
+            use_case = UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+            await use_case(tutor_id, series.id, UpdateLessonSeriesCommand(), skip_conflicts=True)
+
+        async def delete() -> None:
+            use_case = DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+            await use_case(tutor_id, series.id, keep_lessons=False)
+
+        return {"update": update, "delete": delete}[request.param]
+
+    # GIVEN a series of the tutor
+    # WHEN the tutor updates or deletes it
+    # THEN the series is locked first, then its lessons, and only then something is written
+    async def test_locks_the_series_before_its_lessons(
+        self, run, writes, lesson_repo, series_repo, tutor_id, series
+    ):
+        writes.attach_mock(series_repo.get_for_update, "lock_series")
+        writes.attach_mock(lesson_repo.list_for_update, "lock_lessons")
+
+        await run()
+
+        assert writes.mock_calls[:2] == [
+            call.lock_series(tutor_id, series.id),
+            call.lock_lessons(series.id),
+        ]
+
+    # GIVEN a series that the tutor does not have
+    # WHEN the tutor updates or deletes it
+    # THEN the series is reported as not found, and no lesson is locked or written
+    async def test_stops_when_the_tutor_has_no_such_series(
+        self, run, writes, lesson_repo, series_repo, series
+    ):
+        series_repo.get_for_update.side_effect = ResourceNotFoundError("Lesson series", series.id)
+
+        with pytest.raises(ResourceNotFoundError):
+            await run()
+
+        lesson_repo.list_for_update.assert_not_awaited()
+        assert writes.mock_calls == []
+
+
 @pytest.mark.usefixtures("locked")
 class TestUpdateFollowingLessons:
     @pytest.fixture
-    def change_following(self, monkeypatch):
-        def install(**overrides) -> Mock:
-            defaults = {
-                "earlier_series": None,
-                "earlier_lesson_ids": [],
-                "updated_lessons": [],
-                "created_lessons": [],
-                "deleted_lesson_ids": [],
-            }
-            method = Mock(return_value=SeriesChange(**(defaults | overrides)))
-            monkeypatch.setattr(LessonSeries, "change_following", method)
-            return method
-
-        return install
+    def change_following(self, install_change):
+        return partial(install_change, "change_following")
 
     @pytest.fixture
     def use_case(
@@ -554,11 +864,11 @@ class TestUpdateFollowingLessons:
     class TestException:
         # GIVEN an opened lesson that was changed on its own, and later lessons of the rule
         # WHEN the tutor updates the following lessons
-        # THEN the opened lesson takes the sent fields before the check, and it is returned
+        # THEN the opened lesson takes the sent fields before the others, and it is returned
         async def test_changes_the_opened_lesson_too(
             self, use_case, writes, change_following, tutor_id, series, lessons, exception
         ):
-            change_following(updated_lessons=lessons[2:], deleted_lesson_ids=[lessons[0].id])
+            change_following(updated_lessons=lessons[2:])
             start = exception.scheduled_start
 
             answer = await use_case(
@@ -569,9 +879,9 @@ class TestUpdateFollowingLessons:
             )
 
             assert writes.mock_calls == [
-                call.update_series(series),
-                call.delete_many([lessons[0].id]),
                 call.update(exception),
+                call.update_series(series),
+                call.delete_many([]),
                 call.find_conflicts(lessons[2:]),
                 call.delete_many([]),
                 call.update_many(lessons[2:]),
@@ -605,10 +915,9 @@ class TestUpdateFollowingLessons:
         # WHEN the tutor updates the following lessons
         # THEN the opened lesson stays as it is, and the earliest updated lesson is returned
         async def test_leaves_a_started_lesson_alone(
-            self, use_case, lesson_repo, change_following, monkeypatch, tutor_id, lessons, exception
+            self, use_case, lesson_repo, change_following, freeze_now, tutor_id, lessons, exception
         ):
-            now = exception.scheduled_start
-            monkeypatch.setattr("lumen.scheduling.application.series.utcnow", lambda: now)
+            freeze_now(exception.scheduled_start)
             change_following(updated_lessons=lessons[2:])
 
             answer = await use_case(

@@ -33,18 +33,21 @@ class CreateLessonCommand(LessonFields):
     scheduled_start: AwareDatetime
 
 
-class UpdateLessonCommand(BaseModel):
+class UpdateLessonFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     workspace_id: WorkspaceId | MISSING | None = MISSING
     title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
     description: str | MISSING | None = MISSING
     meeting_url: str | MISSING | None = MISSING
+    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
+    price: Money | MISSING | None = MISSING
+
+
+class UpdateLessonCommand(UpdateLessonFields):
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime | MISSING = MISSING
-    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
-    price: Money | MISSING | None = MISSING
 
 
 class ChangeLessonStatusCommand(BaseModel):
