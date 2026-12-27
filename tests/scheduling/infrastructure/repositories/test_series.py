@@ -8,7 +8,8 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
 
 from lumen.scheduling.domain.lesson import LessonStatus
-from lumen.scheduling.domain.series import LessonSeriesSummary, RecurrenceRule, Weekday
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
+from lumen.scheduling.domain.series import LessonSeriesSummary
 from lumen.scheduling.infrastructure.models import LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository

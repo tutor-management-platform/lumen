@@ -17,7 +17,8 @@ from lumen.scheduling.application.series import (
     UpdateFollowingLessonsUseCase,
 )
 from lumen.scheduling.domain.lesson import Lesson
-from lumen.scheduling.domain.series import LessonSeries, RecurrenceRule, SeriesChange, Weekday
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
+from lumen.scheduling.domain.series import LessonSeries, SeriesChange
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (

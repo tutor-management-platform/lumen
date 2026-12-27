@@ -16,7 +16,8 @@ from lumen.scheduling.application.lessons import (
 )
 from lumen.scheduling.application.series import CreateLessonSeriesCommand
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary, Weekday
+from lumen.scheduling.domain.recurrence import Weekday
+from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary
 from lumen.shared.domain.ids import (
     LessonId,
     LessonSeriesId,

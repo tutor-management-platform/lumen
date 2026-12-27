@@ -14,12 +14,8 @@ from lumen.scheduling.application.lessons import (
 )
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
-from lumen.scheduling.domain.series import (
-    LessonSeries,
-    LessonSeriesSummary,
-    RecurrenceRule,
-    Weekday,
-)
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
+from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, ScheduleConflictError

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from lumen.scheduling.domain.lesson import Lesson
-from lumen.scheduling.domain.series import LessonSeries, RecurrenceRule, Weekday
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
+from lumen.scheduling.domain.series import LessonSeries
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.shared.domain.ids import UserId
