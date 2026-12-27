@@ -15,13 +15,13 @@ def student_credentials() -> dict[str, str]:
 @pytest.fixture
 async def student_account(client, signed_in, student_credentials) -> str:
     await client.post(
-        "/api/auth/register",
+        "/api/v1/auth/register",
         json=student_credentials | {"fullName": "John Doe", "role": "STUDENT"},
     )
-    await client.post("/api/auth/login", json=student_credentials)
-    student_id = (await client.get("/api/users/me")).json()["data"]["id"]
+    await client.post("/api/v1/auth/login", json=student_credentials)
+    student_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
 
-    await client.post("/api/auth/login", json=signed_in)
+    await client.post("/api/v1/auth/login", json=signed_in)
     return student_id
 
 
@@ -56,7 +56,9 @@ def backdate_memberships():
 @pytest.fixture
 async def other_tutor(client, signed_in) -> dict[str, str]:
     credentials = {"email": "eve@lumen.io", "password": "s3cret-password"}
-    await client.post("/api/auth/register", json=credentials | {"fullName": "Eve", "role": "TUTOR"})
+    await client.post(
+        "/api/v1/auth/register", json=credentials | {"fullName": "Eve", "role": "TUTOR"}
+    )
     return credentials
 
 
@@ -64,11 +66,11 @@ async def other_tutor(client, signed_in) -> dict[str, str]:
 async def workspace(client, roster_entry) -> dict:
     workspace = (
         await client.post(
-            "/api/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
+            "/api/v1/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
         )
     ).json()["data"]
     await client.post(
-        f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": roster_entry}
+        f"/api/v1/workspaces/{workspace['id']}/students", json={"tutorStudentId": roster_entry}
     )
     return workspace
 
@@ -78,7 +80,7 @@ def schedule(client, workspace):
     async def run(days_ago: int, **overrides) -> dict:
         start = (utcnow() - timedelta(days=days_ago)).isoformat()
         payload = {"workspaceId": workspace["id"], "scheduledStart": start, "durationMinutes": 60}
-        response = await client.post("/api/lessons", json=payload | overrides)
+        response = await client.post("/api/v1/lessons", json=payload | overrides)
         assert response.status_code == 201, response.text
         return response.json()["data"]
 

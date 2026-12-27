@@ -304,7 +304,7 @@ def sign_in_elsewhere(client):
     async def sign_in(credentials: dict[str, str]) -> dict[str, str]:
         saved = httpx.Cookies(client.cookies)
         response = await client.post(
-            "/api/auth/login", json=credentials, headers={"X-Forwarded-For": "203.0.113.99"}
+            "/api/v1/auth/login", json=credentials, headers={"X-Forwarded-For": "203.0.113.99"}
         )
         assert response.status_code == 204
         client.cookies = saved
@@ -317,13 +317,13 @@ def sign_in_elsewhere(client):
 def enrol_student(client, email_sender, sign_in_elsewhere):
     async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> dict:
         invited = await client.post(
-            "/api/students/invitations", json={"email": student["email"]}, headers=tutor_headers
+            "/api/v1/students/invitations", json={"email": student["email"]}, headers=tutor_headers
         )
         assert invited.status_code == 202
         await email_sender.deliver()
         token = email_sender.token_for(student["email"])
         accepted = await client.post(
-            f"/api/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
+            f"/api/v1/invitations/{token}/accept", headers=await sign_in_elsewhere(student)
         )
         assert accepted.status_code == 201
         return accepted.json()["data"]
@@ -334,7 +334,9 @@ def enrol_student(client, email_sender, sign_in_elsewhere):
 @pytest.fixture
 def add_to_roster(client):
     async def run(student: dict[str, str], tutor_headers: dict[str, str] | None = None) -> str:
-        tutor_id = (await client.get("/api/users/me", headers=tutor_headers)).json()["data"]["id"]
+        tutor_id = (await client.get("/api/v1/users/me", headers=tutor_headers)).json()["data"][
+            "id"
+        ]
         async with get_session_factory()() as session:
             student_id = await session.scalar(
                 sa.text('SELECT id FROM "user" WHERE email = :email'),
@@ -403,7 +405,7 @@ def credentials() -> dict[str, str]:
 @pytest.fixture
 async def registered(client, credentials) -> dict[str, str]:
     await client.post(
-        "/api/auth/register",
+        "/api/v1/auth/register",
         json=credentials | {"fullName": "Ada Lovelace", "role": "TUTOR"},
     )
     return credentials
@@ -411,7 +413,7 @@ async def registered(client, credentials) -> dict[str, str]:
 
 @pytest.fixture
 async def signed_in(client, registered) -> dict[str, str]:
-    await client.post("/api/auth/login", json=registered)
+    await client.post("/api/v1/auth/login", json=registered)
     return registered
 
 

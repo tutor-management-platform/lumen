@@ -54,7 +54,7 @@ def meet_info(info) -> OAuthUserInfo:
 
 @pytest.fixture
 async def integration_consent_started(offline_google, client, signed_in) -> dict[str, str]:
-    await client.get("/api/integrations/GOOGLE/connect")
+    await client.get("/api/v1/integrations/GOOGLE/connect")
     return signed_in
 
 
@@ -83,8 +83,8 @@ def google_returns(app, info):
 @pytest.fixture
 async def google_account(google_returns, client) -> None:
     google_returns()
-    await client.get("/api/auth/callback/google")
-    await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+    await client.get("/api/v1/auth/callback/google")
+    await client.post("/api/v1/auth/google/signup", json={"role": "TUTOR"})
     client.cookies.clear()
 
 

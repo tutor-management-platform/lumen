@@ -7,7 +7,7 @@ from ..conftest import outcomes
 
 
 def routes(workspace_id, tutor_student_id, material_id) -> list[tuple[str, str, dict | None]]:
-    base = f"/api/workspaces/{workspace_id}"
+    base = f"/api/v1/workspaces/{workspace_id}"
     return [
         ("GET", base, None),
         ("PATCH", base, {"name": "Physics"}),
@@ -49,16 +49,18 @@ class TestAccess:
         assert actual == expected
 
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
-        await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
-        await client.post("/api/auth/login", json=eve)
+        await client.post("/api/v1/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
+        await client.post("/api/v1/auth/login", json=eve)
         foreign = routes(workspace_id, rostered_student, material["id"])
         actual, expected = await answers(client, foreign, 404)
         assert actual == expected
 
-        await client.post("/api/auth/login", json=signed_in)
-        stored = (await client.get(f"/api/workspaces/{workspace_id}")).json()["data"]
-        members = (await client.get(f"/api/workspaces/{workspace_id}/students")).json()["data"]
-        materials = (await client.get(f"/api/workspaces/{workspace_id}/materials")).json()["data"]
+        await client.post("/api/v1/auth/login", json=signed_in)
+        stored = (await client.get(f"/api/v1/workspaces/{workspace_id}")).json()["data"]
+        members = (await client.get(f"/api/v1/workspaces/{workspace_id}/students")).json()["data"]
+        materials = (await client.get(f"/api/v1/workspaces/{workspace_id}/materials")).json()[
+            "data"
+        ]
         assert (stored["name"], stored["status"]) == ("Math", "ACTIVE")
         assert [member["tutorStudentId"] for member in members] == [rostered_student]
         assert [item["id"] for item in materials["content"]] == [material["id"]]
@@ -87,16 +89,16 @@ class TestAccess:
     async def test_a_student_reads_a_workspace_out_of_reach_exactly_like_a_missing_one(
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
-        created = await client.post("/api/workspaces", json={"name": "Physics"})
+        created = await client.post("/api/v1/workspaces", json={"name": "Physics"})
         never_joined = created.json()["data"]["id"]
         left = workspace_with_member["id"]
-        await client.delete(f"/api/workspaces/{left}/students/{rostered_student}")
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.delete(f"/api/v1/workspaces/{left}/students/{rostered_student}")
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
         for hidden in (never_joined, left, str(uuid4())):
-            table = [("GET", f"/api/workspaces/{hidden}", None)]
+            table = [("GET", f"/api/v1/workspaces/{hidden}", None)]
             assert await outcomes(client, table, hidden) == {
-                "GET /api/workspaces/<id>": (404, "Workspace not found: <id>")
+                "GET /api/v1/workspaces/<id>": (404, "Workspace not found: <id>")
             }
 
     # GIVEN a student and a material of another tutor
@@ -115,7 +117,7 @@ class TestAccess:
         foreign_entry = await add_to_roster(student_credentials, other_tutor)
         foreign_material = (
             await client.post(
-                "/api/materials",
+                "/api/v1/materials",
                 json={
                     "title": "Present perfect",
                     "fileName": "present-perfect.pdf",
@@ -125,9 +127,9 @@ class TestAccess:
                 headers=other_tutor,
             )
         ).json()["data"]["material"]["id"]
-        await client.post("/api/auth/login", json=signed_in)
-        students = f"/api/workspaces/{workspace['id']}/students"
-        materials = f"/api/workspaces/{workspace['id']}/materials"
+        await client.post("/api/v1/auth/login", json=signed_in)
+        students = f"/api/v1/workspaces/{workspace['id']}/students"
+        materials = f"/api/v1/workspaces/{workspace['id']}/materials"
 
         for entry_id in (foreign_entry, str(uuid4())):
             table = [
@@ -154,13 +156,13 @@ class TestAccess:
     async def test_refuses_a_student_on_every_route(
         self, client, workspace, student_account, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
         table = [
-            ("POST", "/api/workspaces", {"name": "Math"}),
+            ("POST", "/api/v1/workspaces", {"name": "Math"}),
             *(
                 route
                 for route in routes(workspace["id"], str(uuid4()), str(uuid4()))
-                if route[:2] != ("GET", f"/api/workspaces/{workspace['id']}")
+                if route[:2] != ("GET", f"/api/v1/workspaces/{workspace['id']}")
             ),
         ]
 
@@ -174,7 +176,7 @@ class TestCreateWorkspace:
     # THEN the API returns the active class with every field
     async def test_creates_the_workspace_with_every_field(self, client, signed_in):
         response = await client.post(
-            "/api/workspaces",
+            "/api/v1/workspaces",
             json={
                 "name": "Math",
                 "description": "Evening group",
@@ -212,7 +214,7 @@ class TestCreateWorkspace:
         ids=["blank-name", "price-without-currency", "unknown-currency"],
     )
     async def test_rejects_an_invalid_body(self, client, signed_in, body):
-        assert (await client.post("/api/workspaces", json=body)).status_code == 400
+        assert (await client.post("/api/v1/workspaces", json=body)).status_code == 400
 
 
 class TestGetWorkspaces:
@@ -220,7 +222,7 @@ class TestGetWorkspaces:
     # WHEN the tutor lists the classes
     # THEN the page has a short form of the class without the price
     async def test_returns_a_page_of_summaries(self, client, workspace):
-        response = await client.get("/api/workspaces")
+        response = await client.get("/api/v1/workspaces")
 
         assert response.status_code == 200
         body = response.json()["data"]
@@ -233,9 +235,11 @@ class TestGetWorkspaces:
     # WHEN the tutor opens the second page of one item
     # THEN it has the older class and the right totals
     async def test_pages_from_the_newest_workspace(self, client, workspace):
-        await client.post("/api/workspaces", json={"name": "Physics"})
+        await client.post("/api/v1/workspaces", json={"name": "Physics"})
 
-        body = (await client.get("/api/workspaces", params={"page": 1, "size": 1})).json()["data"]
+        body = (await client.get("/api/v1/workspaces", params={"page": 1, "size": 1})).json()[
+            "data"
+        ]
 
         assert [item["id"] for item in body.pop("content")] == [workspace["id"]]
         assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
@@ -245,7 +249,7 @@ class TestGetWorkspaces:
     # THEN each spelling of "active" finds the class, and "archived" finds nothing
     async def test_filters_by_status_in_any_casing(self, client, workspace):
         pages = [
-            await client.get("/api/workspaces", params={"status": value})
+            await client.get("/api/v1/workspaces", params={"status": value})
             for value in ("ACTIVE", "active", "Active", "ARCHIVED")
         ]
         totals = [page.json()["data"]["totalElements"] for page in pages]
@@ -256,7 +260,9 @@ class TestGetWorkspaces:
     # WHEN the tutor lists the classes by it
     # THEN the API answers 400
     async def test_rejects_an_unknown_status(self, client, signed_in):
-        assert (await client.get("/api/workspaces", params={"status": "GONE"})).status_code == 400
+        assert (
+            await client.get("/api/v1/workspaces", params={"status": "GONE"})
+        ).status_code == 400
 
     # GIVEN a student who is in a class with a price
     # WHEN the student lists the classes
@@ -264,9 +270,9 @@ class TestGetWorkspaces:
     async def test_lists_a_member_student_their_workspace_without_a_price(
         self, client, workspace_with_member, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        response = await client.get("/api/workspaces")
+        response = await client.get("/api/v1/workspaces")
 
         assert response.status_code == 200
         body = response.json()["data"]
@@ -284,9 +290,9 @@ class TestGetWorkspaces:
     async def test_answers_an_empty_page_to_a_student_outside_every_workspace(
         self, client, workspace, student_account, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        response = await client.get("/api/workspaces")
+        response = await client.get("/api/v1/workspaces")
 
         assert response.status_code == 200
         assert response.json()["data"]["totalElements"] == 0
@@ -297,11 +303,11 @@ class TestGetWorkspaces:
     async def test_filters_a_students_workspaces_by_status(
         self, client, workspace_with_member, student_credentials
     ):
-        await client.patch(f"/api/workspaces/{workspace_with_member['id']}/archive")
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.patch(f"/api/v1/workspaces/{workspace_with_member['id']}/archive")
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        archived = await client.get("/api/workspaces", params={"status": "ARCHIVED"})
-        active = await client.get("/api/workspaces", params={"status": "ACTIVE"})
+        archived = await client.get("/api/v1/workspaces", params={"status": "ARCHIVED"})
+        active = await client.get("/api/v1/workspaces", params={"status": "ACTIVE"})
 
         archived_ids = [item["id"] for item in archived.json()["data"]["content"]]
         assert archived_ids == [workspace_with_member["id"]]
@@ -313,10 +319,10 @@ class TestGetWorkspaces:
     async def test_hides_the_workspaces_of_a_tutor_who_archived_the_student(
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
-        await client.patch(f"/api/students/{rostered_student}/archive")
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.patch(f"/api/v1/students/{rostered_student}/archive")
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        assert (await client.get("/api/workspaces")).json()["data"]["totalElements"] == 0
+        assert (await client.get("/api/v1/workspaces")).json()["data"]["totalElements"] == 0
 
 
 class TestGetWorkspace:
@@ -324,7 +330,7 @@ class TestGetWorkspace:
     # WHEN the tutor opens it
     # THEN the API returns the same values as when it was created
     async def test_returns_the_workspace(self, client, workspace):
-        response = await client.get(f"/api/workspaces/{workspace['id']}")
+        response = await client.get(f"/api/v1/workspaces/{workspace['id']}")
 
         assert response.status_code == 200
         assert response.json()["data"] == workspace
@@ -333,7 +339,7 @@ class TestGetWorkspace:
     # WHEN the tutor opens it
     # THEN the answer has the price and no list of members
     async def test_keeps_the_full_workspace_for_its_tutor(self, client, workspace):
-        body = (await client.get(f"/api/workspaces/{workspace['id']}")).json()["data"]
+        body = (await client.get(f"/api/v1/workspaces/{workspace['id']}")).json()["data"]
 
         assert {"tutorId", "lessonPrice", "currency"} <= set(body)
         assert "members" not in body
@@ -344,9 +350,9 @@ class TestGetWorkspace:
     async def test_shows_a_member_student_the_tutor_and_members_without_a_price(
         self, client, workspace_with_member, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+        response = await client.get(f"/api/v1/workspaces/{workspace_with_member['id']}")
 
         assert response.status_code == 200
         body = response.json()["data"]
@@ -361,10 +367,10 @@ class TestGetWorkspace:
     async def test_lets_a_member_open_an_archived_workspace(
         self, client, workspace_with_member, student_credentials
     ):
-        await client.patch(f"/api/workspaces/{workspace_with_member['id']}/archive")
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.patch(f"/api/v1/workspaces/{workspace_with_member['id']}/archive")
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+        response = await client.get(f"/api/v1/workspaces/{workspace_with_member['id']}")
 
         assert response.status_code == 200
         assert response.json()["data"]["status"] == "ARCHIVED"
@@ -375,9 +381,9 @@ class TestGetWorkspace:
     async def test_answers_404_to_a_student_outside_the_workspace(
         self, client, workspace, student_account, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        assert (await client.get(f"/api/workspaces/{workspace['id']}")).status_code == 404
+        assert (await client.get(f"/api/v1/workspaces/{workspace['id']}")).status_code == 404
 
     # GIVEN a student who was removed from a class
     # WHEN the student opens it
@@ -386,12 +392,12 @@ class TestGetWorkspace:
         self, client, workspace_with_member, rostered_student, student_credentials
     ):
         await client.delete(
-            f"/api/workspaces/{workspace_with_member['id']}/students/{rostered_student}"
+            f"/api/v1/workspaces/{workspace_with_member['id']}/students/{rostered_student}"
         )
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
         assert (
-            await client.get(f"/api/workspaces/{workspace_with_member['id']}")
+            await client.get(f"/api/v1/workspaces/{workspace_with_member['id']}")
         ).status_code == 404
 
     # GIVEN a student who is in a class
@@ -400,9 +406,9 @@ class TestGetWorkspace:
     async def test_keeps_the_member_roster_tutor_only(
         self, client, workspace_with_member, student_credentials
     ):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
-        response = await client.get(f"/api/workspaces/{workspace_with_member['id']}/students")
+        response = await client.get(f"/api/v1/workspaces/{workspace_with_member['id']}/students")
 
         assert response.status_code == 403
 
@@ -432,7 +438,7 @@ class TestUpdateWorkspace:
         ],
     )
     async def test_changes_only_the_fields_sent(self, client, workspace, payload, expected):
-        path = f"/api/workspaces/{workspace['id']}"
+        path = f"/api/v1/workspaces/{workspace['id']}"
         await client.patch(
             path, json={"description": "Evening group", "lessonPrice": "200.00", "currency": "PLN"}
         )
@@ -468,7 +474,7 @@ class TestUpdateWorkspace:
         ],
     )
     async def test_rejects_half_a_price(self, client, workspace, payload):
-        response = await client.patch(f"/api/workspaces/{workspace['id']}", json=payload)
+        response = await client.patch(f"/api/v1/workspaces/{workspace['id']}", json=payload)
 
         assert response.status_code == 400
 
@@ -476,7 +482,7 @@ class TestUpdateWorkspace:
     # WHEN the tutor sends its name as null
     # THEN the API answers 400
     async def test_rejects_a_name_sent_as_null(self, client, workspace):
-        response = await client.patch(f"/api/workspaces/{workspace['id']}", json={"name": None})
+        response = await client.patch(f"/api/v1/workspaces/{workspace['id']}", json={"name": None})
 
         assert response.status_code == 400
 
@@ -486,7 +492,7 @@ class TestArchiveAndActivate:
     # WHEN the tutor archives it twice and then activates it twice
     # THEN the first change works each time, and the repeated one is answered with 409
     async def test_archives_and_reactivates_the_workspace(self, client, workspace):
-        path = f"/api/workspaces/{workspace['id']}"
+        path = f"/api/v1/workspaces/{workspace['id']}"
 
         archived = await client.patch(f"{path}/archive")
         archived_again = await client.patch(f"{path}/archive")
@@ -512,7 +518,7 @@ class TestMembers:
     async def test_adds_and_lists_a_rostered_student(
         self, client, workspace, rostered_student, student_account
     ):
-        path = f"/api/workspaces/{workspace['id']}/students"
+        path = f"/api/v1/workspaces/{workspace['id']}/students"
 
         response = await client.post(path, json={"tutorStudentId": rostered_student})
 
@@ -534,7 +540,7 @@ class TestMembers:
     # THEN the API answers 404
     async def test_answers_404_for_an_unknown_roster_entry(self, client, workspace):
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/students", json={"tutorStudentId": str(uuid4())}
+            f"/api/v1/workspaces/{workspace['id']}/students", json={"tutorStudentId": str(uuid4())}
         )
 
         assert response.status_code == 404
@@ -543,10 +549,10 @@ class TestMembers:
     # WHEN the tutor adds the student to a class
     # THEN the API answers 400
     async def test_rejects_an_archived_roster_entry(self, client, workspace, rostered_student):
-        await client.patch(f"/api/students/{rostered_student}/archive")
+        await client.patch(f"/api/v1/students/{rostered_student}/archive")
 
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/students",
+            f"/api/v1/workspaces/{workspace['id']}/students",
             json={"tutorStudentId": rostered_student},
         )
 
@@ -557,7 +563,7 @@ class TestMembers:
     # THEN the API answers 409
     async def test_rejects_a_duplicate(self, client, workspace_with_member, rostered_student):
         response = await client.post(
-            f"/api/workspaces/{workspace_with_member['id']}/students",
+            f"/api/v1/workspaces/{workspace_with_member['id']}/students",
             json={"tutorStudentId": rostered_student},
         )
 
@@ -569,7 +575,7 @@ class TestMembers:
     async def test_removes_a_member_once_and_adds_them_again(
         self, client, workspace_with_member, rostered_student
     ):
-        path = f"/api/workspaces/{workspace_with_member['id']}/students"
+        path = f"/api/v1/workspaces/{workspace_with_member['id']}/students"
 
         removed = await client.delete(f"{path}/{rostered_student}")
         listed_after_removal = (await client.get(path)).json()["data"]
@@ -587,7 +593,7 @@ class TestMaterials:
     # WHEN the tutor attaches the material to the class
     # THEN the API returns the material, and the list of the class has the same entry
     async def test_attaches_and_lists_the_material(self, client, workspace, material):
-        path = f"/api/workspaces/{workspace['id']}/materials"
+        path = f"/api/v1/workspaces/{workspace['id']}/materials"
 
         response = await client.post(path, json={"materialId": material["id"]})
 
@@ -612,10 +618,10 @@ class TestMaterials:
     # WHEN the tutor opens the second page of one item
     # THEN it has the material attached first and the right totals
     async def test_pages_from_the_material_attached_last(self, client, workspace_with_material):
-        path = f"/api/workspaces/{workspace_with_material['id']}/materials"
+        path = f"/api/v1/workspaces/{workspace_with_material['id']}/materials"
         first = (await client.get(path)).json()["data"]["content"][0]["id"]
         created = await client.post(
-            "/api/materials",
+            "/api/v1/materials",
             json={
                 "title": "Past simple",
                 "fileName": "past-simple.pdf",
@@ -635,7 +641,7 @@ class TestMaterials:
     # THEN the API answers 404
     async def test_answers_404_for_an_unknown_material(self, client, workspace):
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": str(uuid4())}
+            f"/api/v1/workspaces/{workspace['id']}/materials", json={"materialId": str(uuid4())}
         )
 
         assert response.status_code == 404
@@ -644,10 +650,10 @@ class TestMaterials:
     # WHEN the tutor attaches a material to it
     # THEN the API answers 409
     async def test_rejects_an_archived_workspace(self, client, workspace, material):
-        await client.patch(f"/api/workspaces/{workspace['id']}/archive")
+        await client.patch(f"/api/v1/workspaces/{workspace['id']}/archive")
 
         response = await client.post(
-            f"/api/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
+            f"/api/v1/workspaces/{workspace['id']}/materials", json={"materialId": material["id"]}
         )
 
         assert response.status_code == 409
@@ -657,7 +663,7 @@ class TestMaterials:
     # THEN the API answers 409
     async def test_rejects_a_duplicate(self, client, workspace_with_material, material):
         response = await client.post(
-            f"/api/workspaces/{workspace_with_material['id']}/materials",
+            f"/api/v1/workspaces/{workspace_with_material['id']}/materials",
             json={"materialId": material["id"]},
         )
 
@@ -669,11 +675,11 @@ class TestMaterials:
     async def test_detaches_quietly_and_leaves_the_material_in_the_library(
         self, client, workspace_with_material, material
     ):
-        path = f"/api/workspaces/{workspace_with_material['id']}/materials"
+        path = f"/api/v1/workspaces/{workspace_with_material['id']}/materials"
 
         detached = await client.delete(f"{path}/{material['id']}")
         detached_again = await client.delete(f"{path}/{material['id']}")
 
         assert (detached.status_code, detached_again.status_code) == (204, 204)
         assert (await client.get(path)).json()["data"]["content"] == []
-        assert (await client.get(f"/api/materials/{material['id']}")).status_code == 200
+        assert (await client.get(f"/api/v1/materials/{material['id']}")).status_code == 200

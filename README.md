@@ -38,14 +38,14 @@ behind `GOOGLE_CLIENT_ID` needs three changes:
 1. Enable the Google Meet REST API.
 2. Add the `https://www.googleapis.com/auth/meetings.space.created` scope to the OAuth consent
    screen.
-3. Add `<api origin>/api/integrations/GOOGLE/callback` to the authorized redirect URIs of the
-   OAuth client, next to the login callback `<api origin>/api/auth/callback/google`.
+3. Add `<api origin>/api/v1/integrations/GOOGLE/callback` to the authorized redirect URIs of the
+   OAuth client, next to the login callback `<api origin>/api/v1/auth/callback/google`.
 
-The Integrations section reads `GET /api/integrations`: one entry per provider with
+The Integrations section reads `GET /api/v1/integrations`: one entry per provider with
 `connected`, `accountEmail` and one `enabled` flag per permission. Tokens never leave the
-backend. A permission is turned on through `GET /api/integrations/GOOGLE/connect?permission=MEET`
+backend. A permission is turned on through `GET /api/v1/integrations/GOOGLE/connect?permission=MEET`
 (no `permission` asks for all of them at once) and turned off through
-`DELETE /api/integrations/GOOGLE/permissions/MEET`. Turning off the last permission revokes the
+`DELETE /api/v1/integrations/GOOGLE/permissions/MEET`. Turning off the last permission revokes the
 grant at Google and forgets the stored tokens; the account link stays, so signing in with
 Google keeps working. A refresh that Google answers with `invalid_grant` forgets the tokens the
 same way.
@@ -57,7 +57,7 @@ A new provider additionally needs an `OAuthConsentClient` in `get_consent_client
 consent screen is opened and how its callback yields the account and the tokens), a token
 revoker in `get_token_revokers`, and its callback URI registered with the provider.
 
-The consent comes back through `GET /api/integrations/{provider}/callback`, separate from the
+The consent comes back through `GET /api/v1/integrations/{provider}/callback`, separate from the
 login callback. Behind a proxy, pin it with `OAUTH_INTEGRATION_REDIRECT_URI`, a template with a
 `{provider}` placeholder. When the flow ends, the browser lands on `OAUTH_MEET_REDIRECT_URL`
 (the Integrations section of the frontend settings) with one of these query strings:

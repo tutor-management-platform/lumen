@@ -4,20 +4,20 @@ import pytest
 import sqlalchemy as sa
 
 ROUTES = [
-    ("GET", "/api/students/{id}"),
-    ("PATCH", "/api/students/{id}"),
-    ("PATCH", "/api/students/{id}/archive"),
-    ("PATCH", "/api/students/{id}/activate"),
+    ("GET", "/api/v1/students/{id}"),
+    ("PATCH", "/api/v1/students/{id}"),
+    ("PATCH", "/api/v1/students/{id}/archive"),
+    ("PATCH", "/api/v1/students/{id}/activate"),
 ]
 TUTOR = {"email": "ada@lumen.io", "password": "s3cret-password"}
 
 
 async def invite(client, email: str = "john@lumen.io", headers=None):
-    return await client.post("/api/students/invitations", json={"email": email}, headers=headers)
+    return await client.post("/api/v1/students/invitations", json={"email": email}, headers=headers)
 
 
 async def pending(client) -> list[dict]:
-    return (await client.get("/api/students/invitations")).json()["data"]["content"]
+    return (await client.get("/api/v1/students/invitations")).json()["data"]["content"]
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ class TestAddStudent:
     # WHEN the tutor adds the student directly, without an invitation
     # THEN the API answers 405
     async def test_adding_a_student_directly_is_gone(self, client, student_account):
-        response = await client.post("/api/students", json={"studentId": student_account})
+        response = await client.post("/api/v1/students", json={"studentId": student_account})
 
         assert response.status_code == 405
 
@@ -56,7 +56,7 @@ class TestGetStudents:
     # WHEN the tutor lists the students
     # THEN the API returns the first page with this student and the default page size
     async def test_returns_a_page(self, client, roster_entry):
-        response = await client.get("/api/students")
+        response = await client.get("/api/v1/students")
 
         body = response.json()["data"]
         assert response.status_code == 200
@@ -73,7 +73,7 @@ class TestGetStudents:
     # THEN the student is found by "active" in any case and not found by "archived"
     async def test_filters_by_status_in_any_casing(self, client, roster_entry):
         pages = {
-            value: await client.get("/api/students", params={"status": value})
+            value: await client.get("/api/v1/students", params={"status": value})
             for value in ("ACTIVE", "active", "Active", "ARCHIVED")
         }
         totals = {value: page.json()["data"]["totalElements"] for value, page in pages.items()}
@@ -84,13 +84,13 @@ class TestGetStudents:
     # WHEN the tutor filters the students by an unknown status
     # THEN the API answers 400
     async def test_rejects_an_unknown_status(self, client, signed_in):
-        assert (await client.get("/api/students", params={"status": "GONE"})).status_code == 400
+        assert (await client.get("/api/v1/students", params={"status": "GONE"})).status_code == 400
 
     # GIVEN a tutor with one student
     # WHEN the tutor asks for the second page with one student per page
     # THEN the page is empty, and the total is still one
     async def test_honours_the_page_size(self, client, roster_entry):
-        body = (await client.get("/api/students", params={"page": 1, "size": 1})).json()["data"]
+        body = (await client.get("/api/v1/students", params={"page": 1, "size": 1})).json()["data"]
 
         assert body["content"] == []
         assert body["totalElements"] == 1
@@ -101,7 +101,7 @@ class TestGetStudent:
     # WHEN the tutor opens the entry
     # THEN the API returns this entry
     async def test_returns_the_entry(self, client, roster_entry):
-        response = await client.get(f"/api/students/{roster_entry['id']}")
+        response = await client.get(f"/api/v1/students/{roster_entry['id']}")
 
         assert response.status_code == 200
         assert response.json()["data"]["id"] == roster_entry["id"]
@@ -128,8 +128,10 @@ class TestTenantIsolation:
         self, client, signed_in, roster_entry
     ):
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
-        await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"})
-        await client.post("/api/auth/login", json=other)
+        await client.post(
+            "/api/v1/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"}
+        )
+        await client.post("/api/v1/auth/login", json=other)
 
         statuses = {
             f"{method} {url}": (
@@ -137,8 +139,8 @@ class TestTenantIsolation:
             ).status_code
             for method, url in ROUTES
         }
-        await client.post("/api/auth/login", json=signed_in)
-        stored = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
+        await client.post("/api/v1/auth/login", json=signed_in)
+        stored = (await client.get(f"/api/v1/students/{roster_entry['id']}")).json()["data"]
 
         assert statuses == {f"{method} {url}": 404 for method, url in ROUTES}
         assert stored["status"] == "ACTIVE"
@@ -150,12 +152,12 @@ class TestUpdateStudent:
     # THEN all three are returned when the entry is opened again
     async def test_writes_the_notes_and_price(self, client, roster_entry):
         response = await client.patch(
-            f"/api/students/{roster_entry['id']}",
+            f"/api/v1/students/{roster_entry['id']}",
             json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
         )
 
         assert response.status_code == 204
-        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
+        body = (await client.get(f"/api/v1/students/{roster_entry['id']}")).json()["data"]
         assert body["notes"] == "Prefers evenings"
         assert body["customLessonPrice"] == "120.00"
         assert body["currency"] == "PLN"
@@ -180,14 +182,14 @@ class TestUpdateStudent:
     )
     async def test_changes_only_the_fields_sent(self, client, roster_entry, payload, expected):
         await client.patch(
-            f"/api/students/{roster_entry['id']}",
+            f"/api/v1/students/{roster_entry['id']}",
             json={"notes": "Prefers evenings", "customLessonPrice": "120.00", "currency": "PLN"},
         )
 
-        response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
+        response = await client.patch(f"/api/v1/students/{roster_entry['id']}", json=payload)
 
         assert response.status_code == 204
-        body = (await client.get(f"/api/students/{roster_entry['id']}")).json()["data"]
+        body = (await client.get(f"/api/v1/students/{roster_entry['id']}")).json()["data"]
         assert (body["notes"], body["customLessonPrice"], body["currency"]) == expected
 
     # GIVEN a student of the tutor
@@ -209,7 +211,7 @@ class TestUpdateStudent:
         ],
     )
     async def test_rejects_half_a_price(self, client, roster_entry, payload):
-        response = await client.patch(f"/api/students/{roster_entry['id']}", json=payload)
+        response = await client.patch(f"/api/v1/students/{roster_entry['id']}", json=payload)
 
         assert response.status_code == 400
 
@@ -219,7 +221,7 @@ class TestArchiveAndActivate:
     # WHEN the tutor archives the student twice and then activates the student twice
     # THEN the first request of each kind changes the status, and the second answers 409
     async def test_archives_and_reactivates_the_entry(self, client, roster_entry):
-        url = f"/api/students/{roster_entry['id']}"
+        url = f"/api/v1/students/{roster_entry['id']}"
 
         archived = await client.patch(f"{url}/archive")
         archived_status = (await client.get(url)).json()["data"]["status"]
@@ -330,11 +332,11 @@ class TestInvite:
 
         assert response.status_code == 202
         assert response.json()["data"]["expired"] is False
-        assert (await client.get(f"/api/invitations/{invited}")).status_code == 404
+        assert (await client.get(f"/api/v1/invitations/{invited}")).status_code == 404
         await email_sender.deliver()
         fresh = email_sender.token_for("john@lumen.io")
         assert fresh != invited
-        assert (await client.get(f"/api/invitations/{fresh}")).status_code == 200
+        assert (await client.get(f"/api/v1/invitations/{fresh}")).status_code == 200
 
     # GIVEN a student who accepted the invitation of the tutor
     # WHEN the tutor invites the same student again
@@ -342,7 +344,7 @@ class TestInvite:
     async def test_a_student_already_in_the_roster_conflicts(
         self, client, invited, student_headers
     ):
-        await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
+        await client.post(f"/api/v1/invitations/{invited}/accept", headers=student_headers)
 
         assert (await invite(client)).status_code == 409
 
@@ -360,7 +362,7 @@ class TestList:
     # WHEN the tutor lists the invitations
     # THEN the API returns an empty list and does not take the path for the id of a student
     async def test_listing_does_not_collide_with_the_student_detail_route(self, client, signed_in):
-        response = await client.get("/api/students/invitations")
+        response = await client.get("/api/v1/students/invitations")
 
         assert response.status_code == 200
         assert response.json()["data"]["content"] == []
@@ -373,11 +375,15 @@ class TestList:
     ):
         invitation_id = (await pending(client))[0]["id"]
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
-        await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"})
+        await client.post(
+            "/api/v1/auth/register", json=other | {"fullName": "Eve", "role": "TUTOR"}
+        )
         headers = await sign_in_elsewhere(other)
 
-        listed = await client.get("/api/students/invitations", headers=headers)
-        revoked = await client.delete(f"/api/students/invitations/{invitation_id}", headers=headers)
+        listed = await client.get("/api/v1/students/invitations", headers=headers)
+        revoked = await client.delete(
+            f"/api/v1/students/invitations/{invitation_id}", headers=headers
+        )
 
         assert listed.json()["data"]["content"] == []
         assert revoked.status_code == 404
@@ -390,7 +396,7 @@ class TestPreview:
     async def test_preview_needs_no_session(self, client, invited):
         client.cookies.clear()
 
-        response = await client.get(f"/api/invitations/{invited}")
+        response = await client.get(f"/api/v1/invitations/{invited}")
 
         assert response.status_code == 200
         body = response.json()["data"]
@@ -403,7 +409,7 @@ class TestPreview:
     # WHEN it is opened
     # THEN the API answers 404
     async def test_an_unknown_token_is_not_found(self, client):
-        assert (await client.get("/api/invitations/unknown")).status_code == 404
+        assert (await client.get("/api/v1/invitations/unknown")).status_code == 404
 
 
 class TestAccept:
@@ -411,11 +417,13 @@ class TestAccept:
     # WHEN the invited student accepts it
     # THEN the student is in the roster of the tutor, and no pending invitations are left
     async def test_accept_adds_the_student_to_the_roster(self, client, invited, student_headers):
-        response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
+        response = await client.post(
+            f"/api/v1/invitations/{invited}/accept", headers=student_headers
+        )
 
         assert response.status_code == 201
         assert response.json()["data"]["email"] == "john@lumen.io"
-        roster = (await client.get("/api/students")).json()["data"]["content"]
+        roster = (await client.get("/api/v1/students")).json()["data"]["content"]
         assert [entry["email"] for entry in roster] == ["john@lumen.io"]
         assert (await pending(client)) == []
 
@@ -424,10 +432,12 @@ class TestAccept:
     # THEN the API answers 403
     async def test_accept_by_another_student_is_forbidden(self, client, invited, sign_in_elsewhere):
         other = {"email": "eve@lumen.io", "password": "s3cret-password"}
-        await client.post("/api/auth/register", json=other | {"fullName": "Eve", "role": "STUDENT"})
+        await client.post(
+            "/api/v1/auth/register", json=other | {"fullName": "Eve", "role": "STUDENT"}
+        )
 
         response = await client.post(
-            f"/api/invitations/{invited}/accept", headers=await sign_in_elsewhere(other)
+            f"/api/v1/invitations/{invited}/accept", headers=await sign_in_elsewhere(other)
         )
 
         assert response.status_code == 403
@@ -437,7 +447,7 @@ class TestAccept:
     # THEN the API answers 403
     async def test_accept_by_a_tutor_is_forbidden(self, client, invited, sign_in_elsewhere):
         response = await client.post(
-            f"/api/invitations/{invited}/accept", headers=await sign_in_elsewhere(TUTOR)
+            f"/api/v1/invitations/{invited}/accept", headers=await sign_in_elsewhere(TUTOR)
         )
 
         assert response.status_code == 403
@@ -446,9 +456,11 @@ class TestAccept:
     # WHEN the student accepts it again
     # THEN the API answers 409
     async def test_accept_twice_conflicts(self, client, invited, student_headers):
-        await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
+        await client.post(f"/api/v1/invitations/{invited}/accept", headers=student_headers)
 
-        response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
+        response = await client.post(
+            f"/api/v1/invitations/{invited}/accept", headers=student_headers
+        )
 
         assert response.status_code == 409
 
@@ -460,19 +472,21 @@ class TestDeclineAndRevoke:
     async def test_decline_needs_no_session(self, client, invited):
         client.cookies.clear()
 
-        response = await client.post(f"/api/invitations/{invited}/decline")
+        response = await client.post(f"/api/v1/invitations/{invited}/decline")
 
         assert response.status_code == 204
-        preview = await client.get(f"/api/invitations/{invited}")
+        preview = await client.get(f"/api/v1/invitations/{invited}")
         assert preview.json()["data"]["status"] == "DECLINED"
 
     # GIVEN a declined invitation
     # WHEN the invited student accepts it
     # THEN the API answers 409
     async def test_a_declined_invitation_cannot_be_accepted(self, client, invited, student_headers):
-        await client.post(f"/api/invitations/{invited}/decline")
+        await client.post(f"/api/v1/invitations/{invited}/decline")
 
-        response = await client.post(f"/api/invitations/{invited}/accept", headers=student_headers)
+        response = await client.post(
+            f"/api/v1/invitations/{invited}/accept", headers=student_headers
+        )
 
         assert response.status_code == 409
 
@@ -482,10 +496,10 @@ class TestDeclineAndRevoke:
     async def test_revoke_closes_the_invitation(self, client, invited):
         invitation_id = (await pending(client))[0]["id"]
 
-        response = await client.delete(f"/api/students/invitations/{invitation_id}")
+        response = await client.delete(f"/api/v1/students/invitations/{invitation_id}")
 
         assert response.status_code == 204
-        preview = await client.get(f"/api/invitations/{invited}")
+        preview = await client.get(f"/api/v1/invitations/{invited}")
         assert preview.json()["data"]["status"] == "REVOKED"
 
     # GIVEN an expired invitation
@@ -498,7 +512,7 @@ class TestDeclineAndRevoke:
         await session.commit()
         invitation_id = (await pending(client))[0]["id"]
 
-        response = await client.delete(f"/api/students/invitations/{invitation_id}")
+        response = await client.delete(f"/api/v1/students/invitations/{invitation_id}")
 
         assert response.status_code == 204
         assert await pending(client) == []

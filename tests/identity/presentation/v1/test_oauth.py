@@ -54,7 +54,7 @@ async def stored_account() -> sa.Row:
 @pytest.fixture
 async def signup_started(google_returns, client) -> None:
     google_returns()
-    await client.get("/api/auth/callback/google")
+    await client.get("/api/v1/auth/callback/google")
 
 
 class TestStartingTheLogin:
@@ -62,7 +62,7 @@ class TestStartingTheLogin:
     # WHEN the visitor starts to sign in with Google
     # THEN the request to Google has every parameter, and the state is in a short-lived cookie
     async def test_builds_the_google_authorization_request(self, offline_google, client):
-        response = await client.get("/api/auth/google")
+        response = await client.get("/api/v1/auth/google")
 
         location = urlparse(response.headers["location"])
         query = parse_qs(location.query)
@@ -75,7 +75,7 @@ class TestStartingTheLogin:
         assert query == {
             "response_type": ["code"],
             "client_id": ["client-id"],
-            "redirect_uri": ["http://test/api/auth/callback/google"],
+            "redirect_uri": ["http://test/api/v1/auth/callback/google"],
             "scope": ["openid email profile"],
             "code_challenge_method": ["S256"],
             "access_type": ["offline"],
@@ -91,13 +91,13 @@ class TestStartingTheLogin:
         self, offline_google, client, monkeypatch
     ):
         monkeypatch.setattr(
-            get_settings(), "oauth_redirect_uri", "https://api.lumen.io/api/auth/callback/google"
+            get_settings(), "oauth_redirect_uri", "https://api.lumen.io/api/v1/auth/callback/google"
         )
 
-        response = await client.get("/api/auth/google")
+        response = await client.get("/api/v1/auth/google")
 
         query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["redirect_uri"] == ["https://api.lumen.io/api/auth/callback/google"]
+        assert query["redirect_uri"] == ["https://api.lumen.io/api/v1/auth/callback/google"]
 
     # GIVEN Google that cannot be reached
     # WHEN the visitor starts to sign in with Google
@@ -105,7 +105,7 @@ class TestStartingTheLogin:
     async def test_sends_the_visitor_back_to_the_frontend_when_google_cannot_be_reached(
         self, google_is_unreachable, client
     ):
-        response = await client.get("/api/auth/google")
+        response = await client.get("/api/v1/auth/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
 
@@ -117,7 +117,7 @@ class TestCallbackSuccess:
     async def test_signs_in_with_the_same_cookies_as_the_password_login(
         self, google_account, client
     ):
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         access = cookie_attributes(response, "access_token")
         refresh = cookie_attributes(response, "refresh_token")
@@ -127,7 +127,7 @@ class TestCallbackSuccess:
         assert refresh == {
             "httponly": "",
             "max-age": "604800",
-            "path": "/api/auth",
+            "path": "/api/v1/auth",
             "samesite": "lax",
         }
 
@@ -135,10 +135,10 @@ class TestCallbackSuccess:
     # WHEN the user signs in with Google twice
     # THEN both sessions belong to the same account
     async def test_signing_in_twice_reuses_the_same_account(self, google_account, client):
-        await client.get("/api/auth/callback/google")
-        first = (await client.get("/api/users/me")).json()["data"]["id"]
-        await client.get("/api/auth/callback/google")
-        second = (await client.get("/api/users/me")).json()["data"]["id"]
+        await client.get("/api/v1/auth/callback/google")
+        first = (await client.get("/api/v1/users/me")).json()["data"]["id"]
+        await client.get("/api/v1/auth/callback/google")
+        second = (await client.get("/api/v1/users/me")).json()["data"]["id"]
 
         assert first == second
 
@@ -150,7 +150,7 @@ class TestCallbackSuccess:
     ):
         google_returns(info.model_copy(update={"email": integration_consent_started["email"]}))
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == FRONTEND
         assert cookie_attributes(response, "access_token")["value"]
@@ -165,7 +165,7 @@ class TestCallbackWithoutAnAccount:
     ):
         google_returns()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert (response.status_code, response.headers["location"]) == (302, ROLE_PICKER)
         assert "access_token" not in response.headers.get("set-cookie", "")
@@ -180,7 +180,7 @@ class TestCallbackWithoutAnAccount:
     ):
         google_returns()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         payload = cookie_attributes(response, "oauth_state")["value"].split(".")[0]
         session = base64.b64decode(payload + "==").decode()
@@ -196,15 +196,15 @@ class TestSignupWithARole:
     async def test_a_new_google_user_with_a_role_skips_the_picker(
         self, offline_google, google_returns, client
     ):
-        await client.get("/api/auth/google?role=STUDENT")
+        await client.get("/api/v1/auth/google?role=STUDENT")
         google_returns()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.status_code == 302
         assert response.headers["location"] == FRONTEND
         assert cookie_attributes(response, "access_token")["value"]
-        assert (await client.get("/api/users/me")).json()["data"]["role"] == "STUDENT"
+        assert (await client.get("/api/v1/users/me")).json()["data"]["role"] == "STUDENT"
 
     # GIVEN a tutor who signed up with Google
     # WHEN the tutor signs in and chooses the role of a student
@@ -212,12 +212,12 @@ class TestSignupWithARole:
     async def test_an_existing_account_ignores_the_role(
         self, offline_google, google_account, google_returns, client
     ):
-        await client.get("/api/auth/google?role=STUDENT")
+        await client.get("/api/v1/auth/google?role=STUDENT")
         google_returns()
 
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
 
-        assert (await client.get("/api/users/me")).json()["data"]["role"] == "TUTOR"
+        assert (await client.get("/api/v1/users/me")).json()["data"]["role"] == "TUTOR"
 
     # GIVEN a Google account without an account in Lumen
     # WHEN its owner signs in without a role
@@ -225,10 +225,10 @@ class TestSignupWithARole:
     async def test_without_a_role_a_new_user_still_goes_to_the_picker(
         self, offline_google, google_returns, client
     ):
-        await client.get("/api/auth/google")
+        await client.get("/api/v1/auth/google")
         google_returns()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == ROLE_PICKER
 
@@ -236,7 +236,7 @@ class TestSignupWithARole:
     # WHEN the visitor starts to sign in with Google and this role
     # THEN the API answers 400
     async def test_an_unknown_role_is_rejected(self, offline_google, client):
-        response = await client.get("/api/auth/google?role=ADMIN")
+        response = await client.get("/api/v1/auth/google?role=ADMIN")
 
         assert response.status_code == 400
 
@@ -246,7 +246,7 @@ class TestPendingSignup:
     # WHEN the visitor opens it
     # THEN the API returns the address, the name and the photo from Google
     async def test_shows_the_google_profile(self, signup_started, client):
-        response = await client.get("/api/auth/google/signup")
+        response = await client.get("/api/v1/auth/google/signup")
 
         assert response.status_code == 200
         assert response.json()["data"] == {
@@ -259,7 +259,7 @@ class TestPendingSignup:
     # WHEN the visitor opens the pending sign-up
     # THEN the API answers 401
     async def test_refuses_without_a_google_login(self, client):
-        response = await client.get("/api/auth/google/signup")
+        response = await client.get("/api/v1/auth/google/signup")
 
         assert response.status_code == 401
 
@@ -272,9 +272,9 @@ class TestCompletingTheSignup:
     async def test_signs_the_visitor_into_an_account_with_the_chosen_role(
         self, signup_started, client, role, profiles
     ):
-        response = await client.post("/api/auth/google/signup", json={"role": role})
+        response = await client.post("/api/v1/auth/google/signup", json={"role": role})
 
-        me = (await client.get("/api/users/me")).json()["data"]
+        me = (await client.get("/api/v1/users/me")).json()["data"]
         assert response.status_code == 204
         assert cookie_attributes(response, "access_token")["value"]
         assert cookie_attributes(response, "refresh_token")["value"]
@@ -286,10 +286,10 @@ class TestCompletingTheSignup:
     # WHEN its owner changes the password
     # THEN the API answers 400, because there is no password
     async def test_leaves_the_account_without_a_password(self, signup_started, client):
-        await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+        await client.post("/api/v1/auth/google/signup", json={"role": "STUDENT"})
 
         response = await client.post(
-            "/api/auth/change-password",
+            "/api/v1/auth/change-password",
             json={"currentPassword": "anything", "newPassword": "s3cret-password"},
         )
         assert response.status_code == 400
@@ -298,10 +298,10 @@ class TestCompletingTheSignup:
     # WHEN its owner signs in with Google again
     # THEN the sign-in succeeds without a choice of a role
     async def test_the_account_signs_in_with_google_afterwards(self, signup_started, client):
-        await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+        await client.post("/api/v1/auth/google/signup", json={"role": "STUDENT"})
         client.cookies.clear()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == FRONTEND
         assert cookie_attributes(response, "access_token")["value"]
@@ -310,18 +310,18 @@ class TestCompletingTheSignup:
     # WHEN the visitor completes it again with another role
     # THEN the API answers 401, and the account keeps the first role
     async def test_the_google_login_completes_only_one_signup(self, signup_started, client):
-        await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+        await client.post("/api/v1/auth/google/signup", json={"role": "TUTOR"})
 
-        response = await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+        response = await client.post("/api/v1/auth/google/signup", json={"role": "STUDENT"})
 
         assert response.status_code == 401
-        assert (await client.get("/api/users/me")).json()["data"]["role"] == "TUTOR"
+        assert (await client.get("/api/v1/users/me")).json()["data"]["role"] == "TUTOR"
 
     # GIVEN a visitor who has not signed in with Google
     # WHEN the visitor completes a sign-up
     # THEN the API answers 401, and no account is created
     async def test_refuses_without_a_google_login(self, client):
-        response = await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+        response = await client.post("/api/v1/auth/google/signup", json={"role": "TUTOR"})
 
         assert response.status_code == 401
         assert await count_rows("user") == 0
@@ -330,10 +330,10 @@ class TestCompletingTheSignup:
     # WHEN the visitor sends a role that does not exist and then a valid one
     # THEN the first answer is 400 without an account, and the second creates it
     async def test_refuses_an_unknown_role_and_lets_the_visitor_retry(self, signup_started, client):
-        refused = await client.post("/api/auth/google/signup", json={"role": "ADMIN"})
+        refused = await client.post("/api/v1/auth/google/signup", json={"role": "ADMIN"})
         users_after_refusal = await count_rows("user")
 
-        retried = await client.post("/api/auth/google/signup", json={"role": "STUDENT"})
+        retried = await client.post("/api/v1/auth/google/signup", json={"role": "STUDENT"})
 
         assert (refused.status_code, users_after_refusal) == (400, 0)
         assert retried.status_code == 204
@@ -349,7 +349,7 @@ class TestCompletingTheSignup:
 
         monkeypatch.setattr(SqlAlchemyOAuthConnectionRepository, "create", boom)
 
-        response = await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+        response = await client.post("/api/v1/auth/google/signup", json={"role": "TUTOR"})
 
         assert response.status_code == 500
         assert await count_rows("user") == 0
@@ -366,9 +366,9 @@ class TestCallbackLinking:
             info.model_copy(update={"email": registered["email"], "full_name": "Ada King"})
         )
 
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
 
-        me = (await client.get("/api/users/me")).json()["data"]
+        me = (await client.get("/api/v1/users/me")).json()["data"]
         assert (me["email"], me["fullName"], me["photoUrl"]) == (
             registered["email"],
             "Ada Lovelace",
@@ -383,9 +383,9 @@ class TestCallbackLinking:
     ):
         google_returns(info.model_copy(update={"email": registered["email"].upper()}))
 
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
 
-        me = await client.get("/api/users/me")
+        me = await client.get("/api/v1/users/me")
         assert me.status_code == 200
         assert me.json()["data"]["email"] == registered["email"]
 
@@ -404,10 +404,10 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     @pytest.fixture
     async def stranger(self, integration_consent_started, google_returns, stranger_google, client):
         google_returns(stranger_google)
-        connected = await client.get("/api/integrations/GOOGLE/callback")
+        connected = await client.get("/api/v1/integrations/GOOGLE/callback")
         assert connected.headers["location"].endswith("connected=GOOGLE")
         session = {
-            "user_id": (await client.get("/api/users/me")).json()["data"]["id"],
+            "user_id": (await client.get("/api/v1/users/me")).json()["data"]["id"],
             "refresh_token": client.cookies.get("refresh_token"),
         }
         client.cookies.clear()
@@ -419,7 +419,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
             google_returns(
                 info.model_copy(update={"email": stranger["email"], "refresh_token": None})
             )
-            return await client.get("/api/auth/callback/google")
+            return await client.get("/api/v1/auth/callback/google")
 
         return sign_in
 
@@ -431,7 +431,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     def stranger_signs_in(self, stranger, google_returns, stranger_google, client):
         async def sign_in():
             google_returns(stranger_google)
-            return await client.get("/api/auth/callback/google")
+            return await client.get("/api/v1/auth/callback/google")
 
         return sign_in
 
@@ -439,7 +439,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     # WHEN the owner signs in with Google
     # THEN they are in that same account
     async def test_the_owner_is_signed_into_the_account(self, stranger, taken_back, client):
-        me = await client.get("/api/users/me")
+        me = await client.get("/api/v1/users/me")
 
         assert taken_back.headers["location"] == FRONTEND
         assert me.json()["data"]["id"] == stranger["user_id"]
@@ -448,7 +448,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     # WHEN their browser refreshes the session
     # THEN it gets a new pair of tokens
     async def test_the_session_of_the_owner_can_be_refreshed(self, taken_back, client):
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 204
         assert cookie_attributes(response, "refresh_token")["value"]
@@ -458,7 +458,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     # THEN the API answers 401 as for any wrong password
     async def test_the_password_of_the_stranger_is_rejected(self, stranger, taken_back, client):
         response = await client.post(
-            "/api/auth/login",
+            "/api/v1/auth/login",
             json={"email": stranger["email"], "password": stranger["password"]},
         )
 
@@ -472,9 +472,9 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         self, stranger, taken_back, client
     ):
         client.cookies.clear()
-        client.cookies.set("refresh_token", stranger["refresh_token"], path="/api/auth")
+        client.cookies.set("refresh_token", stranger["refresh_token"], path="/api/v1/auth")
 
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 401
         assert response.json()["message"] == "Token has been revoked"
@@ -488,7 +488,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         client.cookies.clear()
         google_returns(stranger_google)
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == ROLE_PICKER
         assert "access_token" not in response.headers.get("set-cookie", "")
@@ -499,7 +499,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     async def test_the_integrations_show_the_google_account_of_the_owner_without_permissions(
         self, stranger, taken_back, client
     ):
-        response = await client.get("/api/integrations")
+        response = await client.get("/api/v1/integrations")
 
         assert response.status_code == 200
         [google] = [item for item in response.json()["data"] if item["provider"] == "GOOGLE"]
@@ -518,19 +518,19 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     async def test_the_owner_sets_their_own_password_through_the_reset(
         self, stranger, taken_back, client, email_sender
     ):
-        await client.post("/api/auth/password-reset/request", json={"email": stranger["email"]})
+        await client.post("/api/v1/auth/password-reset/request", json={"email": stranger["email"]})
         await email_sender.deliver()
         [message] = email_sender.messages
         token = re.search(r"/reset-password/([A-Za-z0-9_.-]+)", message.text)
         chosen = {"email": stranger["email"], "password": "0wner-password"}
 
         reset = await client.post(
-            "/api/auth/password-reset/confirm",
+            "/api/v1/auth/password-reset/confirm",
             json={"token": token.group(1), "newPassword": chosen["password"]},
         )
 
         assert reset.status_code == 204
-        assert (await client.post("/api/auth/login", json=chosen)).status_code == 204
+        assert (await client.post("/api/v1/auth/login", json=chosen)).status_code == 204
 
     # GIVEN the owner signing in with Google to take the account back
     # WHEN the stranger changes the password after that sign-in has read the account
@@ -544,7 +544,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         async def change_password():
             changed.append(
                 await client.post(
-                    "/api/auth/change-password",
+                    "/api/v1/auth/change-password",
                     json={
                         "currentPassword": stranger["password"],
                         "newPassword": "n3w-password",
@@ -558,9 +558,9 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         assert (await owner_signs_in()).headers["location"] == FRONTEND
 
         client.cookies = changed[0].cookies
-        assert (await client.post("/api/auth/refresh")).status_code == 401
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 401
         login = {"email": stranger["email"], "password": "n3w-password"}
-        assert (await client.post("/api/auth/login", json=login)).status_code == 401
+        assert (await client.post("/api/v1/auth/login", json=login)).status_code == 401
 
     # GIVEN the owner signing in with Google for the first time
     # WHEN the profile is saved after that sign-in has read the account
@@ -572,12 +572,14 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         interrupt(
             SqlAlchemyUserRepository,
             "get_by_email",
-            lambda: client.put("/api/users/me", json={"bio": "Mathematician"}, headers=elsewhere),
+            lambda: client.put(
+                "/api/v1/users/me", json={"bio": "Mathematician"}, headers=elsewhere
+            ),
         )
 
         await owner_signs_in()
 
-        assert (await client.get("/api/users/me")).json()["data"]["bio"] == "Mathematician"
+        assert (await client.get("/api/v1/users/me")).json()["data"]["bio"] == "Mathematician"
 
     # GIVEN the owner replacing the Google account of the stranger, not committed yet
     # WHEN the stranger signs in with the Google account that is being replaced
@@ -608,7 +610,7 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
         assert (late.headers["location"], owner.headers["location"]) == (FRONTEND, FRONTEND)
         assert await google_rows() == [("108371829371", None)]
         client.cookies = late.cookies
-        assert (await client.post("/api/auth/refresh")).status_code == 401
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 401
 
     # GIVEN the owner replacing the Google account of the stranger, not committed yet
     # WHEN the stranger finishes connecting the replaced account in the settings again
@@ -626,12 +628,12 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
     ):
         del app.dependency_overrides[get_google_oauth_client]
         await client.get(
-            "/api/integrations/GOOGLE/connect", headers=await sign_in_elsewhere(stranger)
+            "/api/v1/integrations/GOOGLE/connect", headers=await sign_in_elsewhere(stranger)
         )
 
         async def reconnect():
             google_returns(stranger_google)
-            return await client.get("/api/integrations/GOOGLE/callback")
+            return await client.get("/api/v1/integrations/GOOGLE/callback")
 
         _, reconnected = await overlap(owner_signs_in, reconnect)
 
@@ -648,7 +650,9 @@ class TestOwnerTakesBackAnAccountRegisteredByAStranger:
 
         _, disabled = await overlap(
             owner_signs_in,
-            lambda: client.delete("/api/integrations/GOOGLE/permissions/MEET", headers=elsewhere),
+            lambda: client.delete(
+                "/api/v1/integrations/GOOGLE/permissions/MEET", headers=elsewhere
+            ),
         )
 
         assert disabled.status_code == 204
@@ -671,22 +675,22 @@ class TestCallbackFailure:
     async def test_sends_the_visitor_back_signed_out(self, google_returns, client, error):
         google_returns(error)
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.status_code == 302
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
         assert "access_token" not in response.headers.get("set-cookie", "")
-        assert (await client.get("/api/users/me")).status_code == 401
+        assert (await client.get("/api/v1/users/me")).status_code == 401
 
     # GIVEN a user who signed up with Google and deactivated the account
     # WHEN the user signs in with Google
     # THEN the frontend shows an error
     async def test_refuses_a_deactivated_account(self, google_account, client):
-        await client.get("/api/auth/callback/google")
-        await client.delete("/api/users/me")
+        await client.get("/api/v1/auth/callback/google")
+        await client.delete("/api/v1/users/me")
         client.cookies.clear()
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
 
@@ -696,12 +700,12 @@ class TestCallbackFailure:
     async def test_leaves_a_deactivated_password_account_as_it_was(
         self, google_returns, client, signed_in, info
     ):
-        await client.delete("/api/users/me")
+        await client.delete("/api/v1/users/me")
         client.cookies.clear()
         before = await stored_account()
         google_returns(info.model_copy(update={"email": signed_in["email"]}))
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
         assert await stored_account() == before
@@ -716,13 +720,13 @@ class TestCallbackFailure:
         deactivated = []
 
         async def deactivate():
-            deactivated.append(await client.delete("/api/users/me"))
+            deactivated.append(await client.delete("/api/v1/users/me"))
             deactivated.append(await stored_account())
 
         google_returns(info.model_copy(update={"email": signed_in["email"]}))
         interrupt(SqlAlchemyUserRepository, "get_by_email", deactivate)
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=oauth_failed"
         assert deactivated[0].status_code == 204
@@ -735,6 +739,6 @@ class TestCallbackFailure:
     async def test_tells_the_frontend_the_visitor_declined(self, google_returns, client):
         google_returns(OAuthError(error="access_denied"))
 
-        response = await client.get("/api/auth/callback/google")
+        response = await client.get("/api/v1/auth/callback/google")
 
         assert response.headers["location"] == f"{FRONTEND}?error=cancelled"

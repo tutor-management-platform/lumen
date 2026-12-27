@@ -6,7 +6,7 @@ from lumen.core.outbox.message import MAX_ATTEMPTS
 
 
 async def invite(client, email: str = "john@lumen.io"):
-    return await client.post("/api/students/invitations", json={"email": email})
+    return await client.post("/api/v1/students/invitations", json={"email": email})
 
 
 async def scalar(query: str) -> object:
@@ -15,11 +15,13 @@ async def scalar(query: str) -> object:
 
 
 async def pending(client) -> list[dict]:
-    return (await client.get("/api/students/invitations")).json()["data"]["content"]
+    return (await client.get("/api/v1/students/invitations")).json()["data"]["content"]
 
 
 async def revoked(client) -> list[dict]:
-    return (await client.get("/api/students/invitations?status=REVOKED")).json()["data"]["content"]
+    return (await client.get("/api/v1/students/invitations?status=REVOKED")).json()["data"][
+        "content"
+    ]
 
 
 class TestSendInvitationEmail:
@@ -36,7 +38,7 @@ class TestSendInvitationEmail:
     # THEN no email is sent, and the message is done
     async def test_a_revoked_invitation_is_never_emailed(self, client, signed_in, email_sender):
         invitation_id = (await invite(client)).json()["data"]["id"]
-        await client.delete(f"/api/students/invitations/{invitation_id}")
+        await client.delete(f"/api/v1/students/invitations/{invitation_id}")
 
         await email_sender.deliver()
 
@@ -89,7 +91,7 @@ class TestSendInvitationEmail:
         interrupt(
             type(email_sender),
             "send",
-            lambda: client.delete(f"/api/students/invitations/{invitation_id}"),
+            lambda: client.delete(f"/api/v1/students/invitations/{invitation_id}"),
             before=True,
         )
 
@@ -103,7 +105,7 @@ class TestSendInvitationEmail:
         await email_sender.deliver()
 
         [invitation] = await revoked(client)
-        link = await client.get(f"/api/invitations/{email_sender.token_for('john@lumen.io')}")
+        link = await client.get(f"/api/v1/invitations/{email_sender.token_for('john@lumen.io')}")
         assert invitation["lastSentAt"] is None
         assert link.status_code == 404
         assert len(email_sender.messages) == 1

@@ -24,8 +24,8 @@ def cookie_attributes(response, name: str) -> dict[str, str]:
 
 async def refresh_with(client, token: str):
     client.cookies.clear()
-    client.cookies.set("refresh_token", token, path="/api/auth")
-    response = await client.post("/api/auth/refresh")
+    client.cookies.set("refresh_token", token, path="/api/v1/auth")
+    response = await client.post("/api/v1/auth/refresh")
     assert response.request.headers["cookie"] == f"refresh_token={token}"
     return response
 
@@ -36,7 +36,7 @@ class TestRegister:
     # THEN the API answers 201 without a body
     async def test_creates_the_account(self, client, credentials):
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json=credentials | {"fullName": "Ada Lovelace", "role": "TUTOR"},
         )
 
@@ -48,7 +48,7 @@ class TestRegister:
     # THEN the API answers 409
     async def test_rejects_an_email_already_taken(self, client, registered):
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json=registered | {"fullName": "Ada King", "role": "STUDENT"},
         )
 
@@ -74,7 +74,7 @@ class TestRegister:
 
         with caplog.at_level(logging.INFO):
             response = await client.post(
-                "/api/auth/register",
+                "/api/v1/auth/register",
                 json=registered | {"fullName": "Ada King", "role": "STUDENT"},
             )
 
@@ -88,7 +88,7 @@ class TestRegister:
     # THEN the API answers 400 and names the password
     async def test_rejects_a_password_too_short(self, client, credentials):
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json=credentials | {"password": "short", "fullName": "Ada", "role": "TUTOR"},
         )
 
@@ -101,7 +101,7 @@ class TestLogin:
     # WHEN the user logs in
     # THEN both tokens are set as HTTP-only cookies with their own lifetime and path
     async def test_sets_http_only_session_cookies(self, client, registered, settings):
-        response = await client.post("/api/auth/login", json=registered)
+        response = await client.post("/api/v1/auth/login", json=registered)
 
         cookies = {
             name: cookie_attributes(response, name) for name in ("access_token", "refresh_token")
@@ -118,7 +118,7 @@ class TestLogin:
             "refresh_token": {
                 "httponly": "",
                 "max-age": str(settings.cookie_refresh_token_max_age),
-                "path": "/api/auth",
+                "path": "/api/v1/auth",
                 "samesite": "lax",
             },
         }
@@ -127,7 +127,9 @@ class TestLogin:
     # WHEN the user logs in with the address in mixed case
     # THEN the API answers 204
     async def test_accepts_the_email_in_any_case(self, client, registered):
-        response = await client.post("/api/auth/login", json=registered | {"email": "ADA@Lumen.io"})
+        response = await client.post(
+            "/api/v1/auth/login", json=registered | {"email": "ADA@Lumen.io"}
+        )
 
         assert response.status_code == 204
 
@@ -136,10 +138,10 @@ class TestLogin:
     # THEN both answers are the same 401
     async def test_answers_a_wrong_password_and_an_unknown_email_alike(self, client, registered):
         wrong = await client.post(
-            "/api/auth/login", json=registered | {"password": "not-the-password"}
+            "/api/v1/auth/login", json=registered | {"password": "not-the-password"}
         )
         unknown = await client.post(
-            "/api/auth/login", json=registered | {"email": "ghost@lumen.io"}
+            "/api/v1/auth/login", json=registered | {"email": "ghost@lumen.io"}
         )
 
         assert (wrong.status_code, wrong.json()["message"]) == (401, "Invalid email or password")
@@ -154,7 +156,7 @@ class TestRefresh:
     # WHEN the session is refreshed
     # THEN the API sets a new pair of tokens
     async def test_hands_out_a_new_pair(self, client, signed_in):
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 204
         assert cookie_attributes(response, "access_token")["value"]
@@ -164,7 +166,7 @@ class TestRefresh:
     # WHEN the session is refreshed
     # THEN the API answers 400
     async def test_rejects_a_request_without_the_cookie(self, client):
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 400
 
@@ -173,9 +175,9 @@ class TestRefresh:
     # THEN the API answers 401
     @pytest.mark.parametrize("token", ["", "not.a.token"])
     async def test_rejects_a_token_that_is_not_ours(self, client, token):
-        client.cookies.set("refresh_token", token, path="/api/auth")
+        client.cookies.set("refresh_token", token, path="/api/v1/auth")
 
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 401
 
@@ -183,9 +185,9 @@ class TestRefresh:
     # WHEN the session is refreshed with the access token instead of the refresh token
     # THEN the API answers 401
     async def test_rejects_an_access_token_used_as_a_refresh_token(self, client, signed_in):
-        client.cookies.set("refresh_token", client.cookies.get("access_token"), path="/api/auth")
+        client.cookies.set("refresh_token", client.cookies.get("access_token"), path="/api/v1/auth")
 
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 401
 
@@ -193,7 +195,7 @@ class TestRefresh:
 class TestChangePassword:
     async def change(self, client, current_password: str):
         return await client.post(
-            "/api/auth/change-password",
+            "/api/v1/auth/change-password",
             json={"currentPassword": current_password, "newPassword": "n3w-password"},
         )
 
@@ -202,14 +204,14 @@ class TestChangePassword:
     # THEN the old password no longer signs in, and the new one does
     async def test_swaps_the_password_and_retires_the_old_one(self, client, signed_in):
         response = await client.post(
-            "/api/auth/change-password",
+            "/api/v1/auth/change-password",
             json={"currentPassword": signed_in["password"], "newPassword": "n3w-password"},
         )
 
         assert response.status_code == 204
-        assert (await client.post("/api/auth/login", json=signed_in)).status_code == 401
+        assert (await client.post("/api/v1/auth/login", json=signed_in)).status_code == 401
         assert (
-            await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+            await client.post("/api/v1/auth/login", json=signed_in | {"password": "n3w-password"})
         ).status_code == 204
 
     # GIVEN a signed-in user
@@ -217,7 +219,7 @@ class TestChangePassword:
     # THEN the API answers 400 and says that the current password is incorrect, with no field errors
     async def test_rejects_a_wrong_current_password(self, client, signed_in):
         response = await client.post(
-            "/api/auth/change-password",
+            "/api/v1/auth/change-password",
             json={"currentPassword": "not-the-password", "newPassword": "n3w-password"},
         )
 
@@ -235,9 +237,9 @@ class TestChangePassword:
         changed = await self.change(client, signed_in["password"])
         after_change = await refresh_with(client, before_change)
 
-        await client.post("/api/auth/password-reset/request", json={"email": signed_in["email"]})
+        await client.post("/api/v1/auth/password-reset/request", json={"email": signed_in["email"]})
         await client.post(
-            "/api/auth/password-reset/confirm",
+            "/api/v1/auth/password-reset/confirm",
             json={
                 "token": await reset_token(email_sender, signed_in["email"]),
                 "newPassword": "an0ther-password",
@@ -258,14 +260,14 @@ class TestChangePassword:
 
         assert (response.status_code, response.content) == (204, b"")
         client.cookies = response.cookies
-        assert (await client.get("/api/users/me")).json()["data"]["email"] == signed_in["email"]
-        assert (await client.post("/api/auth/refresh")).status_code == 204
+        assert (await client.get("/api/v1/users/me")).json()["data"]["email"] == signed_in["email"]
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 204
 
     # GIVEN the cookies a login sets
     # WHEN the password is changed
     # THEN the response sets the same cookies with the same attributes
     async def test_sets_the_cookies_of_a_login(self, client, registered):
-        login = await client.post("/api/auth/login", json=registered)
+        login = await client.post("/api/v1/auth/login", json=registered)
 
         response = await self.change(client, registered["password"])
 
@@ -285,13 +287,13 @@ class TestChangePassword:
         assert response.status_code == 400
         assert response.headers.get_list("set-cookie") == []
         assert (await refresh_with(client, opened)).status_code == 204
-        assert (await client.post("/api/auth/login", json=signed_in)).status_code == 204
+        assert (await client.post("/api/v1/auth/login", json=signed_in)).status_code == 204
 
     # GIVEN a user signed in with Google who never had a password
     # WHEN the password is changed
     # THEN the change is refused, no cookies are set and the open session refreshes
     async def test_an_account_without_a_password_keeps_its_session(self, client, google_account):
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
         opened = client.cookies["refresh_token"]
 
         response = await self.change(client, "s3cret-password")
@@ -305,7 +307,7 @@ class TestChangePassword:
     # WHEN the password is changed
     # THEN the answer is the one of a login to that account and no cookies are set
     async def test_a_deactivated_account_gets_no_new_session(self, client, signed_in):
-        await client.delete("/api/users/me")
+        await client.delete("/api/v1/users/me")
 
         response = await self.change(client, signed_in["password"])
 
@@ -321,13 +323,15 @@ class TestChangePassword:
         google_returns(info.model_copy(update={"email": signed_in["email"]}))
 
         _, changed = await overlap(
-            lambda: client.get("/api/auth/callback/google"),
+            lambda: client.get("/api/v1/auth/callback/google"),
             lambda: self.change(client, signed_in["password"]),
         )
 
         assert changed.status_code == 400
         assert changed.json()["message"] == "OAuth-only accounts cannot change password"
-        login = await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+        login = await client.post(
+            "/api/v1/auth/login", json=signed_in | {"password": "n3w-password"}
+        )
         assert login.status_code == 401
 
 
@@ -336,18 +340,18 @@ class TestLogout:
     # WHEN the user logs out
     # THEN both cookies are expired, and the profile answers 401
     async def test_expires_both_cookies_and_leaves_the_client_signed_out(self, client, signed_in):
-        response = await client.post("/api/auth/logout")
+        response = await client.post("/api/v1/auth/logout")
 
         assert response.status_code == 204
         assert cookie_attributes(response, "access_token")["max-age"] == "0"
         assert cookie_attributes(response, "refresh_token")["max-age"] == "0"
-        assert (await client.get("/api/users/me")).status_code == 401
+        assert (await client.get("/api/v1/users/me")).status_code == 401
 
     # GIVEN a visitor who is not signed in
     # WHEN the visitor logs out
     # THEN the API answers 204
     async def test_needs_no_session_of_its_own(self, client):
-        assert (await client.post("/api/auth/logout")).status_code == 204
+        assert (await client.post("/api/v1/auth/logout")).status_code == 204
 
 
 async def reset_token(email_sender, email: str) -> str:
@@ -362,7 +366,7 @@ async def reset_token(email_sender, email: str) -> str:
 
 @pytest.fixture
 async def reset_link(client, registered, email_sender) -> str:
-    await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
+    await client.post("/api/v1/auth/password-reset/request", json={"email": registered["email"]})
     return await reset_token(email_sender, registered["email"])
 
 
@@ -372,10 +376,10 @@ class TestPasswordResetRequest:
     # THEN both answers are the same 202
     async def test_answers_a_known_and_an_unknown_email_the_same_way(self, client, registered):
         known = await client.post(
-            "/api/auth/password-reset/request", json={"email": registered["email"]}
+            "/api/v1/auth/password-reset/request", json={"email": registered["email"]}
         )
         unknown = await client.post(
-            "/api/auth/password-reset/request", json={"email": "ghost@lumen.io"}
+            "/api/v1/auth/password-reset/request", json={"email": "ghost@lumen.io"}
         )
 
         assert (known.status_code, known.content) == (202, b"")
@@ -385,7 +389,9 @@ class TestPasswordResetRequest:
     # WHEN a password reset is requested for the address
     # THEN an email with a link to the reset page is sent to it
     async def test_emails_a_link_to_the_reset_page(self, client, registered, email_sender):
-        await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
+        await client.post(
+            "/api/v1/auth/password-reset/request", json={"email": registered["email"]}
+        )
         await email_sender.deliver()
 
         [message] = email_sender.messages
@@ -397,7 +403,7 @@ class TestPasswordResetRequest:
     # WHEN a password reset is requested for it
     # THEN no email is sent
     async def test_sends_nothing_for_an_unknown_email(self, client, email_sender):
-        await client.post("/api/auth/password-reset/request", json={"email": "ghost@lumen.io"})
+        await client.post("/api/v1/auth/password-reset/request", json={"email": "ghost@lumen.io"})
         await email_sender.deliver()
 
         assert email_sender.messages == []
@@ -406,10 +412,10 @@ class TestPasswordResetRequest:
     # WHEN a password reset is requested for its address
     # THEN the API answers 202, and no email is sent
     async def test_sends_nothing_to_a_deactivated_account(self, client, signed_in, email_sender):
-        await client.delete("/api/users/me")
+        await client.delete("/api/v1/users/me")
 
         response = await client.post(
-            "/api/auth/password-reset/request", json={"email": signed_in["email"]}
+            "/api/v1/auth/password-reset/request", json={"email": signed_in["email"]}
         )
         await email_sender.deliver()
 
@@ -425,7 +431,7 @@ class TestPasswordResetRequest:
         email_sender.fail = True
 
         response = await client.post(
-            "/api/auth/password-reset/request", json={"email": registered["email"]}
+            "/api/v1/auth/password-reset/request", json={"email": registered["email"]}
         )
 
         assert response.status_code == 202
@@ -438,7 +444,7 @@ class TestPasswordResetRequest:
     ):
         for _ in range(2):
             await client.post(
-                "/api/auth/password-reset/request", json={"email": registered["email"]}
+                "/api/v1/auth/password-reset/request", json={"email": registered["email"]}
             )
 
         await email_sender.deliver()
@@ -449,7 +455,9 @@ class TestPasswordResetRequest:
     # WHEN a password reset is requested
     # THEN the message in the outbox carries neither the token nor the text of the email
     async def test_queues_no_token_and_no_body(self, client, registered):
-        await client.post("/api/auth/password-reset/request", json={"email": registered["email"]})
+        await client.post(
+            "/api/v1/auth/password-reset/request", json={"email": registered["email"]}
+        )
 
         async with get_engine().begin() as connection:
             payload = (await connection.execute(sa.text("SELECT payload::text FROM outbox"))).one()
@@ -460,7 +468,7 @@ class TestPasswordResetRequest:
 class TestPasswordResetConfirm:
     async def confirm(self, client, token: str, password: str):
         return await client.post(
-            "/api/auth/password-reset/confirm", json={"token": token, "newPassword": password}
+            "/api/v1/auth/password-reset/confirm", json={"token": token, "newPassword": password}
         )
 
     # GIVEN a valid reset link
@@ -473,9 +481,9 @@ class TestPasswordResetConfirm:
 
         assert response.status_code == 204
         assert response.headers.get_list("set-cookie") == []
-        assert (await client.post("/api/auth/login", json=registered)).status_code == 401
+        assert (await client.post("/api/v1/auth/login", json=registered)).status_code == 401
         assert (
-            await client.post("/api/auth/login", json=registered | {"password": "n3w-password"})
+            await client.post("/api/v1/auth/login", json=registered | {"password": "n3w-password"})
         ).status_code == 204
 
     # GIVEN a reset link that was already used
@@ -496,7 +504,7 @@ class TestPasswordResetConfirm:
         self, client, signed_in, reset_link
     ):
         await client.post(
-            "/api/auth/change-password",
+            "/api/v1/auth/change-password",
             json={"currentPassword": signed_in["password"], "newPassword": "n3w-password"},
         )
 
@@ -505,19 +513,19 @@ class TestPasswordResetConfirm:
         assert response.status_code == 400
         assert response.json()["message"] == "The reset link is invalid or has expired"
         assert (
-            await client.post("/api/auth/login", json=signed_in | {"password": "n3w-password"})
+            await client.post("/api/v1/auth/login", json=signed_in | {"password": "n3w-password"})
         ).status_code == 204
 
     # GIVEN a session opened before a password reset
     # WHEN the password is reset and the session is refreshed
     # THEN the API answers 401
     async def test_ends_the_sessions_opened_before_the_reset(self, client, signed_in, email_sender):
-        await client.post("/api/auth/password-reset/request", json={"email": signed_in["email"]})
+        await client.post("/api/v1/auth/password-reset/request", json={"email": signed_in["email"]})
         await self.confirm(
             client, await reset_token(email_sender, signed_in["email"]), "n3w-password"
         )
 
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 401
 
@@ -526,9 +534,9 @@ class TestPasswordResetConfirm:
     # THEN the API answers 204
     async def test_keeps_sessions_opened_after_the_reset(self, client, registered, reset_link):
         await self.confirm(client, reset_link, "n3w-password")
-        await client.post("/api/auth/login", json=registered | {"password": "n3w-password"})
+        await client.post("/api/v1/auth/login", json=registered | {"password": "n3w-password"})
 
-        assert (await client.post("/api/auth/refresh")).status_code == 204
+        assert (await client.post("/api/v1/auth/refresh")).status_code == 204
 
     # GIVEN a text that is not a token, or an access token
     # WHEN it is used as a reset link
@@ -563,19 +571,21 @@ class TestPasswordResetConfirm:
             lambda: self.confirm(client, reset_link, "n3w-password"),
         )
 
-        login = await client.post("/api/auth/login", json=registered)
+        login = await client.post("/api/v1/auth/login", json=registered)
 
         refreshed = await refresh_with(client, login.cookies["refresh_token"])
-        old = await client.post("/api/auth/login", json=registered)
-        new = await client.post("/api/auth/login", json=registered | {"password": "n3w-password"})
+        old = await client.post("/api/v1/auth/login", json=registered)
+        new = await client.post(
+            "/api/v1/auth/login", json=registered | {"password": "n3w-password"}
+        )
         assert (refreshed.status_code, old.status_code, new.status_code) == (401, 401, 204)
 
 
 class TestPasswordResetForGoogleAccount:
     async def reset(self, client, email_sender) -> None:
-        await client.post("/api/auth/password-reset/request", json={"email": "ada@gmail.com"})
+        await client.post("/api/v1/auth/password-reset/request", json={"email": "ada@gmail.com"})
         response = await client.post(
-            "/api/auth/password-reset/confirm",
+            "/api/v1/auth/password-reset/confirm",
             json={
                 "token": await reset_token(email_sender, "ada@gmail.com"),
                 "newPassword": "n3w-password",
@@ -590,17 +600,17 @@ class TestPasswordResetForGoogleAccount:
         self, client, google_account, email_sender
     ):
         await self.reset(client, email_sender)
-        via_google = await client.get("/api/auth/callback/google")
-        google_id = (await client.get("/api/users/me")).json()["data"]["id"]
+        via_google = await client.get("/api/v1/auth/callback/google")
+        google_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
         client.cookies.clear()
         login = await client.post(
-            "/api/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
+            "/api/v1/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
         )
 
         assert via_google.status_code == 302
         assert cookie_attributes(via_google, "access_token")["value"]
         assert login.status_code == 204
-        assert (await client.get("/api/users/me")).json()["data"]["id"] == google_id
+        assert (await client.get("/api/v1/users/me")).json()["data"]["id"] == google_id
 
     # GIVEN a Google user with a password whose Google sign-in is in flight
     # WHEN the password is changed on another device before that sign-in is saved
@@ -615,17 +625,17 @@ class TestPasswordResetForGoogleAccount:
             SqlAlchemyUserRepository,
             "get_by_id",
             lambda: client.post(
-                "/api/auth/change-password",
+                "/api/v1/auth/change-password",
                 json={"currentPassword": "n3w-password", "newPassword": "an0ther-password"},
                 headers=elsewhere,
             ),
         )
 
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
 
         new = old | {"password": "an0ther-password"}
-        assert (await client.post("/api/auth/login", json=new)).status_code == 204
-        assert (await client.post("/api/auth/login", json=old)).status_code == 401
+        assert (await client.post("/api/v1/auth/login", json=new)).status_code == 204
+        assert (await client.post("/api/v1/auth/login", json=old)).status_code == 401
 
     # GIVEN a Google sign-up that is still downloading the photo of the new account
     # WHEN the owner sets a password through a reset before the photo is saved
@@ -634,17 +644,17 @@ class TestPasswordResetForGoogleAccount:
         self, client, google_returns, email_sender, interrupt
     ):
         google_returns()
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
         interrupt(GoogleClient, "download_photo", lambda: self.reset(client, email_sender))
 
-        await client.post("/api/auth/google/signup", json={"role": "TUTOR"})
+        await client.post("/api/v1/auth/google/signup", json={"role": "TUTOR"})
 
         client.cookies.clear()
         login = await client.post(
-            "/api/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
+            "/api/v1/auth/login", json={"email": "ada@gmail.com", "password": "n3w-password"}
         )
         assert login.status_code == 204
-        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is not None
+        assert (await client.get("/api/v1/users/me")).json()["data"]["photoUrl"] is not None
 
 
 LOGIN_LIMIT = 5
@@ -661,7 +671,7 @@ def from_ip(ip: str) -> dict[str, str]:
 class TestLoginRateLimit:
     async def login(self, client, credentials, times, headers=None):
         for _ in range(times):
-            await client.post("/api/auth/login", json=credentials, headers=headers)
+            await client.post("/api/v1/auth/login", json=credentials, headers=headers)
 
     # GIVEN a user who has used up the login attempts with a wrong password
     # WHEN the user logs in with the right one
@@ -669,7 +679,7 @@ class TestLoginRateLimit:
     async def test_throttles_after_the_limit(self, client, registered):
         await self.login(client, registered | {"password": "not-the-password"}, LOGIN_LIMIT)
 
-        response = await client.post("/api/auth/login", json=registered)
+        response = await client.post("/api/v1/auth/login", json=registered)
 
         assert response.status_code == 429
         assert set(response.json()) == {"status", "message", "timestamp"}
@@ -681,7 +691,7 @@ class TestLoginRateLimit:
     async def test_counts_successful_logins_too(self, client, registered):
         await self.login(client, registered, LOGIN_LIMIT)
 
-        assert (await client.post("/api/auth/login", json=registered)).status_code == 429
+        assert (await client.post("/api/v1/auth/login", json=registered)).status_code == 429
 
     # GIVEN one address of a client that has used up the login attempts
     # WHEN the same user logs in from another address
@@ -690,7 +700,7 @@ class TestLoginRateLimit:
         await self.login(client, registered, LOGIN_LIMIT, headers=from_ip("203.0.113.7"))
 
         response = await client.post(
-            "/api/auth/login", json=registered, headers=from_ip("198.51.100.9")
+            "/api/v1/auth/login", json=registered, headers=from_ip("198.51.100.9")
         )
 
         assert response.status_code == 204
@@ -699,7 +709,7 @@ class TestLoginRateLimit:
 class TestRegisterRateLimit:
     async def register(self, client, email, headers=None):
         return await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": email,
                 "password": "s3cret-password",
@@ -746,9 +756,9 @@ class TestRefreshRateLimit:
     # THEN the API answers 429 and says when to try again
     async def test_throttles_after_the_limit(self, client, signed_in):
         for _ in range(REFRESH_LIMIT):
-            await client.post("/api/auth/refresh")
+            await client.post("/api/v1/auth/refresh")
 
-        response = await client.post("/api/auth/refresh")
+        response = await client.post("/api/v1/auth/refresh")
 
         assert response.status_code == 429
         assert set(response.json()) == {"status", "message", "timestamp"}
@@ -761,10 +771,10 @@ class TestPasswordResetRateLimit:
     # THEN the API answers 429 and says when to try again
     async def test_throttles_requests_after_the_limit(self, client):
         for _ in range(RESET_REQUEST_LIMIT):
-            await client.post("/api/auth/password-reset/request", json={"email": "a@lumen.io"})
+            await client.post("/api/v1/auth/password-reset/request", json={"email": "a@lumen.io"})
 
         response = await client.post(
-            "/api/auth/password-reset/request", json={"email": "a@lumen.io"}
+            "/api/v1/auth/password-reset/request", json={"email": "a@lumen.io"}
         )
 
         assert response.status_code == 429
@@ -776,9 +786,9 @@ class TestPasswordResetRateLimit:
     async def test_throttles_confirmations_after_the_limit(self, client):
         body = {"token": "not.a.token", "newPassword": "n3w-password"}
         for _ in range(RESET_CONFIRM_LIMIT):
-            await client.post("/api/auth/password-reset/confirm", json=body)
+            await client.post("/api/v1/auth/password-reset/confirm", json=body)
 
-        response = await client.post("/api/auth/password-reset/confirm", json=body)
+        response = await client.post("/api/v1/auth/password-reset/confirm", json=body)
 
         assert response.status_code == 429
         assert 0 < int(response.headers["retry-after"]) <= 3600

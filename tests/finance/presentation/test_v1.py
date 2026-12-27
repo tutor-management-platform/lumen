@@ -21,20 +21,22 @@ class TestGetBalances:
         await schedule(40)
         absent, _ = charged_lessons
         await client.put(
-            f"/api/lessons/{absent['id']}/attendance/{roster_entry}",
+            f"/api/v1/lessons/{absent['id']}/attendance/{roster_entry}",
             json={"status": "ABSENT", "chargeable": False, "notified": True},
         )
         cancelled = await schedule(1)
         await client.patch(
-            f"/api/lessons/{cancelled['id']}/status",
+            f"/api/v1/lessons/{cancelled['id']}/status",
             json={"status": "CANCELLED", "chargeable": True},
         )
         paid_on = (utcnow() - timedelta(days=1)).date().isoformat()
-        await client.post("/api/payments", json=payload | {"amount": "100.00", "paidOn": paid_on})
+        await client.post(
+            "/api/v1/payments", json=payload | {"amount": "100.00", "paidOn": paid_on}
+        )
 
-        everyone = (await client.get("/api/balances")).json()["data"]
+        everyone = (await client.get("/api/v1/balances")).json()["data"]
         narrowed = (
-            await client.get("/api/balances", params={"tutorStudentId": roster_entry})
+            await client.get("/api/v1/balances", params={"tutorStudentId": roster_entry})
         ).json()["data"]
 
         assert everyone == [
@@ -57,7 +59,7 @@ class TestGetBalances:
     async def test_skips_lessons_before_the_student_joined(self, client, schedule, workspace):
         await schedule(3)
 
-        assert (await client.get("/api/balances")).json()["data"] == []
+        assert (await client.get("/api/v1/balances")).json()["data"] == []
 
     # GIVEN a student who was charged for two lessons and then removed from the class
     # WHEN the tutor marks the student absent without a charge at one of them
@@ -65,17 +67,17 @@ class TestGetBalances:
     async def test_excuses_a_student_who_has_left_the_class(
         self, client, roster_entry, workspace, charged_lessons
     ):
-        await client.delete(f"/api/workspaces/{workspace['id']}/students/{roster_entry}")
-        [before] = (await client.get("/api/balances")).json()["data"]
+        await client.delete(f"/api/v1/workspaces/{workspace['id']}/students/{roster_entry}")
+        [before] = (await client.get("/api/v1/balances")).json()["data"]
 
         response = await client.put(
-            f"/api/lessons/{charged_lessons[0]['id']}/attendance/{roster_entry}",
+            f"/api/v1/lessons/{charged_lessons[0]['id']}/attendance/{roster_entry}",
             json={"status": "ABSENT", "chargeable": False, "notified": True},
         )
 
         assert response.status_code == 200
-        [after] = (await client.get("/api/balances")).json()["data"]
-        months = (await client.get("/api/finance/monthly")).json()["data"]
+        [after] = (await client.get("/api/v1/balances")).json()["data"]
+        months = (await client.get("/api/v1/finance/monthly")).json()["data"]
         assert (before["charged"], after["charged"]) == ("180.00", "90.00")
         assert sum(Decimal(row["earned"]) for row in months) == Decimal("90.00")
 
@@ -83,10 +85,10 @@ class TestGetBalances:
     # WHEN another tutor opens the balances
     # THEN the list is empty
     async def test_hides_the_balances_of_another_tutor(self, client, payload, other_tutor):
-        await client.post("/api/payments", json=payload)
-        await client.post("/api/auth/login", json=other_tutor)
+        await client.post("/api/v1/payments", json=payload)
+        await client.post("/api/v1/auth/login", json=other_tutor)
 
-        assert (await client.get("/api/balances")).json()["data"] == []
+        assert (await client.get("/api/v1/balances")).json()["data"] == []
 
 
 class TestGetMonthlyFigures:
@@ -97,11 +99,13 @@ class TestGetMonthlyFigures:
         self, client, payload, charged_lessons
     ):
         paid_on = (utcnow() - timedelta(days=1)).date().isoformat()
-        await client.post("/api/payments", json=payload | {"amount": "100.00", "paidOn": paid_on})
+        await client.post(
+            "/api/v1/payments", json=payload | {"amount": "100.00", "paidOn": paid_on}
+        )
         current_month = utcnow().astimezone(WARSAW).date().replace(day=1).isoformat()
 
-        year = (await client.get("/api/finance/monthly")).json()["data"]
-        quarter = (await client.get("/api/finance/monthly", params={"months": 3})).json()["data"]
+        year = (await client.get("/api/v1/finance/monthly")).json()["data"]
+        quarter = (await client.get("/api/v1/finance/monthly", params={"months": 3})).json()["data"]
 
         assert len(year) == 12
         assert {row["currency"] for row in year} == {"PLN"}
@@ -114,14 +118,14 @@ class TestGetMonthlyFigures:
     # WHEN the tutor opens the monthly figures
     # THEN the list is empty
     async def test_answers_nothing_without_money(self, client, signed_in):
-        assert (await client.get("/api/finance/monthly")).json()["data"] == []
+        assert (await client.get("/api/v1/finance/monthly")).json()["data"] == []
 
     # GIVEN a signed-in tutor
     # WHEN the tutor asks for the figures of 0 or 25 months
     # THEN the API answers 400
     async def test_rejects_an_unusable_number_of_months(self, client, signed_in):
         codes = [
-            (await client.get("/api/finance/monthly", params={"months": months})).status_code
+            (await client.get("/api/v1/finance/monthly", params={"months": months})).status_code
             for months in (0, 25)
         ]
 
@@ -131,27 +135,27 @@ class TestGetMonthlyFigures:
     # WHEN another tutor opens the monthly figures
     # THEN the list is empty
     async def test_hides_the_figures_of_another_tutor(self, client, payload, other_tutor):
-        await client.post("/api/payments", json=payload)
-        await client.post("/api/auth/login", json=other_tutor)
+        await client.post("/api/v1/payments", json=payload)
+        await client.post("/api/v1/auth/login", json=other_tutor)
 
-        assert (await client.get("/api/finance/monthly")).json()["data"] == []
+        assert (await client.get("/api/v1/finance/monthly")).json()["data"] == []
 
     # GIVEN a signed-in student
     # WHEN the student opens the monthly figures and the balances
     # THEN the API answers 403 to both
     async def test_is_tutor_only(self, client, roster_entry, student_credentials):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
         codes = [
-            (await client.get("/api/finance/monthly")).status_code,
-            (await client.get("/api/balances")).status_code,
+            (await client.get("/api/v1/finance/monthly")).status_code,
+            (await client.get("/api/v1/balances")).status_code,
         ]
 
         assert codes == [403, 403]
 
 
 async def record(client, payload, **overrides) -> dict:
-    response = await client.post("/api/payments", json=payload | overrides)
+    response = await client.post("/api/v1/payments", json=payload | overrides)
     assert response.status_code == 201, response.text
     return response.json()["data"]
 
@@ -164,27 +168,27 @@ class TestAccess:
         self, client, signed_in, payload, other_tutor
     ):
         payment = await record(client, payload)
-        await client.post("/api/auth/login", json=other_tutor)
+        await client.post("/api/v1/auth/login", json=other_tutor)
 
-        recorded = await client.post("/api/payments", json=payload)
-        listed = (await client.get("/api/payments")).json()["data"]["content"]
-        deleted = await client.delete(f"/api/payments/{payment['id']}")
+        recorded = await client.post("/api/v1/payments", json=payload)
+        listed = (await client.get("/api/v1/payments")).json()["data"]["content"]
+        deleted = await client.delete(f"/api/v1/payments/{payment['id']}")
 
         assert (recorded.status_code, listed, deleted.status_code) == (404, [], 404)
-        await client.post("/api/auth/login", json=signed_in)
+        await client.post("/api/v1/auth/login", json=signed_in)
         assert [
-            item["id"] for item in (await client.get("/api/payments")).json()["data"]["content"]
+            item["id"] for item in (await client.get("/api/v1/payments")).json()["data"]["content"]
         ] == [payment["id"]]
 
     # GIVEN a payment for a student of the tutor
     # WHEN another tutor filters by this student and by an unknown one
     # THEN both answers are the same
-    @pytest.mark.parametrize("path", ["/api/payments", "/api/balances"])
+    @pytest.mark.parametrize("path", ["/api/v1/payments", "/api/v1/balances"])
     async def test_a_foreign_student_filters_like_an_unknown_one(
         self, client, payload, roster_entry, other_tutor, path
     ):
         await record(client, payload)
-        await client.post("/api/auth/login", json=other_tutor)
+        await client.post("/api/v1/auth/login", json=other_tutor)
 
         foreign, unknown = [
             await client.get(path, params={"tutorStudentId": entry_id})
@@ -197,12 +201,12 @@ class TestAccess:
     # WHEN the student records, lists and deletes payments
     # THEN the API answers 403 to all three
     async def test_is_tutor_only(self, client, payload, student_credentials):
-        await client.post("/api/auth/login", json=student_credentials)
+        await client.post("/api/v1/auth/login", json=student_credentials)
 
         codes = [
-            (await client.post("/api/payments", json=payload)).status_code,
-            (await client.get("/api/payments")).status_code,
-            (await client.delete(f"/api/payments/{uuid4()}")).status_code,
+            (await client.post("/api/v1/payments", json=payload)).status_code,
+            (await client.get("/api/v1/payments")).status_code,
+            (await client.delete(f"/api/v1/payments/{uuid4()}")).status_code,
         ]
 
         assert codes == [403, 403, 403]
@@ -235,7 +239,7 @@ class TestRecordPayment:
     # WHEN the tutor records a payment for this student
     # THEN the payment is created
     async def test_records_a_payment_for_an_archived_student(self, client, payload, roster_entry):
-        await client.patch(f"/api/students/{roster_entry}/archive")
+        await client.patch(f"/api/v1/students/{roster_entry}/archive")
 
         await record(client, payload)
 
@@ -254,12 +258,12 @@ class TestRecordPayment:
         }
 
         codes = {
-            case: (await client.post("/api/payments", json=payload | body)).status_code
+            case: (await client.post("/api/v1/payments", json=payload | body)).status_code
             for case, body in invalid.items()
         }
 
         assert codes == dict.fromkeys(invalid, 400)
-        assert (await client.get("/api/payments")).json()["data"]["totalElements"] == 0
+        assert (await client.get("/api/v1/payments")).json()["data"]["totalElements"] == 0
 
 
 class TestGetPayments:
@@ -270,7 +274,7 @@ class TestGetPayments:
         older = await record(client, payload, paidOn="2026-11-01")
         newer = await record(client, payload, paidOn="2026-11-09")
 
-        body = (await client.get("/api/payments")).json()["data"]
+        body = (await client.get("/api/v1/payments")).json()["data"]
 
         assert [item["id"] for item in body["content"]] == [newer["id"], older["id"]]
         assert body["totalElements"] == 2
@@ -285,7 +289,7 @@ class TestGetPayments:
 
         body = (
             await client.get(
-                "/api/payments",
+                "/api/v1/payments",
                 params={
                     "tutorStudentId": roster_entry,
                     "from": "2026-11-01",
@@ -302,7 +306,7 @@ class TestGetPayments:
     # THEN the API answers 400
     async def test_rejects_an_inverted_range(self, client, signed_in):
         response = await client.get(
-            "/api/payments", params={"from": "2026-11-30", "to": "2026-11-01"}
+            "/api/v1/payments", params={"from": "2026-11-30", "to": "2026-11-01"}
         )
 
         assert response.status_code == 400
@@ -315,7 +319,7 @@ class TestDeletePayment:
     async def test_removes_the_payment(self, client, payload):
         payment = await record(client, payload)
 
-        response = await client.delete(f"/api/payments/{payment['id']}")
+        response = await client.delete(f"/api/v1/payments/{payment['id']}")
 
         assert response.status_code == 204
-        assert (await client.get("/api/payments")).json()["data"]["content"] == []
+        assert (await client.get("/api/v1/payments")).json()["data"]["content"] == []
