@@ -158,6 +158,13 @@ class SqlAlchemyLessonRepository(LessonRepository):
             update(LessonModel).where(LessonModel.id.in_(lesson_ids)).values(series_id=series_id)
         )
 
+    async def detach_from_series(self, series_id: LessonSeriesId) -> None:
+        await self.session.execute(
+            update(LessonModel)
+            .where(LessonModel.series_id == series_id)
+            .values(series_id=None, is_series_exception=False)
+        )
+
     async def _write_one(self, lesson: Lesson, statement: Executable) -> None:
         try:
             await self._write([lesson], statement)
