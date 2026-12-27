@@ -1,0 +1,167 @@
+from datetime import date, time, timedelta
+from decimal import Decimal
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+import pytest
+import sqlalchemy as sa
+
+from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.domain.series import LessonSeriesSummary, RecurrenceRule, Weekday
+from lumen.shared.domain.ids import LessonSeriesId
+from lumen.shared.domain.mixins import utcnow
+from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
+
+DAY = timedelta(days=1)
+
+
+@pytest.fixture
+def store_series(series_repo, lessons, make_series, make_lesson):
+    async def store(*starts, **overrides):
+        series = make_series(**overrides)
+        await series_repo.create(series)
+        for start in starts:
+            await lessons.create(make_lesson(series_id=series.id, scheduled_start=start))
+        return series
+
+    return store
+
+
+class TestCreate:
+    # GIVEN a series with only the required fields
+    # WHEN it is stored and read back
+    # THEN the stored series is the same and has no lessons
+    async def test_round_trips_the_required_fields(self, series_repo, make_series, tutor_id):
+        series = make_series()
+
+        await series_repo.create(series)
+
+        assert await series_repo.get_for_tutor(tutor_id, series.id) == LessonSeriesSummary(
+            series, next_lesson_start=None, started_lessons=0, remaining_lessons=0
+        )
+
+    # GIVEN a series with every field filled
+    # WHEN it is stored and read back
+    # THEN the stored series is the same
+    async def test_round_trips_every_field(self, series_repo, make_series, tutor_id, workspace):
+        series = make_series(
+            workspace_id=workspace.id,
+            title="Past simple",
+            description="Bring the workbook",
+            meeting_url="https://zoom.us/j/85746065432",
+            price=Money(amount=Decimal("150.00"), currency="PLN"),
+        )
+
+        await series_repo.create(series)
+
+        assert (await series_repo.get_for_tutor(tutor_id, series.id)).series == series
+
+    # GIVEN a rule in Auckland, where the local date of a lesson is not its UTC date
+    # WHEN a series with this rule is stored and read back
+    # THEN the rule has the same days, time, dates and timezone
+    async def test_round_trips_a_rule_in_another_timezone(self, series_repo, make_series, tutor_id):
+        rule = RecurrenceRule(
+            weekdays=(Weekday.MO, Weekday.TH),
+            interval_weeks=2,
+            start_time=time(8, 30),
+            timezone=ZoneInfo("Pacific/Auckland"),
+            first_date=date(2026, 9, 7),
+            last_date=date(2027, 1, 14),
+        )
+        series = make_series(rule=rule)
+
+        await series_repo.create(series)
+
+        assert (await series_repo.get_for_tutor(tutor_id, series.id)).series.rule == rule
+
+
+class TestSummary:
+    # GIVEN a series with started, upcoming and cancelled lessons, one of them starting right now
+    # WHEN it is read
+    # THEN the lesson starting now is started, and the cancelled ones are neither counted nor next
+    async def test_counts_the_lessons_and_names_the_next_one(
+        self, session, series_repo, lessons, store_series, make_lesson, tutor_id
+    ):
+        now = await session.scalar(sa.select(sa.func.now()))
+        series = await store_series(now - DAY, now, now + 2 * DAY, now + 3 * DAY, now + 4 * DAY)
+        for days in (-2, 1):
+            await lessons.create(
+                make_lesson(
+                    series_id=series.id,
+                    scheduled_start=now + days * DAY,
+                    status=LessonStatus.CANCELLED,
+                )
+            )
+
+        assert await series_repo.get_for_tutor(tutor_id, series.id) == LessonSeriesSummary(
+            series, next_lesson_start=now + 2 * DAY, started_lessons=2, remaining_lessons=3
+        )
+
+
+class TestGetForTutor:
+    # GIVEN a series that does not exist or belongs to another tutor
+    # WHEN the tutor reads it by id
+    # THEN the error is the same "not found" in both cases
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_raises_one_error_for_a_missing_and_a_foreign_series(
+        self, series_repo, store_series, tutor_id, other_tutor_id, owner
+    ):
+        await store_series()
+        foreign = await store_series(tutor_id=other_tutor_id)
+        series_id = foreign.id if owner == "foreign" else LessonSeriesId(uuid4())
+
+        with pytest.raises(ResourceNotFoundError) as error:
+            await series_repo.get_for_tutor(tutor_id, series_id)
+
+        assert str(error.value) == f"Lesson series not found: {series_id}"
+
+
+class TestListForTutor:
+    # GIVEN two series with lessons ahead, one with only a past lesson and one without lessons
+    # WHEN the series of the tutor are listed
+    # THEN the nearest next lesson is first, the series without one are last by id, in one statement
+    async def test_orders_the_series_by_the_next_lesson(
+        self, series_repo, store_series, make_series, tutor_id, statements
+    ):
+        now = utcnow()
+        first_id, second_id = sorted(make_series().id for _ in range(2))
+        empty = await store_series(id=second_id)
+        ended = await store_series(now - 3 * DAY, id=first_id)
+        later = await store_series(now - 2 * DAY, now + 5 * DAY)
+        sooner = await store_series(now + 2 * DAY, now + 9 * DAY)
+        statements.clear()
+
+        listed = await series_repo.list_for_tutor(tutor_id)
+
+        assert [(item.series, item.started_lessons, item.remaining_lessons) for item in listed] == [
+            (sooner, 0, 2),
+            (later, 1, 1),
+            (ended, 1, 0),
+            (empty, 0, 0),
+        ]
+        assert len(statements) == 1
+
+    # GIVEN a series of the tutor
+    # WHEN another tutor lists the series
+    # THEN the list is empty
+    async def test_skips_the_series_of_another_tutor(
+        self, series_repo, store_series, other_tutor_id
+    ):
+        await store_series(utcnow() + DAY)
+
+        assert await series_repo.list_for_tutor(other_tutor_id) == []
+
+
+class TestWorkspaceLink:
+    # GIVEN a series of a class
+    # WHEN the class is deleted in the database
+    # THEN the series stays without a class
+    async def test_detaches_the_series_when_the_workspace_is_deleted(
+        self, session, series_repo, store_series, tutor_id, workspace
+    ):
+        series = await store_series(workspace_id=workspace.id)
+
+        await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
+
+        assert (await series_repo.get_for_tutor(tutor_id, series.id)).series.workspace_id is None

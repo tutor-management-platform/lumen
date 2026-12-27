@@ -1,18 +1,25 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
+    DateTime,
     Executable,
+    Uuid,
+    Values,
     and_,
+    column,
     delete,
     func,
     insert,
+    literal_column,
     or_,
     select,
-    text,
+    true,
     update,
 )
+from sqlalchemy.dialects.postgresql import TSRANGE, Range
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +29,12 @@ from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.errors import ResourceConflictError, ResourceNotFoundError
+from lumen.shared.errors import (
+    ResourceConflictError,
+    ResourceNotFoundError,
+    ScheduleConflict,
+    ScheduleConflictError,
+)
 
 EXCLUSION_VIOLATION = "23P01"
 SCHEDULED_END = LessonModel.scheduled_start + func.make_interval(
@@ -39,6 +51,8 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             id=model.id,
             tutor_id=model.tutor_id,
             workspace_id=model.workspace_id,
+            series_id=model.series_id,
+            is_series_exception=model.is_series_exception,
             title=model.title,
             description=model.description,
             meeting_url=model.meeting_url,
@@ -106,47 +120,75 @@ class SqlAlchemyLessonRepository(LessonRepository):
         self.session = session
 
     async def create(self, lesson: Lesson) -> None:
-        await self._write(lesson, insert(LessonModel).values(**lesson_mapper.to_dict(lesson)))
+        await self._write_one(lesson, insert(LessonModel).values(**lesson_mapper.to_dict(lesson)))
+
+    async def create_many(self, lessons: Sequence[Lesson]) -> None:
+        await self._write(
+            lessons,
+            insert(LessonModel).values([lesson_mapper.to_dict(lesson) for lesson in lessons]),
+        )
 
     async def update(self, lesson: Lesson) -> None:
         values = lesson_mapper.to_dict(lesson)
-        await self._write(
+        await self._write_one(
             lesson, update(LessonModel).where(LessonModel.id == values.pop("id")).values(**values)
         )
 
-    async def _write(self, lesson: Lesson, statement: Executable) -> None:
+    async def _write_one(self, lesson: Lesson, statement: Executable) -> None:
+        try:
+            await self._write([lesson], statement)
+        except ScheduleConflictError as exc:
+            overlapping_id = exc.conflicts[0].conflicting_id
+            raise ResourceConflictError(
+                f"Lesson overlaps an existing lesson: {overlapping_id}", overlapping_id
+            ) from exc
+
+    async def _write(self, lessons: Sequence[Lesson], statement: Executable) -> None:
         try:
             async with self.session.begin_nested():
                 await self.session.execute(statement)
         except IntegrityError as exc:
             if getattr(exc.orig, "sqlstate", None) != EXCLUSION_VIOLATION:
                 raise
-            overlapping_id = await self._find_overlapping(lesson)
-            if overlapping_id is None:
+            conflicts = await self.find_conflicts(lessons)
+            if not conflicts:
                 raise
-            raise ResourceConflictError(
-                f"Lesson overlaps an existing lesson: {overlapping_id}", overlapping_id
-            ) from exc
+            raise ScheduleConflictError(conflicts) from exc
 
-    async def _find_overlapping(self, lesson: Lesson) -> LessonId | None:
-        return (
-            await self.session.execute(
-                select(LessonModel.id)
-                .where(
-                    LessonModel.tutor_id == lesson.tutor_id,
-                    LessonModel.id != lesson.id,
-                    LessonModel.status != LessonStatus.CANCELLED.value,
-                    text(
-                        f"{LESSON_PERIOD} && "
-                        "tsrange(CAST(:start AS timestamp), CAST(:end AS timestamp))"
-                    ).bindparams(
-                        start=_utc(lesson.scheduled_start), end=_utc(lesson.scheduled_end)
-                    ),
+    async def find_conflicts(self, lessons: Sequence[Lesson]) -> list[ScheduleConflict]:
+        if not lessons:
+            return []
+        given = Values(
+            column("tutor_id", Uuid),
+            column("start", DateTime(timezone=True)),
+            column("period", TSRANGE),
+            name="given",
+        ).data(
+            [
+                (
+                    lesson.tutor_id,
+                    lesson.scheduled_start,
+                    Range(_utc(lesson.scheduled_start), _utc(lesson.scheduled_end)),
                 )
-                .order_by(LessonModel.scheduled_start)
-                .limit(1)
+                for lesson in lessons
+            ]
+        )
+        earliest = (
+            select(LessonModel.id)
+            .where(
+                LessonModel.tutor_id == given.c.tutor_id,
+                LessonModel.id.not_in([lesson.id for lesson in lessons]),
+                LessonModel.status != LessonStatus.CANCELLED.value,
+                literal_column(LESSON_PERIOD, TSRANGE).overlaps(given.c.period),
             )
-        ).scalar_one_or_none()
+            .order_by(LessonModel.scheduled_start)
+            .limit(1)
+            .lateral()
+        )
+        rows = await self.session.execute(
+            select(given.c.start, earliest.c.id).join(earliest, true()).order_by(given.c.start)
+        )
+        return [ScheduleConflict(start, conflicting_id) for start, conflicting_id in rows]
 
     async def delete(self, lesson_id: LessonId) -> None:
         await self.session.execute(delete(LessonModel).where(LessonModel.id == lesson_id))

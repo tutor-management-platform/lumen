@@ -1,11 +1,16 @@
-from datetime import UTC, datetime
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
 
 import pytest
+import sqlalchemy as sa
 
 from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.series import LessonSeries, RecurrenceRule, Weekday
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
+from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.shared.domain.ids import UserId
 from lumen.workspace.domain.workspace import Workspace
 from lumen.workspace.infrastructure.repositories.workspace import SqlAlchemyWorkspaceRepository
@@ -16,6 +21,24 @@ SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 @pytest.fixture
 def lessons(session) -> SqlAlchemyLessonRepository:
     return SqlAlchemyLessonRepository(session)
+
+
+@pytest.fixture
+def series_repo(session) -> SqlAlchemyLessonSeriesRepository:
+    return SqlAlchemyLessonSeriesRepository(session)
+
+
+@pytest.fixture
+def statements(session) -> Iterator[list[str]]:
+    executed: list[str] = []
+
+    def record(connection, cursor, statement, parameters, context, executemany):
+        executed.extend([statement] * (len(parameters) if executemany else 1))
+
+    engine = session.bind.sync_engine
+    sa.event.listen(engine, "before_cursor_execute", record)
+    yield executed
+    sa.event.remove(engine, "before_cursor_execute", record)
 
 
 @pytest.fixture
@@ -63,3 +86,23 @@ def make_lesson(tutor_id):
 @pytest.fixture
 def lesson(make_lesson) -> Lesson:
     return make_lesson()
+
+
+@pytest.fixture
+def make_series(tutor_id):
+    def build(**overrides) -> LessonSeries:
+        defaults = {
+            "tutor_id": tutor_id,
+            "rule": RecurrenceRule(
+                weekdays=(Weekday.TU,),
+                interval_weeks=1,
+                start_time=time(19, 0),
+                timezone=ZoneInfo("Europe/Warsaw"),
+                first_date=date(2026, 9, 1),
+                last_date=date(2026, 12, 29),
+            ),
+            "duration_minutes": 60,
+        }
+        return LessonSeries(**(defaults | overrides))
+
+    return build

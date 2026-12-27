@@ -1,0 +1,96 @@
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import ColumnElement, and_, func, insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lumen.core.db.mapper import BaseMapper
+from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.domain.ports import LessonSeriesRepository
+from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary, RecurrenceRule
+from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
+from lumen.shared.domain.ids import LessonSeriesId, UserId
+from lumen.shared.domain.value_objects import Money
+from lumen.shared.errors import ResourceNotFoundError
+
+
+class LessonSeriesMapper(BaseMapper[LessonSeries, LessonSeriesModel]):
+    def __init__(self) -> None:
+        super().__init__(LessonSeries, LessonSeriesModel)
+
+    def to_domain(self, model: LessonSeriesModel) -> LessonSeries:
+        return LessonSeries(
+            id=model.id,
+            tutor_id=model.tutor_id,
+            workspace_id=model.workspace_id,
+            title=model.title,
+            description=model.description,
+            meeting_url=model.meeting_url,
+            rule=RecurrenceRule.parse(model.rrule, model.dtstart, ZoneInfo(model.timezone)),
+            duration_minutes=model.duration_minutes,
+            price=Money.of(model.price, model.currency),
+            created_at=model.created_at,
+            updated_at=model.updated_at,
+        )
+
+    def to_dict(self, entity: LessonSeries) -> dict[str, Any]:
+        price = entity.price
+        return entity.model_dump(exclude={"rule"}) | {
+            "rrule": entity.rule.rrule,
+            "dtstart": entity.rule.dtstart,
+            "timezone": entity.rule.timezone.key,
+            "price": price.amount if price else None,
+            "currency": price.currency if price else None,
+        }
+
+
+lesson_series_mapper = LessonSeriesMapper()
+
+
+class SqlAlchemyLessonSeriesRepository(LessonSeriesRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def create(self, series: LessonSeries) -> None:
+        await self.session.execute(
+            insert(LessonSeriesModel).values(**lesson_series_mapper.to_dict(series))
+        )
+
+    async def get_for_tutor(
+        self, tutor_id: UserId, series_id: LessonSeriesId
+    ) -> LessonSeriesSummary:
+        summaries = await self._summaries(tutor_id, LessonSeriesModel.id == series_id)
+        if not summaries:
+            raise ResourceNotFoundError("Lesson series", series_id)
+        return summaries[0]
+
+    async def list_for_tutor(self, tutor_id: UserId) -> list[LessonSeriesSummary]:
+        return await self._summaries(tutor_id)
+
+    async def _summaries(
+        self, tutor_id: UserId, *filters: ColumnElement[bool]
+    ) -> list[LessonSeriesSummary]:
+        upcoming = LessonModel.scheduled_start > func.now()
+        next_start = func.min(LessonModel.scheduled_start).filter(upcoming)
+        rows = await self.session.execute(
+            select(
+                LessonSeriesModel,
+                next_start,
+                func.count(LessonModel.id).filter(~upcoming),
+                func.count(LessonModel.id).filter(upcoming),
+            )
+            .outerjoin(
+                LessonModel,
+                and_(
+                    LessonModel.series_id == LessonSeriesModel.id,
+                    LessonModel.status != LessonStatus.CANCELLED.value,
+                ),
+            )
+            .where(LessonSeriesModel.tutor_id == tutor_id, *filters)
+            .group_by(LessonSeriesModel.id)
+            .order_by(next_start.nulls_last(), LessonSeriesModel.id)
+        )
+        return [
+            LessonSeriesSummary(lesson_series_mapper.to_domain(model), next_lesson, started, left)
+            for model, next_lesson, started, left in rows
+        ]

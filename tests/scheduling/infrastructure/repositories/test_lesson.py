@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
@@ -12,7 +13,12 @@ from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLesson
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.errors import ResourceConflictError, ResourceNotFoundError
+from lumen.shared.errors import (
+    ResourceConflictError,
+    ResourceNotFoundError,
+    ScheduleConflict,
+    ScheduleConflictError,
+)
 
 from ..conftest import SCHEDULED_START
 
@@ -54,6 +60,20 @@ class TestSave:
         await lessons.create(lesson)
 
         assert await lessons.get_by_id(lesson.id) == lesson
+
+    # GIVEN a lesson of a series that was changed on its own
+    # WHEN it is stored and read back
+    # THEN the series and the exception flag are the same
+    async def test_round_trips_the_series(self, lessons, series_repo, make_lesson, make_series):
+        series = make_series()
+        await series_repo.create(series)
+        lesson = make_lesson(series_id=series.id, is_series_exception=True)
+
+        await lessons.create(lesson)
+        loaded = await lessons.get_by_id(lesson.id)
+
+        assert loaded.series_id == series.id
+        assert loaded.is_series_exception is True
 
     # GIVEN a stored lesson
     # WHEN it is cancelled with a charge and updated
@@ -389,6 +409,25 @@ class TestWorkspaceLink:
         assert (await lessons.get_by_id(lesson.id)).workspace_id is None
 
 
+class TestSeriesLink:
+    # GIVEN a lesson of a series
+    # WHEN the series is deleted in the database
+    # THEN the lesson stays without a series
+    async def test_detaches_the_lesson_when_the_series_is_deleted(
+        self, lessons, series_repo, session, make_lesson, make_series
+    ):
+        series = make_series()
+        await series_repo.create(series)
+        lesson = make_lesson(series_id=series.id)
+        await lessons.create(lesson)
+
+        await session.execute(
+            sa.text("DELETE FROM lesson_series WHERE id = :id"), {"id": series.id}
+        )
+
+        assert (await lessons.get_by_id(lesson.id)).series_id is None
+
+
 class TestListBillable:
     # GIVEN two billable lessons, and others without a class, price or charge, or after the cutoff
     # WHEN the billable lessons before the cutoff are listed
@@ -607,3 +646,138 @@ class TestOverlap:
             "ResourceConflictError",
         ]
         assert len(await list_day()) == 1
+
+
+class TestFindConflicts:
+    # GIVEN two booked days, one of them with two lessons in the same hour
+    # WHEN three new lessons, given out of order, are checked
+    # THEN each booked day has one conflict with its earliest lesson, by date, from one statement
+    async def test_names_the_earliest_lesson_of_each_taken_date(
+        self, lessons, make_lesson, statements
+    ):
+        late, early, next_week = (
+            make_lesson(scheduled_start=SCHEDULED_START + timedelta(minutes=30)),
+            make_lesson(scheduled_start=SCHEDULED_START - timedelta(minutes=30)),
+            make_lesson(scheduled_start=SCHEDULED_START + 7 * DAY),
+        )
+        for lesson in (late, early, next_week):
+            await lessons.create(lesson)
+        planned = [make_lesson(scheduled_start=SCHEDULED_START + days * DAY) for days in (14, 7, 0)]
+        statements.clear()
+
+        conflicts = await lessons.find_conflicts(planned)
+
+        assert conflicts == [
+            ScheduleConflict(SCHEDULED_START, early.id),
+            ScheduleConflict(SCHEDULED_START + 7 * DAY, next_week.id),
+        ]
+        assert len(statements) == 1
+
+    # GIVEN a cancelled lesson, a lesson of another tutor, and lessons right before and after
+    # WHEN a new lesson at this time is checked
+    # THEN there is no conflict
+    async def test_skips_the_lessons_that_leave_the_time_free(
+        self, lessons, make_lesson, other_tutor_id
+    ):
+        for lesson in (
+            make_lesson(status=LessonStatus.CANCELLED),
+            make_lesson(tutor_id=other_tutor_id),
+            make_lesson(scheduled_start=SCHEDULED_START - timedelta(minutes=60)),
+            make_lesson(scheduled_start=SCHEDULED_START + timedelta(minutes=60)),
+        ):
+            await lessons.create(lesson)
+
+        assert await lessons.find_conflicts([make_lesson()]) == []
+
+    # GIVEN two stored lessons one right after the other
+    # WHEN both are moved half an hour later and checked together
+    # THEN there is no conflict, because the checked lessons do not count
+    async def test_skips_the_stored_versions_of_the_given_lessons(self, lessons, make_lesson):
+        moved = [make_lesson(scheduled_start=SCHEDULED_START + timedelta(hours=h)) for h in (0, 1)]
+        for lesson in moved:
+            await lessons.create(lesson)
+            lesson.scheduled_start += timedelta(minutes=30)
+
+        assert await lessons.find_conflicts(moved) == []
+
+    # GIVEN a stored lesson
+    # WHEN an empty list is checked
+    # THEN there is no conflict
+    async def test_answers_an_empty_list_for_no_lessons(self, lessons, lesson):
+        await lessons.create(lesson)
+
+        assert await lessons.find_conflicts([]) == []
+
+
+class TestCreateMany:
+    # GIVEN a lesson for every day of a year
+    # WHEN they are stored together
+    # THEN one INSERT stores them all
+    async def test_stores_a_year_of_lessons_in_one_statement(
+        self, lessons, make_lesson, tutor_id, statements
+    ):
+        year = [make_lesson(scheduled_start=SCHEDULED_START + n * DAY) for n in range(365)]
+
+        await lessons.create_many(year)
+
+        assert len([sql for sql in statements if sql.startswith("INSERT INTO lesson ")]) == 1
+        assert (
+            await lessons.list_in_range(tutor_id, DAY_START, DAY_START + 365 * DAY, None, None)
+            == year
+        )
+
+    # GIVEN three dates, two of them already booked
+    # WHEN lessons on all three are stored together
+    # THEN the error lists both dates, no lesson is kept, and the session can store the free one
+    async def test_stores_nothing_when_a_date_is_taken(self, lessons, make_lesson, tutor_id):
+        booked = [make_lesson(scheduled_start=SCHEDULED_START + days * DAY) for days in (7, 14)]
+        await lessons.create_many(booked)
+        planned = [make_lesson(scheduled_start=SCHEDULED_START + days * DAY) for days in (0, 7, 14)]
+
+        with pytest.raises(ScheduleConflictError) as error:
+            await lessons.create_many(planned)
+
+        assert error.value.conflicts == [
+            ScheduleConflict(lesson.scheduled_start, lesson.id) for lesson in booked
+        ]
+        await lessons.create_many(planned[:1])
+        assert await lessons.list_in_range(
+            tutor_id, DAY_START, DAY_START + 15 * DAY, None, None
+        ) == [planned[0], *booked]
+
+    # GIVEN two new lessons that overlap each other and nothing stored
+    # WHEN they are stored together
+    # THEN the error of the database is raised, because there is no stored lesson to name
+    async def test_raises_the_database_error_when_the_given_lessons_overlap(
+        self, lessons, make_lesson
+    ):
+        with pytest.raises(IntegrityError):
+            await lessons.create_many([make_lesson(), make_lesson()])
+
+    # GIVEN a transaction that stored lessons on two dates and is not committed
+    # WHEN a second transaction stores lessons on the same dates and the first one commits
+    # THEN the second one is refused with both dates
+    async def test_lists_the_dates_lost_to_a_concurrent_transaction(self, session, make_lesson):
+        await session.commit()
+        first, second = (
+            [make_lesson(scheduled_start=SCHEDULED_START + days * DAY) for days in (0, 7)]
+            for _ in range(2)
+        )
+
+        async with AsyncSession(session.bind) as winner, AsyncSession(session.bind) as loser:
+            await SqlAlchemyLessonRepository(winner).create_many(first)
+            attempt = asyncio.create_task(SqlAlchemyLessonRepository(loser).create_many(second))
+            async with asyncio.timeout(10):
+                while not attempt.done() and not await session.scalar(
+                    sa.text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                ):
+                    pass
+            assert not attempt.done()
+            await winner.commit()
+
+            with pytest.raises(ScheduleConflictError) as error:
+                await attempt
+
+        assert error.value.conflicts == [
+            ScheduleConflict(lesson.scheduled_start, lesson.id) for lesson in first
+        ]

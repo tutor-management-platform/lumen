@@ -22,6 +22,7 @@ ID_TYPES = (
     ids.HomeworkSubmissionId,
     ids.SubmissionAttachmentId,
     ids.LessonId,
+    ids.LessonSeriesId,
     ids.MaterialId,
     ids.MaterialCategoryId,
     ids.PaymentId,
