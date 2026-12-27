@@ -104,11 +104,30 @@ async def test_every_json_response_is_described_with_the_envelope(client):
         "health",
         "register",
         "requestPasswordReset",
+    }
+
+
+# GIVEN the OpenAPI schema of the application
+# WHEN the routes that are described with a redirect are read
+# THEN they are the OAuth routes, and none of them promises a success response or a body
+async def test_every_oauth_redirect_is_described_with_status_302(client):
+    async with client:
+        schema = (await client.get("/openapi.json")).json()
+
+    redirects = {
+        operation["operationId"]: operation["responses"]
+        for operations in schema["paths"].values()
+        for operation in operations.values()
+        if "302" in operation["responses"]
+    }
+    assert set(redirects) == {
         "googleAuthorization",
         "googleCallback",
         "connectIntegration",
         "integrationCallback",
     }
+    assert all(set(responses) == {"302", "4XX", "5XX"} for responses in redirects.values())
+    assert all("content" not in responses["302"] for responses in redirects.values())
 
 
 # GIVEN the OpenAPI schema of the application
