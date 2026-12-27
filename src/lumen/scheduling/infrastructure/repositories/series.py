@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lumen.core.db.mapper import BaseMapper
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import LessonSeriesRepository
-from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary, RecurrenceRule
+from lumen.scheduling.domain.recurrence import RecurrenceRule
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries, LessonSeriesSummary
 from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
 from lumen.shared.domain.ids import LessonSeriesId, UserId
 from lumen.shared.domain.value_objects import Money
@@ -22,26 +23,32 @@ class LessonSeriesMapper(BaseMapper[LessonSeries, LessonSeriesModel]):
         return LessonSeries(
             id=model.id,
             tutor_id=model.tutor_id,
-            workspace_id=model.workspace_id,
-            title=model.title,
-            description=model.description,
-            meeting_url=model.meeting_url,
             rule=RecurrenceRule.parse(model.rrule, model.dtstart, ZoneInfo(model.timezone)),
-            duration_minutes=model.duration_minutes,
-            price=Money.of(model.price, model.currency),
+            details=LessonDetails(
+                workspace_id=model.workspace_id,
+                title=model.title,
+                description=model.description,
+                meeting_url=model.meeting_url,
+                duration_minutes=model.duration_minutes,
+                price=Money.of(model.price, model.currency),
+            ),
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
 
     def to_dict(self, entity: LessonSeries) -> dict[str, Any]:
-        price = entity.price
-        return entity.model_dump(exclude={"rule"}) | {
-            "rrule": entity.rule.rrule,
-            "dtstart": entity.rule.dtstart,
-            "timezone": entity.rule.timezone.key,
-            "price": price.amount if price else None,
-            "currency": price.currency if price else None,
-        }
+        price = entity.details.price
+        return (
+            entity.model_dump(exclude={"rule", "details"})
+            | entity.details.model_dump(exclude={"price"})
+            | {
+                "rrule": entity.rule.rrule,
+                "dtstart": entity.rule.dtstart,
+                "timezone": entity.rule.timezone.key,
+                "price": price.amount if price else None,
+                "currency": price.currency if price else None,
+            }
+        )
 
 
 lesson_series_mapper = LessonSeriesMapper()

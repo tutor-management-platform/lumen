@@ -8,17 +8,19 @@ from lumen.identity.application.users import GetCurrentUserUseCase, GetTutorProf
 from lumen.scheduling.application.lessons import (
     LessonFields,
     UpdateLessonCommand,
+    UpdateLessonFields,
     apply_changes,
     resolve_price,
     sent_or,
 )
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
+from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.scheduling.domain.series import (
+    LessonDetails,
     LessonSeries,
     LessonSeriesSummary,
-    RecurrenceRule,
-    Weekday,
+    SeriesChange,
 )
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.shared.domain.mixins import utcnow
@@ -34,6 +36,24 @@ class CreateLessonSeriesCommand(LessonFields):
     end: date | int
 
 
+class UpdateLessonSeriesCommand(UpdateLessonFields):
+    weekdays: tuple[Weekday, ...] | MISSING = MISSING
+    interval_weeks: int | MISSING = MISSING
+    start_time: time | MISSING = MISSING
+    end_date: date | MISSING = MISSING
+
+
+def changed_details(details: LessonDetails, command: UpdateLessonFields) -> LessonDetails:
+    return LessonDetails(
+        workspace_id=sent_or(command.workspace_id, details.workspace_id),
+        title=sent_or(command.title, details.title),
+        description=sent_or(command.description, details.description),
+        meeting_url=sent_or(command.meeting_url, details.meeting_url),
+        duration_minutes=sent_or(command.duration_minutes, details.duration_minutes),
+        price=sent_or(command.price, details.price),
+    )
+
+
 async def leave_out_taken(
     lesson_repo: LessonRepository, lessons: list[Lesson], skip_conflicts: bool
 ) -> list[Lesson]:
@@ -42,6 +62,35 @@ async def leave_out_taken(
     free = [lesson for lesson in lessons if lesson.scheduled_start not in taken]
     if conflicts and not (skip_conflicts and free):
         raise ScheduleConflictError(conflicts)
+    return free
+
+
+async def save_change(
+    lesson_repo: LessonRepository,
+    series_repo: LessonSeriesRepository,
+    series: LessonSeries,
+    change: SeriesChange,
+    skip_conflicts: bool,
+) -> list[Lesson]:
+    if change.earlier_series is not None:
+        await series_repo.create(change.earlier_series)
+        await lesson_repo.move_to_series(change.earlier_lesson_ids, change.earlier_series.id)
+    await series_repo.update(series)
+    await lesson_repo.delete_many(change.deleted_lesson_ids)
+
+    free = await leave_out_taken(
+        lesson_repo, change.updated_lessons + change.created_lessons, skip_conflicts
+    )
+    free_ids = {lesson.id for lesson in free}
+    updated_lessons = [lesson for lesson in change.updated_lessons if lesson.id in free_ids]
+    created_lessons = [lesson for lesson in change.created_lessons if lesson.id in free_ids]
+    await lesson_repo.delete_many(
+        [lesson.id for lesson in change.updated_lessons if lesson.id not in free_ids]
+    )
+    if updated_lessons:
+        await lesson_repo.update_many(updated_lessons)
+    if created_lessons:
+        await lesson_repo.create_many(created_lessons)
     return free
 
 
@@ -79,10 +128,6 @@ class CreateLessonSeriesUseCase:
         price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
         series = LessonSeries(
             tutor_id=tutor_id,
-            workspace_id=command.workspace_id,
-            title=command.title,
-            description=command.description,
-            meeting_url=command.meeting_url or None,
             rule=RecurrenceRule.starting(
                 weekdays=command.weekdays,
                 interval_weeks=command.interval_weeks,
@@ -91,8 +136,14 @@ class CreateLessonSeriesUseCase:
                 first_date=command.first_date,
                 end=command.end,
             ),
-            duration_minutes=command.duration_minutes,
-            price=price,
+            details=LessonDetails(
+                workspace_id=command.workspace_id,
+                title=command.title,
+                description=command.description,
+                meeting_url=command.meeting_url or None,
+                duration_minutes=command.duration_minutes,
+                price=price,
+            ),
         )
 
         lessons = await leave_out_taken(self.lesson_repo, series.lessons(), skip_conflicts)
@@ -122,6 +173,64 @@ class ListLessonSeriesUseCase:
 
 
 @dataclass(frozen=True, slots=True)
+class UpdateLessonSeriesUseCase:
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    series_repo: LessonSeriesRepository
+    get_workspace: GetWorkspaceUseCase
+
+    async def __call__(
+        self,
+        tutor_id: UserId,
+        series_id: LessonSeriesId,
+        command: UpdateLessonSeriesCommand,
+        skip_conflicts: bool,
+    ) -> LessonSeriesSummary:
+        series = await self.series_repo.get_for_update(tutor_id, series_id)
+        lessons = await self.lesson_repo.list_for_update(series_id)
+        if command.workspace_id is not MISSING and command.workspace_id is not None:
+            await self.get_workspace(tutor_id, command.workspace_id)
+
+        change = series.change(
+            lessons,
+            utcnow(),
+            weekdays=sent_or(command.weekdays, series.rule.weekdays),
+            interval_weeks=sent_or(command.interval_weeks, series.rule.interval_weeks),
+            start_time=sent_or(command.start_time, series.rule.start_time),
+            last_date=sent_or(command.end_date, series.rule.last_date),
+            details=changed_details(series.details, command),
+        )
+
+        await save_change(self.lesson_repo, self.series_repo, series, change, skip_conflicts)
+        summary = await self.series_repo.get_for_tutor(tutor_id, series_id)
+        await self.uow.commit()
+
+        return summary
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteLessonSeriesUseCase:
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    series_repo: LessonSeriesRepository
+
+    async def __call__(
+        self, tutor_id: UserId, series_id: LessonSeriesId, keep_lessons: bool
+    ) -> None:
+        await self.series_repo.get_for_update(tutor_id, series_id)
+        lessons = await self.lesson_repo.list_for_update(series_id)
+
+        if not keep_lessons:
+            now = utcnow()
+            await self.lesson_repo.delete_many(
+                [lesson.id for lesson in lessons if not lesson.has_started(now)]
+            )
+        await self.lesson_repo.detach_from_series(series_id)
+        await self.series_repo.delete_if_empty(series_id)
+        await self.uow.commit()
+
+
+@dataclass(frozen=True, slots=True)
 class UpdateFollowingLessonsUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
@@ -142,42 +251,26 @@ class UpdateFollowingLessonsUseCase:
             await self.get_workspace(tutor_id, command.workspace_id)
 
         now = utcnow()
-        changes_exception = lesson.is_series_exception and lesson.scheduled_start > now
+        changes_exception = lesson.is_series_exception and not lesson.has_started(now)
         change = series.change_following(
             lesson,
             lessons,
             now,
             scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-            workspace_id=sent_or(command.workspace_id, series.workspace_id),
-            title=sent_or(command.title, series.title),
-            description=sent_or(command.description, series.description),
-            meeting_url=sent_or(command.meeting_url, series.meeting_url),
-            duration_minutes=sent_or(command.duration_minutes, series.duration_minutes),
-            price=sent_or(command.price, series.price),
+            details=changed_details(series.details, command),
         )
 
-        if change.earlier_series is not None:
-            await self.series_repo.create(change.earlier_series)
-            await self.lesson_repo.move_to_series(
-                change.earlier_lesson_ids, change.earlier_series.id
-            )
-        await self.series_repo.update(series)
-        await self.lesson_repo.delete_many(change.deleted_lesson_ids)
         if changes_exception:
             apply_changes(lesson, command)
             await self.lesson_repo.update(lesson)
-        free = await leave_out_taken(self.lesson_repo, change.updated_lessons, skip_conflicts)
-        free_ids = {item.id for item in free}
-        await self.lesson_repo.delete_many(
-            [item.id for item in change.updated_lessons if item.id not in free_ids]
+        saved_lessons = await save_change(
+            self.lesson_repo, self.series_repo, series, change, skip_conflicts
         )
-        if free:
-            await self.lesson_repo.update_many(free)
         await self.uow.commit()
 
-        if changes_exception or lesson.id in free_ids:
+        if changes_exception or lesson in saved_lessons:
             return lesson
-        return min(free, key=lambda item: item.scheduled_start)
+        return min(saved_lessons, key=lambda item: item.scheduled_start)
 
 
 @dataclass(frozen=True, slots=True)

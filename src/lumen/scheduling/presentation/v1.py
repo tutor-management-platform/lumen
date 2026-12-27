@@ -13,6 +13,7 @@ from lumen.scheduling.presentation.dependencies import (
     CreateLessonUseCaseDep,
     CreateMeetingUseCaseDep,
     DeleteFollowingLessonsUseCaseDep,
+    DeleteLessonSeriesUseCaseDep,
     DeleteLessonUseCaseDep,
     GetLessonAttendanceUseCaseDep,
     GetLessonSeriesUseCaseDep,
@@ -23,6 +24,7 @@ from lumen.scheduling.presentation.dependencies import (
     ResetLessonAttendanceUseCaseDep,
     SetLessonAttendanceUseCaseDep,
     UpdateFollowingLessonsUseCaseDep,
+    UpdateLessonSeriesUseCaseDep,
     UpdateLessonUseCaseDep,
 )
 from lumen.scheduling.presentation.schemas import (
@@ -36,7 +38,9 @@ from lumen.scheduling.presentation.schemas import (
     LessonSummaryResponse,
     MeetingResponse,
     SetLessonAttendanceRequest,
+    UpcomingLessonsAction,
     UpdateLessonRequest,
+    UpdateLessonSeriesRequest,
 )
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, TutorStudentId, WorkspaceId
 
@@ -104,6 +108,29 @@ async def get_lesson_series(
     use_case: GetLessonSeriesUseCaseDep,
 ) -> LessonSeriesResponse:
     return LessonSeriesResponse.of(await use_case(tutor_id, series_id))
+
+
+@router.patch("/series/{series_id}")
+async def update_lesson_series(
+    series_id: LessonSeriesId,
+    request: UpdateLessonSeriesRequest,
+    tutor_id: CurrentTutorId,
+    use_case: UpdateLessonSeriesUseCaseDep,
+    skip_conflicts: Annotated[bool, Query(alias="skipConflicts")] = False,
+) -> LessonSeriesResponse:
+    summary = await use_case(tutor_id, series_id, request.to_command(), skip_conflicts)
+    return LessonSeriesResponse.of(summary)
+
+
+@router.delete("/series/{series_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lesson_series(
+    series_id: LessonSeriesId,
+    lessons: UpcomingLessonsAction,
+    tutor_id: CurrentTutorId,
+    use_case: DeleteLessonSeriesUseCaseDep,
+) -> Response:
+    await use_case(tutor_id, series_id, keep_lessons=lessons is UpcomingLessonsAction.KEEP)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{lesson_id}")

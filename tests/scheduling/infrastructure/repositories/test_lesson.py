@@ -903,6 +903,44 @@ class TestMoveToSeries:
         ]
 
 
+class TestDetachFromSeries:
+    # GIVEN a series with a lesson and a cancelled exception, another series and a standalone lesson
+    # WHEN the lessons are detached from the first series, and it is deleted if it is empty
+    # THEN they are standalone with their other values, the series is gone, and the rest is the same
+    async def test_detaches_only_the_lessons_of_the_series(
+        self, lessons, series_repo, make_lesson, store_series, tutor_id
+    ):
+        series, other = await store_series(), await store_series()
+        regular = make_lesson(series_id=series.id, title="Past simple", price=PRICE)
+        exception = make_lesson(
+            series_id=series.id,
+            is_series_exception=True,
+            status=LessonStatus.CANCELLED,
+            scheduled_start=SCHEDULED_START + DAY,
+        )
+        untouched = [
+            make_lesson(
+                series_id=other.id,
+                is_series_exception=True,
+                scheduled_start=SCHEDULED_START + 2 * DAY,
+            ),
+            make_lesson(scheduled_start=SCHEDULED_START + 3 * DAY),
+        ]
+        await lessons.create_many([regular, exception, *untouched])
+
+        await lessons.detach_from_series(series.id)
+        await series_repo.delete_if_empty(series.id)
+
+        assert await lessons.list_in_range(
+            tutor_id, DAY_START, DAY_START + 4 * DAY, None, None
+        ) == [
+            regular.model_copy(update={"series_id": None}),
+            exception.model_copy(update={"series_id": None, "is_series_exception": False}),
+            *untouched,
+        ]
+        assert [item.series for item in await series_repo.list_for_tutor(tutor_id)] == [other]
+
+
 class TestDeleteMany:
     # GIVEN three stored lessons
     # WHEN two of them are deleted together

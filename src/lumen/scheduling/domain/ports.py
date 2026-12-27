@@ -38,6 +38,9 @@ class LessonRepository(Protocol):
     ) -> None: ...
 
     @abstractmethod
+    async def detach_from_series(self, series_id: LessonSeriesId) -> None: ...
+
+    @abstractmethod
     async def delete(self, lesson_id: LessonId) -> None: ...
 
     @abstractmethod

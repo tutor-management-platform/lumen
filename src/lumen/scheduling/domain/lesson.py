@@ -45,6 +45,9 @@ class Lesson(TimestampMixin):
     def scheduled_end(self) -> datetime:
         return self.scheduled_start + timedelta(minutes=self.duration_minutes)
 
+    def has_started(self, now: datetime) -> bool:
+        return self.scheduled_start <= now
+
     def status_at(self, now: datetime) -> LessonStatus:
         if self.status is LessonStatus.SCHEDULED and now >= self.scheduled_end:
             return LessonStatus.COMPLETED

@@ -178,6 +178,17 @@ class TestScheduledEnd:
         assert lesson.scheduled_end == LESSON_END
 
 
+class TestHasStarted:
+    # GIVEN a lesson at 17:00 UTC
+    # WHEN it is one microsecond before the start, or exactly the start
+    # THEN the lesson has started only at the start
+    def test_starts_exactly_at_the_scheduled_start(self, lesson):
+        start = lesson.scheduled_start
+
+        assert lesson.has_started(start - timedelta(microseconds=1)) is False
+        assert lesson.has_started(start) is True
+
+
 class TestStatusAt:
     # GIVEN a scheduled lesson
     # WHEN its status is read one second before its end

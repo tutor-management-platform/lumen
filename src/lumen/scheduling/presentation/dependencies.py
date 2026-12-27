@@ -32,9 +32,11 @@ from lumen.scheduling.application.ports import MeetingProvider
 from lumen.scheduling.application.series import (
     CreateLessonSeriesUseCase,
     DeleteFollowingLessonsUseCase,
+    DeleteLessonSeriesUseCase,
     GetLessonSeriesUseCase,
     ListLessonSeriesUseCase,
     UpdateFollowingLessonsUseCase,
+    UpdateLessonSeriesUseCase,
 )
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.domain.ports import (
@@ -157,6 +159,31 @@ def get_lesson_series_use_case(series_repo: LessonSeriesRepositoryDep) -> GetLes
 
 
 GetLessonSeriesUseCaseDep = Annotated[GetLessonSeriesUseCase, Depends(get_lesson_series_use_case)]
+
+
+def get_update_lesson_series_use_case(
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    get_workspace: GetWorkspaceUseCaseDep,
+) -> UpdateLessonSeriesUseCase:
+    return UpdateLessonSeriesUseCase(uow, lesson_repo, series_repo, get_workspace)
+
+
+UpdateLessonSeriesUseCaseDep = Annotated[
+    UpdateLessonSeriesUseCase, Depends(get_update_lesson_series_use_case)
+]
+
+
+def get_delete_lesson_series_use_case(
+    uow: UowDep, lesson_repo: LessonRepositoryDep, series_repo: LessonSeriesRepositoryDep
+) -> DeleteLessonSeriesUseCase:
+    return DeleteLessonSeriesUseCase(uow, lesson_repo, series_repo)
+
+
+DeleteLessonSeriesUseCaseDep = Annotated[
+    DeleteLessonSeriesUseCase, Depends(get_delete_lesson_series_use_case)
+]
 
 
 def get_create_meeting_use_case(
