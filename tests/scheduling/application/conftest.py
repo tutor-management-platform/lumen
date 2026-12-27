@@ -1,11 +1,12 @@
 from unittest.mock import AsyncMock
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import UserSummary
-from lumen.identity.domain.user import Role
+from lumen.identity.domain.user import Role, User
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.ports import Meeting, MeetingProvider
 from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
@@ -71,6 +72,23 @@ def get_members(member) -> AsyncMock:
 @pytest.fixture
 def get_workspace(workspace) -> AsyncMock:
     return AsyncMock(return_value=workspace)
+
+
+@pytest.fixture
+def user(tutor_id) -> User:
+    return User(
+        id=tutor_id,
+        email="ada@lumen.io",
+        password_hash="hashed",
+        full_name="Ada Lovelace",
+        role=Role.TUTOR,
+        timezone=ZoneInfo("Europe/Lisbon"),
+    )
+
+
+@pytest.fixture
+def get_user(user) -> AsyncMock:
+    return AsyncMock(return_value=user)
 
 
 @pytest.fixture
