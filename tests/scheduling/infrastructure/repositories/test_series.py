@@ -5,9 +5,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.series import LessonSeriesSummary, RecurrenceRule, Weekday
+from lumen.scheduling.infrastructure.models import LessonSeriesModel
+from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
+from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.shared.domain.ids import LessonSeriesId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
@@ -74,6 +78,111 @@ class TestCreate:
         await series_repo.create(series)
 
         assert (await series_repo.get_for_tutor(tutor_id, series.id)).series.rule == rule
+
+
+class TestUpdate:
+    # GIVEN two stored series
+    # WHEN the fields and the rule of one of them are changed and updated
+    # THEN the new values are read back, and the other series is the same
+    async def test_updates_only_the_given_series(self, series_repo, store_series, tutor_id):
+        changed, untouched = await store_series(), await store_series()
+        changed.title = "Renamed"
+        changed.duration_minutes = 90
+        changed.price = Money(amount=Decimal("150.00"), currency="PLN")
+        changed.rule = RecurrenceRule(
+            weekdays=(Weekday.TH,),
+            interval_weeks=2,
+            start_time=time(8, 30),
+            timezone=ZoneInfo("Europe/Warsaw"),
+            first_date=date(2026, 9, 3),
+            last_date=date(2026, 11, 26),
+        )
+
+        await series_repo.update(changed)
+
+        assert (await series_repo.get_for_tutor(tutor_id, changed.id)).series == changed
+        assert (await series_repo.get_for_tutor(tutor_id, untouched.id)).series == untouched
+
+
+class TestDeleteIfEmpty:
+    # GIVEN a series without lessons and another series
+    # WHEN the first one is deleted if it is empty
+    # THEN it is gone, and the other one stays
+    async def test_deletes_a_series_without_lessons(self, series_repo, store_series, tutor_id):
+        empty, other = await store_series(), await store_series()
+
+        await series_repo.delete_if_empty(empty.id)
+
+        assert [item.series for item in await series_repo.list_for_tutor(tutor_id)] == [other]
+
+    # GIVEN a series whose only lesson is cancelled or was changed on its own
+    # WHEN the series is deleted if it is empty
+    # THEN the series and its lesson stay
+    @pytest.mark.parametrize(
+        "values",
+        [{"status": LessonStatus.CANCELLED}, {"is_series_exception": True}],
+        ids=["cancelled", "exception"],
+    )
+    async def test_keeps_a_series_with_any_lesson(
+        self, series_repo, lessons, store_series, make_lesson, values
+    ):
+        series = await store_series()
+        lesson = make_lesson(series_id=series.id, **values)
+        await lessons.create(lesson)
+
+        await series_repo.delete_if_empty(series.id)
+
+        assert await lessons.list_for_update(series.id) == [lesson]
+
+
+class TestGetForUpdate:
+    # GIVEN a series that does not exist or belongs to another tutor
+    # WHEN the tutor reads it for an update
+    # THEN the error is the same "not found" in both cases
+    @pytest.mark.parametrize("owner", ["missing", "foreign"])
+    async def test_raises_one_error_for_a_missing_and_a_foreign_series(
+        self, series_repo, store_series, tutor_id, other_tutor_id, owner
+    ):
+        await store_series()
+        foreign = await store_series(tutor_id=other_tutor_id)
+        series_id = foreign.id if owner == "foreign" else LessonSeriesId(uuid4())
+
+        with pytest.raises(ResourceNotFoundError) as error:
+            await series_repo.get_for_update(tutor_id, series_id)
+
+        assert str(error.value) == f"Lesson series not found: {series_id}"
+
+    # GIVEN a series that the session has loaded, and that another transaction has renamed since
+    # WHEN it is read for an update
+    # THEN it has the new title
+    async def test_reads_a_loaded_series_again(
+        self, session, series_repo, store_series, other_session, tutor_id
+    ):
+        series = await store_series()
+        loaded = await session.get(LessonSeriesModel, series.id)
+        await session.commit()
+        series.title = "Renamed"
+        await SqlAlchemyLessonSeriesRepository(other_session).update(series)
+        await other_session.commit()
+        assert loaded.title is None
+
+        assert await series_repo.get_for_update(tutor_id, series.id) == series
+
+    # GIVEN a transaction that has read a series for an update
+    # WHEN another transaction adds a lesson to the series or reads the series for an update
+    # THEN the lesson is added, and the second read is blocked
+    async def test_locks_the_series_and_not_its_new_lessons(
+        self, session, series_repo, store_series, other_session, make_lesson, tutor_id
+    ):
+        series = await store_series()
+        await session.commit()
+        await series_repo.get_for_update(tutor_id, series.id)
+
+        await SqlAlchemyLessonRepository(other_session).create(make_lesson(series_id=series.id))
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await SqlAlchemyLessonSeriesRepository(other_session).get_for_update(
+                tutor_id, series.id
+            )
 
 
 class TestSummary:

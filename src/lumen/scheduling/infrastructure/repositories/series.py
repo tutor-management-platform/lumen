@@ -1,7 +1,7 @@
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, and_, func, insert, select
+from sqlalchemy import ColumnElement, and_, delete, exists, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
@@ -55,6 +55,33 @@ class SqlAlchemyLessonSeriesRepository(LessonSeriesRepository):
         await self.session.execute(
             insert(LessonSeriesModel).values(**lesson_series_mapper.to_dict(series))
         )
+
+    async def update(self, series: LessonSeries) -> None:
+        values = lesson_series_mapper.to_dict(series)
+        await self.session.execute(
+            update(LessonSeriesModel)
+            .where(LessonSeriesModel.id == values.pop("id"))
+            .values(**values)
+        )
+
+    async def delete_if_empty(self, series_id: LessonSeriesId) -> None:
+        await self.session.execute(
+            delete(LessonSeriesModel).where(
+                LessonSeriesModel.id == series_id,
+                ~exists().where(LessonModel.series_id == series_id),
+            )
+        )
+
+    async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries:
+        model = await self.session.scalar(
+            select(LessonSeriesModel)
+            .where(LessonSeriesModel.id == series_id, LessonSeriesModel.tutor_id == tutor_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise ResourceNotFoundError("Lesson series", series_id)
+        return lesson_series_mapper.to_domain(model)
 
     async def get_for_tutor(
         self, tutor_id: UserId, series_id: LessonSeriesId

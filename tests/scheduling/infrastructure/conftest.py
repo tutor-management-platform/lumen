@@ -1,9 +1,10 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
@@ -39,6 +40,13 @@ def statements(session) -> Iterator[list[str]]:
     sa.event.listen(engine, "before_cursor_execute", record)
     yield executed
     sa.event.remove(engine, "before_cursor_execute", record)
+
+
+@pytest.fixture
+async def other_session(session) -> AsyncIterator[AsyncSession]:
+    async with AsyncSession(session.bind) as other:
+        await other.execute(sa.text("SET lock_timeout = '200ms'"))
+        yield other
 
 
 @pytest.fixture
