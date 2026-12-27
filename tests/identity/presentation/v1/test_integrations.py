@@ -25,9 +25,9 @@ SETTINGS_PAGE = "http://localhost:5173/settings/integrations"
 MEET_SCOPE = "https://www.googleapis.com/auth/meetings.space.created"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
 CALENDAR_OFF = {"permission": "CALENDAR", "enabled": False}
-CONNECT = "/api/integrations/GOOGLE/connect"
-CALLBACK = "/api/integrations/GOOGLE/callback"
-MEET_PERMISSION = "/api/integrations/GOOGLE/permissions/MEET"
+CONNECT = "/api/v1/integrations/GOOGLE/connect"
+CALLBACK = "/api/v1/integrations/GOOGLE/callback"
+MEET_PERMISSION = "/api/v1/integrations/GOOGLE/permissions/MEET"
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def store_connection(client, signed_in, test_env):
     encryptor = FernetTokenEncryptor(test_env["OAUTH_TOKEN_ENCRYPTION_KEY"])
 
     async def store(**overrides) -> None:
-        user_id = (await client.get("/api/users/me")).json()["data"]["id"]
+        user_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
         defaults = {
             "user_id": user_id,
             "provider": OAuthProvider.GOOGLE,
@@ -58,8 +58,10 @@ def store_connection(client, signed_in, test_env):
 @pytest.fixture
 async def student(client) -> None:
     student = {"email": "kid@lumen.io", "password": "s3cret-password"}
-    await client.post("/api/auth/register", json=student | {"fullName": "Kid", "role": "STUDENT"})
-    await client.post("/api/auth/login", json=student)
+    await client.post(
+        "/api/v1/auth/register", json=student | {"fullName": "Kid", "role": "STUDENT"}
+    )
+    await client.post("/api/v1/auth/login", json=student)
 
 
 class FakeRevoker:
@@ -112,7 +114,7 @@ class TestListIntegrations:
     # WHEN the tutor opens the integrations
     # THEN Google is shown as not connected, with every permission turned off
     async def test_offers_google_to_a_tutor_who_never_connected_it(self, client, signed_in):
-        response = await client.get("/api/integrations")
+        response = await client.get("/api/v1/integrations")
 
         assert response.status_code == 200
         assert google(response.json()["data"]) == {
@@ -130,7 +132,7 @@ class TestListIntegrations:
     ):
         await store_connection()
 
-        response = await client.get("/api/integrations")
+        response = await client.get("/api/v1/integrations")
 
         assert google(response.json()["data"]) == {
             "provider": "GOOGLE",
@@ -148,7 +150,7 @@ class TestListIntegrations:
     async def test_reports_a_google_sign_in_without_meet(self, client, store_connection):
         await store_connection(scope="openid email profile")
 
-        entry = google((await client.get("/api/integrations")).json()["data"])
+        entry = google((await client.get("/api/v1/integrations")).json()["data"])
 
         assert entry["connected"] is True
         assert entry["permissions"] == [{"permission": "MEET", "enabled": False}, CALENDAR_OFF]
@@ -158,7 +160,7 @@ class TestListIntegrations:
     # THEN the API answers 403 each time
     async def test_refuses_a_student_on_every_tutor_route(self, offline_google, client, student):
         for method, url in [
-            ("GET", "/api/integrations"),
+            ("GET", "/api/v1/integrations"),
             ("GET", CONNECT),
             ("DELETE", MEET_PERMISSION),
         ]:
@@ -198,7 +200,7 @@ class TestConnect:
             "prompt": ["consent"],
             "access_type": ["offline"],
         }
-        assert query["redirect_uri"] == ["http://test/api/integrations/GOOGLE/callback"]
+        assert query["redirect_uri"] == ["http://test/api/v1/integrations/GOOGLE/callback"]
 
     # GIVEN a callback address in the settings
     # WHEN the tutor connects Google
@@ -209,13 +211,13 @@ class TestConnect:
         monkeypatch.setattr(
             get_settings(),
             "oauth_integration_redirect_uri",
-            "https://api.lumen.io/api/integrations/{provider}/callback",
+            "https://api.lumen.io/api/v1/integrations/{provider}/callback",
         )
 
         response = await client.get(CONNECT)
 
         query = parse_qs(urlparse(response.headers["location"]).query)
-        assert query["redirect_uri"] == ["https://api.lumen.io/api/integrations/GOOGLE/callback"]
+        assert query["redirect_uri"] == ["https://api.lumen.io/api/v1/integrations/GOOGLE/callback"]
 
     # GIVEN a signed-in tutor
     # WHEN the tutor starts to connect Google
@@ -223,7 +225,7 @@ class TestConnect:
     async def test_keeps_the_consent_apart_from_other_providers(
         self, offline_google, client, signed_in
     ):
-        user_id = (await client.get("/api/users/me")).json()["data"]["id"]
+        user_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
 
         await client.get(CONNECT, params={"permission": "MEET"})
 
@@ -247,7 +249,7 @@ class TestConnect:
     # THEN the API answers 400
     @pytest.mark.parametrize(
         "url",
-        ["/api/integrations/MICROSOFT/connect", f"{CONNECT}?permission=DRIVE"],
+        ["/api/v1/integrations/MICROSOFT/connect", f"{CONNECT}?permission=DRIVE"],
         ids=["unknown-provider", "unknown-permission"],
     )
     async def test_refuses_an_unknown_choice(self, offline_google, client, signed_in, url):
@@ -310,7 +312,7 @@ class TestCallback:
         assert (row.provider_user_id, row.scope) == ("108371829371", meet_info.scope)
         assert users == 1
         assert await announced_events() == ["IntegrationPermissionsChanged"]
-        me = (await client.get("/api/users/me")).json()["data"]
+        me = (await client.get("/api/v1/users/me")).json()["data"]
         assert me["email"] == integration_consent_started["email"]
 
     # GIVEN a Google account connected by another tutor
@@ -320,7 +322,7 @@ class TestCallback:
         self, integration_consent_started, google_returns, client, meet_info, connect_google
     ):
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "eve@lumen.io",
                 "password": "s3cret-password",
@@ -393,7 +395,7 @@ class TestCallback:
     # WHEN a callback of an unknown provider is opened
     # THEN the API answers 400
     async def test_refuses_an_unknown_provider(self, client, signed_in):
-        assert (await client.get("/api/integrations/MICROSOFT/callback")).status_code == 400
+        assert (await client.get("/api/v1/integrations/MICROSOFT/callback")).status_code == 400
 
 
 class TestDisablePermission:
@@ -408,7 +410,7 @@ class TestDisablePermission:
         response = await client.delete(MEET_PERMISSION)
 
         row = await stored_tokens()
-        entry = google((await client.get("/api/integrations")).json()["data"])
+        entry = google((await client.get("/api/v1/integrations")).json()["data"])
         assert response.status_code == 204
         assert revoker.tokens == ["1//0e-refresh"]
         assert await announced_events() == ["IntegrationPermissionsChanged"]
@@ -445,8 +447,8 @@ class TestDisablePermission:
     async def test_leaves_another_tutors_connection_alone(self, client, store_connection, revoker):
         await store_connection()
         eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
-        await client.post("/api/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
-        await client.post("/api/auth/login", json=eve)
+        await client.post("/api/v1/auth/register", json=eve | {"fullName": "Eve", "role": "TUTOR"})
+        await client.post("/api/v1/auth/login", json=eve)
 
         await client.delete(MEET_PERMISSION)
 
@@ -455,9 +457,9 @@ class TestDisablePermission:
 
 
 ZOOM_SCOPE = "user:read:user meeting:write:meeting"
-ZOOM_CONNECT = "/api/integrations/ZOOM/connect"
-ZOOM_CALLBACK = "/api/integrations/ZOOM/callback"
-ZOOM_MEETING_PERMISSION = "/api/integrations/ZOOM/permissions/ZOOM_MEETING"
+ZOOM_CONNECT = "/api/v1/integrations/ZOOM/connect"
+ZOOM_CALLBACK = "/api/v1/integrations/ZOOM/callback"
+ZOOM_MEETING_PERMISSION = "/api/v1/integrations/ZOOM/permissions/ZOOM_MEETING"
 
 
 def zoom(body: list[dict]) -> dict:
@@ -503,7 +505,7 @@ class TestZoom:
     # WHEN the tutor opens the integrations
     # THEN Zoom is listed after Google and is not connected
     async def test_offers_zoom_next_to_google(self, client, signed_in):
-        body = (await client.get("/api/integrations")).json()["data"]
+        body = (await client.get("/api/v1/integrations")).json()["data"]
 
         assert [entry["provider"] for entry in body] == ["GOOGLE", "ZOOM"]
         assert zoom(body) == {
@@ -527,7 +529,7 @@ class TestZoom:
         )
         assert query["scope"] == [ZOOM_SCOPE]
         assert query["code_challenge_method"] == ["S256"]
-        assert query["redirect_uri"] == ["http://test/api/integrations/ZOOM/callback"]
+        assert query["redirect_uri"] == ["http://test/api/v1/integrations/ZOOM/callback"]
         assert "prompt" not in query
         assert "access_type" not in query
 
@@ -542,7 +544,7 @@ class TestZoom:
         response = await client.get(ZOOM_CALLBACK)
 
         assert response.headers["location"] == f"{SETTINGS_PAGE}?connected=ZOOM"
-        entry = zoom((await client.get("/api/integrations")).json()["data"])
+        entry = zoom((await client.get("/api/v1/integrations")).json()["data"])
         assert entry["connected"] is True
         assert entry["accountEmail"] == "ada@zoom.example"
         assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": True}]
@@ -558,7 +560,7 @@ class TestZoom:
 
         await client.get(ZOOM_CALLBACK)
 
-        body = (await client.get("/api/integrations")).json()["data"]
+        body = (await client.get("/api/v1/integrations")).json()["data"]
         assert {"permission": "MEET", "enabled": True} in google(body)["permissions"]
         assert zoom(body)["connected"] is True
 
@@ -574,7 +576,7 @@ class TestZoom:
 
         assert response.status_code == 302
         assert response.headers["location"].startswith(f"{SETTINGS_PAGE}?error=")
-        assert zoom((await client.get("/api/integrations")).json()["data"])["connected"] is False
+        assert zoom((await client.get("/api/v1/integrations")).json()["data"])["connected"] is False
 
     # GIVEN a tutor with Zoom connected
     # WHEN the tutor turns the permission for meetings off
@@ -595,5 +597,5 @@ class TestZoom:
 
         assert response.status_code == 204
         assert fake.tokens == ["zoom-refresh"]
-        entry = zoom((await client.get("/api/integrations")).json()["data"])
+        entry = zoom((await client.get("/api/v1/integrations")).json()["data"])
         assert entry["permissions"] == [{"permission": "ZOOM_MEETING", "enabled": False}]

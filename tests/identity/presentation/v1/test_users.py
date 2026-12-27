@@ -8,7 +8,7 @@ class TestGetMe:
     # WHEN the tutor opens the own profile
     # THEN the API returns every field, and the password is not among them
     async def test_returns_the_full_profile(self, client, signed_in):
-        response = await client.get("/api/users/me")
+        response = await client.get("/api/v1/users/me")
 
         body = response.json()["data"]
         assert response.status_code == 200
@@ -32,7 +32,7 @@ class TestGetMe:
     # WHEN the visitor opens the own profile
     # THEN the API answers 401 in the usual error body
     async def test_rejects_a_caller_who_is_not_signed_in(self, client):
-        response = await client.get("/api/users/me")
+        response = await client.get("/api/v1/users/me")
 
         assert response.status_code == 401
         assert set(response.json()) == {"status", "message", "timestamp"}
@@ -43,7 +43,7 @@ class TestGetMe:
     async def test_rejects_a_forged_token(self, client):
         client.cookies.set("access_token", "not.a.token", path="/")
 
-        assert (await client.get("/api/users/me")).status_code == 401
+        assert (await client.get("/api/v1/users/me")).status_code == 401
 
     # GIVEN an access token in the header instead of the cookie
     # WHEN the profile is opened
@@ -52,7 +52,9 @@ class TestGetMe:
         token = client.cookies.get("access_token")
         client.cookies.clear()
 
-        response = await client.get("/api/users/me", headers={"Authorization": f"Bearer {token}"})
+        response = await client.get(
+            "/api/v1/users/me", headers={"Authorization": f"Bearer {token}"}
+        )
 
         assert response.status_code == 200
 
@@ -71,23 +73,23 @@ class TestUpdateMe:
         }
 
         response = await client.put(
-            "/api/users/me",
+            "/api/v1/users/me",
             json={key: value for key, value in fields.items() if key != "phone"}
             | {"phoneNumber": fields["phone"]},
         )
 
         assert response.status_code == 200
         assert {key: response.json()["data"][key] for key in fields} == fields
-        stored = (await client.get("/api/users/me")).json()["data"]
+        stored = (await client.get("/api/v1/users/me")).json()["data"]
         assert {key: stored[key] for key in fields} == fields
 
     # GIVEN a user with a bio
     # WHEN the user sends only a new name
     # THEN the name changes, and the bio stays
     async def test_keeps_what_the_payload_leaves_out(self, client, signed_in):
-        await client.put("/api/users/me", json={"bio": "Mathematician"})
+        await client.put("/api/v1/users/me", json={"bio": "Mathematician"})
 
-        body = (await client.put("/api/users/me", json={"fullName": "Ada King"})).json()["data"]
+        body = (await client.put("/api/v1/users/me", json={"fullName": "Ada King"})).json()["data"]
 
         assert body["fullName"] == "Ada King"
         assert body["bio"] == "Mathematician"
@@ -97,10 +99,10 @@ class TestUpdateMe:
     # THEN both are cleared, and the name stays
     async def test_clears_what_the_payload_sends_as_null(self, client, signed_in):
         await client.put(
-            "/api/users/me", json={"phoneNumber": "+48221234567", "bio": "Mathematician"}
+            "/api/v1/users/me", json={"phoneNumber": "+48221234567", "bio": "Mathematician"}
         )
 
-        response = await client.put("/api/users/me", json={"phoneNumber": None, "bio": None})
+        response = await client.put("/api/v1/users/me", json={"phoneNumber": None, "bio": None})
         body = response.json()["data"]
 
         assert body["phone"] is None
@@ -122,7 +124,7 @@ class TestUpdateMe:
         ids=["unparsable-phone", "unknown-timezone", "no-name", "no-timezone", "no-locale"],
     )
     async def test_rejects_an_invalid_field(self, client, signed_in, payload):
-        response = await client.put("/api/users/me", json=payload)
+        response = await client.put("/api/v1/users/me", json=payload)
 
         assert response.status_code == 400
 
@@ -132,10 +134,10 @@ class TestDeactivateMe:
     # WHEN the user deactivates the account
     # THEN the profile shows it as inactive, and the password no longer signs in
     async def test_closes_the_account_and_locks_the_password_out(self, client, signed_in):
-        response = await client.delete("/api/users/me")
+        response = await client.delete("/api/v1/users/me")
 
-        me = (await client.get("/api/users/me")).json()["data"]
-        login = await client.post("/api/auth/login", json=signed_in)
+        me = (await client.get("/api/v1/users/me")).json()["data"]
+        login = await client.post("/api/v1/auth/login", json=signed_in)
 
         assert response.status_code == 204
         assert me["isActive"] is False
@@ -145,9 +147,9 @@ class TestDeactivateMe:
     # WHEN the user deactivates it again
     # THEN the API answers 409
     async def test_rejects_an_account_already_closed(self, client, signed_in):
-        await client.delete("/api/users/me")
+        await client.delete("/api/v1/users/me")
 
-        assert (await client.delete("/api/users/me")).status_code == 409
+        assert (await client.delete("/api/v1/users/me")).status_code == 409
 
 
 class TestReactivateMe:
@@ -155,25 +157,25 @@ class TestReactivateMe:
     # WHEN the user reactivates it
     # THEN the account is active, and the password signs in again
     async def test_reopens_the_account_and_lets_the_password_back_in(self, client, signed_in):
-        await client.delete("/api/users/me")
+        await client.delete("/api/v1/users/me")
 
-        response = await client.post("/api/users/me/reactivate")
+        response = await client.post("/api/v1/users/me/reactivate")
 
         assert response.status_code == 204
-        assert (await client.get("/api/users/me")).json()["data"]["isActive"] is True
-        assert (await client.post("/api/auth/login", json=signed_in)).status_code == 204
+        assert (await client.get("/api/v1/users/me")).json()["data"]["isActive"] is True
+        assert (await client.post("/api/v1/auth/login", json=signed_in)).status_code == 204
 
     # GIVEN an active user
     # WHEN the user reactivates the account
     # THEN the API answers 409
     async def test_rejects_an_account_that_is_already_open(self, client, signed_in):
-        assert (await client.post("/api/users/me/reactivate")).status_code == 409
+        assert (await client.post("/api/v1/users/me/reactivate")).status_code == 409
 
 
 class TestAvatar:
     async def upload(self, client, file_storage) -> str:
         response = await client.post(
-            "/api/users/me/avatar/uploads",
+            "/api/v1/users/me/avatar/uploads",
             json={"mimeType": "image/png", "fileSizeBytes": 1024},
         )
         assert response.status_code == 201
@@ -187,20 +189,20 @@ class TestAvatar:
     async def test_shows_a_confirmed_avatar_on_the_profile(self, client, signed_in, file_storage):
         key = await self.upload(client, file_storage)
 
-        response = await client.put("/api/users/me/avatar", json={"key": key})
+        response = await client.put("/api/v1/users/me/avatar", json={"key": key})
 
         assert response.status_code == 200
         assert (
             response.json()["data"]["photoUrl"] == f"https://storage.test/{key}?signature=download"
         )
-        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is not None
+        assert (await client.get("/api/v1/users/me")).json()["data"]["photoUrl"] is not None
 
     # GIVEN a signed-in user
     # WHEN the user reserves an upload for a file that is not an image
     # THEN the API answers 400
     async def test_rejects_a_non_image_upload(self, client, signed_in):
         response = await client.post(
-            "/api/users/me/avatar/uploads",
+            "/api/v1/users/me/avatar/uploads",
             json={"mimeType": "application/pdf", "fileSizeBytes": 1024},
         )
 
@@ -211,7 +213,7 @@ class TestAvatar:
     # THEN the API answers 400
     async def test_rejects_a_key_reserved_for_another_user(self, client, signed_in):
         response = await client.put(
-            "/api/users/me/avatar",
+            "/api/v1/users/me/avatar",
             json={"key": "avatars/019273a4-0000-7000-8000-000000000001/x.png"},
         )
 
@@ -222,10 +224,10 @@ class TestAvatar:
     # THEN the profile has no photo, and the file is deleted
     async def test_removes_the_avatar(self, client, signed_in, file_storage):
         key = await self.upload(client, file_storage)
-        await client.put("/api/users/me/avatar", json={"key": key})
+        await client.put("/api/v1/users/me/avatar", json={"key": key})
 
-        response = await client.delete("/api/users/me/avatar")
+        response = await client.delete("/api/v1/users/me/avatar")
 
         assert response.status_code == 204
-        assert (await client.get("/api/users/me")).json()["data"]["photoUrl"] is None
+        assert (await client.get("/api/v1/users/me")).json()["data"]["photoUrl"] is None
         assert key in file_storage.deleted

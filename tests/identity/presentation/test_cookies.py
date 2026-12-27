@@ -50,7 +50,7 @@ def test_writes_both_tokens_as_http_only_lax_cookies_on_their_paths(cookies, tok
             "value": "refresh-token",
             "httponly": "",
             "max-age": "604800",
-            "path": "/api/auth",
+            "path": "/api/v1/auth",
             "samesite": "lax",
         },
     }
@@ -79,4 +79,4 @@ def test_clears_both_tokens_on_the_paths_it_wrote(cookies):
     assert {
         name: (attributes["value"], attributes["max-age"], attributes["path"])
         for name, attributes in written(response).items()
-    } == {"access_token": ('""', "0", "/"), "refresh_token": ('""', "0", "/api/auth")}
+    } == {"access_token": ('""', "0", "/"), "refresh_token": ('""', "0", "/api/v1/auth")}

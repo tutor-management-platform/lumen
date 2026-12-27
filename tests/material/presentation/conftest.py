@@ -6,9 +6,9 @@ def sign_in_as(client):
     async def run(email: str, role: str) -> None:
         credentials = {"email": email, "password": "s3cret-password"}
         await client.post(
-            "/api/auth/register", json=credentials | {"fullName": "Someone", "role": role}
+            "/api/v1/auth/register", json=credentials | {"fullName": "Someone", "role": role}
         )
-        assert (await client.post("/api/auth/login", json=credentials)).status_code == 204
+        assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 204
 
     return run
 

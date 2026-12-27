@@ -89,7 +89,7 @@ def relay(client, google_calendar) -> OutboxRelay:
 
 @pytest.fixture
 async def user_id(client, signed_in) -> UUID:
-    return UUID((await client.get("/api/users/me")).json()["data"]["id"])
+    return UUID((await client.get("/api/v1/users/me")).json()["data"]["id"])
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ async def calendar_connected(user_id, test_env) -> None:
 async def lesson(client, signed_in) -> dict:
     start = (utcnow() + timedelta(days=1)).isoformat()
     response = await client.post(
-        "/api/lessons",
+        "/api/v1/lessons",
         json={"title": "Past simple", "scheduledStart": start, "durationMinutes": 60},
     )
     assert response.status_code == 201
@@ -155,7 +155,7 @@ def series_payload() -> dict:
 
 @pytest.fixture
 async def series(client, signed_in, series_payload) -> dict:
-    response = await client.post("/api/lessons/series", json=series_payload)
+    response = await client.post("/api/v1/lessons/series", json=series_payload)
     assert response.status_code == 201
     return response.json()["data"]
 
@@ -209,7 +209,7 @@ def event_id(owner: dict) -> str:
 
 async def lessons_around_now(client) -> list[dict]:
     response = await client.get(
-        "/api/lessons",
+        "/api/v1/lessons",
         params={
             "from": (utcnow() - timedelta(days=30)).isoformat(),
             "to": (utcnow() + timedelta(days=30)).isoformat(),
@@ -233,7 +233,7 @@ def days_later(lesson: dict, days: int) -> str:
 async def move_one_lesson(client, series: dict) -> dict:
     [_, lesson, _] = await upcoming_lessons(client, series)
     response = await client.patch(
-        f"/api/lessons/{lesson['id']}", json={"scheduledStart": days_later(lesson, 2)}
+        f"/api/v1/lessons/{lesson['id']}", json={"scheduledStart": days_later(lesson, 2)}
     )
     return response.json()["data"]
 
@@ -358,7 +358,7 @@ class TestLaterChanges:
     async def test_updates_the_event_of_an_edited_lesson(
         self, relay, google_calendar, synced, client, lesson
     ):
-        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Present perfect"})
 
         await relay()
 
@@ -371,7 +371,7 @@ class TestLaterChanges:
     async def test_removes_the_event_of_a_deleted_lesson(
         self, relay, google_calendar, synced, client, lesson
     ):
-        await client.delete(f"/api/lessons/{lesson['id']}")
+        await client.delete(f"/api/v1/lessons/{lesson['id']}")
 
         await relay()
 
@@ -384,7 +384,7 @@ class TestLaterChanges:
         self, relay, google_calendar, synced, client, lesson
     ):
         await client.patch(
-            f"/api/lessons/{lesson['id']}/status",
+            f"/api/v1/lessons/{lesson['id']}/status",
             json={"status": "CANCELLED", "chargeable": False},
         )
 
@@ -410,7 +410,7 @@ class TestSeriesChanges:
     async def test_adds_one_event_for_a_new_series(
         self, relay, google_calendar, synced, client, lesson, series_payload
     ):
-        response = await client.post("/api/lessons/series", json=series_payload)
+        response = await client.post("/api/v1/lessons/series", json=series_payload)
 
         await relay()
 
@@ -452,7 +452,9 @@ class TestSeriesChanges:
         self, relay, google_calendar, synced_series, client, lesson, method, suffix, body
     ):
         [_, changed, _] = await upcoming_lessons(client, synced_series)
-        response = await client.request(method, f"/api/lessons/{changed['id']}{suffix}", json=body)
+        response = await client.request(
+            method, f"/api/v1/lessons/{changed['id']}{suffix}", json=body
+        )
         assert response.is_success
 
         await relay()
@@ -469,13 +471,13 @@ class TestSeriesChanges:
     ):
         [_, changed, _] = await upcoming_lessons(client, synced_series)
         await client.patch(
-            f"/api/lessons/{changed['id']}?scope=following",
+            f"/api/v1/lessons/{changed['id']}?scope=following",
             json={"title": "Reading", "scheduledStart": days_later(changed, 1)},
         )
 
         await relay()
 
-        earlier, later = (await client.get("/api/lessons/series")).json()["data"]
+        earlier, later = (await client.get("/api/v1/lessons/series")).json()["data"]
         assert set(google_calendar.events) == {
             event_id(earlier),
             event_id(later),
@@ -490,7 +492,7 @@ class TestSeriesChanges:
         self, relay, google_calendar, synced_series, client
     ):
         await client.patch(
-            f"/api/lessons/series/{synced_series['id']}", json={"startTime": "15:00"}
+            f"/api/v1/lessons/series/{synced_series['id']}", json={"startTime": "15:00"}
         )
 
         await relay()
@@ -511,7 +513,7 @@ class TestSeriesChanges:
     ):
         await move_one_lesson(client, synced_series)
         await relay()
-        await client.delete(f"/api/lessons/series/{synced_series['id']}?lessons=delete")
+        await client.delete(f"/api/v1/lessons/series/{synced_series['id']}?lessons=delete")
 
         await relay()
 
@@ -524,7 +526,7 @@ class TestSeriesChanges:
         self, relay, google_calendar, synced_series, client, lesson
     ):
         upcoming = await upcoming_lessons(client, synced_series)
-        await client.delete(f"/api/lessons/series/{synced_series['id']}?lessons=keep")
+        await client.delete(f"/api/v1/lessons/series/{synced_series['id']}?lessons=keep")
 
         await relay()
 
@@ -539,7 +541,7 @@ class TestDeletedCalendar:
         self, relay, google_calendar, synced, client, lesson
     ):
         google_calendar.delete_calendar()
-        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Present perfect"})
 
         await relay()
 
@@ -555,7 +557,9 @@ class TestDeletedCalendar:
         self, relay, google_calendar, synced_series, client, lesson
     ):
         google_calendar.delete_calendar()
-        await client.patch(f"/api/lessons/series/{synced_series['id']}", json={"title": "Reading"})
+        await client.patch(
+            f"/api/v1/lessons/series/{synced_series['id']}", json={"title": "Reading"}
+        )
 
         await relay()
 
@@ -588,7 +592,7 @@ class TestRevokedAccess:
     ):
         sent = len(google_calendar.requests)
         await grant_scope(SIGN_IN_SCOPE)
-        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Present perfect"})
 
         await relay()
 
@@ -604,7 +608,7 @@ class TestRevokedAccess:
         await grant_scope(SIGN_IN_SCOPE)
         await permissions_changed()
         await relay()
-        await client.patch(f"/api/lessons/{lesson['id']}", json={"title": "Present perfect"})
+        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Present perfect"})
 
         await grant_scope(CALENDAR_SCOPE)
         await permissions_changed()
@@ -623,12 +627,12 @@ class TestReplacedGoogleAccount:
         self, relay, google_calendar, synced, client, lesson, new_google_account
     ):
         new_google_account(SIGN_IN_SCOPE)
-        await client.get("/api/auth/callback/google")
+        await client.get("/api/v1/auth/callback/google")
         await relay()
 
         new_google_account(CALENDAR_SCOPE)
-        await client.get("/api/integrations/GOOGLE/connect?permission=CALENDAR")
-        await client.get("/api/integrations/GOOGLE/callback")
+        await client.get("/api/v1/integrations/GOOGLE/connect?permission=CALENDAR")
+        await client.get("/api/v1/integrations/GOOGLE/callback")
         await relay()
 
         assert google_calendar.account == "Bearer ya29.new-account"

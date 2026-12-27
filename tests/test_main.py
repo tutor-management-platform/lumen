@@ -79,13 +79,13 @@ async def test_operation_ids_are_unique_camel_case_route_names(client):
     ids = [
         operation["operationId"] for path in schema["paths"].values() for operation in path.values()
     ]
-    assert schema["paths"]["/api/users/me"]["get"]["operationId"] == "getMe"
-    assert schema["paths"]["/api/auth/login"]["post"]["operationId"] == "login"
+    assert schema["paths"]["/api/v1/users/me"]["get"]["operationId"] == "getMe"
+    assert schema["paths"]["/api/v1/auth/login"]["post"]["operationId"] == "login"
     assert len(ids) == len(set(ids))
 
 
 # GIVEN the OpenAPI schema of the application
-# WHEN the success responses of every route under /api are read
+# WHEN the success responses of every route under /api/v1 are read
 # THEN they describe the envelope, except for the routes that answer without a JSON body
 async def test_every_json_response_is_described_with_the_envelope(client):
     async with client:
@@ -112,7 +112,7 @@ async def test_every_json_response_is_described_with_the_envelope(client):
 
 
 # GIVEN the OpenAPI schema of the application
-# WHEN the error responses of every route under /api are read
+# WHEN the error responses of every route under /api/v1 are read
 # THEN they all have the common error body, and the default 422 of the framework is not there
 async def test_every_error_response_is_described_with_the_common_body(client):
     async with client:
@@ -125,7 +125,7 @@ async def test_every_error_response_is_described_with_the_common_body(client):
             if status[0] in "45"
         }
         for path, operations in schema["paths"].items()
-        if path.startswith("/api")
+        if path.startswith("/api/v1")
         for operation in operations.values()
     ]
     error_body = {"$ref": "#/components/schemas/ErrorResponse"}

@@ -26,7 +26,7 @@ ANSWER_LINK = {"kind": "LINK", "url": "https://docs.example.com/answer", "name":
 
 
 async def titles(client, headers, query: str = "") -> list[tuple[str, str]]:
-    response = await client.get(f"/api/homeworks{query}", headers=headers)
+    response = await client.get(f"/api/v1/homeworks{query}", headers=headers)
     assert response.status_code == 200
     return [(item["title"], item["status"]) for item in response.json()["data"]["content"]]
 
@@ -34,13 +34,13 @@ async def titles(client, headers, query: str = "") -> list[tuple[str, str]]:
 class TestHomework:
     @pytest.fixture
     async def workspace(self, client, tutor) -> dict:
-        response = await client.post("/api/workspaces", json={"name": "Math"}, headers=tutor)
+        response = await client.post("/api/v1/workspaces", json={"name": "Math"}, headers=tutor)
         return response.json()["data"]
 
     @pytest.fixture
     async def homework(self, client, tutor, workspace) -> dict:
         response = await client.post(
-            "/api/homeworks",
+            "/api/v1/homeworks",
             json={
                 "workspaceId": workspace["id"],
                 "title": "Past simple",
@@ -80,7 +80,7 @@ class TestHomework:
             body = {"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"}
 
             response = await client.post(
-                "/api/homeworks", json=body | {field: value}, headers=tutor
+                "/api/v1/homeworks", json=body | {field: value}, headers=tutor
             )
 
             assert response.status_code == 400
@@ -93,7 +93,7 @@ class TestHomework:
             self, client, workspace, other_tutor
         ):
             response = await client.post(
-                "/api/homeworks",
+                "/api/v1/homeworks",
                 json={"workspaceId": workspace["id"], "title": "Essay", "description": "Write it"},
                 headers=other_tutor,
             )
@@ -118,7 +118,7 @@ class TestHomework:
         async def test_hides_the_homework_from_another_tutor(self, client, homework, other_tutor):
             assert await titles(client, other_tutor) == []
             response = await client.get(
-                f"/api/homeworks?workspaceId={homework['workspaceId']}", headers=other_tutor
+                f"/api/v1/homeworks?workspaceId={homework['workspaceId']}", headers=other_tutor
             )
             assert response.status_code == 404
 
@@ -145,7 +145,7 @@ class TestHomework:
         async def test_pages_in_due_date_order(self, client, tutor, homework):
             later = await homework_of(client, tutor, due=datetime(2026, 12, 1, tzinfo=UTC))
 
-            response = await client.get("/api/homeworks?page=1&size=1", headers=tutor)
+            response = await client.get("/api/v1/homeworks?page=1&size=1", headers=tutor)
 
             body = response.json()["data"]
             assert [item["id"] for item in body.pop("content")] == [later]
@@ -157,7 +157,7 @@ class TestHomework:
         # THEN the API answers 204, and the list has both
         async def test_changes_the_title_and_status(self, client, tutor, homework):
             response = await client.patch(
-                f"/api/homeworks/{homework['id']}",
+                f"/api/v1/homeworks/{homework['id']}",
                 json={"title": "Irregular verbs", "status": "COMPLETED"},
                 headers=tutor,
             )
@@ -177,11 +177,13 @@ class TestHomework:
             self, client, tutor, homework, payload, due_date
         ):
             response = await client.patch(
-                f"/api/homeworks/{homework['id']}", json=payload, headers=tutor
+                f"/api/v1/homeworks/{homework['id']}", json=payload, headers=tutor
             )
 
             assert response.status_code == 204
-            [stored] = (await client.get("/api/homeworks", headers=tutor)).json()["data"]["content"]
+            [stored] = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"][
+                "content"
+            ]
             assert stored["dueDate"] == due_date
 
         # GIVEN a homework of the tutor
@@ -199,7 +201,7 @@ class TestHomework:
         )
         async def test_rejects_an_invalid_change(self, client, tutor, homework, change):
             response = await client.patch(
-                f"/api/homeworks/{homework['id']}", json=change, headers=tutor
+                f"/api/v1/homeworks/{homework['id']}", json=change, headers=tutor
             )
 
             assert response.status_code == 400
@@ -209,7 +211,7 @@ class TestHomework:
         # THEN the API answers 404
         async def test_answers_404_for_another_tutors_homework(self, client, homework, other_tutor):
             response = await client.patch(
-                f"/api/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor
+                f"/api/v1/homeworks/{homework['id']}", json={"title": "Mine"}, headers=other_tutor
             )
 
             assert response.status_code == 404
@@ -219,7 +221,7 @@ class TestHomework:
         # WHEN the tutor deletes it
         # THEN the API answers 204, and the list is empty
         async def test_deletes_the_homework(self, client, tutor, homework):
-            response = await client.delete(f"/api/homeworks/{homework['id']}", headers=tutor)
+            response = await client.delete(f"/api/v1/homeworks/{homework['id']}", headers=tutor)
 
             assert response.status_code == 204
             assert await titles(client, tutor) == []
@@ -230,19 +232,21 @@ class TestHomework:
         async def test_answers_404_for_another_tutors_homework(
             self, client, tutor, homework, other_tutor
         ):
-            response = await client.delete(f"/api/homeworks/{homework['id']}", headers=other_tutor)
+            response = await client.delete(
+                f"/api/v1/homeworks/{homework['id']}", headers=other_tutor
+            )
 
             assert response.status_code == 404
             assert await titles(client, tutor) == [("Past simple", "TODO")]
 
 
 async def material_of(client, headers) -> str:
-    response = await client.post("/api/materials", json=MATERIAL, headers=headers)
+    response = await client.post("/api/v1/materials", json=MATERIAL, headers=headers)
     return response.json()["data"]["material"]["id"]
 
 
 def attachments_url(homework_id: str, tail: str = "attachments") -> str:
-    return f"/api/homeworks/{homework_id}/{tail}"
+    return f"/api/v1/homeworks/{homework_id}/{tail}"
 
 
 async def reserve_worksheet(client, homework_id: str, headers) -> dict:
@@ -498,7 +502,7 @@ class TestHomeworkAttachments:
             assert response.status_code == 204
             assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
             assert (
-                await client.get(f"/api/materials/{material}", headers=tutor)
+                await client.get(f"/api/v1/materials/{material}", headers=tutor)
             ).status_code == 200
             assert file_storage.deleted == []
 
@@ -529,14 +533,14 @@ class TestHomeworkAttachments:
                 attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
             )
 
-            response = await client.delete(f"/api/homeworks/{homework}", headers=tutor)
+            response = await client.delete(f"/api/v1/homeworks/{homework}", headers=tutor)
 
             assert response.status_code == 204
             assert sorted(file_storage.deleted) == sorted(
                 key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")
             )
             assert (
-                await client.get(f"/api/materials/{material}", headers=tutor)
+                await client.get(f"/api/v1/materials/{material}", headers=tutor)
             ).status_code == 200
 
     class TestScoping:
@@ -707,7 +711,7 @@ class TestHomeworkAttachments:
 
 
 def own_url(homework_id: str, tail: str = "") -> str:
-    return f"/api/homeworks/{homework_id}/submission{tail}"
+    return f"/api/v1/homeworks/{homework_id}/submission{tail}"
 
 
 async def submit(client, homework_id: str, headers, answer: str | None = None):
@@ -739,7 +743,7 @@ async def upload(client, homework_id: str, headers, file_storage) -> dict:
 
 
 async def workspace_of(client, homework_id: str, tutor) -> str:
-    homeworks = (await client.get("/api/homeworks", headers=tutor)).json()["data"]["content"]
+    homeworks = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"]["content"]
     return next(item["workspaceId"] for item in homeworks if item["id"] == homework_id)
 
 
@@ -1074,7 +1078,7 @@ class TestHomeworkSubmission:
         ):
             await add(client, homework, student, ANSWER_LINK)
             await client.patch(
-                f"/api/workspaces/{await workspace_of(client, homework, tutor)}/archive",
+                f"/api/v1/workspaces/{await workspace_of(client, homework, tutor)}/archive",
                 headers=tutor,
             )
 
@@ -1103,14 +1107,16 @@ class TestHomeworkSubmission:
         ):
             await submit(client, homework, student, "x = 4")
             workspace_id = await workspace_of(client, homework, tutor)
-            student_id = (await client.get("/api/users/me", headers=student)).json()["data"]["id"]
-            roster = (await client.get("/api/students", headers=tutor)).json()["data"]["content"]
+            student_id = (await client.get("/api/v1/users/me", headers=student)).json()["data"][
+                "id"
+            ]
+            roster = (await client.get("/api/v1/students", headers=tutor)).json()["data"]["content"]
             tutor_student_id = next(
                 item["id"] for item in roster if item["studentId"] == student_id
             )
 
             response = await client.delete(
-                f"/api/workspaces/{workspace_id}/students/{tutor_student_id}", headers=tutor
+                f"/api/v1/workspaces/{workspace_id}/students/{tutor_student_id}", headers=tutor
             )
 
             assert response.status_code == 409
@@ -1119,7 +1125,7 @@ class TestHomeworkSubmission:
 
 
 def review_url(homework_id: str, tail: str = "") -> str:
-    return f"/api/homeworks/{homework_id}/submissions{tail}"
+    return f"/api/v1/homeworks/{homework_id}/submissions{tail}"
 
 
 async def hand_in(client, homework_id: str, headers, answer: str = "x = 4") -> dict:
@@ -1490,7 +1496,7 @@ class TestSubmissionLock:
 
 
 def tutor_routes(homework_id, submission_id, attachment_id) -> list[tuple[str, str, dict | None]]:
-    base = f"/api/homeworks/{homework_id}"
+    base = f"/api/v1/homeworks/{homework_id}"
     review = f"{base}/submissions/{submission_id}"
     return [
         ("POST", f"{base}/attachments/uploads", WORKSHEET_UPLOAD),
@@ -1509,7 +1515,7 @@ def tutor_routes(homework_id, submission_id, attachment_id) -> list[tuple[str, s
 
 
 def student_routes(homework_id, attachment_id) -> list[tuple[str, str, dict | None]]:
-    attachments = f"/api/homeworks/{homework_id}/attachments"
+    attachments = f"/api/v1/homeworks/{homework_id}/attachments"
     own = own_url(homework_id)
     return [
         ("GET", attachments, None),
@@ -1524,8 +1530,8 @@ def student_routes(homework_id, attachment_id) -> list[tuple[str, str, dict | No
 
 
 async def roster_entry_of(client, tutor, student) -> str:
-    student_id = (await client.get("/api/users/me", headers=student)).json()["data"]["id"]
-    roster = (await client.get("/api/students", headers=tutor)).json()["data"]["content"]
+    student_id = (await client.get("/api/v1/users/me", headers=student)).json()["data"]["id"]
+    roster = (await client.get("/api/v1/students", headers=tutor)).json()["data"]["content"]
     return next(item["id"] for item in roster if item["studentId"] == student_id)
 
 
@@ -1593,7 +1599,7 @@ class TestForeignIds:
         workspace_id = await workspace_of(client, homework, tutor)
         entry_id = await roster_entry_of(client, tutor, student)
         removed = await client.delete(
-            f"/api/workspaces/{workspace_id}/students/{entry_id}", headers=tutor
+            f"/api/v1/workspaces/{workspace_id}/students/{entry_id}", headers=tutor
         )
 
         answered = await outcomes(client, student_routes(homework, str(uuid4())), homework, student)
@@ -1608,7 +1614,7 @@ class TestForeignIds:
         self, client, homework, tutor, student
     ):
         entry_id = await roster_entry_of(client, tutor, student)
-        archived = await client.patch(f"/api/students/{entry_id}/archive", headers=tutor)
+        archived = await client.patch(f"/api/v1/students/{entry_id}/archive", headers=tutor)
 
         answered = await outcomes(client, student_routes(homework, str(uuid4())), homework, student)
 
@@ -1624,10 +1630,10 @@ class TestForeignIds:
         foreign = await workspace_of(client, homework, tutor)
 
         for hidden in (foreign, str(uuid4())):
-            listing = ("GET", f"/api/homeworks?workspaceId={hidden}", None)
+            listing = ("GET", f"/api/v1/homeworks?workspaceId={hidden}", None)
             creation = (
                 "POST",
-                "/api/homeworks",
+                "/api/v1/homeworks",
                 {"workspaceId": hidden, "title": "Essay", "description": "Write it"},
             )
             as_tutor = await outcomes(client, [listing, creation], hidden, other_tutor)

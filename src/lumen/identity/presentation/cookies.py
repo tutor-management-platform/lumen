@@ -7,7 +7,7 @@ from lumen.identity.application.auth import TokenPair
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
 ACCESS_COOKIE_PATH = "/"
-REFRESH_COOKIE_PATH = "/api/auth"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
 SAME_SITE: Literal["lax"] = "lax"
 
 

@@ -35,7 +35,7 @@ from lumen.student.presentation import router as student_router
 from lumen.student.presentation.outbox import outbox_handlers as student_outbox_handlers
 from lumen.workspace.presentation import router as workspace_router
 
-API_PREFIX = "/api"
+API_PREFIX = "/api/v1"
 OAUTH_SESSION_COOKIE = "oauth_state"
 DOCS_URL = "/docs"
 OPENAPI_URL = "/openapi.json"

@@ -15,7 +15,7 @@ class Item(BaseSchema):
 
 def build_app() -> FastAPI:
     app = FastAPI()
-    router = APIRouter(prefix="/api", default_response_class=EnvelopeResponse)
+    router = APIRouter(prefix="/api/v1", default_response_class=EnvelopeResponse)
 
     @router.get("/item")
     async def item() -> Item:
@@ -60,7 +60,7 @@ class TestBody:
     # THEN the body has exactly the status, the timestamp and the object with camel case names
     async def test_wraps_an_object(self, client):
         async with client:
-            response = await client.get("/api/item")
+            response = await client.get("/api/v1/item")
 
         body = response.json()
         assert set(body) == {"status", "timestamp", "data"}
@@ -72,7 +72,7 @@ class TestBody:
     # THEN the list is in the data, and the status in the body is the one of the response
     async def test_wraps_a_list_and_repeats_the_status(self, client):
         async with client:
-            response = await client.post("/api/items")
+            response = await client.post("/api/v1/items")
 
         assert response.status_code == 201
         assert response.json()["status"] == 201
@@ -83,7 +83,7 @@ class TestBody:
     # THEN the data is null and is not left out
     async def test_keeps_null_data(self, client):
         async with client:
-            response = await client.get("/api/nothing")
+            response = await client.get("/api/v1/nothing")
 
         assert response.json()["data"] is None
 
@@ -92,7 +92,7 @@ class TestBody:
     # THEN the empty fields are left out of the data as before
     async def test_does_not_change_how_the_data_is_serialized(self, client):
         async with client:
-            response = await client.get("/api/compact")
+            response = await client.get("/api/v1/compact")
 
         assert response.json()["data"] == {"fileName": "plan.pdf"}
 
@@ -101,7 +101,7 @@ class TestBody:
     # THEN the timestamp is in UTC and ends with Z
     async def test_timestamp_is_utc_with_a_trailing_z(self, client):
         async with client:
-            response = await client.get("/api/item")
+            response = await client.get("/api/v1/item")
 
         timestamp = response.json()["timestamp"]
         assert timestamp.endswith("Z")
@@ -114,7 +114,7 @@ class TestWithoutAJsonBody:
     # THEN the body stays empty
     @pytest.mark.parametrize(
         ("method", "path", "status"),
-        [("DELETE", "/api/item", 204), ("POST", "/api/accepted", 202)],
+        [("DELETE", "/api/v1/item", 204), ("POST", "/api/v1/accepted", 202)],
     )
     async def test_stays_empty(self, client, method, path, status):
         async with client:
@@ -138,9 +138,9 @@ class TestOpenapi:
     # WHEN the envelope is added to the document
     # THEN the schema has the status, the timestamp and the object, all required
     def test_describes_the_envelope(self):
-        document = enveloped(build_app().openapi(), "/api")
+        document = enveloped(build_app().openapi(), "/api/v1")
 
-        schema = response_schema(document, "/api/item", "get", "200")
+        schema = response_schema(document, "/api/v1/item", "get", "200")
         assert schema["properties"]["status"]["type"] == "integer"
         assert schema["properties"]["timestamp"]["type"] == "string"
         assert schema["properties"]["data"] == {"$ref": "#/components/schemas/Item"}
@@ -152,10 +152,10 @@ class TestOpenapi:
     def test_leaves_other_responses_alone(self):
         original = build_app().openapi()
 
-        document = enveloped(original, "/api")
+        document = enveloped(original, "/api/v1")
 
         assert document["paths"]["/health"] == original["paths"]["/health"]
-        assert document["paths"]["/api/accepted"] == original["paths"]["/api/accepted"]
+        assert document["paths"]["/api/v1/accepted"] == original["paths"]["/api/v1/accepted"]
 
     # GIVEN a document that the framework keeps for the next request
     # WHEN the envelope is added to it twice
@@ -163,7 +163,7 @@ class TestOpenapi:
     def test_does_not_change_the_original_document(self):
         original = build_app().openapi()
 
-        assert enveloped(original, "/api") == enveloped(original, "/api")
+        assert enveloped(original, "/api/v1") == enveloped(original, "/api/v1")
 
 
 def response_schema(document, path: str, method: str, status: str):

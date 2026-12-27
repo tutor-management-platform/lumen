@@ -9,13 +9,13 @@ def student_credentials() -> dict[str, str]:
 @pytest.fixture
 async def student_account(client, signed_in, student_credentials) -> str:
     await client.post(
-        "/api/auth/register",
+        "/api/v1/auth/register",
         json=student_credentials | {"fullName": "John Doe", "role": "STUDENT"},
     )
-    await client.post("/api/auth/login", json=student_credentials)
-    student_id = (await client.get("/api/users/me")).json()["data"]["id"]
+    await client.post("/api/v1/auth/login", json=student_credentials)
+    student_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
 
-    await client.post("/api/auth/login", json=signed_in)
+    await client.post("/api/v1/auth/login", json=signed_in)
     return student_id
 
 

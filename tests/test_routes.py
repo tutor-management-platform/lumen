@@ -3,18 +3,18 @@ from uuid import uuid4
 
 PUBLIC = {
     "GET /health",
-    "GET /api/auth/google",
-    "GET /api/auth/callback/google",
-    "POST /api/auth/google/signup",
-    "POST /api/auth/register",
-    "POST /api/auth/login",
-    "POST /api/auth/refresh",
-    "POST /api/auth/logout",
-    "POST /api/auth/password-reset/request",
-    "POST /api/auth/password-reset/confirm",
-    "GET /api/integrations/{provider}/callback",
-    "GET /api/invitations/{token}",
-    "POST /api/invitations/{token}/decline",
+    "GET /api/v1/auth/google",
+    "GET /api/v1/auth/callback/google",
+    "POST /api/v1/auth/google/signup",
+    "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/auth/logout",
+    "POST /api/v1/auth/password-reset/request",
+    "POST /api/v1/auth/password-reset/confirm",
+    "GET /api/v1/integrations/{provider}/callback",
+    "GET /api/v1/invitations/{token}",
+    "POST /api/v1/invitations/{token}/decline",
 }
 
 
