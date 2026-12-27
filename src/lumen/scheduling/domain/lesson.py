@@ -4,7 +4,7 @@ from enum import StrEnum
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
@@ -28,6 +28,8 @@ class Lesson(TimestampMixin):
     id: LessonId = Field(default_factory=lambda: LessonId(uuid7()))
     tutor_id: UserId
     workspace_id: WorkspaceId | None = None
+    series_id: LessonSeriesId | None = None
+    is_series_exception: bool = False
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None

@@ -1,15 +1,30 @@
 from abc import abstractmethod
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
 from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
-from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
+from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary
+from lumen.shared.domain.ids import (
+    LessonId,
+    LessonSeriesId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
+from lumen.shared.errors import ScheduleConflict
 
 
 class LessonRepository(Protocol):
     @abstractmethod
     async def create(self, lesson: Lesson) -> None: ...
+
+    @abstractmethod
+    async def create_many(self, lessons: Sequence[Lesson]) -> None: ...
+
+    @abstractmethod
+    async def find_conflicts(self, lessons: Sequence[Lesson]) -> list[ScheduleConflict]: ...
 
     @abstractmethod
     async def update(self, lesson: Lesson) -> None: ...
@@ -38,6 +53,19 @@ class LessonRepository(Protocol):
 
     @abstractmethod
     async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonId]: ...
+
+
+class LessonSeriesRepository(Protocol):
+    @abstractmethod
+    async def create(self, series: LessonSeries) -> None: ...
+
+    @abstractmethod
+    async def get_for_tutor(
+        self, tutor_id: UserId, series_id: LessonSeriesId
+    ) -> LessonSeriesSummary: ...
+
+    @abstractmethod
+    async def list_for_tutor(self, tutor_id: UserId) -> list[LessonSeriesSummary]: ...
 
 
 class LessonAbsenceRepository(Protocol):

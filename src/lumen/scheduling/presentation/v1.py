@@ -9,12 +9,15 @@ from lumen.identity.presentation import CurrentTutorId
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.presentation.dependencies import (
     ChangeLessonStatusUseCaseDep,
+    CreateLessonSeriesUseCaseDep,
     CreateLessonUseCaseDep,
     CreateMeetingUseCaseDep,
     DeleteLessonUseCaseDep,
     GetLessonAttendanceUseCaseDep,
+    GetLessonSeriesUseCaseDep,
     GetLessonsUseCaseDep,
     GetLessonUseCaseDep,
+    ListLessonSeriesUseCaseDep,
     MeetingPlatformDep,
     ResetLessonAttendanceUseCaseDep,
     SetLessonAttendanceUseCaseDep,
@@ -23,14 +26,16 @@ from lumen.scheduling.presentation.dependencies import (
 from lumen.scheduling.presentation.schemas import (
     ChangeLessonStatusRequest,
     CreateLessonRequest,
+    CreateLessonSeriesRequest,
     LessonParticipantResponse,
     LessonResponse,
+    LessonSeriesResponse,
     LessonSummaryResponse,
     MeetingResponse,
     SetLessonAttendanceRequest,
     UpdateLessonRequest,
 )
-from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
+from lumen.shared.domain.ids import LessonId, LessonSeriesId, TutorStudentId, WorkspaceId
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
 
@@ -69,6 +74,33 @@ async def get_lessons(
 ) -> list[LessonSummaryResponse]:
     lessons = await use_case(tutor_id, start, end, status_filter, workspace_id)
     return [LessonSummaryResponse.of(lesson) for lesson in lessons]
+
+
+@router.post("/series", status_code=status.HTTP_201_CREATED)
+async def create_lesson_series(
+    request: CreateLessonSeriesRequest,
+    tutor_id: CurrentTutorId,
+    use_case: CreateLessonSeriesUseCaseDep,
+    skip_conflicts: Annotated[bool, Query(alias="skipConflicts")] = False,
+) -> LessonSeriesResponse:
+    return LessonSeriesResponse.of(await use_case(tutor_id, request.to_command(), skip_conflicts))
+
+
+@router.get("/series")
+async def list_lesson_series(
+    tutor_id: CurrentTutorId,
+    use_case: ListLessonSeriesUseCaseDep,
+) -> list[LessonSeriesResponse]:
+    return [LessonSeriesResponse.of(summary) for summary in await use_case(tutor_id)]
+
+
+@router.get("/series/{series_id}")
+async def get_lesson_series(
+    series_id: LessonSeriesId,
+    tutor_id: CurrentTutorId,
+    use_case: GetLessonSeriesUseCaseDep,
+) -> LessonSeriesResponse:
+    return LessonSeriesResponse.of(await use_case(tutor_id, series_id))
 
 
 @router.get("/{lesson_id}")

@@ -1,12 +1,10 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock, call
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 import pytest
 
 from lumen.core.outbox import Outbox
-from lumen.identity.domain.user import Role, User
 from lumen.scheduling.application.calendar import (
     LessonCalendarQueue,
     SetUpCalendar,
@@ -67,17 +65,6 @@ class TestEnqueue:
 
 class TestSetUpCalendar:
     @pytest.fixture
-    def user(self, tutor_id) -> User:
-        return User(
-            id=tutor_id,
-            email="ada@lumen.io",
-            password_hash="hashed",
-            full_name="Ada Lovelace",
-            role=Role.TUTOR,
-            timezone=ZoneInfo("Europe/Lisbon"),
-        )
-
-    @pytest.fixture
     def upcoming(self) -> list[LessonId]:
         return [LessonId(uuid4()), LessonId(uuid4())]
 
@@ -100,10 +87,6 @@ class TestSetUpCalendar:
     @pytest.fixture
     def get_access_token(self) -> AsyncMock:
         return AsyncMock(return_value=ACCESS_TOKEN)
-
-    @pytest.fixture
-    def get_user(self, user) -> AsyncMock:
-        return AsyncMock(return_value=user)
 
     @pytest.fixture
     def calendar_provider(self) -> AsyncMock:

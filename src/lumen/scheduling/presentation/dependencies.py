@@ -7,6 +7,7 @@ from lumen.core.google.deps import GoogleClientDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.zoom.deps import ZoomClientDep
 from lumen.identity.presentation import (
+    GetCurrentUserUseCaseDep,
     GetGoogleAccessTokenUseCaseDep,
     GetTutorProfileUseCaseDep,
     GetZoomAccessTokenUseCaseDep,
@@ -28,16 +29,23 @@ from lumen.scheduling.application.lessons import (
 )
 from lumen.scheduling.application.meetings import CreateMeetingUseCase
 from lumen.scheduling.application.ports import MeetingProvider
+from lumen.scheduling.application.series import (
+    CreateLessonSeriesUseCase,
+    GetLessonSeriesUseCase,
+    ListLessonSeriesUseCase,
+)
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.domain.ports import (
     CalendarSyncRepository,
     LessonAbsenceRepository,
     LessonRepository,
+    LessonSeriesRepository,
 )
 from lumen.scheduling.infrastructure.meetings import GoogleMeetProvider, ZoomMeetingProvider
 from lumen.scheduling.infrastructure.repositories.absence import SqlAlchemyLessonAbsenceRepository
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarSyncRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
+from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
 from lumen.workspace.presentation import GetWorkspaceMembersUseCaseDep, GetWorkspaceUseCaseDep
 
@@ -47,6 +55,13 @@ def get_lesson_repository(session: SessionDep) -> LessonRepository:
 
 
 LessonRepositoryDep = Annotated[LessonRepository, Depends(get_lesson_repository)]
+
+
+def get_lesson_series_repository(session: SessionDep) -> LessonSeriesRepository:
+    return SqlAlchemyLessonSeriesRepository(session)
+
+
+LessonSeriesRepositoryDep = Annotated[LessonSeriesRepository, Depends(get_lesson_series_repository)]
 
 
 def get_lesson_absence_repository(session: SessionDep) -> LessonAbsenceRepository:
@@ -104,6 +119,42 @@ def get_create_lesson_use_case(
 
 
 CreateLessonUseCaseDep = Annotated[CreateLessonUseCase, Depends(get_create_lesson_use_case)]
+
+
+def get_create_lesson_series_use_case(
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    get_user: GetCurrentUserUseCaseDep,
+    get_workspace: GetWorkspaceUseCaseDep,
+    get_profile: GetTutorProfileUseCaseDep,
+) -> CreateLessonSeriesUseCase:
+    return CreateLessonSeriesUseCase(
+        uow, lesson_repo, series_repo, get_user, get_workspace, get_profile
+    )
+
+
+CreateLessonSeriesUseCaseDep = Annotated[
+    CreateLessonSeriesUseCase, Depends(get_create_lesson_series_use_case)
+]
+
+
+def get_list_lesson_series_use_case(
+    series_repo: LessonSeriesRepositoryDep,
+) -> ListLessonSeriesUseCase:
+    return ListLessonSeriesUseCase(series_repo)
+
+
+ListLessonSeriesUseCaseDep = Annotated[
+    ListLessonSeriesUseCase, Depends(get_list_lesson_series_use_case)
+]
+
+
+def get_lesson_series_use_case(series_repo: LessonSeriesRepositoryDep) -> GetLessonSeriesUseCase:
+    return GetLessonSeriesUseCase(series_repo)
+
+
+GetLessonSeriesUseCaseDep = Annotated[GetLessonSeriesUseCase, Depends(get_lesson_series_use_case)]
 
 
 def get_create_meeting_use_case(

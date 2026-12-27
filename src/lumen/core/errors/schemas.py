@@ -9,12 +9,18 @@ class FieldError(BaseSchema):
     message: str
 
 
+class ScheduleConflictItem(BaseSchema):
+    scheduled_start: UtcTimestamp
+    conflicting_id: UUID
+
+
 class ErrorResponse(BaseSchema):
     status: int
     message: str
     timestamp: UtcTimestamp
     conflicting_id: UUID | None = None
     errors: list[FieldError] | None = None
+    conflicts: list[ScheduleConflictItem] | None = None
 
     @classmethod
     def of(
@@ -23,6 +29,7 @@ class ErrorResponse(BaseSchema):
         message: str,
         conflicting_id: UUID | None = None,
         errors: list[FieldError] | None = None,
+        conflicts: list[ScheduleConflictItem] | None = None,
     ) -> "ErrorResponse":
         return cls(
             status=status,
@@ -30,4 +37,5 @@ class ErrorResponse(BaseSchema):
             timestamp=datetime.now(UTC),
             conflicting_id=conflicting_id,
             errors=errors,
+            conflicts=conflicts,
         )

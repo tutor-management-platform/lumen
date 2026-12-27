@@ -1,5 +1,5 @@
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -20,9 +20,17 @@ from lumen.shared.errors import (
     ResourceAlreadyExistsError,
     ResourceConflictError,
     ResourceNotFoundError,
+    ScheduleConflict,
+    ScheduleConflictError,
 )
 
 CONFLICTING_ID = UUID("0195f3a0-0000-7000-8000-000000000001")
+OTHER_CONFLICTING_ID = UUID("0195f3a0-0000-7000-8000-000000000002")
+WARSAW = timezone(timedelta(hours=1))
+SCHEDULE_CONFLICTS = [
+    ScheduleConflict(datetime(2027, 2, 9, 18, tzinfo=WARSAW), CONFLICTING_ID),
+    ScheduleConflict(datetime(2027, 2, 16, 18, tzinfo=WARSAW), OTHER_CONFLICTING_ID),
+]
 
 
 class Contact(BaseSchema):
@@ -75,6 +83,7 @@ def build_app() -> FastAPI:
             "not-found": ResourceNotFoundError("User", "42"),
             "exists": ResourceAlreadyExistsError("User", "a@b.io"),
             "conflict": ResourceConflictError("Lesson overlaps a lesson", CONFLICTING_ID),
+            "schedule": ScheduleConflictError(SCHEDULE_CONFLICTS),
             "input": InvalidInputError("Current password is incorrect"),
             "state": InvalidStateError("Cannot archive an archived workspace"),
             "denied": AccessDeniedError("Not your workspace"),
@@ -138,6 +147,7 @@ class TestStatusMapping:
             ("not-found", 404),
             ("exists", 409),
             ("conflict", 409),
+            ("schedule", 409),
             ("input", 400),
             ("state", 409),
             ("denied", 403),
@@ -169,6 +179,7 @@ class TestLogLevel:
             ("not-found", logging.INFO),
             ("exists", logging.INFO),
             ("conflict", logging.INFO),
+            ("schedule", logging.INFO),
             ("input", logging.INFO),
             ("state", logging.INFO),
             ("denied", logging.INFO),
@@ -219,6 +230,30 @@ class TestMessages:
         body = response.json()
         assert body["message"] == "Lesson overlaps a lesson"
         assert body["conflictingId"] == str(CONFLICTING_ID)
+
+    # GIVEN a route that raises a conflict of a schedule on two dates
+    # WHEN it is requested
+    # THEN the body lists each date in UTC with the id of its lesson, in the same order
+    async def test_schedule_conflict_lists_the_dates(self, client):
+        async with client:
+            response = await client.get("/raise/schedule")
+
+        body = response.json()
+        del body["timestamp"]
+        assert body == {
+            "status": 409,
+            "message": "Dates taken by other lessons: 2",
+            "conflicts": [
+                {
+                    "scheduledStart": "2027-02-09T17:00:00Z",
+                    "conflictingId": str(CONFLICTING_ID),
+                },
+                {
+                    "scheduledStart": "2027-02-16T17:00:00Z",
+                    "conflictingId": str(OTHER_CONFLICTING_ID),
+                },
+            ],
+        }
 
     # GIVEN a route that raises an error about a value that is already in the database
     # WHEN it is requested

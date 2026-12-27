@@ -1,9 +1,11 @@
 import re
+from datetime import date, time
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import MISSING, ConfigDict, Field, model_validator
+from pydantic import MISSING, ConfigDict, Field, field_validator, model_validator
 
 from lumen.core.schemas.base import BaseSchema, RequestTimestamp, UtcTimestamp
 from lumen.scheduling.application.attendance import LessonParticipant, SetLessonAttendanceCommand
@@ -12,22 +14,29 @@ from lumen.scheduling.application.lessons import (
     CreateLessonCommand,
     UpdateLessonCommand,
 )
+from lumen.scheduling.application.series import CreateLessonSeriesCommand
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
+from lumen.scheduling.domain.series import LessonSeriesSummary, Weekday
+from lumen.shared.domain.ids import (
+    LessonId,
+    LessonSeriesId,
+    TutorStudentId,
+    UserId,
+    WorkspaceId,
+)
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import CurrencyCode, Money, MoneyAmount
 
+RequestDate = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
 
-class CreateLessonRequest(BaseSchema):
+
+class LessonFieldsRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     workspace_id: WorkspaceId | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
-    scheduled_start: RequestTimestamp
     duration_minutes: int = Field(gt=0)
     price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
@@ -37,6 +46,12 @@ class CreateLessonRequest(BaseSchema):
         if (self.price is None) != (self.currency is None):
             raise ValueError("price and currency must be given together")
         return self
+
+
+class CreateLessonRequest(LessonFieldsRequest):
+    meeting_platform: MeetingPlatform | None = None
+    meeting_id: str | None = Field(default=None, max_length=255)
+    scheduled_start: RequestTimestamp
 
     @model_validator(mode="after")
     def _check_meeting_is_complete(self) -> Self:
@@ -54,6 +69,44 @@ class CreateLessonRequest(BaseSchema):
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=Money.of(self.price, self.currency),
+        )
+
+
+class CreateLessonSeriesRequest(LessonFieldsRequest):
+    duration_minutes: int = Field(gt=0, le=23 * 60)
+    weekdays: list[Weekday] = Field(min_length=1, max_length=7)
+    interval_weeks: int = Field(ge=1, le=4)
+    start_time: time
+    first_date: RequestDate
+    end_date: RequestDate | None = None
+    lesson_count: int | None = Field(default=None, ge=1, le=365)
+
+    @field_validator("start_time")
+    @classmethod
+    def _check_time_is_hours_and_minutes(cls, value: time) -> time:
+        if value.tzinfo is not None or value.second or value.microsecond:
+            raise ValueError("start time must be hours and minutes without an offset")
+        return value
+
+    @model_validator(mode="after")
+    def _check_one_end_is_given(self) -> Self:
+        if (self.end_date is None) == (self.lesson_count is None):
+            raise ValueError("exactly one of end date and lesson count must be given")
+        return self
+
+    def to_command(self) -> CreateLessonSeriesCommand:
+        return CreateLessonSeriesCommand(
+            workspace_id=self.workspace_id,
+            title=self.title,
+            description=self.description,
+            meeting_url=self.meeting_url,
+            duration_minutes=self.duration_minutes,
+            price=Money.of(self.price, self.currency),
+            weekdays=tuple(self.weekdays),
+            interval_weeks=self.interval_weeks,
+            start_time=self.start_time,
+            first_date=self.first_date,
+            end=self.end_date or self.lesson_count,
         )
 
 
@@ -141,6 +194,8 @@ class SetLessonAttendanceRequest(BaseSchema):
 class LessonSummaryResponse(BaseSchema):
     id: LessonId
     workspace_id: WorkspaceId | None
+    series_id: LessonSeriesId | None
+    is_series_exception: bool
     title: str | None
     scheduled_start: UtcTimestamp
     duration_minutes: int
@@ -153,6 +208,8 @@ class LessonSummaryResponse(BaseSchema):
         return cls(
             id=lesson.id,
             workspace_id=lesson.workspace_id,
+            series_id=lesson.series_id,
+            is_series_exception=lesson.is_series_exception,
             title=lesson.title,
             scheduled_start=lesson.scheduled_start,
             duration_minutes=lesson.duration_minutes,
@@ -165,6 +222,8 @@ class LessonResponse(BaseSchema):
     id: LessonId
     tutor_id: UserId
     workspace_id: WorkspaceId | None
+    series_id: LessonSeriesId | None
+    is_series_exception: bool
     title: str | None
     description: str | None
     meeting_url: str | None
@@ -185,6 +244,8 @@ class LessonResponse(BaseSchema):
             id=lesson.id,
             tutor_id=lesson.tutor_id,
             workspace_id=lesson.workspace_id,
+            series_id=lesson.series_id,
+            is_series_exception=lesson.is_series_exception,
             title=lesson.title,
             description=lesson.description,
             meeting_url=lesson.meeting_url,
@@ -196,6 +257,55 @@ class LessonResponse(BaseSchema):
             currency=price.currency if price else None,
             created_at=lesson.created_at,
             updated_at=lesson.updated_at,
+        )
+
+
+class LessonSeriesResponse(BaseSchema):
+    id: LessonSeriesId
+    workspace_id: WorkspaceId | None
+    title: str | None
+    description: str | None
+    meeting_url: str | None
+    duration_minutes: int
+    price: Decimal | None
+    currency: str | None
+    weekdays: tuple[Weekday, ...]
+    interval_weeks: int
+    start_time: time
+    timezone: ZoneInfo
+    first_date: date
+    end_date: date
+    next_lesson_start: UtcTimestamp | None
+    started_lessons: int
+    remaining_lessons: int
+    created_at: UtcTimestamp
+    updated_at: UtcTimestamp
+
+    @classmethod
+    def of(cls, summary: LessonSeriesSummary) -> Self:
+        series = summary.series
+        rule = series.rule
+        price = series.price
+        return cls(
+            id=series.id,
+            workspace_id=series.workspace_id,
+            title=series.title,
+            description=series.description,
+            meeting_url=series.meeting_url,
+            duration_minutes=series.duration_minutes,
+            price=price.amount if price else None,
+            currency=price.currency if price else None,
+            weekdays=rule.weekdays,
+            interval_weeks=rule.interval_weeks,
+            start_time=rule.start_time,
+            timezone=rule.timezone,
+            first_date=rule.first_date,
+            end_date=rule.last_date,
+            next_lesson_start=summary.next_lesson_start,
+            started_lessons=summary.started_lessons,
+            remaining_lessons=summary.remaining_lessons,
+            created_at=series.created_at,
+            updated_at=series.updated_at,
         )
 
 

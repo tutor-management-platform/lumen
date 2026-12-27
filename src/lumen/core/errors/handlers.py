@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from lumen.core.errors.schemas import ErrorResponse, FieldError
+from lumen.core.errors.schemas import ErrorResponse, FieldError, ScheduleConflictItem
 from lumen.shared.errors import (
     AccessDeniedError,
     AuthenticationError,
@@ -22,6 +22,7 @@ from lumen.shared.errors import (
     ResourceAlreadyExistsError,
     ResourceConflictError,
     ResourceNotFoundError,
+    ScheduleConflictError,
     StorageUnavailableError,
 )
 
@@ -38,8 +39,9 @@ def _error_response(
     message: str,
     conflicting_id: UUID | None = None,
     errors: list[FieldError] | None = None,
+    conflicts: list[ScheduleConflictItem] | None = None,
 ) -> JSONResponse:
-    body = ErrorResponse.of(status_code, message, conflicting_id, errors)
+    body = ErrorResponse.of(status_code, message, conflicting_id, errors, conflicts)
     return JSONResponse(
         status_code=status_code,
         content=body.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -91,6 +93,15 @@ async def _handle_conflict(request: Request, exc: Exception) -> JSONResponse:
 
     log.info("Conflict: %s", exc)
     return _error_response(status.HTTP_409_CONFLICT, str(exc), exc.conflicting_id)
+
+
+async def _handle_schedule_conflict(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, ScheduleConflictError):  # pragma: no cover - registration guard
+        raise exc
+
+    log.info("Conflict: %s", exc)
+    conflicts = [ScheduleConflictItem.model_validate(conflict) for conflict in exc.conflicts]
+    return _error_response(status.HTTP_409_CONFLICT, str(exc), conflicts=conflicts)
 
 
 def _postgres_error(exc: Exception) -> tuple[str, str | None]:
@@ -184,6 +195,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     )
     app.add_exception_handler(ResourceAlreadyExistsError, _handle_already_exists)
     app.add_exception_handler(ResourceConflictError, _handle_conflict)
+    app.add_exception_handler(ScheduleConflictError, _handle_schedule_conflict)
     app.add_exception_handler(
         InvalidInputError, _handler(status.HTTP_400_BAD_REQUEST, "Bad request")
     )

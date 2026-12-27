@@ -16,18 +16,21 @@ from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 MAX_RANGE = timedelta(days=62)
 
 
-class CreateLessonCommand(BaseModel):
+class LessonFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     workspace_id: WorkspaceId | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
+    duration_minutes: int = Field(gt=0)
+    price: Money | None = None
+
+
+class CreateLessonCommand(LessonFields):
     meeting_platform: MeetingPlatform | None = None
     meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime
-    duration_minutes: int = Field(gt=0)
-    price: Money | None = None
 
 
 class UpdateLessonCommand(BaseModel):
@@ -51,6 +54,22 @@ class ChangeLessonStatusCommand(BaseModel):
     chargeable: bool = False
 
 
+async def resolve_price(
+    tutor_id: UserId,
+    fields: LessonFields,
+    get_workspace: GetWorkspaceUseCase,
+    get_profile: GetTutorProfileUseCase,
+) -> Money | None:
+    price = fields.price
+    if fields.workspace_id is not None:
+        workspace = await get_workspace(tutor_id, fields.workspace_id)
+        price = price or workspace.lesson_price
+    if price is None:
+        profile = await get_profile(tutor_id)
+        price = profile.default_lesson_price if profile else None
+    return price
+
+
 @dataclass(frozen=True, slots=True)
 class CreateLessonUseCase:
     uow: UnitOfWork
@@ -60,14 +79,7 @@ class CreateLessonUseCase:
     get_profile: GetTutorProfileUseCase
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
-        price = command.price
-        if command.workspace_id is not None:
-            workspace = await self.get_workspace(tutor_id, command.workspace_id)
-            price = price or workspace.lesson_price
-        if price is None:
-            profile = await self.get_profile(tutor_id)
-            price = profile.default_lesson_price if profile else None
-
+        price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
         meeting_url = command.meeting_url or None
         lesson = Lesson(
             tutor_id=tutor_id,
