@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 
@@ -20,6 +23,18 @@ class ResourceConflictError(DomainError):
     def __init__(self, message: str, conflicting_id: UUID) -> None:
         super().__init__(message)
         self.conflicting_id = conflicting_id
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleConflict:
+    scheduled_start: datetime
+    conflicting_id: UUID
+
+
+class ScheduleConflictError(DomainError):
+    def __init__(self, conflicts: Sequence[ScheduleConflict]) -> None:
+        super().__init__(f"Dates taken by other lessons: {len(conflicts)}")
+        self.conflicts = conflicts
 
 
 class InvalidInputError(DomainError):
