@@ -12,6 +12,7 @@ from lumen.scheduling.presentation.dependencies import (
     CreateLessonSeriesUseCaseDep,
     CreateLessonUseCaseDep,
     CreateMeetingUseCaseDep,
+    DeleteFollowingLessonsUseCaseDep,
     DeleteLessonUseCaseDep,
     GetLessonAttendanceUseCaseDep,
     GetLessonSeriesUseCaseDep,
@@ -21,6 +22,7 @@ from lumen.scheduling.presentation.dependencies import (
     MeetingPlatformDep,
     ResetLessonAttendanceUseCaseDep,
     SetLessonAttendanceUseCaseDep,
+    UpdateFollowingLessonsUseCaseDep,
     UpdateLessonUseCaseDep,
 )
 from lumen.scheduling.presentation.schemas import (
@@ -29,6 +31,7 @@ from lumen.scheduling.presentation.schemas import (
     CreateLessonSeriesRequest,
     LessonParticipantResponse,
     LessonResponse,
+    LessonScope,
     LessonSeriesResponse,
     LessonSummaryResponse,
     MeetingResponse,
@@ -117,18 +120,31 @@ async def update_lesson(
     lesson_id: LessonId,
     request: UpdateLessonRequest,
     tutor_id: CurrentTutorId,
-    use_case: UpdateLessonUseCaseDep,
+    update_one: UpdateLessonUseCaseDep,
+    update_following: UpdateFollowingLessonsUseCaseDep,
+    scope: LessonScope = LessonScope.THIS,
+    skip_conflicts: Annotated[bool, Query(alias="skipConflicts")] = False,
 ) -> LessonResponse:
-    return LessonResponse.of(await use_case(tutor_id, lesson_id, request.to_command()))
+    command = request.to_command()
+    if scope is LessonScope.FOLLOWING:
+        lesson = await update_following(tutor_id, lesson_id, command, skip_conflicts)
+    else:
+        lesson = await update_one(tutor_id, lesson_id, command)
+    return LessonResponse.of(lesson)
 
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lesson(
     lesson_id: LessonId,
     tutor_id: CurrentTutorId,
-    use_case: DeleteLessonUseCaseDep,
+    delete_one: DeleteLessonUseCaseDep,
+    delete_following: DeleteFollowingLessonsUseCaseDep,
+    scope: LessonScope = LessonScope.THIS,
 ) -> Response:
-    await use_case(tutor_id, lesson_id)
+    if scope is LessonScope.FOLLOWING:
+        await delete_following(tutor_id, lesson_id)
+    else:
+        await delete_one(tutor_id, lesson_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

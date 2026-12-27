@@ -16,7 +16,7 @@ from lumen.scheduling.application.lessons import (
 )
 from lumen.scheduling.application.series import CreateLessonSeriesCommand
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.scheduling.domain.series import LessonSeriesSummary, Weekday
+from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary, Weekday
 from lumen.shared.domain.ids import (
     LessonId,
     LessonSeriesId,
@@ -73,7 +73,7 @@ class CreateLessonRequest(LessonFieldsRequest):
 
 
 class CreateLessonSeriesRequest(LessonFieldsRequest):
-    duration_minutes: int = Field(gt=0, le=23 * 60)
+    duration_minutes: int = Field(gt=0, le=MAX_LESSON_MINUTES)
     weekdays: list[Weekday] = Field(min_length=1, max_length=7)
     interval_weeks: int = Field(ge=1, le=4)
     start_time: time
@@ -108,6 +108,11 @@ class CreateLessonSeriesRequest(LessonFieldsRequest):
             first_date=self.first_date,
             end=self.end_date or self.lesson_count,
         )
+
+
+class LessonScope(StrEnum):
+    THIS = "this"
+    FOLLOWING = "following"
 
 
 class UpdateLessonRequest(BaseSchema):

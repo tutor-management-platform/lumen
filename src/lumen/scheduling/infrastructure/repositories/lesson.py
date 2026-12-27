@@ -27,7 +27,7 @@ from lumen.core.db.mapper import BaseMapper
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
-from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
     ResourceConflictError,
@@ -82,6 +82,12 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
 lesson_mapper = LessonMapper()
 
 
+def _update_values(lesson: Lesson) -> dict[str, Any]:
+    values = lesson_mapper.to_dict(lesson)
+    del values["series_id"]
+    return values
+
+
 def _utc(moment: datetime) -> datetime:
     return moment.astimezone(UTC).replace(tzinfo=None)
 
@@ -129,9 +135,27 @@ class SqlAlchemyLessonRepository(LessonRepository):
         )
 
     async def update(self, lesson: Lesson) -> None:
-        values = lesson_mapper.to_dict(lesson)
+        values = _update_values(lesson)
         await self._write_one(
             lesson, update(LessonModel).where(LessonModel.id == values.pop("id")).values(**values)
+        )
+
+    async def update_many(self, lessons: Sequence[Lesson]) -> None:
+        async with self.session.begin_nested():
+            await self.session.execute(
+                update(LessonModel)
+                .where(LessonModel.id.in_([lesson.id for lesson in lessons]))
+                .values(status=LessonStatus.CANCELLED.value)
+            )
+            await self._write(
+                lessons, update(LessonModel), [_update_values(lesson) for lesson in lessons]
+            )
+
+    async def move_to_series(
+        self, lesson_ids: Sequence[LessonId], series_id: LessonSeriesId
+    ) -> None:
+        await self.session.execute(
+            update(LessonModel).where(LessonModel.id.in_(lesson_ids)).values(series_id=series_id)
         )
 
     async def _write_one(self, lesson: Lesson, statement: Executable) -> None:
@@ -143,10 +167,15 @@ class SqlAlchemyLessonRepository(LessonRepository):
                 f"Lesson overlaps an existing lesson: {overlapping_id}", overlapping_id
             ) from exc
 
-    async def _write(self, lessons: Sequence[Lesson], statement: Executable) -> None:
+    async def _write(
+        self,
+        lessons: Sequence[Lesson],
+        statement: Executable,
+        parameters: list[dict[str, Any]] | None = None,
+    ) -> None:
         try:
             async with self.session.begin_nested():
-                await self.session.execute(statement)
+                await self.session.execute(statement, parameters)
         except IntegrityError as exc:
             if getattr(exc.orig, "sqlstate", None) != EXCLUSION_VIOLATION:
                 raise
@@ -192,6 +221,21 @@ class SqlAlchemyLessonRepository(LessonRepository):
 
     async def delete(self, lesson_id: LessonId) -> None:
         await self.session.execute(delete(LessonModel).where(LessonModel.id == lesson_id))
+
+    async def delete_many(self, lesson_ids: Sequence[LessonId]) -> None:
+        await self.session.execute(delete(LessonModel).where(LessonModel.id.in_(lesson_ids)))
+
+    async def list_for_update(self, series_id: LessonSeriesId) -> list[Lesson]:
+        models = await self.session.scalars(
+            select(LessonModel)
+            .where(LessonModel.series_id == series_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return sorted(
+            (lesson_mapper.to_domain(model) for model in models),
+            key=lambda lesson: lesson.scheduled_start,
+        )
 
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None:
         model = await self.session.get(LessonModel, lesson_id)

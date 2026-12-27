@@ -1,24 +1,28 @@
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from unittest.mock import AsyncMock, Mock, sentinel
+from unittest.mock import AsyncMock, Mock, call, sentinel
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from lumen.identity.domain.user import TutorProfile
+from lumen.scheduling.application.lessons import UpdateLessonCommand
 from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     CreateLessonSeriesUseCase,
+    DeleteFollowingLessonsUseCase,
     GetLessonSeriesUseCase,
     ListLessonSeriesUseCase,
+    UpdateFollowingLessonsUseCase,
 )
 from lumen.scheduling.domain.lesson import Lesson
-from lumen.scheduling.domain.ports import LessonSeriesRepository
-from lumen.scheduling.domain.series import LessonSeries, Weekday
-from lumen.shared.domain.ids import LessonSeriesId
+from lumen.scheduling.domain.series import LessonSeries, RecurrenceRule, SeriesChange, Weekday
+from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
     InvalidInputError,
+    ResourceConflictError,
     ResourceNotFoundError,
     ScheduleConflict,
     ScheduleConflictError,
@@ -36,13 +40,6 @@ DEFAULT_PRICE = Money(amount=Decimal("120.00"), currency="PLN")
 
 def saved(series_repo, lesson_repo) -> tuple[LessonSeries, list[Lesson]]:
     return series_repo.create.await_args.args[0], lesson_repo.create_many.await_args.args[0]
-
-
-@pytest.fixture
-def series_repo() -> AsyncMock:
-    repo = AsyncMock(spec=LessonSeriesRepository)
-    repo.get_for_tutor.return_value = sentinel.summary
-    return repo
 
 
 class TestCreateLessonSeries:
@@ -318,3 +315,509 @@ class TestListLessonSeries:
 
         assert await ListLessonSeriesUseCase(series_repo)(tutor_id) == [sentinel.summary]
         series_repo.list_for_tutor.assert_awaited_once_with(tutor_id)
+
+
+@pytest.fixture
+def series(tutor_id, workspace) -> LessonSeries:
+    return LessonSeries(
+        tutor_id=tutor_id,
+        workspace_id=workspace.id,
+        title="Past simple",
+        description="Bring the workbook",
+        meeting_url="https://meet.google.com/abc-mnop-xyz",
+        rule=RecurrenceRule(
+            weekdays=(Weekday.TU,),
+            interval_weeks=1,
+            start_time=time(17),
+            timezone=ZoneInfo("Europe/Warsaw"),
+            first_date=date(2099, 9, 1),
+            last_date=date(2099, 9, 22),
+        ),
+        duration_minutes=60,
+        price=PRICE,
+    )
+
+
+@pytest.fixture
+def lessons(series) -> list[Lesson]:
+    return series.lessons()
+
+
+@pytest.fixture
+def locked(lesson_repo, series_repo, series, lessons) -> None:
+    lesson_repo.get_for_tutor.return_value = lessons[1].model_copy()
+    lesson_repo.list_for_update.return_value = lessons
+    lesson_repo.find_conflicts.return_value = []
+    series_repo.get_for_update.return_value = series
+
+
+@pytest.fixture
+def writes(uow, lesson_repo, series_repo) -> Mock:
+    order = Mock()
+    order.attach_mock(series_repo.create, "create_series")
+    order.attach_mock(series_repo.update, "update_series")
+    order.attach_mock(series_repo.delete_if_empty, "delete_if_empty")
+    for method in (
+        "move_to_series",
+        "delete_many",
+        "update",
+        "find_conflicts",
+        "update_many",
+    ):
+        order.attach_mock(getattr(lesson_repo, method), method)
+    order.attach_mock(uow.commit, "commit")
+    return order
+
+
+@pytest.mark.usefixtures("locked")
+class TestUpdateFollowingLessons:
+    @pytest.fixture
+    def change_following(self, monkeypatch):
+        def install(**overrides) -> Mock:
+            defaults = {
+                "earlier_series": None,
+                "earlier_lesson_ids": [],
+                "updated_lessons": [],
+                "deleted_lesson_ids": [],
+            }
+            method = Mock(return_value=SeriesChange(**(defaults | overrides)))
+            monkeypatch.setattr(LessonSeries, "change_following", method)
+            return method
+
+        return install
+
+    @pytest.fixture
+    def use_case(
+        self, uow, lesson_repo, series_repo, get_workspace
+    ) -> UpdateFollowingLessonsUseCase:
+        return UpdateFollowingLessonsUseCase(uow, lesson_repo, series_repo, get_workspace)
+
+    @pytest.fixture
+    def exception(self, lessons) -> Lesson:
+        lessons[1].is_series_exception = True
+        lessons[1].title = "Exam"
+        return lessons[1]
+
+    # GIVEN a series with every field filled, and a lesson with an older title
+    # WHEN the tutor updates the following lessons without a single field
+    # THEN the domain gets the values of the series and the start of the lesson
+    async def test_keeps_the_values_of_the_series(
+        self, use_case, series_repo, change_following, tutor_id, series, lessons, workspace
+    ):
+        lessons[1].title = "Old title"
+        method = change_following(updated_lessons=lessons[1:])
+
+        await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=False)
+
+        series_repo.get_for_update.assert_awaited_once_with(tutor_id, series.id)
+        assert method.call_args.args[:2] == (lessons[1], lessons)
+        assert method.call_args.kwargs == {
+            "scheduled_start": lessons[1].scheduled_start,
+            "workspace_id": workspace.id,
+            "title": "Past simple",
+            "description": "Bring the workbook",
+            "meeting_url": "https://meet.google.com/abc-mnop-xyz",
+            "duration_minutes": 60,
+            "price": PRICE,
+        }
+
+    # GIVEN a series with every field filled
+    # WHEN the tutor sends a new value, or null for an optional field, to the following lessons
+    # THEN the domain gets what was sent
+    @pytest.mark.parametrize(
+        "sent",
+        [
+            {
+                "scheduled_start": datetime(2099, 9, 9, 15, tzinfo=UTC),
+                "workspace_id": WorkspaceId(uuid4()),
+                "title": "Present perfect",
+                "description": "No homework",
+                "meeting_url": "https://meet.lumen.io/abc",
+                "duration_minutes": 90,
+                "price": DEFAULT_PRICE,
+            },
+            {
+                "workspace_id": None,
+                "title": None,
+                "description": None,
+                "meeting_url": None,
+                "price": None,
+            },
+        ],
+        ids=["values", "nulls"],
+    )
+    async def test_passes_the_sent_values(
+        self, use_case, change_following, tutor_id, lessons, sent
+    ):
+        method = change_following(updated_lessons=lessons[1:])
+
+        await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(**sent), skip_conflicts=False)
+
+        assert {name: method.call_args.kwargs[name] for name in sent} == sent
+
+    # GIVEN a change that splits the series, deletes lessons and updates them
+    # WHEN the tutor updates the following lessons
+    # THEN the new series goes before its lessons, and the deletions before the conflict check
+    async def test_writes_a_split_in_order(
+        self, use_case, writes, change_following, tutor_id, series, lessons
+    ):
+        earlier = series.model_copy(update={"id": LessonSeriesId(uuid4())})
+        change_following(
+            earlier_series=earlier,
+            earlier_lesson_ids=[lessons[0].id],
+            updated_lessons=lessons[1:3],
+            deleted_lesson_ids=[lessons[3].id],
+        )
+
+        await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=False)
+
+        assert writes.mock_calls == [
+            call.create_series(earlier),
+            call.move_to_series([lessons[0].id], earlier.id),
+            call.update_series(series),
+            call.delete_many([lessons[3].id]),
+            call.find_conflicts(lessons[1:3]),
+            call.delete_many([]),
+            call.update_many(lessons[1:3]),
+            call.commit(),
+        ]
+
+    # GIVEN a change that only updates lessons, and the opened one is not the earliest of them
+    # WHEN the tutor updates the following lessons
+    # THEN no lesson is deleted or moved to another series, and the opened one is returned
+    async def test_answers_the_opened_lesson(
+        self, use_case, writes, change_following, tutor_id, series, lessons
+    ):
+        change_following(updated_lessons=lessons)
+
+        answer = await use_case(
+            tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=False
+        )
+
+        assert writes.mock_calls == [
+            call.update_series(series),
+            call.delete_many([]),
+            call.find_conflicts(lessons),
+            call.delete_many([]),
+            call.update_many(lessons),
+            call.commit(),
+        ]
+        assert answer is lessons[1]
+
+    # GIVEN a started lesson, and a change of the lessons after it that is not in time order
+    # WHEN the tutor updates the following lessons
+    # THEN the earliest changed lesson is returned
+    async def test_answers_the_earliest_lesson_when_the_opened_one_stays(
+        self, use_case, change_following, tutor_id, lessons
+    ):
+        change_following(updated_lessons=[lessons[2], lessons[1], lessons[3]])
+
+        answer = await use_case(
+            tutor_id, lessons[0].id, UpdateLessonCommand(), skip_conflicts=False
+        )
+
+        assert answer is lessons[1]
+
+    # GIVEN a class that the tutor does not have
+    # WHEN the tutor moves the following lessons to it
+    # THEN the class is reported as not found, and nothing is written
+    async def test_rejects_a_workspace_the_tutor_does_not_have(
+        self, use_case, writes, get_workspace, tutor_id, lessons, workspace
+    ):
+        get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
+
+        with pytest.raises(ResourceNotFoundError):
+            await use_case(
+                tutor_id,
+                lessons[1].id,
+                UpdateLessonCommand(workspace_id=workspace.id),
+                skip_conflicts=False,
+            )
+
+        get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
+        assert writes.mock_calls == []
+
+    # GIVEN a change that the domain refuses
+    # WHEN the tutor updates the following lessons
+    # THEN the error reaches the caller, and nothing is written
+    async def test_writes_nothing_when_the_domain_refuses(
+        self, use_case, writes, change_following, tutor_id, lessons
+    ):
+        change_following().side_effect = InvalidInputError("Refused")
+
+        with pytest.raises(InvalidInputError, match="Refused"):
+            await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
+
+        assert writes.mock_calls == []
+
+    class TestException:
+        # GIVEN an opened lesson that was changed on its own, and later lessons of the rule
+        # WHEN the tutor updates the following lessons
+        # THEN the opened lesson takes the sent fields before the check, and it is returned
+        async def test_changes_the_opened_lesson_too(
+            self, use_case, writes, change_following, tutor_id, series, lessons, exception
+        ):
+            change_following(updated_lessons=lessons[2:], deleted_lesson_ids=[lessons[0].id])
+            start = exception.scheduled_start
+
+            answer = await use_case(
+                tutor_id,
+                exception.id,
+                UpdateLessonCommand(description="No homework"),
+                skip_conflicts=False,
+            )
+
+            assert writes.mock_calls == [
+                call.update_series(series),
+                call.delete_many([lessons[0].id]),
+                call.update(exception),
+                call.find_conflicts(lessons[2:]),
+                call.delete_many([]),
+                call.update_many(lessons[2:]),
+                call.commit(),
+            ]
+            assert answer is exception
+            assert (exception.title, exception.description) == ("Exam", "No homework")
+            assert exception.scheduled_start == start
+            assert exception.is_series_exception is True
+
+        # GIVEN an opened lesson that was changed on its own, without later lessons of the rule
+        # WHEN the tutor updates the following lessons
+        # THEN the opened lesson is the only one that is written, and it is returned
+        async def test_changes_the_opened_lesson_alone(
+            self, use_case, uow, lesson_repo, change_following, tutor_id, exception
+        ):
+            change_following()
+
+            answer = await use_case(
+                tutor_id, exception.id, UpdateLessonCommand(title="Test"), skip_conflicts=False
+            )
+
+            assert answer is exception
+            assert exception.title == "Test"
+            lesson_repo.update.assert_awaited_once_with(exception)
+            lesson_repo.move_to_series.assert_not_awaited()
+            lesson_repo.update_many.assert_not_awaited()
+            uow.commit.assert_awaited_once()
+
+        # GIVEN an opened lesson that was changed on its own and starts right now
+        # WHEN the tutor updates the following lessons
+        # THEN the opened lesson stays as it is, and the earliest updated lesson is returned
+        async def test_leaves_a_started_lesson_alone(
+            self, use_case, lesson_repo, change_following, monkeypatch, tutor_id, lessons, exception
+        ):
+            now = exception.scheduled_start
+            monkeypatch.setattr("lumen.scheduling.application.series.utcnow", lambda: now)
+            change_following(updated_lessons=lessons[2:])
+
+            answer = await use_case(
+                tutor_id, exception.id, UpdateLessonCommand(title="Test"), skip_conflicts=False
+            )
+
+            assert answer is lessons[2]
+            assert exception.title == "Exam"
+            lesson_repo.update.assert_not_awaited()
+
+        # GIVEN an opened lesson that was changed on its own and gets into another lesson
+        # WHEN the tutor updates the following lessons and lets them skip dates
+        # THEN the overlap of the opened lesson is reported, and there is no commit
+        async def test_reports_the_overlap_of_the_opened_lesson(
+            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons, exception
+        ):
+            error = ResourceConflictError("Lesson overlaps an existing lesson", uuid4())
+            lesson_repo.update.side_effect = error
+            change_following(updated_lessons=lessons[2:])
+
+            with pytest.raises(ResourceConflictError) as raised:
+                await use_case(
+                    tutor_id,
+                    exception.id,
+                    UpdateLessonCommand(duration_minutes=90),
+                    skip_conflicts=True,
+                )
+
+            assert raised.value is error
+            uow.commit.assert_not_awaited()
+
+    class TestConflicts:
+        # GIVEN two following lessons on dates that are taken by other lessons
+        # WHEN the tutor updates the following lessons without the permission to skip dates
+        # THEN both conflicts are reported, no lesson is written, and there is no commit
+        async def test_reports_every_taken_date(
+            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+        ):
+            conflicts = [
+                ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:3]
+            ]
+            lesson_repo.find_conflicts.return_value = conflicts
+            change_following(updated_lessons=lessons[1:])
+
+            with pytest.raises(ScheduleConflictError) as error:
+                await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=False)
+
+            assert error.value.conflicts == conflicts
+            lesson_repo.update_many.assert_not_awaited()
+            uow.commit.assert_not_awaited()
+
+        # GIVEN an opened lesson and a later one on dates that are taken by other lessons
+        # WHEN the tutor updates the following lessons and lets them skip dates
+        # THEN both are deleted, the others are saved, and the earliest saved one is returned
+        async def test_leaves_out_the_taken_dates(
+            self, use_case, writes, lesson_repo, change_following, tutor_id, series, lessons
+        ):
+            lesson_repo.find_conflicts.return_value = [
+                ScheduleConflict(lessons[0].scheduled_start, uuid4()),
+                ScheduleConflict(lessons[2].scheduled_start, uuid4()),
+            ]
+            change_following(updated_lessons=lessons)
+
+            answer = await use_case(
+                tutor_id, lessons[0].id, UpdateLessonCommand(), skip_conflicts=True
+            )
+
+            assert writes.mock_calls == [
+                call.update_series(series),
+                call.delete_many([]),
+                call.find_conflicts(lessons),
+                call.delete_many([lessons[0].id, lessons[2].id]),
+                call.update_many([lessons[1], lessons[3]]),
+                call.commit(),
+            ]
+            assert answer is lessons[1]
+
+        # GIVEN following lessons whose dates are all taken by other lessons
+        # WHEN the tutor updates them and lets them skip dates
+        # THEN all the conflicts are reported, no lesson is written, and there is no commit
+        async def test_reports_a_change_without_a_free_date(
+            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+        ):
+            conflicts = [
+                ScheduleConflict(lesson.scheduled_start, uuid4()) for lesson in lessons[1:]
+            ]
+            lesson_repo.find_conflicts.return_value = conflicts
+            change_following(updated_lessons=lessons[1:])
+
+            with pytest.raises(ScheduleConflictError) as error:
+                await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
+
+            assert error.value.conflicts == conflicts
+            lesson_repo.update_many.assert_not_awaited()
+            uow.commit.assert_not_awaited()
+
+        # GIVEN a date that another request takes after the check
+        # WHEN the following lessons are updated
+        # THEN the conflict from the database reaches the caller, and there is no commit
+        async def test_reports_a_date_taken_after_the_check(
+            self, use_case, uow, lesson_repo, change_following, tutor_id, lessons
+        ):
+            error = ScheduleConflictError([ScheduleConflict(STARTS[1], uuid4())])
+            lesson_repo.update_many.side_effect = error
+            change_following(updated_lessons=lessons[1:])
+
+            with pytest.raises(ScheduleConflictError) as raised:
+                await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
+
+            assert raised.value is error
+            uow.commit.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("locked")
+class TestDeleteFollowingLessons:
+    @pytest.fixture
+    def cut_following(self, monkeypatch, lessons) -> Mock:
+        method = Mock(return_value=[lesson.id for lesson in lessons[1:]])
+        monkeypatch.setattr(LessonSeries, "cut_following", method)
+        return method
+
+    @pytest.fixture
+    def use_case(self, uow, lesson_repo, series_repo) -> DeleteFollowingLessonsUseCase:
+        return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo)
+
+    # GIVEN a series of the tutor
+    # WHEN the tutor deletes a lesson with the following ones
+    # THEN the lessons go before the check for an empty series, and the commit is last
+    async def test_deletes_the_lessons_the_domain_names(
+        self, use_case, writes, series_repo, cut_following, tutor_id, series, lessons
+    ):
+        await use_case(tutor_id, lessons[1].id)
+
+        series_repo.get_for_update.assert_awaited_once_with(tutor_id, series.id)
+        assert cut_following.call_args.args[:2] == (lessons[1], lessons)
+        assert writes.mock_calls == [
+            call.delete_many([lesson.id for lesson in lessons[1:]]),
+            call.update_series(series),
+            call.delete_if_empty(series.id),
+            call.commit(),
+        ]
+
+    # GIVEN a series without following lessons
+    # WHEN the tutor deletes the following lessons
+    # THEN the error of the domain reaches the caller, and nothing is written
+    async def test_writes_nothing_when_the_domain_refuses(
+        self, use_case, writes, cut_following, tutor_id, lessons
+    ):
+        cut_following.side_effect = InvalidInputError("Refused")
+
+        with pytest.raises(InvalidInputError, match="Refused"):
+            await use_case(tutor_id, lessons[1].id)
+
+        assert writes.mock_calls == []
+
+
+@pytest.mark.usefixtures("locked")
+class TestLockSeries:
+    @pytest.fixture(params=["update", "delete"])
+    def run(self, request, uow, lesson_repo, series_repo, get_workspace, tutor_id, lessons):
+        async def update() -> None:
+            use_case = UpdateFollowingLessonsUseCase(uow, lesson_repo, series_repo, get_workspace)
+            await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=True)
+
+        async def delete() -> None:
+            await DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo)(
+                tutor_id, lessons[1].id
+            )
+
+        return {"update": update, "delete": delete}[request.param]
+
+    # GIVEN a lesson that was created on its own
+    # WHEN the tutor updates or deletes it with the following lessons
+    # THEN the request is refused, and nothing is locked or written
+    async def test_refuses_a_lesson_without_a_series(
+        self, run, writes, lesson_repo, series_repo, lesson
+    ):
+        lesson_repo.get_for_tutor.return_value = lesson
+
+        with pytest.raises(InvalidInputError):
+            await run()
+
+        series_repo.get_for_update.assert_not_awaited()
+        assert writes.mock_calls == []
+
+    # GIVEN a lesson that the tutor does not have
+    # WHEN the tutor updates or deletes it with the following lessons
+    # THEN the lesson is reported as not found, and nothing is locked or written
+    async def test_stops_when_the_tutor_has_no_such_lesson(
+        self, run, writes, lesson_repo, series_repo, tutor_id, lessons
+    ):
+        lesson_repo.get_for_tutor.side_effect = ResourceNotFoundError("Lesson", lessons[1].id)
+
+        with pytest.raises(ResourceNotFoundError):
+            await run()
+
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lessons[1].id)
+        series_repo.get_for_update.assert_not_awaited()
+        assert writes.mock_calls == []
+
+    # GIVEN a lesson that another request deleted while this one waited for the series
+    # WHEN the tutor updates or deletes it with the following lessons
+    # THEN the lesson is reported as not found, and nothing is written
+    async def test_stops_when_the_lesson_is_gone_after_the_lock(
+        self, run, writes, lesson_repo, series_repo, series, lessons
+    ):
+        lesson_repo.list_for_update.return_value = [lessons[0], *lessons[2:]]
+
+        with pytest.raises(ResourceNotFoundError, match=f"Lesson not found: {lessons[1].id}"):
+            await run()
+
+        lesson_repo.list_for_update.assert_awaited_once_with(series.id)
+        assert writes.mock_calls == []

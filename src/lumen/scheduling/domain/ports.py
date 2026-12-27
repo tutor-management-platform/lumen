@@ -30,7 +30,21 @@ class LessonRepository(Protocol):
     async def update(self, lesson: Lesson) -> None: ...
 
     @abstractmethod
+    async def update_many(self, lessons: Sequence[Lesson]) -> None: ...
+
+    @abstractmethod
+    async def move_to_series(
+        self, lesson_ids: Sequence[LessonId], series_id: LessonSeriesId
+    ) -> None: ...
+
+    @abstractmethod
     async def delete(self, lesson_id: LessonId) -> None: ...
+
+    @abstractmethod
+    async def delete_many(self, lesson_ids: Sequence[LessonId]) -> None: ...
+
+    @abstractmethod
+    async def list_for_update(self, series_id: LessonSeriesId) -> list[Lesson]: ...
 
     @abstractmethod
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None: ...
@@ -58,6 +72,15 @@ class LessonRepository(Protocol):
 class LessonSeriesRepository(Protocol):
     @abstractmethod
     async def create(self, series: LessonSeries) -> None: ...
+
+    @abstractmethod
+    async def update(self, series: LessonSeries) -> None: ...
+
+    @abstractmethod
+    async def delete_if_empty(self, series_id: LessonSeriesId) -> None: ...
+
+    @abstractmethod
+    async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries: ...
 
     @abstractmethod
     async def get_for_tutor(

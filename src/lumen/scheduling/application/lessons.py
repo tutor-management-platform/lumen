@@ -7,7 +7,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.scheduling.domain.ports import LessonRepository
+from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
@@ -70,6 +70,24 @@ async def resolve_price(
     return price
 
 
+def sent_or[T](sent: T | MISSING, current: T) -> T:
+    return current if sent is MISSING else sent
+
+
+def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
+    lesson.update(
+        workspace_id=sent_or(command.workspace_id, lesson.workspace_id),
+        title=sent_or(command.title, lesson.title),
+        description=sent_or(command.description, lesson.description),
+        meeting_url=sent_or(command.meeting_url, lesson.meeting_url),
+        scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
+        duration_minutes=sent_or(command.duration_minutes, lesson.duration_minutes),
+        price=sent_or(command.price, lesson.price),
+        meeting_platform=command.meeting_platform,
+        meeting_id=command.meeting_id,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CreateLessonUseCase:
     uow: UnitOfWork
@@ -115,27 +133,8 @@ class UpdateLessonUseCase:
         if command.workspace_id is not MISSING and command.workspace_id is not None:
             await self.get_workspace(tutor_id, command.workspace_id)
 
-        lesson.update(
-            workspace_id=command.workspace_id
-            if command.workspace_id is not MISSING
-            else lesson.workspace_id,
-            title=command.title if command.title is not MISSING else lesson.title,
-            description=command.description
-            if command.description is not MISSING
-            else lesson.description,
-            meeting_url=command.meeting_url
-            if command.meeting_url is not MISSING
-            else lesson.meeting_url,
-            scheduled_start=command.scheduled_start
-            if command.scheduled_start is not MISSING
-            else lesson.scheduled_start,
-            duration_minutes=command.duration_minutes
-            if command.duration_minutes is not MISSING
-            else lesson.duration_minutes,
-            price=command.price if command.price is not MISSING else lesson.price,
-            meeting_platform=command.meeting_platform,
-            meeting_id=command.meeting_id,
-        )
+        apply_changes(lesson, command)
+        lesson.mark_as_series_exception()
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue(tutor_id, lesson.id)
         await self.uow.commit()
@@ -166,12 +165,18 @@ class ChangeLessonStatusUseCase:
 class DeleteLessonUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
+    series_repo: LessonSeriesRepository
     calendar_queue: LessonCalendarQueue
 
     async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
-        await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
-        await self.lesson_repo.delete(lesson_id)
+        if lesson.series_id is None:
+            await self.lesson_repo.delete(lesson_id)
+        else:
+            await self.series_repo.get_for_update(tutor_id, lesson.series_id)
+            await self.lesson_repo.delete(lesson_id)
+            await self.series_repo.delete_if_empty(lesson.series_id)
         await self.calendar_queue.enqueue(tutor_id, lesson_id)
         await self.uow.commit()
 

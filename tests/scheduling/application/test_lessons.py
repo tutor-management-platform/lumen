@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
@@ -19,7 +19,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonUseCase,
 )
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import WorkspaceId
+from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
 
@@ -287,6 +287,22 @@ class TestUpdateLesson:
 
         calendar_queue.enqueue.assert_awaited_once_with(tutor_id, lesson.id)
 
+    # GIVEN a lesson of a series, or one without a series
+    # WHEN the tutor updates it
+    # THEN only the lesson of a series is saved as an exception, and it stays in its series
+    @pytest.mark.parametrize("series_id", [LessonSeriesId(uuid4()), None], ids=["series", "alone"])
+    async def test_marks_a_lesson_of_a_series_as_an_exception(
+        self, use_case, lesson_repo, tutor_id, make_lesson, series_id
+    ):
+        lesson = make_lesson(series_id=series_id)
+        lesson_repo.get_for_tutor.return_value = lesson
+
+        await use_case(tutor_id, lesson.id, UpdateLessonCommand(title="Past simple"))
+
+        saved = lesson_repo.update.await_args.args[0]
+        assert saved.is_series_exception is (series_id is not None)
+        assert saved.series_id == series_id
+
     # GIVEN a lesson with every field filled
     # WHEN the tutor sends only a new title
     # THEN the title changes, and the other fields keep their values
@@ -430,17 +446,43 @@ class TestChangeLessonStatus:
 
 class TestDeleteLesson:
     @pytest.fixture
-    def use_case(self, uow, lesson_repo, calendar_queue) -> DeleteLessonUseCase:
-        return DeleteLessonUseCase(uow, lesson_repo, calendar_queue)
+    def use_case(self, uow, lesson_repo, series_repo, calendar_queue) -> DeleteLessonUseCase:
+        return DeleteLessonUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
-    # GIVEN a lesson of the tutor
+    # GIVEN a lesson of the tutor without a series
     # WHEN the tutor deletes it
-    # THEN it is removed, and the change is saved
-    async def test_removes_the_lesson(self, use_case, lesson_repo, uow, tutor_id, lesson):
+    # THEN it is removed, the change is saved, and no series is touched
+    async def test_removes_the_lesson(
+        self, use_case, lesson_repo, series_repo, uow, tutor_id, lesson
+    ):
         await use_case(tutor_id, lesson.id)
 
         lesson_repo.delete.assert_awaited_once_with(lesson.id)
+        assert series_repo.mock_calls == []
         uow.commit.assert_awaited_once()
+
+    # GIVEN a lesson of a series
+    # WHEN the tutor deletes it
+    # THEN the series is locked before the lesson goes, and is deleted after it if it is empty
+    async def test_locks_the_series_and_removes_it_when_it_is_empty(
+        self, use_case, lesson_repo, series_repo, uow, tutor_id, make_lesson
+    ):
+        lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
+        lesson_repo.get_for_tutor.return_value = lesson
+        order = Mock()
+        order.attach_mock(series_repo.get_for_update, "lock_series")
+        order.attach_mock(lesson_repo.delete, "delete_lesson")
+        order.attach_mock(series_repo.delete_if_empty, "delete_series")
+        order.attach_mock(uow.commit, "commit")
+
+        await use_case(tutor_id, lesson.id)
+
+        assert order.mock_calls == [
+            call.lock_series(tutor_id, lesson.series_id),
+            call.delete_lesson(lesson.id),
+            call.delete_series(lesson.series_id),
+            call.commit(),
+        ]
 
     # GIVEN a lesson of the tutor
     # WHEN the tutor deletes it

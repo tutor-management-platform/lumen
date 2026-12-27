@@ -5,10 +5,12 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
+from lumen.scheduling.infrastructure.models import LessonModel
+from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarSyncRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -34,6 +36,16 @@ def list_day(lessons, tutor_id):
         return await lessons.list_in_range(tutor_id, DAY_START, DAY_END, status, workspace_id)
 
     return query
+
+
+@pytest.fixture
+def store_series(series_repo, make_series):
+    async def store():
+        series = make_series()
+        await series_repo.create(series)
+        return series
+
+    return store
 
 
 class TestSave:
@@ -781,3 +793,212 @@ class TestCreateMany:
         assert error.value.conflicts == [
             ScheduleConflict(lesson.scheduled_start, lesson.id) for lesson in first
         ]
+
+
+class TestUpdateMany:
+    # GIVEN a planned and a completed lesson that swap their times
+    # WHEN they are updated together
+    # THEN both are stored with their statuses, although each one enters the old time of the other
+    async def test_swaps_the_times_of_two_lessons(self, lessons, make_lesson, tutor_id):
+        planned = make_lesson(scheduled_start=DAY_START)
+        completed = make_lesson(scheduled_start=DAY_START + DAY, status=LessonStatus.COMPLETED)
+        await lessons.create_many([planned, completed])
+        planned.scheduled_start, completed.scheduled_start = (
+            completed.scheduled_start,
+            planned.scheduled_start,
+        )
+
+        await lessons.update_many([planned, completed])
+
+        assert await lessons.list_in_range(
+            tutor_id, DAY_START, DAY_START + 2 * DAY, None, None
+        ) == [completed, planned]
+
+    # GIVEN thirty daily lessons
+    # WHEN they are updated together
+    # THEN all of them are stored, and they were sent as one batch
+    async def test_writes_the_lessons_in_one_batch(self, session, lessons, make_lesson, tutor_id):
+        changed = [make_lesson(scheduled_start=DAY_START + n * DAY) for n in range(30)]
+        await lessons.create_many(changed)
+        for lesson in changed:
+            lesson.title = "Moved"
+            lesson.price = PRICE
+        batches = []
+
+        @sa.event.listens_for(session.bind.sync_engine, "before_cursor_execute")
+        def record(connection, cursor, statement, parameters, context, executemany):
+            if statement.startswith("UPDATE") and executemany:
+                batches.append(len(parameters))
+
+        await lessons.update_many(changed)
+
+        assert batches == [30]
+        assert (
+            await lessons.list_in_range(tutor_id, DAY_START, DAY_START + 30 * DAY, None, None)
+            == changed
+        )
+
+    # GIVEN three weekly lessons and a booked lesson on the new time of the second one
+    # WHEN all three are moved together
+    # THEN the error names this date and the booked lesson, nothing is moved, and the session works
+    async def test_changes_nothing_when_a_date_is_taken(self, lessons, make_lesson, tutor_id):
+        weekly = [make_lesson(scheduled_start=SCHEDULED_START + n * 7 * DAY) for n in range(3)]
+        booked = make_lesson(scheduled_start=SCHEDULED_START + 7 * DAY + timedelta(hours=2))
+        await lessons.create_many([*weekly, booked])
+        moved = [
+            lesson.model_copy(
+                update={"scheduled_start": lesson.scheduled_start + timedelta(hours=2)}
+            )
+            for lesson in weekly
+        ]
+
+        with pytest.raises(ScheduleConflictError) as error:
+            await lessons.update_many(moved)
+
+        assert error.value.conflicts == [ScheduleConflict(booked.scheduled_start, booked.id)]
+        await lessons.update_many(moved[:1])
+        assert await lessons.list_in_range(
+            tutor_id, DAY_START, DAY_START + 15 * DAY, None, None
+        ) == [moved[0], weekly[1], booked, weekly[2]]
+
+
+class TestMoveToSeries:
+    # GIVEN three lessons of one series
+    # WHEN two of them are moved to another series
+    # THEN only these two are in the new series
+    async def test_moves_only_the_given_lessons(self, lessons, make_lesson, store_series):
+        old, new = await store_series(), await store_series()
+        first, second, third = stored = [
+            make_lesson(series_id=old.id, scheduled_start=SCHEDULED_START + n * DAY)
+            for n in range(3)
+        ]
+        await lessons.create_many(stored)
+
+        await lessons.move_to_series([first.id, second.id], new.id)
+
+        assert [lesson.id for lesson in await lessons.list_for_update(new.id)] == [
+            first.id,
+            second.id,
+        ]
+        assert await lessons.list_for_update(old.id) == [third]
+
+    # GIVEN a lesson that was read before it moved to another series
+    # WHEN the old copy is changed and updated, alone or in a batch
+    # THEN the change is stored, and the lesson stays in the new series
+    @pytest.mark.parametrize("batch", [False, True], ids=["update", "update-many"])
+    async def test_a_later_update_does_not_move_the_lesson_back(
+        self, lessons, make_lesson, store_series, batch
+    ):
+        old, new = await store_series(), await store_series()
+        lesson = make_lesson(series_id=old.id)
+        await lessons.create(lesson)
+        await lessons.move_to_series([lesson.id], new.id)
+        lesson.title = "Renamed"
+        lesson.is_series_exception = True
+
+        await (lessons.update_many([lesson]) if batch else lessons.update(lesson))
+
+        assert await lessons.list_for_update(new.id) == [
+            lesson.model_copy(update={"series_id": new.id})
+        ]
+
+
+class TestDeleteMany:
+    # GIVEN three stored lessons
+    # WHEN two of them are deleted together
+    # THEN the third one stays
+    async def test_removes_only_the_given_lessons(self, lessons, make_lesson, tutor_id):
+        first, second, third = stored = [
+            make_lesson(scheduled_start=SCHEDULED_START + n * DAY) for n in range(3)
+        ]
+        await lessons.create_many(stored)
+
+        await lessons.delete_many([first.id, third.id])
+
+        assert await lessons.list_in_range(
+            tutor_id, DAY_START, DAY_START + 3 * DAY, None, None
+        ) == [second]
+
+
+class TestListForUpdate:
+    @pytest.fixture
+    async def series(self, store_series):
+        return await store_series()
+
+    @pytest.fixture
+    async def stored(self, session, lessons, make_lesson, series):
+        stored = [
+            make_lesson(series_id=series.id, scheduled_start=SCHEDULED_START + n * DAY)
+            for n in range(2)
+        ]
+        await lessons.create_many(stored[::-1])
+        await session.commit()
+        return stored
+
+    # GIVEN a series with a lesson, an exception and a cancelled lesson, and lessons outside it
+    # WHEN the lessons of the series are listed
+    # THEN all three are returned by their start, and no other lesson
+    async def test_lists_every_lesson_of_the_series_by_start(
+        self, lessons, make_lesson, store_series, series, stored
+    ):
+        cancelled = make_lesson(
+            series_id=series.id,
+            is_series_exception=True,
+            status=LessonStatus.CANCELLED,
+            scheduled_start=SCHEDULED_START - DAY,
+        )
+        await lessons.create(cancelled)
+        await lessons.create(make_lesson(scheduled_start=SCHEDULED_START + 5 * DAY))
+        await lessons.create(
+            make_lesson(
+                series_id=(await store_series()).id, scheduled_start=SCHEDULED_START + 6 * DAY
+            )
+        )
+
+        assert await lessons.list_for_update(series.id) == [cancelled, *stored]
+
+    # GIVEN a lesson that the session has loaded, and that another transaction has renamed since
+    # WHEN the lessons of the series are listed
+    # THEN the lesson has the new title
+    async def test_reads_a_loaded_lesson_again(
+        self, session, lessons, other_session, series, stored
+    ):
+        loaded = await session.get(LessonModel, stored[0].id)
+        await session.commit()
+        stored[0].title = "Renamed"
+        await SqlAlchemyLessonRepository(other_session).update(stored[0])
+        await other_session.commit()
+        assert loaded.title is None
+
+        assert await lessons.list_for_update(series.id) == stored
+
+    # GIVEN a transaction that has moved the first lesson after the second one and is not committed
+    # WHEN the lessons of the series are listed, and the first transaction commits meanwhile
+    # THEN the list waits for the commit and is ordered by the new starts
+    async def test_orders_the_lessons_by_the_start_after_the_wait(
+        self, session, lessons, other_session, series, stored
+    ):
+        stored[0].scheduled_start += 2 * DAY
+        await SqlAlchemyLessonRepository(other_session).update(stored[0])
+        listing = asyncio.create_task(lessons.list_for_update(series.id))
+        async with asyncio.timeout(10), AsyncSession(session.bind) as observer:
+            while not listing.done() and not await observer.scalar(
+                sa.text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+            ):
+                pass
+        assert not listing.done()
+        await other_session.commit()
+
+        assert await listing == stored[::-1]
+
+    # GIVEN a transaction that has listed the lessons for an update
+    # WHEN another transaction lists them for an update or saves a calendar event of a lesson
+    # THEN the list is blocked, and the event is saved, because the lock allows new references
+    async def test_locks_the_lessons_and_not_their_references(
+        self, lessons, other_session, series, stored
+    ):
+        await lessons.list_for_update(series.id)
+
+        await SqlAlchemyCalendarSyncRepository(other_session).save_event(stored[0].id, "calendar")
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await SqlAlchemyLessonRepository(other_session).list_for_update(series.id)
