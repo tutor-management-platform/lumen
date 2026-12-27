@@ -1,10 +1,13 @@
+from uuid import UUID
+
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
-from lumen.scheduling.domain.ports import CalendarSyncRepository
-from lumen.scheduling.infrastructure.models import CalendarEventModel, CalendarSyncModel
-from lumen.shared.domain.ids import LessonId, UserId
+from lumen.scheduling.domain.ports import CalendarEventRepository, CalendarSyncRepository
+from lumen.scheduling.infrastructure.models import CalendarSyncModel
+from lumen.shared.domain.ids import UserId
 
 
 class SqlAlchemyCalendarSyncRepository(CalendarSyncRepository):
@@ -51,23 +54,28 @@ class SqlAlchemyCalendarSyncRepository(CalendarSyncRepository):
             )
         )
 
-    async def get_event_calendar(self, lesson_id: LessonId) -> str | None:
+
+class SqlAlchemyCalendarEventRepository(CalendarEventRepository):
+    def __init__(self, session: AsyncSession, owner_id: InstrumentedAttribute[UUID]) -> None:
+        self.session = session
+        self.owner_id = owner_id
+        self.model = owner_id.class_
+
+    async def get_calendar(self, owner_id: UUID) -> str | None:
         return (
             await self.session.execute(
-                select(CalendarEventModel.calendar_id).where(
-                    CalendarEventModel.lesson_id == lesson_id
-                )
+                select(self.model.calendar_id).where(self.owner_id == owner_id)
             )
         ).scalar_one_or_none()
 
-    async def save_event(self, lesson_id: LessonId, calendar_id: str) -> None:
+    async def save(self, owner_id: UUID, calendar_id: str) -> None:
         await self.session.execute(
-            insert(CalendarEventModel)
-            .values(lesson_id=lesson_id, calendar_id=calendar_id)
-            .on_conflict_do_update(index_elements=["lesson_id"], set_={"calendar_id": calendar_id})
+            insert(self.model)
+            .values({self.owner_id: owner_id, "calendar_id": calendar_id})
+            .on_conflict_do_update(
+                index_elements=[self.owner_id], set_={"calendar_id": calendar_id}
+            )
         )
 
-    async def delete_event(self, lesson_id: LessonId) -> None:
-        await self.session.execute(
-            delete(CalendarEventModel).where(CalendarEventModel.lesson_id == lesson_id)
-        )
+    async def delete(self, owner_id: UUID) -> None:
+        await self.session.execute(delete(self.model).where(self.owner_id == owner_id))

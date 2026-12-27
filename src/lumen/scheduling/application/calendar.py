@@ -12,7 +12,11 @@ from lumen.scheduling.application.ports import (
     CalendarProvider,
 )
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
-from lumen.scheduling.domain.ports import CalendarSyncRepository, LessonRepository
+from lumen.scheduling.domain.ports import (
+    CalendarEventRepository,
+    CalendarSyncRepository,
+    LessonRepository,
+)
 from lumen.shared.domain.ids import LessonId, UserId
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
@@ -25,6 +29,16 @@ class SyncLessonCalendar(BaseModel):
 
 class SetUpCalendar(BaseModel):
     pass
+
+
+async def event_summary(
+    tutor_id: UserId, details: Lesson, get_workspace: GetWorkspaceUseCase
+) -> str:
+    if details.title:
+        return details.title
+    if details.workspace_id is not None:
+        return (await get_workspace(tutor_id, details.workspace_id)).name
+    return "Lesson"
 
 
 class LessonCalendarQueue:
@@ -73,20 +87,16 @@ class SetUpCalendarUseCase:
 
 
 @dataclass(frozen=True, slots=True)
-class SyncLessonCalendarUseCase:
-    uow: UnitOfWork
+class CalendarEventSender:
     calendar_sync_repo: CalendarSyncRepository
-    lesson_repo: LessonRepository
+    event_repo: CalendarEventRepository
     outbox: Outbox
-    get_workspace: GetWorkspaceUseCase
     get_access_token: GetProviderAccessTokenUseCase
     calendar_provider: CalendarProvider
 
-    async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
-        await self._sync(tutor_id, lesson_id)
-        await self.uow.commit()
-
-    async def _sync(self, tutor_id: UserId, lesson_id: LessonId) -> None:
+    async def __call__(
+        self, tutor_id: UserId, owner_id: LessonId, event: CalendarEvent | None
+    ) -> None:
         calendar_id = await self.calendar_sync_repo.get_active_calendar(tutor_id)
         if calendar_id is None:
             return
@@ -96,36 +106,42 @@ class SyncLessonCalendarUseCase:
             await self.calendar_sync_repo.pause(tutor_id)
             return
 
-        lesson = await self.lesson_repo.get_by_id(lesson_id)
-        if lesson is None or lesson.status is LessonStatus.CANCELLED:
-            await self.calendar_provider.delete_event(access_token, calendar_id, lesson_id.hex)
-            await self.calendar_sync_repo.delete_event(lesson_id)
+        if event is None:
+            await self.calendar_provider.delete_event(access_token, calendar_id, owner_id.hex)
+            await self.event_repo.delete(owner_id)
             return
 
-        event = await self._event(lesson)
         try:
-            if await self.calendar_sync_repo.get_event_calendar(lesson.id) == calendar_id:
+            if await self.event_repo.get_calendar(owner_id) == calendar_id:
                 await self.calendar_provider.update_event(access_token, calendar_id, event)
             else:
                 await self.calendar_provider.insert_event(access_token, calendar_id, event)
-                await self.calendar_sync_repo.save_event(lesson.id, calendar_id)
+                await self.event_repo.save(owner_id, calendar_id)
         except CalendarNotFoundError:
             await self.calendar_sync_repo.delete_calendar(tutor_id, calendar_id)
             await self.outbox.enqueue(tutor_id, SetUpCalendar())
 
-    async def _event(self, lesson: Lesson) -> CalendarEvent:
+
+@dataclass(frozen=True, slots=True)
+class SyncLessonCalendarUseCase:
+    uow: UnitOfWork
+    lesson_repo: LessonRepository
+    get_workspace: GetWorkspaceUseCase
+    send_event: CalendarEventSender
+
+    async def __call__(self, tutor_id: UserId, lesson_id: LessonId) -> None:
+        await self.send_event(tutor_id, lesson_id, await self._event(lesson_id))
+        await self.uow.commit()
+
+    async def _event(self, lesson_id: LessonId) -> CalendarEvent | None:
+        lesson = await self.lesson_repo.get_by_id(lesson_id)
+        if lesson is None or lesson.status is LessonStatus.CANCELLED:
+            return None
         return CalendarEvent(
             id=lesson.id.hex,
-            summary=await self._summary(lesson),
+            summary=await event_summary(lesson.tutor_id, lesson, self.get_workspace),
             description=lesson.description,
             location=lesson.meeting_url,
             start=lesson.scheduled_start,
             end=lesson.scheduled_end,
         )
-
-    async def _summary(self, lesson: Lesson) -> str:
-        if lesson.title:
-            return lesson.title
-        if lesson.workspace_id is not None:
-            return (await self.get_workspace(lesson.tutor_id, lesson.workspace_id)).name
-        return "Lesson"

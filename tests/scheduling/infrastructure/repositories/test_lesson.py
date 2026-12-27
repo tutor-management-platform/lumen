@@ -9,8 +9,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
-from lumen.scheduling.infrastructure.models import LessonModel
-from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarSyncRepository
+from lumen.scheduling.infrastructure.models import CalendarEventModel, LessonModel
+from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarEventRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -1037,6 +1037,8 @@ class TestListForUpdate:
     ):
         await lessons.list_for_update(series.id)
 
-        await SqlAlchemyCalendarSyncRepository(other_session).save_event(stored[0].id, "calendar")
+        await SqlAlchemyCalendarEventRepository(other_session, CalendarEventModel.lesson_id).save(
+            stored[0].id, "calendar"
+        )
         with pytest.raises(DBAPIError, match="lock timeout"):
             await SqlAlchemyLessonRepository(other_session).list_for_update(series.id)

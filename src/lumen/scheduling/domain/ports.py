@@ -2,6 +2,7 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from lumen.scheduling.domain.absence import LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
@@ -124,11 +125,13 @@ class CalendarSyncRepository(Protocol):
     @abstractmethod
     async def delete_calendar(self, tutor_id: UserId, calendar_id: str) -> None: ...
 
+
+class CalendarEventRepository(Protocol):
     @abstractmethod
-    async def get_event_calendar(self, lesson_id: LessonId) -> str | None: ...
+    async def get_calendar(self, owner_id: UUID) -> str | None: ...
 
     @abstractmethod
-    async def save_event(self, lesson_id: LessonId, calendar_id: str) -> None: ...
+    async def save(self, owner_id: UUID, calendar_id: str) -> None: ...
 
     @abstractmethod
-    async def delete_event(self, lesson_id: LessonId) -> None: ...
+    async def delete(self, owner_id: UUID) -> None: ...
