@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -35,6 +36,19 @@ def test_is_on_time_up_to_the_due_date(submission):
     assert submission.status is SubmissionStatus.SUBMITTED_ON_TIME
     assert submission.submitted_at == DUE
     assert submission.answer == "x = 4"
+
+
+# GIVEN a homework due at 23:59 in Warsaw
+# WHEN it is handed in on that day in the morning and in the evening before the deadline
+# THEN both submissions are on time
+@pytest.mark.parametrize("hour", [9, 23], ids=["morning", "evening"])
+def test_is_on_time_on_the_due_day_before_the_deadline(submission, hour):
+    warsaw = ZoneInfo("Europe/Warsaw")
+    due = datetime(2026, 10, 20, 23, 59, tzinfo=warsaw)
+
+    submission.submit("x = 4", due, datetime(2026, 10, 20, hour, 0, tzinfo=warsaw))
+
+    assert submission.status is SubmissionStatus.SUBMITTED_ON_TIME
 
 
 # GIVEN a homework with a due date
