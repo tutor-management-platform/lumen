@@ -1,4 +1,4 @@
-from sqlalchemy import MetaData, Uuid
+from sqlalchemy import CheckConstraint, MetaData, Uuid
 from sqlalchemy.orm import DeclarativeBase
 
 from lumen.shared.domain import ids
@@ -33,3 +33,9 @@ ID_TYPES = (
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
     type_annotation_map = dict.fromkeys(ID_TYPES, Uuid())
+
+
+def price_check(column: str) -> CheckConstraint:
+    return CheckConstraint(
+        f"num_nulls({column}, currency) IN (0, 2) AND {column} >= 0", name=column
+    )

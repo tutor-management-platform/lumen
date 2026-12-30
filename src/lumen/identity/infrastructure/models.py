@@ -51,6 +51,7 @@ class UserModel(Base):
 
 class TutorProfileModel(Base):
     __tablename__ = "tutor_profile"
+    __table_args__ = (CheckConstraint("default_lesson_price >= 0", name="default_lesson_price"),)
 
     user_id: Mapped[UserId] = mapped_column(
         ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
