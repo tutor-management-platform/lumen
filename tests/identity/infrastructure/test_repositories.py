@@ -10,7 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.domain.user import TutorProfile
-from lumen.identity.infrastructure.models import OAuthConnectionModel, UserModel
+from lumen.identity.infrastructure.models import (
+    OAuthConnectionModel,
+    TutorProfileModel,
+    UserModel,
+)
 from lumen.identity.infrastructure.repositories import (
     SqlAlchemyOAuthConnectionRepository,
     SqlAlchemyTutorProfileRepository,
@@ -217,13 +221,17 @@ class TestUserRepository:
 
 
 class TestTutorProfileRepository:
-    # GIVEN a tutor profile with a price or without one
+    # GIVEN a tutor profile with a price, with a price of zero or without one
     # WHEN it is stored and read back
     # THEN the price and its currency are the same
     @pytest.mark.parametrize(
         "price",
-        [None, Money(amount=Decimal("150.00"), currency="EUR")],
-        ids=["no-price", "priced"],
+        [
+            None,
+            Money(amount=Decimal("150.00"), currency="EUR"),
+            Money(amount=Decimal(0), currency="EUR"),
+        ],
+        ids=["no-price", "priced", "free"],
     )
     async def test_round_trips_the_price_and_its_currency(
         self, users, profiles, make_stored_user, price
@@ -252,6 +260,17 @@ class TestTutorProfileRepository:
         assert (await profiles.get_by_user_id(user.id)).default_lesson_price == Money(
             amount=Decimal("200.00"), currency="PLN"
         )
+
+    # GIVEN a negative default price
+    # WHEN a tutor profile is stored with it
+    # THEN the database refuses it
+    async def test_refuses_a_negative_price(self, users, session, make_stored_user):
+        user = make_stored_user()
+        await users.create(user)
+        session.add(TutorProfileModel(user_id=user.id, default_lesson_price=Decimal("-0.01")))
+
+        with pytest.raises(IntegrityError, match="chk_tutor_profile_default_lesson_price"):
+            await session.flush()
 
     # GIVEN an id that belongs to no user
     # WHEN the tutor profile is read by it

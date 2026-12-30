@@ -36,12 +36,16 @@ def upgrade() -> None:
             )
         )
     ]
+    profiles = connection.scalar(
+        sa.text("SELECT count(*) FROM tutor_profile WHERE default_lesson_price < 0")
+    )
+    if profiles:
+        broken.append(f"  tutor_profile WHERE default_lesson_price < 0, {profiles} rows")
     if broken:
         rows = "\n".join(broken)
         raise RuntimeError(
-            f"Cannot protect prices, {len(broken)} rows have a negative price, a price without "
-            f"a currency or a currency without a price. Correct them and run the migration "
-            f"again:\n{rows}"
+            "Cannot protect prices, these rows have a negative price, a price without a currency "
+            f"or a currency without a price. Correct them and run the migration again:\n{rows}"
         )
 
     for table, price in PRICES:
@@ -50,6 +54,11 @@ def upgrade() -> None:
             table,
             f"num_nulls({price}, currency) IN (0, 2) AND {price} >= 0",
         )
+    op.create_check_constraint(
+        op.f("chk_tutor_profile_default_lesson_price"),
+        "tutor_profile",
+        "default_lesson_price >= 0",
+    )
     op.drop_constraint(op.f("fk_lesson_workspace_id"), "lesson", type_="foreignkey")
     op.create_foreign_key(
         op.f("fk_lesson_workspace_id"), "lesson", "workspace", ["workspace_id"], ["id"]
@@ -65,6 +74,9 @@ def downgrade() -> None:
         ["workspace_id"],
         ["id"],
         ondelete="SET NULL",
+    )
+    op.drop_constraint(
+        op.f("chk_tutor_profile_default_lesson_price"), "tutor_profile", type_="check"
     )
     for table, price in PRICES:
         op.drop_constraint(op.f(f"chk_{table}_{price}"), table, type_="check")

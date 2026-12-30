@@ -31,9 +31,9 @@ def insert(session, tutor_id):
     return run
 
 
-# GIVEN a broken price in each of the four tables, and a lesson with a correct price
+# GIVEN a broken price in each of the five tables, and a lesson with a correct price
 # WHEN the migration runs
-# THEN it fails, names the four broken rows only and does not change their prices
+# THEN it fails, names the broken rows only, hides the id of the user and changes no price
 async def test_names_the_rows_with_a_broken_price(session, alembic, insert, tutor_id):
     alembic("downgrade", PREVIOUS_REVISION)
     lesson = {"scheduled_start": START, "duration_minutes": 60}
@@ -56,10 +56,18 @@ async def test_names_the_rows_with_a_broken_price(session, alembic, insert, tuto
         "lesson", **lesson | {"scheduled_start": START + timedelta(days=1)}, price=0, currency="PLN"
     )
 
+    await session.execute(
+        sa.text("INSERT INTO tutor_profile (user_id, default_lesson_price) VALUES (:tutor, -1)"),
+        {"tutor": tutor_id},
+    )
+    await session.commit()
+
     result = alembic("upgrade", "head", check=False)
 
     assert result.returncode != 0
-    assert "4 rows have a negative price" in result.stderr
+    assert "these rows have a negative price" in result.stderr
+    assert "  tutor_profile WHERE default_lesson_price < 0, 1 rows" in result.stderr
+    assert str(tutor_id) not in result.stdout + result.stderr
     for table, row_id in broken.items():
         assert f"  {table} {row_id}" in result.stderr
     assert str(correct) not in result.stderr
