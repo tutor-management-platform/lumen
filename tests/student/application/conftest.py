@@ -6,6 +6,7 @@ import pytest
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import Outbox
+from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role, User
 from lumen.student.domain.invitation import StudentInvitation, hash_token
@@ -46,6 +47,11 @@ def user_repo(student_user) -> AsyncMock:
     repo.get_by_email.return_value = student_user
     repo.get_by_ids.return_value = [student_user]
     return repo
+
+
+@pytest.fixture
+def get_users(student_user) -> AsyncMock:
+    return AsyncMock(return_value=[UserSummary.of(student_user)])
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
 from lumen.core.outbox.deps import OutboxDep
-from lumen.identity.presentation import UserRepositoryDep
+from lumen.identity.presentation import GetUserSummariesUseCaseDep, UserRepositoryDep
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
@@ -18,6 +18,7 @@ from lumen.student.application.students import (
     ArchiveStudentUseCase,
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
+    GetStudentSummariesUseCase,
     GetTutorStudentIdsByStudentUseCase,
     UpdateStudentUseCase,
 )
@@ -56,6 +57,18 @@ def get_student_detail_use_case(
 
 GetStudentDetailUseCaseDep = Annotated[
     GetStudentDetailUseCase, Depends(get_student_detail_use_case)
+]
+
+
+def get_student_summaries_use_case(
+    tutor_student_repo: TutorStudentRepositoryDep,
+    get_users: GetUserSummariesUseCaseDep,
+) -> GetStudentSummariesUseCase:
+    return GetStudentSummariesUseCase(tutor_student_repo, get_users)
+
+
+GetStudentSummariesUseCaseDep = Annotated[
+    GetStudentSummariesUseCase, Depends(get_student_summaries_use_case)
 ]
 
 

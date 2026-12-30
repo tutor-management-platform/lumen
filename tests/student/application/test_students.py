@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from lumen.identity.application.users import UserSummary
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
@@ -12,6 +13,7 @@ from lumen.student.application.students import (
     ArchiveStudentUseCase,
     GetStudentDetailUseCase,
     GetStudentDirectoryUseCase,
+    GetStudentSummariesUseCase,
     GetTutorStudentIdsByStudentUseCase,
     UpdateStudentCommand,
     UpdateStudentUseCase,
@@ -155,6 +157,53 @@ class TestGetStudentDetail:
 
         with pytest.raises(ResourceNotFoundError, match="User"):
             await use_case(tutor_id, tutor_student.id)
+
+
+class TestGetStudentSummaries:
+    @pytest.fixture
+    def use_case(self, tutor_student_repo, get_users) -> GetStudentSummariesUseCase:
+        return GetStudentSummariesUseCase(tutor_student_repo, get_users)
+
+    # GIVEN two entries of the roster, each with a user
+    # WHEN their summaries are requested
+    # THEN each id leads to its own student, and all users are looked up in one call
+    async def test_finds_the_student_of_each_entry_in_one_call(
+        self, use_case, tutor_student_repo, get_users, make_tutor_student, make_student
+    ):
+        john, mary = make_student(), make_student(full_name="Mary Major", email="mary@lumen.io")
+        first = make_tutor_student(student_id=john.id)
+        second = make_tutor_student(student_id=mary.id)
+        tutor_student_repo.get_by_ids.return_value = [second, first]
+        get_users.return_value = [UserSummary.of(john), UserSummary.of(mary)]
+
+        students = await use_case([first.id, second.id])
+
+        assert {id: student.full_name for id, student in students.items()} == {
+            first.id: "John Doe",
+            second.id: "Mary Major",
+        }
+        tutor_student_repo.get_by_ids.assert_awaited_once_with([first.id, second.id])
+        get_users.assert_awaited_once_with([mary.id, john.id])
+
+    # GIVEN an empty list of ids
+    # WHEN the summaries are requested
+    # THEN the answer is empty, and nothing is looked up
+    async def test_skips_the_lookups_when_empty(self, use_case, tutor_student_repo, get_users):
+        assert await use_case([]) == {}
+
+        tutor_student_repo.get_by_ids.assert_not_awaited()
+        get_users.assert_not_awaited()
+
+    # GIVEN an id without an entry, and an entry whose user no longer exists
+    # WHEN their summaries are requested
+    # THEN both are left out
+    async def test_leaves_out_an_id_without_a_student(
+        self, use_case, tutor_student_repo, get_users, tutor_student
+    ):
+        tutor_student_repo.get_by_ids.return_value = [tutor_student]
+        get_users.return_value = []
+
+        assert await use_case([tutor_student.id, TutorStudentId(uuid4())]) == {}
 
 
 class TestUpdateStudent:
