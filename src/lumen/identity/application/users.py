@@ -109,6 +109,14 @@ class GetCurrentUserUseCase:
 
 
 @dataclass(frozen=True, slots=True)
+class GetUserSummariesUseCase:
+    user_repo: UserRepository
+
+    async def __call__(self, user_ids: list[UserId]) -> list[UserSummary]:
+        return [UserSummary.of(user) for user in await self.user_repo.get_by_ids(user_ids)]
+
+
+@dataclass(frozen=True, slots=True)
 class GetTutorProfileUseCase:
     profile_repo: TutorProfileRepository
 

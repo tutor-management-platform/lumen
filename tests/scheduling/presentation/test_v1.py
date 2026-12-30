@@ -3238,3 +3238,246 @@ class TestLessonSeriesOfAnotherRequest:
         assert updated.json()["message"] == f"Lesson series not found: {series_id}"
         assert await lessons_from_september(client) == standalone(weekly)
         assert await all_series(client) == []
+
+
+STUDENT = {"email": "john@lumen.io", "password": "s3cret-password"}
+STUDENT_SUMMARY_FIELDS = {
+    "id",
+    "workspaceId",
+    "title",
+    "scheduledStart",
+    "durationMinutes",
+    "status",
+    "meetingUrl",
+    "tutor",
+    "attendance",
+    "pays",
+}
+STUDENT_DETAIL_FIELDS = STUDENT_SUMMARY_FIELDS | {
+    "tutorId",
+    "seriesId",
+    "isSeriesException",
+    "description",
+    "chargeable",
+    "createdAt",
+    "updatedAt",
+}
+
+
+class TestStudentLessons:
+    @pytest.fixture
+    def start(self) -> datetime:
+        return utcnow() - timedelta(days=3)
+
+    @pytest.fixture
+    async def classmate(self, client, signed_in, add_to_roster) -> str:
+        jane = {"email": "jane@lumen.io", "password": "s3cret-password"}
+        await client.post(
+            "/api/v1/auth/register", json=jane | {"fullName": "Jane Roe", "role": "STUDENT"}
+        )
+        return await add_to_roster(jane)
+
+    @pytest.fixture
+    async def priced_workspace(self, client, signed_in) -> dict:
+        response = await client.post(
+            "/api/v1/workspaces", json={"name": "Math", "lessonPrice": "90.00", "currency": "PLN"}
+        )
+        return response.json()["data"]
+
+    @pytest.fixture
+    async def taught(self, client, priced_workspace, rostered_student, classmate, start) -> dict:
+        for member in (rostered_student, classmate):
+            await store_memberships(priced_workspace, member, start, [(-24, None)])
+        lesson = (
+            await client.post(
+                "/api/v1/lessons",
+                json={
+                    "workspaceId": priced_workspace["id"],
+                    "title": "Fractions",
+                    "description": "Bring the workbook",
+                    "meetingUrl": "https://meet.google.com/abc-mnop-xyz",
+                    "scheduledStart": start.isoformat(),
+                    "durationMinutes": 60,
+                },
+            )
+        ).json()["data"]
+        await client.put(f"/api/v1/lessons/{lesson['id']}/attendance/{classmate}", json=ABSENT_MARK)
+        return lesson
+
+    @pytest.fixture
+    async def other_tutor(self, client, taught) -> dict[str, str]:
+        eve = {"email": "eve@lumen.io", "password": "s3cret-password"}
+        await client.post(
+            "/api/v1/auth/register", json=eve | {"fullName": "Eve Curie", "role": "TUTOR"}
+        )
+        response = await client.post("/api/v1/auth/login", json=eve)
+        return {"Authorization": f"Bearer {response.cookies['access_token']}"}
+
+    def window(self, start: datetime) -> dict[str, str]:
+        return {
+            "from": (start - timedelta(days=1)).isoformat(),
+            "to": (start + timedelta(days=7)).isoformat(),
+        }
+
+    # GIVEN a priced lesson of a class with the student and a classmate marked absent
+    # WHEN the student lists the lessons and opens the lesson
+    # THEN both answers have the tutor, the own attendance and payment, but no price or other marks
+    async def test_shows_a_member_the_lesson_without_a_price_or_other_marks(
+        self, client, taught, classmate, priced_workspace, start
+    ):
+        tutor_id = (await client.get("/api/v1/users/me")).json()["data"]["id"]
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        listed = await client.get("/api/v1/lessons", params=self.window(start))
+        opened = await client.get(f"/api/v1/lessons/{taught['id']}")
+
+        assert (listed.status_code, opened.status_code) == (200, 200)
+        [summary] = listed.json()["data"]
+        detail = opened.json()["data"]
+        assert set(summary) == STUDENT_SUMMARY_FIELDS
+        assert set(detail) == STUDENT_DETAIL_FIELDS
+        for body in (summary, detail):
+            assert body["id"] == taught["id"]
+            assert body["workspaceId"] == priced_workspace["id"]
+            assert body["meetingUrl"] == "https://meet.google.com/abc-mnop-xyz"
+            assert body["status"] == "COMPLETED"
+            assert body["tutor"] == {"id": tutor_id, "fullName": "Ada Lovelace"}
+            assert (body["attendance"], body["pays"]) == ("ATTENDED", True)
+        assert detail["description"] == "Bring the workbook"
+        for response in (listed, opened):
+            assert "price" not in response.text
+            assert "currency" not in response.text
+            assert "90.00" not in response.text
+            assert "ABSENT" not in response.text
+            assert classmate not in response.text
+
+    # GIVEN a lesson that the student missed with an excuse from payment
+    # WHEN the student opens it
+    # THEN it is marked absent and is not charged
+    async def test_shows_the_own_absence(self, client, taught, rostered_student):
+        await client.put(
+            f"/api/v1/lessons/{taught['id']}/attendance/{rostered_student}", json=ABSENT_MARK
+        )
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        body = (await client.get(f"/api/v1/lessons/{taught['id']}")).json()["data"]
+
+        assert (body["attendance"], body["pays"]) == ("ABSENT", False)
+
+    # GIVEN classes of two tutors with the student and a lesson in each
+    # WHEN the student lists the lessons
+    # THEN both lessons are returned, each with its own tutor
+    async def test_lists_the_lessons_of_every_tutor(
+        self, client, taught, other_tutor, add_to_roster, start
+    ):
+        workspace = (
+            await client.post("/api/v1/workspaces", json={"name": "Physics"}, headers=other_tutor)
+        ).json()["data"]
+        entry = await add_to_roster(STUDENT, other_tutor)
+        await store_memberships(workspace, entry, start, [(-24, None)])
+        await client.post(
+            "/api/v1/lessons",
+            json={
+                "workspaceId": workspace["id"],
+                "scheduledStart": (start + timedelta(days=1)).isoformat(),
+                "durationMinutes": 60,
+            },
+            headers=other_tutor,
+        )
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        body = (await client.get("/api/v1/lessons", params=self.window(start))).json()["data"]
+
+        assert [lesson["tutor"]["fullName"] for lesson in body] == ["Ada Lovelace", "Eve Curie"]
+        assert [lesson["pays"] for lesson in body] == [True, False]
+
+    # GIVEN a lesson of the class, a lesson without a class and a lesson of another class
+    # WHEN the student lists the lessons, also filtered by the other class, and opens each
+    # THEN only the lesson of the own class is listed and opened, and the others answer 404
+    async def test_hides_the_lessons_out_of_reach(self, client, taught, payload, start):
+        other = (await client.post("/api/v1/workspaces", json={"name": "Physics"})).json()["data"]
+        hidden = [
+            (
+                await client.post(
+                    "/api/v1/lessons",
+                    json=payload
+                    | {"scheduledStart": (start + timedelta(days=day)).isoformat()}
+                    | extra,
+                )
+            ).json()["data"]["id"]
+            for day, extra in ((1, {}), (2, {"workspaceId": other["id"]}))
+        ]
+        await client.post("/api/v1/auth/login", json=STUDENT)
+        window = self.window(start)
+
+        listed = (await client.get("/api/v1/lessons", params=window)).json()["data"]
+        filtered = await client.get("/api/v1/lessons", params=window | {"workspaceId": other["id"]})
+
+        assert [lesson["id"] for lesson in listed] == [taught["id"]]
+        assert (filtered.status_code, filtered.json()["data"]) == (200, [])
+        for lesson_id in (*hidden, str(uuid4())):
+            response = await client.get(f"/api/v1/lessons/{lesson_id}")
+            assert error_body(response) == {
+                "status": 404,
+                "message": f"Lesson not found: {lesson_id}",
+            }
+
+    # GIVEN a lesson of a class that the student was removed from or that was archived
+    # WHEN the student lists the lessons and opens the lesson
+    # THEN the list is empty, and the lesson answers 404
+    @pytest.mark.parametrize("out_of_reach", ["removed", "archived"])
+    async def test_hides_the_lessons_of_a_workspace_out_of_reach(
+        self, client, taught, priced_workspace, rostered_student, start, out_of_reach
+    ):
+        if out_of_reach == "removed":
+            await client.delete(
+                f"/api/v1/workspaces/{priced_workspace['id']}/students/{rostered_student}"
+            )
+        else:
+            await client.patch(f"/api/v1/workspaces/{priced_workspace['id']}/archive")
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        listed = await client.get("/api/v1/lessons", params=self.window(start))
+        opened = await client.get(f"/api/v1/lessons/{taught['id']}")
+
+        assert (listed.status_code, listed.json()["data"]) == (200, [])
+        assert opened.status_code == 404
+
+    # GIVEN a member of a class
+    # WHEN the student lists the lessons of a range that is too wide
+    # THEN the API answers 400
+    async def test_keeps_the_range_rules_for_a_student(self, client, taught, start):
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        response = await client.get(
+            "/api/v1/lessons",
+            params={"from": start.isoformat(), "to": (start + timedelta(days=63)).isoformat()},
+        )
+
+        assert response.status_code == 400
+
+    # GIVEN a member of the class of a lesson
+    # WHEN the student calls every lesson route that only a tutor may use
+    # THEN the API answers 403 each time
+    async def test_refuses_a_student_on_the_tutor_routes(
+        self, client, taught, rostered_student, payload
+    ):
+        await client.post("/api/v1/auth/login", json=STUDENT)
+        base = f"/api/v1/lessons/{taught['id']}"
+        table = [
+            ("POST", "/api/v1/lessons", payload),
+            ("POST", "/api/v1/lessons/meetings", {"platform": "GOOGLE_MEET"}),
+            ("PATCH", base, {"title": "Taken"}),
+            ("DELETE", base, None),
+            ("PATCH", f"{base}/status", {"status": "COMPLETED"}),
+            ("GET", f"{base}/attendance", None),
+            ("PUT", f"{base}/attendance/{rostered_student}", ABSENT_MARK),
+            ("DELETE", f"{base}/attendance/{rostered_student}", None),
+        ]
+
+        answered = {
+            f"{method} {path}": (await client.request(method, path, json=body)).status_code
+            for method, path, body in table
+        }
+
+        assert answered == dict.fromkeys(answered, 403)

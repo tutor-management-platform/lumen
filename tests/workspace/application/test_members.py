@@ -12,6 +12,7 @@ from lumen.shared.errors import (
 from lumen.workspace.application.members import (
     AddStudentToWorkspaceUseCase,
     GetMembershipHistoryUseCase,
+    GetStudentMembershipHistoryUseCase,
     GetWorkspaceMembersUseCase,
     RemoveStudentFromWorkspaceUseCase,
 )
@@ -338,3 +339,24 @@ class TestGetMembershipHistory:
 
         assert await use_case(tutor_id) == [removed]
         membership_repo.list_for_tutor.assert_awaited_once_with(tutor_id)
+
+
+class TestGetStudentMembershipHistory:
+    @pytest.fixture
+    def use_case(
+        self, membership_repo, get_tutor_student_ids
+    ) -> GetStudentMembershipHistoryUseCase:
+        return GetStudentMembershipHistoryUseCase(membership_repo, get_tutor_student_ids)
+
+    # GIVEN a student who was removed from a class of one of the tutors
+    # WHEN the history of memberships of the student is requested
+    # THEN it is read for every roster entry of the student, and the removed membership is in it
+    async def test_returns_every_membership_of_the_student(
+        self, use_case, membership_repo, workspace, roster_entry, student_id
+    ):
+        removed = WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
+        removed.remove()
+        membership_repo.list_for_tutor_students.return_value = [removed]
+
+        assert await use_case(student_id) == [removed]
+        membership_repo.list_for_tutor_students.assert_awaited_once_with([roster_entry.id])

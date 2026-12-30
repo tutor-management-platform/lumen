@@ -5,7 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.identity.domain.user import TutorProfile
+from lumen.identity.application.users import UserSummary
+from lumen.identity.domain.user import Role, TutorProfile
 from lumen.scheduling.application.lessons import (
     MAX_RANGE,
     ChangeLessonStatusCommand,
@@ -13,15 +14,20 @@ from lumen.scheduling.application.lessons import (
     CreateLessonCommand,
     CreateLessonUseCase,
     DeleteLessonUseCase,
+    DescribeStudentLessonsUseCase,
     GetLessonsUseCase,
     GetLessonUseCase,
+    GetStudentLessonsUseCase,
+    GetStudentLessonUseCase,
     UpdateLessonCommand,
     UpdateLessonUseCase,
 )
+from lumen.scheduling.domain.absence import Attendance, LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
+from lumen.shared.domain.ids import LessonSeriesId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
+from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
@@ -596,3 +602,317 @@ class TestGetLessons:
             await use_case(tutor_id, START, START + MAX_RANGE + timedelta(seconds=1))
 
         lesson_repo.list_in_range.assert_not_awaited()
+
+
+JOINED = datetime(2026, 8, 1, tzinfo=UTC)
+UPCOMING = datetime(2099, 9, 1, 17, 0, tzinfo=UTC)
+
+
+def summary(user_id: UserId, full_name: str, role: Role = Role.TUTOR) -> UserSummary:
+    return UserSummary(id=user_id, full_name=full_name, email="someone@lumen.io", role=role)
+
+
+@pytest.fixture
+def student_id() -> UserId:
+    return UserId(uuid4())
+
+
+@pytest.fixture
+def other_tutor_id() -> UserId:
+    return UserId(uuid4())
+
+
+@pytest.fixture
+def other_workspace(other_tutor_id) -> Workspace:
+    return Workspace(tutor_id=other_tutor_id, name="Physics")
+
+
+@pytest.fixture
+def membership(workspace) -> WorkspaceMembership:
+    return WorkspaceMembership(
+        workspace_id=workspace.id, tutor_student_id=TutorStudentId(uuid4()), added_at=JOINED
+    )
+
+
+@pytest.fixture
+def other_membership(other_workspace) -> WorkspaceMembership:
+    return WorkspaceMembership(
+        workspace_id=other_workspace.id,
+        tutor_student_id=TutorStudentId(uuid4()),
+        added_at=JOINED,
+    )
+
+
+@pytest.fixture
+def get_membership_history(membership, other_membership) -> AsyncMock:
+    return AsyncMock(return_value=[membership, other_membership])
+
+
+@pytest.fixture
+def get_users(tutor_id, other_tutor_id) -> AsyncMock:
+    return AsyncMock(
+        return_value=[summary(tutor_id, "Ada Lovelace"), summary(other_tutor_id, "Eve Curie")]
+    )
+
+
+@pytest.fixture
+def get_accessible_workspace_ids(workspace, other_workspace) -> AsyncMock:
+    return AsyncMock(return_value=[workspace.id, other_workspace.id])
+
+
+@pytest.fixture
+def describe(absence_repo, get_membership_history, get_users) -> DescribeStudentLessonsUseCase:
+    absence_repo.list_for_students.return_value = []
+    return DescribeStudentLessonsUseCase(absence_repo, get_membership_history, get_users)
+
+
+@pytest.fixture
+def priced(make_lesson, workspace):
+    def build(**overrides) -> Lesson:
+        return make_lesson(**({"workspace_id": workspace.id, "price": PRICE} | overrides))
+
+    return build
+
+
+def absence(lesson: Lesson, membership: WorkspaceMembership, chargeable: bool) -> LessonAbsence:
+    return LessonAbsence(
+        lesson_id=lesson.id,
+        tutor_student_id=membership.tutor_student_id,
+        chargeable=chargeable,
+        notified=True,
+    )
+
+
+class TestGetStudentLessons:
+    @pytest.fixture
+    def use_case(
+        self, lesson_repo, get_accessible_workspace_ids, describe
+    ) -> GetStudentLessonsUseCase:
+        lesson_repo.list_in_workspaces.return_value = []
+        return GetStudentLessonsUseCase(lesson_repo, get_accessible_workspace_ids, describe)
+
+    # GIVEN a student in a class of each of two tutors, with a lesson in each class
+    # WHEN the student lists the lessons in a range with a status
+    # THEN both lessons are read from both classes and come with their own tutor
+    async def test_lists_the_lessons_of_every_tutor(
+        self,
+        use_case,
+        lesson_repo,
+        priced,
+        workspace,
+        other_workspace,
+        other_tutor_id,
+        student_id,
+    ):
+        math = priced(title="Math")
+        physics = priced(title="Physics", workspace_id=other_workspace.id, tutor_id=other_tutor_id)
+        lesson_repo.list_in_workspaces.return_value = [math, physics]
+
+        lessons = await use_case(student_id, START, END, LessonStatus.COMPLETED)
+
+        assert [(entry.lesson.title, entry.tutor.full_name) for entry in lessons] == [
+            ("Math", "Ada Lovelace"),
+            ("Physics", "Eve Curie"),
+        ]
+        lesson_repo.list_in_workspaces.assert_awaited_once_with(
+            [workspace.id, other_workspace.id], START, END, LessonStatus.COMPLETED
+        )
+
+    # GIVEN a student in two classes
+    # WHEN the student lists the lessons of one of them
+    # THEN only that class is read
+    async def test_narrows_the_lessons_to_one_workspace(
+        self, use_case, lesson_repo, other_workspace, student_id
+    ):
+        await use_case(student_id, START, END, workspace_id=other_workspace.id)
+
+        lesson_repo.list_in_workspaces.assert_awaited_once_with(
+            [other_workspace.id], START, END, None
+        )
+
+    # GIVEN a class that the student cannot see
+    # WHEN the student lists the lessons of it
+    # THEN the list is empty, and no lesson is read
+    async def test_answers_an_empty_list_for_a_foreign_workspace(
+        self, use_case, lesson_repo, student_id
+    ):
+        assert await use_case(student_id, START, END, workspace_id=WorkspaceId(uuid4())) == []
+
+        lesson_repo.list_in_workspaces.assert_not_awaited()
+
+    # GIVEN a student without a class to see, being removed or having only archived ones
+    # WHEN the student lists the lessons
+    # THEN the list is empty, and no lesson is read
+    async def test_answers_an_empty_list_without_an_accessible_workspace(
+        self, use_case, lesson_repo, get_accessible_workspace_ids, student_id
+    ):
+        get_accessible_workspace_ids.return_value = []
+
+        assert await use_case(student_id, START, END) == []
+
+        get_accessible_workspace_ids.assert_awaited_once_with(student_id)
+        lesson_repo.list_in_workspaces.assert_not_awaited()
+
+    # GIVEN a range that ends before it starts or is longer than allowed
+    # WHEN the student lists the lessons in it
+    # THEN the range is refused, and nothing is read
+    @pytest.mark.parametrize(
+        "end",
+        [START - timedelta(days=1), START + MAX_RANGE + timedelta(seconds=1)],
+        ids=["reversed", "too-wide"],
+    )
+    async def test_keeps_the_range_rules(
+        self, use_case, lesson_repo, get_accessible_workspace_ids, student_id, end
+    ):
+        with pytest.raises(InvalidInputError):
+            await use_case(student_id, START, end)
+
+        get_accessible_workspace_ids.assert_not_awaited()
+        lesson_repo.list_in_workspaces.assert_not_awaited()
+
+
+class TestGetStudentLesson:
+    @pytest.fixture
+    def use_case(
+        self, lesson_repo, get_accessible_workspace_ids, describe
+    ) -> GetStudentLessonUseCase:
+        return GetStudentLessonUseCase(lesson_repo, get_accessible_workspace_ids, describe)
+
+    # GIVEN a lesson in a class of the student
+    # WHEN the student opens it
+    # THEN it is read within the classes of the student and comes with its tutor
+    async def test_returns_a_lesson_of_an_accessible_workspace(
+        self, use_case, lesson_repo, priced, workspace, other_workspace, student_id
+    ):
+        lesson = priced()
+        lesson_repo.get_in_workspaces.return_value = lesson
+
+        entry = await use_case(student_id, lesson.id)
+
+        assert (entry.lesson, entry.tutor.full_name) == (lesson, "Ada Lovelace")
+        lesson_repo.get_in_workspaces.assert_awaited_once_with(
+            [workspace.id, other_workspace.id], lesson.id
+        )
+
+    # GIVEN a lesson out of the classes of the student
+    # WHEN the student opens it
+    # THEN the lesson is not found
+    async def test_hides_a_lesson_out_of_reach(self, use_case, lesson_repo, lesson, student_id):
+        lesson_repo.get_in_workspaces.side_effect = ResourceNotFoundError("Lesson", lesson.id)
+
+        with pytest.raises(ResourceNotFoundError, match="Lesson"):
+            await use_case(student_id, lesson.id)
+
+
+class TestDescribeStudentLessons:
+    # GIVEN lessons in classes of two tutors
+    # WHEN they are described for the student
+    # THEN the tutors, memberships and own absences are each read once for all lessons
+    async def test_reads_everything_in_bulk(
+        self,
+        describe,
+        absence_repo,
+        get_users,
+        get_membership_history,
+        priced,
+        membership,
+        other_membership,
+        other_workspace,
+        other_tutor_id,
+        tutor_id,
+        student_id,
+    ):
+        lessons = [
+            priced(),
+            priced(scheduled_start=SCHEDULED_START + timedelta(days=7)),
+            priced(workspace_id=other_workspace.id, tutor_id=other_tutor_id),
+        ]
+
+        await describe(student_id, lessons)
+
+        get_membership_history.assert_awaited_once_with(student_id)
+        [tutor_ids] = get_users.await_args.args
+        assert sorted(tutor_ids) == sorted([tutor_id, other_tutor_id])
+        lesson_ids, tutor_student_ids = absence_repo.list_for_students.await_args.args
+        assert lesson_ids == [lesson.id for lesson in lessons]
+        assert sorted(tutor_student_ids) == sorted(
+            [membership.tutor_student_id, other_membership.tutor_student_id]
+        )
+        get_users.assert_awaited_once()
+        absence_repo.list_for_students.assert_awaited_once()
+
+    # GIVEN no lessons
+    # WHEN they are described for the student
+    # THEN nothing is read
+    async def test_reads_nothing_for_no_lessons(
+        self, describe, absence_repo, get_users, student_id
+    ):
+        assert await describe(student_id, []) == []
+
+        get_users.assert_not_awaited()
+        absence_repo.list_for_students.assert_not_awaited()
+
+    # GIVEN a completed lesson, a scheduled one and one before the student joined
+    # WHEN they are described for the student
+    # THEN only the completed lesson after joining is attended and charged
+    async def test_marks_attendance_and_payment(self, describe, priced, student_id):
+        completed = priced()
+        scheduled = priced(scheduled_start=UPCOMING)
+        before = priced(scheduled_start=JOINED - timedelta(days=1))
+
+        described = await describe(student_id, [completed, scheduled, before])
+
+        assert [(entry.attendance, entry.pays) for entry in described] == [
+            (Attendance.ATTENDED, True),
+            (None, None),
+            (None, False),
+        ]
+
+    # GIVEN two completed lessons that the student missed, once excused from payment
+    # WHEN they are described for the student
+    # THEN both are absent, and only the one without the excuse is charged
+    async def test_reports_the_own_absence(
+        self, describe, absence_repo, priced, membership, student_id
+    ):
+        charged, excused = priced(), priced(scheduled_start=SCHEDULED_START + timedelta(days=7))
+        absence_repo.list_for_students.return_value = [
+            absence(charged, membership, chargeable=True),
+            absence(excused, membership, chargeable=False),
+        ]
+
+        described = await describe(student_id, [charged, excused])
+
+        assert [(entry.attendance, entry.pays) for entry in described] == [
+            (Attendance.ABSENT, True),
+            (Attendance.ABSENT, False),
+        ]
+
+    # GIVEN a completed lesson of a class without a price and one cancelled without payment
+    # WHEN they are described for the student
+    # THEN the student attended the first, and neither is charged
+    async def test_does_not_charge_a_free_or_freely_cancelled_lesson(
+        self, describe, priced, student_id
+    ):
+        free = priced(price=None)
+        cancelled = priced(scheduled_start=SCHEDULED_START + timedelta(days=7))
+        cancelled.change_status(LessonStatus.CANCELLED)
+
+        described = await describe(student_id, [free, cancelled])
+
+        assert [(entry.attendance, entry.pays) for entry in described] == [
+            (Attendance.ATTENDED, False),
+            (None, False),
+        ]
+
+    # GIVEN a lesson planned for later that the tutor cancelled with payment due
+    # WHEN it is described for the student
+    # THEN it is charged already
+    async def test_charges_a_planned_lesson_cancelled_with_payment(
+        self, describe, priced, student_id
+    ):
+        cancelled = priced(scheduled_start=UPCOMING)
+        cancelled.change_status(LessonStatus.CANCELLED, chargeable=True)
+
+        [entry] = await describe(student_id, [cancelled])
+
+        assert (entry.attendance, entry.pays) == (None, True)

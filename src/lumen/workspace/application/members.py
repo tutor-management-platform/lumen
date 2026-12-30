@@ -13,6 +13,7 @@ from lumen.shared.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
+from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.student.domain.ports import TutorStudentRepository
 from lumen.workspace.domain.ports import (
     HomeworkSubmissionRepository,
@@ -128,3 +129,14 @@ class GetMembershipHistoryUseCase:
 
     async def __call__(self, tutor_id: UserId) -> list[WorkspaceMembership]:
         return await self.membership_repo.list_for_tutor(tutor_id)
+
+
+@dataclass(frozen=True, slots=True)
+class GetStudentMembershipHistoryUseCase:
+    membership_repo: WorkspaceMembershipRepository
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
+
+    async def __call__(self, student_id: UserId) -> list[WorkspaceMembership]:
+        return await self.membership_repo.list_for_tutor_students(
+            await self.get_tutor_student_ids(student_id)
+        )

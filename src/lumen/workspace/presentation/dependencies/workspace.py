@@ -17,6 +17,7 @@ from lumen.workspace.application.materials import (
 from lumen.workspace.application.members import (
     AddStudentToWorkspaceUseCase,
     GetMembershipHistoryUseCase,
+    GetStudentMembershipHistoryUseCase,
     GetWorkspaceMembersUseCase,
     RemoveStudentFromWorkspaceUseCase,
 )
@@ -24,6 +25,7 @@ from lumen.workspace.application.workspaces import (
     ActivateWorkspaceUseCase,
     ArchiveWorkspaceUseCase,
     CreateWorkspaceUseCase,
+    GetAccessibleWorkspaceIdsUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -64,6 +66,18 @@ def get_workspace_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspa
 
 
 GetWorkspaceUseCaseDep = Annotated[GetWorkspaceUseCase, Depends(get_workspace_use_case)]
+
+
+def get_accessible_workspace_ids_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
+) -> GetAccessibleWorkspaceIdsUseCase:
+    return GetAccessibleWorkspaceIdsUseCase(workspace_repo, get_tutor_student_ids)
+
+
+GetAccessibleWorkspaceIdsUseCaseDep = Annotated[
+    GetAccessibleWorkspaceIdsUseCase, Depends(get_accessible_workspace_ids_use_case)
+]
 
 
 def get_student_workspace_use_case(
@@ -170,6 +184,18 @@ def get_membership_history_use_case(
 
 GetMembershipHistoryUseCaseDep = Annotated[
     GetMembershipHistoryUseCase, Depends(get_membership_history_use_case)
+]
+
+
+def get_student_membership_history_use_case(
+    membership_repo: MembershipRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
+) -> GetStudentMembershipHistoryUseCase:
+    return GetStudentMembershipHistoryUseCase(membership_repo, get_tutor_student_ids)
+
+
+GetStudentMembershipHistoryUseCaseDep = Annotated[
+    GetStudentMembershipHistoryUseCase, Depends(get_student_membership_history_use_case)
 ]
 
 

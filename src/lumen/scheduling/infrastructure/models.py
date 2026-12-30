@@ -64,12 +64,13 @@ class LessonModel(Base):
         CheckConstraint("duration_minutes > 0", name="duration_minutes"),
         CheckConstraint("meeting_platform IN ('GOOGLE_MEET', 'ZOOM')", name="meeting_platform"),
         Index(None, "tutor_id", "scheduled_start"),
+        Index(None, "workspace_id", "scheduled_start"),
     )
 
     id: Mapped[LessonId] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
     tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))
     workspace_id: Mapped[WorkspaceId | None] = mapped_column(
-        ForeignKey("workspace.id", ondelete="SET NULL"), index=True
+        ForeignKey("workspace.id", ondelete="SET NULL")
     )
     series_id: Mapped[LessonSeriesId | None] = mapped_column(
         ForeignKey("lesson_series.id", ondelete="SET NULL"), index=True

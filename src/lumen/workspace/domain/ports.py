@@ -51,6 +51,11 @@ class WorkspaceRepository(Protocol):
         page: PageRequest,
     ) -> Page[Workspace]: ...
 
+    @abstractmethod
+    async def list_active_ids_for_student(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceId]: ...
+
 
 class WorkspaceMembershipRepository(Protocol):
     @abstractmethod
@@ -72,6 +77,11 @@ class WorkspaceMembershipRepository(Protocol):
 
     @abstractmethod
     async def list_for_tutor(self, tutor_id: UserId) -> list[WorkspaceMembership]: ...
+
+    @abstractmethod
+    async def list_for_tutor_students(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceMembership]: ...
 
 
 class WorkspaceMaterialRepository(Protocol):

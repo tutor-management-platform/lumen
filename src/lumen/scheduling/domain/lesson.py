@@ -63,6 +63,18 @@ class Lesson(TimestampMixin):
             status is LessonStatus.CANCELLED and self.chargeable
         )
 
+    def is_charged_to_member(self, now: datetime, joined: bool, excused: bool) -> bool | None:
+        status = self.status_at(now)
+        if status is LessonStatus.SCHEDULED:
+            return None
+        return (
+            joined
+            and self.workspace_id is not None
+            and self.price is not None
+            and self.is_chargeable_at(now)
+            and not (excused and status is LessonStatus.COMPLETED)
+        )
+
     def change_status(self, status: LessonStatus, chargeable: bool = False) -> None:
         self.status = status
         self.chargeable = chargeable and status is LessonStatus.CANCELLED

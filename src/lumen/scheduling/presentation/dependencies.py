@@ -10,6 +10,7 @@ from lumen.identity.presentation import (
     GetCurrentUserUseCaseDep,
     GetGoogleAccessTokenUseCaseDep,
     GetTutorProfileUseCaseDep,
+    GetUserSummariesUseCaseDep,
     GetZoomAccessTokenUseCaseDep,
 )
 from lumen.scheduling.application.attendance import (
@@ -23,8 +24,11 @@ from lumen.scheduling.application.lessons import (
     ChangeLessonStatusUseCase,
     CreateLessonUseCase,
     DeleteLessonUseCase,
+    DescribeStudentLessonsUseCase,
     GetLessonsUseCase,
     GetLessonUseCase,
+    GetStudentLessonsUseCase,
+    GetStudentLessonUseCase,
     UpdateLessonUseCase,
 )
 from lumen.scheduling.application.meetings import CreateMeetingUseCase
@@ -51,7 +55,12 @@ from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCale
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
-from lumen.workspace.presentation import GetWorkspaceMembersUseCaseDep, GetWorkspaceUseCaseDep
+from lumen.workspace.presentation import (
+    GetAccessibleWorkspaceIdsUseCaseDep,
+    GetStudentMembershipHistoryUseCaseDep,
+    GetWorkspaceMembersUseCaseDep,
+    GetWorkspaceUseCaseDep,
+)
 
 
 def get_lesson_repository(session: SessionDep) -> LessonRepository:
@@ -221,6 +230,45 @@ def get_lesson_use_case(lesson_repo: LessonRepositoryDep) -> GetLessonUseCase:
 
 
 GetLessonUseCaseDep = Annotated[GetLessonUseCase, Depends(get_lesson_use_case)]
+
+
+def get_describe_student_lessons_use_case(
+    absence_repo: LessonAbsenceRepositoryDep,
+    get_membership_history: GetStudentMembershipHistoryUseCaseDep,
+    get_users: GetUserSummariesUseCaseDep,
+) -> DescribeStudentLessonsUseCase:
+    return DescribeStudentLessonsUseCase(absence_repo, get_membership_history, get_users)
+
+
+DescribeStudentLessonsUseCaseDep = Annotated[
+    DescribeStudentLessonsUseCase, Depends(get_describe_student_lessons_use_case)
+]
+
+
+def get_student_lessons_use_case(
+    lesson_repo: LessonRepositoryDep,
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+    describe: DescribeStudentLessonsUseCaseDep,
+) -> GetStudentLessonsUseCase:
+    return GetStudentLessonsUseCase(lesson_repo, get_accessible_workspace_ids, describe)
+
+
+GetStudentLessonsUseCaseDep = Annotated[
+    GetStudentLessonsUseCase, Depends(get_student_lessons_use_case)
+]
+
+
+def get_student_lesson_use_case(
+    lesson_repo: LessonRepositoryDep,
+    get_accessible_workspace_ids: GetAccessibleWorkspaceIdsUseCaseDep,
+    describe: DescribeStudentLessonsUseCaseDep,
+) -> GetStudentLessonUseCase:
+    return GetStudentLessonUseCase(lesson_repo, get_accessible_workspace_ids, describe)
+
+
+GetStudentLessonUseCaseDep = Annotated[
+    GetStudentLessonUseCase, Depends(get_student_lesson_use_case)
+]
 
 
 def get_update_lesson_use_case(

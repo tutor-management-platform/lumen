@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 import sqlalchemy as sa
 
@@ -183,3 +185,29 @@ class TestListUnchargedForTutor:
         await absences.save(make_absence())
 
         assert await absences.list_uncharged_for_tutor(other_tutor_id) == []
+
+
+class TestListForStudents:
+    # GIVEN absences of two students in two lessons
+    # WHEN the absences of one student in those lessons are listed
+    # THEN only the absences of that student are returned
+    async def test_lists_only_the_absences_of_the_students(
+        self, absences, lessons, make_lesson, make_absence, stored_lesson, stored_roster_entries
+    ):
+        other_lesson = make_lesson(
+            scheduled_start=stored_lesson.scheduled_start + timedelta(days=1)
+        )
+        await lessons.create(other_lesson)
+        other_student = await stored_roster_entries("jane@lumen.io")
+        own = make_absence()
+        own_later = make_absence(lesson_id=other_lesson.id, chargeable=True)
+        for absence in (own, own_later, make_absence(tutor_student_id=other_student)):
+            await absences.save(absence)
+
+        listed = await absences.list_for_students(
+            [stored_lesson.id, other_lesson.id], [own.tutor_student_id]
+        )
+
+        assert sorted((absence.lesson_id, absence.chargeable) for absence in listed) == sorted(
+            [(own.lesson_id, False), (own_later.lesson_id, True)]
+        )

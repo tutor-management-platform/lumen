@@ -125,6 +125,20 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         query = query.order_by(WorkspaceModel.created_at.desc(), WorkspaceModel.id.desc())
         return await fetch_page(self.session, query, page, workspace_mapper.to_domain)
 
+    async def list_active_ids_for_student(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceId]:
+        return list(
+            (
+                await self.session.execute(
+                    select(WorkspaceModel.id).where(
+                        WorkspaceModel.id.in_(attended_workspaces(tutor_student_ids)),
+                        WorkspaceModel.status == WorkspaceStatus.ACTIVE.value,
+                    )
+                )
+            ).scalars()
+        )
+
 
 class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
     def __init__(self, session: AsyncSession) -> None:
@@ -197,6 +211,22 @@ class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
                         WorkspaceModel, WorkspaceModel.id == WorkspaceMembershipModel.workspace_id
                     )
                     .where(WorkspaceModel.tutor_id == tutor_id)
+                    .order_by(WorkspaceMembershipModel.added_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [membership_mapper.to_domain(model) for model in models]
+
+    async def list_for_tutor_students(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> list[WorkspaceMembership]:
+        models = (
+            (
+                await self.session.execute(
+                    select(WorkspaceMembershipModel)
+                    .where(WorkspaceMembershipModel.tutor_student_id.in_(tutor_student_ids))
                     .order_by(WorkspaceMembershipModel.added_at.asc())
                 )
             )

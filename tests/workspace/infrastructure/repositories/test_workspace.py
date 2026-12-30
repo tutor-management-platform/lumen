@@ -379,6 +379,44 @@ class TestListForStudent:
         assert [item for page in pages for item in page.items] == simultaneous_workspaces
 
 
+class TestListActiveIdsForStudent:
+    # GIVEN a student in an active and an archived class, who left a third and never joined a fourth
+    # WHEN the ids of the classes the student may see are listed
+    # THEN only the active class they are in now is returned
+    async def test_lists_only_active_workspaces_the_student_is_in_now(
+        self,
+        workspaces,
+        memberships,
+        make_workspace,
+        stored_workspaces,
+        roster_entry,
+        other_roster_entry,
+    ):
+        archived, left, attended = stored_workspaces
+        never_joined = make_workspace(name="Never joined")
+        await workspaces.create(never_joined)
+        for workspace in (archived, left, attended):
+            await memberships.create(
+                WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=roster_entry.id)
+            )
+        [*_, membership] = await memberships.list_by_workspace(left.id)
+        membership.remove()
+        await memberships.update(membership)
+        await memberships.create(
+            WorkspaceMembership(
+                workspace_id=never_joined.id, tutor_student_id=other_roster_entry.id
+            )
+        )
+
+        assert await workspaces.list_active_ids_for_student([roster_entry.id]) == [attended.id]
+
+    # GIVEN a student without roster entries
+    # WHEN the ids of the classes the student may see are listed
+    # THEN the list is empty
+    async def test_answers_an_empty_list_without_roster_entries(self, workspaces):
+        assert await workspaces.list_active_ids_for_student([]) == []
+
+
 class TestWorkspaceCascade:
     # GIVEN a stored class
     # WHEN its tutor is deleted
@@ -586,6 +624,23 @@ class TestMembershipHistory:
         )
 
         assert await memberships.list_for_tutor(tutor_id) == []
+
+
+class TestMembershipsOfStudents:
+    # GIVEN a student who was removed from a class and added again, and another student in it
+    # WHEN the memberships of the roster entry of the first student are listed
+    # THEN both of their memberships are returned in the order they were added
+    async def test_lists_every_membership_of_the_roster_entries(
+        self, memberships, make_membership, removed_membership, roster_entry, other_roster_entry
+    ):
+        again = make_membership()
+        await memberships.create(again)
+        await memberships.create(make_membership(tutor_student_id=other_roster_entry.id))
+
+        assert await memberships.list_for_tutor_students([roster_entry.id]) == [
+            removed_membership,
+            again,
+        ]
 
 
 class TestMembershipCascade:

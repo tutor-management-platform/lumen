@@ -70,6 +70,20 @@ class LessonRepository(Protocol):
     ) -> list[Lesson]: ...
 
     @abstractmethod
+    async def get_in_workspaces(
+        self, workspace_ids: Sequence[WorkspaceId], lesson_id: LessonId
+    ) -> Lesson: ...
+
+    @abstractmethod
+    async def list_in_workspaces(
+        self,
+        workspace_ids: Sequence[WorkspaceId],
+        start: datetime,
+        end: datetime,
+        status: LessonStatus | None,
+    ) -> list[Lesson]: ...
+
+    @abstractmethod
     async def list_billable(self, tutor_id: UserId, until: datetime) -> list[Lesson]: ...
 
     @abstractmethod
@@ -113,6 +127,11 @@ class LessonAbsenceRepository(Protocol):
 
     @abstractmethod
     async def list_by_lesson(self, lesson_id: LessonId) -> list[LessonAbsence]: ...
+
+    @abstractmethod
+    async def list_for_students(
+        self, lesson_ids: Sequence[LessonId], tutor_student_ids: Sequence[TutorStudentId]
+    ) -> list[LessonAbsence]: ...
 
     @abstractmethod
     async def list_uncharged_for_tutor(self, tutor_id: UserId) -> list[LessonAbsence]: ...
