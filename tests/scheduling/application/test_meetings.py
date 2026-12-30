@@ -1,7 +1,6 @@
 import pytest
 
 from lumen.scheduling.application.meetings import CreateMeetingUseCase
-from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.shared.errors import ExternalServiceError, InvalidStateError
 
@@ -28,11 +27,8 @@ class TestCreateMeeting:
     async def test_creates_the_meeting_with_the_tutor_token_and_commits(
         self, use_case, connected, meeting_provider, uow, tutor_id
     ):
-        meeting = await use_case(tutor_id)
+        assert await use_case(tutor_id) == "https://meet.google.com/abc-mnop-xyz"
 
-        assert meeting == Meeting(
-            meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
-        )
         connected.assert_awaited_once_with(tutor_id)
         meeting_provider.create_meeting.assert_awaited_once_with("ya29.access")
         uow.commit.assert_awaited_once()

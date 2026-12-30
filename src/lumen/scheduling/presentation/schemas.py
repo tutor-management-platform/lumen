@@ -1,4 +1,3 @@
-import re
 from datetime import date, time
 from decimal import Decimal
 from enum import StrEnum
@@ -63,14 +62,7 @@ class LessonFieldsRequest(BaseSchema):
 
 
 class CreateLessonRequest(LessonFieldsRequest):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: RequestTimestamp
-
-    @model_validator(mode="after")
-    def _check_meeting_is_complete(self) -> Self:
-        _check_meeting(self.meeting_platform, self.meeting_id)
-        return self
 
     def to_command(self) -> CreateLessonCommand:
         return CreateLessonCommand(
@@ -78,8 +70,6 @@ class CreateLessonRequest(LessonFieldsRequest):
             title=self.title,
             description=self.description,
             meeting_url=self.meeting_url,
-            meeting_platform=self.meeting_platform,
-            meeting_id=self.meeting_id,
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=Money.of(self.price, self.currency),
@@ -153,14 +143,7 @@ class UpdateLessonFieldsRequest(BaseSchema):
 
 
 class UpdateLessonRequest(UpdateLessonFieldsRequest):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: RequestTimestamp | MISSING = MISSING
-
-    @model_validator(mode="after")
-    def _check_meeting_is_complete(self) -> Self:
-        _check_meeting(self.meeting_platform, self.meeting_id)
-        return self
 
     def to_command(self) -> UpdateLessonCommand:
         return UpdateLessonCommand(
@@ -168,8 +151,6 @@ class UpdateLessonRequest(UpdateLessonFieldsRequest):
             title=self.title,
             description=self.description,
             meeting_url=self.meeting_url,
-            meeting_platform=self.meeting_platform,
-            meeting_id=self.meeting_id,
             scheduled_start=self.scheduled_start,
             duration_minutes=self.duration_minutes,
             price=self.sent_price,
@@ -196,17 +177,6 @@ class UpdateLessonSeriesRequest(UpdateLessonFieldsRequest):
             start_time=self.start_time,
             end_date=self.end_date,
         )
-
-
-def _check_meeting(platform: MeetingPlatform | None, meeting_id: str | None) -> None:
-    if (platform is None) != (meeting_id is None):
-        raise ValueError("meeting platform and meeting id must be given together")
-    if platform is None or meeting_id is None:
-        return
-
-    pattern = {MeetingPlatform.GOOGLE_MEET: r"spaces/[\w-]+", MeetingPlatform.ZOOM: r"\d+"}
-    if not re.fullmatch(pattern[platform], meeting_id):
-        raise ValueError(f"{meeting_id} is not a {platform} meeting id")
 
 
 class ChangeLessonStatusRequest(BaseSchema):
@@ -386,5 +356,3 @@ class CreateMeetingRequest(BaseSchema):
 
 class MeetingResponse(BaseSchema):
     meeting_url: str
-    meeting_platform: MeetingPlatform
-    meeting_id: str

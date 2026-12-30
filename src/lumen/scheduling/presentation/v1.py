@@ -20,7 +20,6 @@ from lumen.scheduling.presentation.dependencies import (
     GetLessonsUseCaseDep,
     GetLessonUseCaseDep,
     ListLessonSeriesUseCaseDep,
-    MeetingPlatformDep,
     ResetLessonAttendanceUseCaseDep,
     SetLessonAttendanceUseCaseDep,
     UpdateFollowingLessonsUseCaseDep,
@@ -60,14 +59,10 @@ async def create_lesson(
 @limit(requests=20, window=timedelta(hours=1))
 async def create_meeting(
     request: Request,
-    platform: MeetingPlatformDep,
     tutor_id: CurrentTutorId,
     use_case: CreateMeetingUseCaseDep,
 ) -> MeetingResponse:
-    meeting = await use_case(tutor_id)
-    return MeetingResponse(
-        meeting_url=meeting.url, meeting_platform=platform, meeting_id=meeting.meeting_id
-    )
+    return MeetingResponse(meeting_url=await use_case(tutor_id))
 
 
 @router.get("")

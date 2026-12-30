@@ -14,7 +14,6 @@ from lumen.identity.presentation.dependencies.integrations import (
     get_token_refreshers,
     get_token_revokers,
 )
-from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.presentation.dependencies import (
@@ -551,25 +550,23 @@ GENERATE_ZOOM = {"platform": "ZOOM"}
 
 
 class FakeMeetingProvider:
-    def __init__(self, meeting: Meeting) -> None:
-        self.meeting = meeting
+    def __init__(self, meeting_url: str) -> None:
+        self.meeting_url = meeting_url
         self.tokens: list[str] = []
         self.failure: Exception | None = None
 
-    async def create_meeting(self, access_token) -> Meeting:
+    async def create_meeting(self, access_token) -> str:
         self.tokens.append(access_token)
         if self.failure:
             raise self.failure
-        return self.meeting
+        return self.meeting_url
 
 
 @pytest.fixture
 def meeting_providers(app) -> dict[MeetingPlatform, FakeMeetingProvider]:
     providers = {
-        MeetingPlatform.GOOGLE_MEET: FakeMeetingProvider(
-            Meeting(meeting_id="spaces/jQCFfuBOdN5z", url=MEET)
-        ),
-        MeetingPlatform.ZOOM: FakeMeetingProvider(Meeting(meeting_id="85746065432", url=ZOOM)),
+        MeetingPlatform.GOOGLE_MEET: FakeMeetingProvider(MEET),
+        MeetingPlatform.ZOOM: FakeMeetingProvider(ZOOM),
     }
     app.dependency_overrides[get_google_meet_provider] = lambda: providers[
         MeetingPlatform.GOOGLE_MEET
@@ -687,17 +684,6 @@ async def stored_tokens(test_env, provider: OAuthProvider) -> tuple[str | None, 
     return encryptor.decrypt(access), encryptor.decrypt(refresh)
 
 
-async def stored_meeting(lesson_id: str) -> tuple[str | None, str | None]:
-    async with get_engine().begin() as connection:
-        platform, meeting_id = (
-            await connection.execute(
-                sa.text("SELECT meeting_platform, meeting_id FROM lesson WHERE id = :id"),
-                {"id": UUID(lesson_id)},
-            )
-        ).one()
-    return platform, meeting_id
-
-
 async def lesson_count() -> int:
     async with get_engine().begin() as connection:
         return (await connection.execute(sa.text("SELECT count(*) FROM lesson"))).scalar_one()
@@ -724,8 +710,8 @@ class TestCreateLessonWithAGeneratedMeeting:
 
     # GIVEN a Google Meet link generated for the form
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and the Meet space is stored
-    async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, payload
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)).json()["data"]
@@ -733,12 +719,11 @@ class TestCreateLessonWithAGeneratedMeeting:
         body = (await client.post("/api/v1/lessons", json=payload | meeting)).json()["data"]
 
         assert body["meetingUrl"] == MEET
-        assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
     # GIVEN a Zoom link generated for the form
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and the id of the Zoom meeting is stored
-    async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, payload
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
@@ -746,27 +731,11 @@ class TestCreateLessonWithAGeneratedMeeting:
         body = (await client.post("/api/v1/lessons", json=payload | meeting)).json()["data"]
 
         assert body["meetingUrl"] == ZOOM
-        assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
-
-    # GIVEN a lesson with a generated meeting
-    # WHEN the API returns it
-    # THEN the answer has neither the platform nor the id of the meeting
-    async def test_keeps_the_meeting_out_of_the_response(self, client, signed_in, payload):
-        body = (
-            await client.post(
-                "/api/v1/lessons",
-                json=payload
-                | {"meetingUrl": ZOOM, "meetingPlatform": "ZOOM", "meetingId": "85746065432"},
-            )
-        ).json()["data"]
-
-        assert "meetingPlatform" not in body
-        assert "meetingId" not in body
 
     # GIVEN a link typed by hand
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and no meeting is stored
-    async def test_keeps_a_typed_link_without_a_meeting(self, client, signed_in, payload):
+    # THEN the lesson has the link
+    async def test_saves_a_typed_link(self, client, signed_in, payload):
         body = (
             await client.post(
                 "/api/v1/lessons", json=payload | {"meetingUrl": "https://zoom.us/j/1"}
@@ -774,37 +743,13 @@ class TestCreateLessonWithAGeneratedMeeting:
         ).json()["data"]
 
         assert body["meetingUrl"] == "https://zoom.us/j/1"
-        assert await stored_meeting(body["id"]) == (None, None)
-
-    # GIVEN a meeting with a missing part, a wrong id or an unknown platform
-    # WHEN the tutor creates a lesson with it
-    # THEN the API answers 400
-    @pytest.mark.parametrize(
-        "meeting",
-        [
-            {"meetingPlatform": "GOOGLE_MEET", "meetingId": "jQCFfuBOdN5z"},
-            {"meetingPlatform": "ZOOM", "meetingId": "spaces/jQCFfuBOdN5z"},
-            {"meetingPlatform": "ZOOM"},
-            {"meetingId": "85746065432"},
-            {"meetingPlatform": "TEAMS", "meetingId": "85746065432"},
-        ],
-        ids=["malformed-space", "space-as-zoom", "no-id", "no-platform", "unknown-platform"],
-    )
-    async def test_rejects_an_incomplete_or_malformed_meeting(
-        self, client, signed_in, payload, meeting
-    ):
-        response = await client.post(
-            "/api/v1/lessons", json=payload | {"meetingUrl": MEET} | meeting
-        )
-
-        assert response.status_code == 400
 
 
 class TestUpdateLessonWithAGeneratedMeeting:
     # GIVEN a Google Meet link generated for the form
     # WHEN the tutor updates a lesson with it
-    # THEN the lesson has the link, and the Meet space is stored
-    async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, lesson
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)).json()["data"]
@@ -812,12 +757,11 @@ class TestUpdateLessonWithAGeneratedMeeting:
         body = (await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)).json()["data"]
 
         assert body["meetingUrl"] == MEET
-        assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
     # GIVEN a Zoom link generated for the form
     # WHEN the tutor updates a lesson with it
-    # THEN the lesson has the link, and the id of the Zoom meeting is stored
-    async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, lesson
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
@@ -825,44 +769,18 @@ class TestUpdateLessonWithAGeneratedMeeting:
         body = (await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)).json()["data"]
 
         assert body["meetingUrl"] == ZOOM
-        assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
-
-    # GIVEN a lesson with a generated Zoom meeting
-    # WHEN the tutor replaces its link with another one
-    # THEN the stored platform and id are cleared
-    async def test_forgets_the_meeting_once_a_typed_link_replaces_it(
-        self, client, zoom_connected, zoom, lesson
-    ):
-        meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
-        await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)
-
-        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"meetingUrl": MEET})
-
-        assert await stored_meeting(lesson["id"]) == (None, None)
-
-    # GIVEN a lesson of the tutor
-    # WHEN the tutor sends a link and a platform without the id of the meeting
-    # THEN the API answers 400
-    async def test_rejects_a_platform_without_an_id(self, client, lesson):
-        response = await client.patch(
-            f"/api/v1/lessons/{lesson['id']}", json={"meetingUrl": ZOOM, "meetingPlatform": "ZOOM"}
-        )
-
-        assert response.status_code == 400
 
 
 class TestCreateMeeting:
     # GIVEN a tutor with Google Meet connected
     # WHEN the tutor asks for a Meet link
-    # THEN the API returns the link, the platform and the id of the space
+    # THEN the API returns only the link
     async def test_returns_a_fresh_meet_link(self, client, meet_connected, meet):
         response = await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)
 
         assert response.status_code == 200
         assert response.json()["data"] == {
             "meetingUrl": MEET,
-            "meetingPlatform": "GOOGLE_MEET",
-            "meetingId": "spaces/jQCFfuBOdN5z",
         }
 
     # GIVEN a tutor with a stored Google token
@@ -1003,15 +921,13 @@ class TestCreateMeeting:
 class TestCreateZoomMeeting:
     # GIVEN a tutor with Zoom connected
     # WHEN the tutor asks for a Zoom link
-    # THEN the API returns the link, the platform and the id of the meeting
+    # THEN the API returns only the link
     async def test_returns_a_fresh_zoom_link(self, client, zoom_connected, zoom):
         response = await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)
 
         assert response.status_code == 200
         assert response.json()["data"] == {
             "meetingUrl": ZOOM,
-            "meetingPlatform": "ZOOM",
-            "meetingId": "85746065432",
         }
 
     # GIVEN a tutor with Google and Zoom connected

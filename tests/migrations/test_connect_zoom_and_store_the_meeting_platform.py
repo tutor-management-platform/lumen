@@ -6,6 +6,7 @@ from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 
 PREVIOUS_REVISION = "c4f8a1d2e9b7"
+REVISION = "0b374b8c314f"
 START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 
 
@@ -38,7 +39,7 @@ async def test_marks_every_stored_meet_space_as_google_meet(session, alembic):
     )
     await session.commit()
 
-    alembic("upgrade", "head")
+    alembic("upgrade", REVISION)
 
     rows = (
         await session.execute(
@@ -55,6 +56,7 @@ async def test_marks_every_stored_meet_space_as_google_meet(session, alembic):
 # THEN the lesson has no Meet space, and the Zoom connection is removed
 async def test_drops_zoom_data_on_the_way_down(session, alembic):
     tutor = await create_tutor(session)
+    alembic("downgrade", REVISION)
     await session.execute(
         sa.text(
             "INSERT INTO lesson (tutor_id, scheduled_start, duration_minutes, meeting_url, "

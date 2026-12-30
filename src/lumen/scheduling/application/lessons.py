@@ -6,7 +6,7 @@ from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
@@ -28,8 +28,6 @@ class LessonFields(BaseModel):
 
 
 class CreateLessonCommand(LessonFields):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime
 
 
@@ -45,8 +43,6 @@ class UpdateLessonFields(BaseModel):
 
 
 class UpdateLessonCommand(UpdateLessonFields):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime | MISSING = MISSING
 
 
@@ -86,8 +82,6 @@ def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
         scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
         duration_minutes=sent_or(command.duration_minutes, lesson.duration_minutes),
         price=sent_or(command.price, lesson.price),
-        meeting_platform=command.meeting_platform,
-        meeting_id=command.meeting_id,
     )
 
 
@@ -101,15 +95,12 @@ class CreateLessonUseCase:
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
         price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
-        meeting_url = command.meeting_url or None
         lesson = Lesson(
             tutor_id=tutor_id,
             workspace_id=command.workspace_id,
             title=command.title,
             description=command.description,
-            meeting_url=meeting_url,
-            meeting_platform=command.meeting_platform if meeting_url else None,
-            meeting_id=command.meeting_id if meeting_url else None,
+            meeting_url=command.meeting_url or None,
             scheduled_start=command.scheduled_start,
             duration_minutes=command.duration_minutes,
             price=price,
