@@ -5,8 +5,11 @@ from pydantic import BaseModel, ConfigDict
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import Outbox
-from lumen.identity.application.users import UserSummary
-from lumen.identity.domain.ports import UserRepository
+from lumen.identity.application.users import (
+    GetUserSummaryByEmailUseCase,
+    GetUserSummaryUseCase,
+    UserSummary,
+)
 from lumen.shared.domain.ids import StudentInvitationId, UserId
 from lumen.shared.domain.value_objects import Email
 from lumen.shared.errors import (
@@ -43,11 +46,11 @@ class InviteStudentUseCase:
     uow: UnitOfWork
     invitation_repo: StudentInvitationRepository
     tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_user_by_email: GetUserSummaryByEmailUseCase
     outbox: Outbox
 
     async def __call__(self, tutor_id: UserId, command: InviteStudentCommand) -> StudentInvitation:
-        student = await self.user_repo.get_by_email(command.email)
+        student = await self.get_user_by_email(command.email)
         if student is not None and await self.tutor_student_repo.exists(
             tutor_id=tutor_id, student_id=UserId(student.id)
         ):
@@ -69,7 +72,7 @@ class InviteStudentUseCase:
 class SendInvitationEmailUseCase:
     uow: UnitOfWork
     invitation_repo: StudentInvitationRepository
-    user_repo: UserRepository
+    get_user: GetUserSummaryUseCase
     email_sender: EmailSender
     frontend_url: str
 
@@ -78,7 +81,7 @@ class SendInvitationEmailUseCase:
         if invitation is None or not invitation.is_open:
             return
 
-        tutor = await self.user_repo.get_by_id(invitation.tutor_id)
+        tutor = await self.get_user(invitation.tutor_id)
         if tutor is None:
             return
 
@@ -111,18 +114,18 @@ class GetInvitationsUseCase:
 @dataclass(frozen=True, slots=True)
 class GetInvitationPreviewUseCase:
     invitation_repo: StudentInvitationRepository
-    user_repo: UserRepository
+    get_user: GetUserSummaryUseCase
 
     async def __call__(self, token: str) -> InvitationPreview:
         invitation = await self.invitation_repo.get_by_token_hash(hash_token(token))
         if invitation is None:
             raise ResourceNotFoundError("StudentInvitation", "token")
 
-        tutor = await self.user_repo.get_by_id(invitation.tutor_id)
+        tutor = await self.get_user(invitation.tutor_id)
         if tutor is None:
             raise ResourceNotFoundError("StudentInvitation", "token")
 
-        return InvitationPreview(invitation=invitation, tutor=UserSummary.of(tutor))
+        return InvitationPreview(invitation=invitation, tutor=tutor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,14 +133,14 @@ class AcceptInvitationUseCase:
     uow: UnitOfWork
     invitation_repo: StudentInvitationRepository
     tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_user: GetUserSummaryUseCase
 
     async def __call__(self, student_id: UserId, token: str) -> StudentEntry:
         invitation = await self.invitation_repo.get_by_token_hash(hash_token(token))
         if invitation is None:
             raise ResourceNotFoundError("StudentInvitation", "token")
 
-        student = await self.user_repo.get_by_id(student_id)
+        student = await self.get_user(student_id)
         if student is None or student.email != invitation.email:
             raise AccessDeniedError("The invitation was sent to another address")
 
@@ -152,7 +155,7 @@ class AcceptInvitationUseCase:
         await self.tutor_student_repo.create(entry)
         await self.uow.commit()
 
-        return StudentEntry(entry=entry, student=UserSummary.of(student))
+        return StudentEntry(entry=entry, student=student)
 
 
 @dataclass(frozen=True, slots=True)

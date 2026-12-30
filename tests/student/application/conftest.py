@@ -7,8 +7,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import Outbox
 from lumen.identity.application.users import UserSummary
-from lumen.identity.domain.ports import UserRepository
-from lumen.identity.domain.user import Role, User
+from lumen.identity.domain.user import Role
 from lumen.student.domain.invitation import StudentInvitation, hash_token
 from lumen.student.domain.ports import StudentInvitationRepository, TutorStudentRepository
 
@@ -22,36 +21,36 @@ def tutor_student_repo() -> AsyncMock:
 
 @pytest.fixture
 def make_student():
-    def build(**overrides) -> User:
+    def build(**overrides) -> UserSummary:
         defaults = {
             "id": uuid4(),
             "full_name": "John Doe",
             "email": "john@lumen.io",
-            "password_hash": "hashed",
             "role": Role.STUDENT,
         }
-        return User(**(defaults | overrides))
+        return UserSummary(**(defaults | overrides))
 
     return build
 
 
 @pytest.fixture
-def student_user(make_student, student_id) -> User:
+def student(make_student, student_id) -> UserSummary:
     return make_student(id=student_id)
 
 
 @pytest.fixture
-def user_repo(student_user) -> AsyncMock:
-    repo = AsyncMock(spec=UserRepository)
-    repo.get_by_id.return_value = student_user
-    repo.get_by_email.return_value = student_user
-    repo.get_by_ids.return_value = [student_user]
-    return repo
+def get_user(student) -> AsyncMock:
+    return AsyncMock(return_value=student)
 
 
 @pytest.fixture
-def get_users(student_user) -> AsyncMock:
-    return AsyncMock(return_value=[UserSummary.of(student_user)])
+def get_user_by_email(student) -> AsyncMock:
+    return AsyncMock(return_value=student)
+
+
+@pytest.fixture
+def get_users(student) -> AsyncMock:
+    return AsyncMock(return_value=[student])
 
 
 @pytest.fixture
@@ -77,7 +76,7 @@ def email_sender() -> AsyncMock:
 
 
 @pytest.fixture
-def tutor_user(make_student, tutor_id) -> User:
+def tutor(make_student, tutor_id) -> UserSummary:
     return make_student(
         id=tutor_id, full_name="Iryna Melnyk", email="iryna@lumen.io", role=Role.TUTOR
     )

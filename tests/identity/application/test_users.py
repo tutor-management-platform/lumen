@@ -15,6 +15,7 @@ from lumen.identity.application.users import (
     GetTutorProfileUseCase,
     GetUserProfileUseCase,
     GetUserSummariesUseCase,
+    GetUserSummaryByEmailUseCase,
     GetUserSummaryUseCase,
     PurgeDeactivatedUsersUseCase,
     ReactivateUserUseCase,
@@ -75,6 +76,27 @@ class TestGetUserSummary:
         user_repo.get_by_id.return_value = None
 
         assert await GetUserSummaryUseCase(user_repo)(user.id) is None
+
+
+class TestGetUserSummaryByEmail:
+    # GIVEN an existing user
+    # WHEN the summary of the user is requested by email
+    # THEN it has the name and the address of this user
+    async def test_returns_the_summary_of_the_user(self, user_repo, user):
+        user_repo.get_by_email.return_value = user
+
+        found = await GetUserSummaryByEmailUseCase(user_repo)(user.email)
+
+        assert found == UserSummary.of(user)
+        user_repo.get_by_email.assert_awaited_once_with(user.email)
+
+    # GIVEN an address without an account
+    # WHEN the summary of the user is requested by it
+    # THEN there is no summary, and no error is raised
+    async def test_answers_none_for_an_address_without_an_account(self, user_repo):
+        user_repo.get_by_email.return_value = None
+
+        assert await GetUserSummaryByEmailUseCase(user_repo)("nobody@lumen.io") is None
 
 
 class TestGetCurrentUser:
