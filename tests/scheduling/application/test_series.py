@@ -22,7 +22,7 @@ from lumen.scheduling.application.series import (
 )
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
+from lumen.scheduling.domain.series import LessonSeries, LessonTemplate, SeriesChange
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
@@ -123,7 +123,7 @@ class TestCreateLessonSeries:
 
         series, lessons = saved(series_repo, lesson_repo)
         assert len(lessons) == 3
-        for item in [series.details, *lessons]:
+        for item in [series.template, *lessons]:
             assert item.model_dump(include=set(fields)) == fields
 
     # GIVEN an empty link
@@ -139,7 +139,7 @@ class TestCreateLessonSeries:
         )
 
         series, lessons = saved(series_repo, lesson_repo)
-        for item in [series.details, *lessons]:
+        for item in [series.template, *lessons]:
             assert item.meeting_url is None
 
     # GIVEN a price in the profile, and in some cases also in the class and in the request
@@ -176,7 +176,7 @@ class TestCreateLessonSeries:
         )
 
         series, lessons = saved(series_repo, lesson_repo)
-        assert [item.price for item in [series.details, *lessons]] == [expected] * 4
+        assert [item.price for item in [series.template, *lessons]] == [expected] * 4
 
     # GIVEN a series without conflicts
     # WHEN the tutor creates it
@@ -341,7 +341,7 @@ def series(tutor_id, workspace) -> LessonSeries:
             first_date=date(2099, 9, 1),
             last_date=date(2099, 9, 22),
         ),
-        details=LessonDetails(
+        template=LessonTemplate(
             workspace_id=workspace.id,
             title="Past simple",
             description="Bring the workbook",
@@ -445,7 +445,7 @@ class TestUpdateLessonSeries:
             interval_weeks=1,
             start_time=time(17),
             last_date=date(2099, 9, 22),
-            details=series.details,
+            template=series.template,
         )
 
     # GIVEN a series with every field filled
@@ -483,7 +483,7 @@ class TestUpdateLessonSeries:
 
         passed = method.call_args.kwargs
         passed["end_date"] = passed.pop("last_date")
-        passed |= dict(passed.pop("details"))
+        passed |= dict(passed.pop("template"))
         assert {name: passed[name] for name in sent} == sent
 
     # GIVEN a change that splits the series and deletes, updates and creates lessons
@@ -758,7 +758,7 @@ class TestUpdateFollowingLessons:
         assert method.call_args.args[:2] == (lessons[1], lessons)
         assert method.call_args.kwargs == {
             "scheduled_start": lessons[1].scheduled_start,
-            "details": series.details,
+            "template": series.template,
         }
 
     # GIVEN a series with every field filled
@@ -794,7 +794,7 @@ class TestUpdateFollowingLessons:
         await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(**sent), skip_conflicts=False)
 
         passed = method.call_args.kwargs
-        passed |= dict(passed.pop("details"))
+        passed |= dict(passed.pop("template"))
         assert {name: passed[name] for name in sent} == sent
 
     # GIVEN a change that splits the series, deletes lessons and updates them

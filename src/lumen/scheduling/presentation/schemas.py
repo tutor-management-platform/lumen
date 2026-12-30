@@ -301,15 +301,15 @@ class LessonSeriesResponse(BaseSchema):
     def of(cls, summary: LessonSeriesSummary) -> Self:
         series = summary.series
         rule = series.rule
-        details = series.details
-        price = details.price
+        template = series.template
+        price = template.price
         return cls(
             id=series.id,
-            workspace_id=details.workspace_id,
-            title=details.title,
-            description=details.description,
-            meeting_url=details.meeting_url,
-            duration_minutes=details.duration_minutes,
+            workspace_id=template.workspace_id,
+            title=template.title,
+            description=template.description,
+            meeting_url=template.meeting_url,
+            duration_minutes=template.duration_minutes,
             price=price.amount if price else None,
             currency=price.currency if price else None,
             weekdays=rule.weekdays,

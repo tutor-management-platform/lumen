@@ -18,9 +18,9 @@ from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.scheduling.domain.series import (
-    LessonDetails,
     LessonSeries,
     LessonSeriesSummary,
+    LessonTemplate,
     SeriesChange,
 )
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
@@ -44,14 +44,14 @@ class UpdateLessonSeriesCommand(UpdateLessonFields):
     end_date: date | MISSING = MISSING
 
 
-def changed_details(details: LessonDetails, command: UpdateLessonFields) -> LessonDetails:
-    return LessonDetails(
-        workspace_id=sent_or(command.workspace_id, details.workspace_id),
-        title=sent_or(command.title, details.title),
-        description=sent_or(command.description, details.description),
-        meeting_url=sent_or(command.meeting_url, details.meeting_url),
-        duration_minutes=sent_or(command.duration_minutes, details.duration_minutes),
-        price=sent_or(command.price, details.price),
+def changed_template(template: LessonTemplate, command: UpdateLessonFields) -> LessonTemplate:
+    return LessonTemplate(
+        workspace_id=sent_or(command.workspace_id, template.workspace_id),
+        title=sent_or(command.title, template.title),
+        description=sent_or(command.description, template.description),
+        meeting_url=sent_or(command.meeting_url, template.meeting_url),
+        duration_minutes=sent_or(command.duration_minutes, template.duration_minutes),
+        price=sent_or(command.price, template.price),
     )
 
 
@@ -144,7 +144,7 @@ class CreateLessonSeriesUseCase:
                 first_date=command.first_date,
                 end=command.end,
             ),
-            details=LessonDetails(
+            template=LessonTemplate(
                 workspace_id=command.workspace_id,
                 title=command.title,
                 description=command.description,
@@ -208,7 +208,7 @@ class UpdateLessonSeriesUseCase:
             interval_weeks=sent_or(command.interval_weeks, series.rule.interval_weeks),
             start_time=sent_or(command.start_time, series.rule.start_time),
             last_date=sent_or(command.end_date, series.rule.last_date),
-            details=changed_details(series.details, command),
+            template=changed_template(series.template, command),
         )
 
         await save_change(self.lesson_repo, self.series_repo, series, change, skip_conflicts)
@@ -280,7 +280,7 @@ class UpdateFollowingLessonsUseCase:
             lessons,
             now,
             scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-            details=changed_details(series.details, command),
+            template=changed_template(series.template, command),
         )
 
         if changes_exception:
