@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from lumen.core.db.base import Base
+from lumen.core.db.base import Base, price_check
 from lumen.shared.domain.ids import (
     LessonId,
     LessonSeriesId,
@@ -31,7 +31,10 @@ LESSON_PERIOD = (
 
 class LessonSeriesModel(Base):
     __tablename__ = "lesson_series"
-    __table_args__ = (CheckConstraint("duration_minutes > 0", name="duration_minutes"),)
+    __table_args__ = (
+        CheckConstraint("duration_minutes > 0", name="duration_minutes"),
+        price_check("price"),
+    )
 
     id: Mapped[LessonSeriesId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
@@ -62,14 +65,13 @@ class LessonModel(Base):
     __table_args__ = (
         CheckConstraint("status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED')", name="status"),
         CheckConstraint("duration_minutes > 0", name="duration_minutes"),
+        price_check("price"),
         Index(None, "tutor_id", "scheduled_start"),
     )
 
     id: Mapped[LessonId] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
     tutor_id: Mapped[UserId] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))
-    workspace_id: Mapped[WorkspaceId | None] = mapped_column(
-        ForeignKey("workspace.id", ondelete="SET NULL"), index=True
-    )
+    workspace_id: Mapped[WorkspaceId | None] = mapped_column(ForeignKey("workspace.id"), index=True)
     series_id: Mapped[LessonSeriesId | None] = mapped_column(
         ForeignKey("lesson_series.id", ondelete="SET NULL"), index=True
     )

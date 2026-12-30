@@ -9,7 +9,11 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.scheduling.domain.lesson import LessonStatus
-from lumen.scheduling.infrastructure.models import CalendarEventModel, LessonModel
+from lumen.scheduling.infrastructure.models import (
+    CalendarEventModel,
+    LessonModel,
+    LessonSeriesModel,
+)
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarEventRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
@@ -21,6 +25,7 @@ from lumen.shared.errors import (
     ScheduleConflict,
     ScheduleConflictError,
 )
+from lumen.workspace.infrastructure.models import HomeworkModel, WorkspaceModel
 
 from ..conftest import SCHEDULED_START
 
@@ -40,8 +45,8 @@ def list_day(lessons, tutor_id):
 
 @pytest.fixture
 def store_series(series_repo, make_series):
-    async def store():
-        series = make_series()
+    async def store(**overrides):
+        series = make_series(**overrides)
         await series_repo.create(series)
         return series
 
@@ -367,16 +372,42 @@ class TestReportedStatusFilter:
 class TestWorkspaceLink:
     # GIVEN a lesson of a class
     # WHEN the class is deleted in the database
-    # THEN the lesson stays without a class
-    async def test_detaches_the_lesson_when_the_workspace_is_deleted(
+    # THEN the database refuses it
+    async def test_keeps_a_workspace_that_has_a_lesson(
         self, lessons, session, make_lesson, workspace
     ):
-        lesson = make_lesson(workspace_id=workspace.id)
+        await lessons.create(make_lesson(workspace_id=workspace.id))
+
+        with pytest.raises(IntegrityError, match="fk_lesson_workspace_id"):
+            await session.execute(
+                sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id}
+            )
+
+    # GIVEN a class without lessons, and a lesson outside a class
+    # WHEN the class is deleted in the database
+    # THEN the class is gone
+    async def test_drops_a_workspace_without_lessons(self, lessons, session, lesson, workspace):
         await lessons.create(lesson)
 
         await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
 
-        assert (await lessons.get_by_id(lesson.id)).workspace_id is None
+        assert await session.scalar(sa.select(sa.func.count()).select_from(WorkspaceModel)) == 0
+
+    # GIVEN a tutor with a class that has a lesson of a series and a homework
+    # WHEN the tutor is deleted in the database
+    # THEN the class, the lesson, the series and the homework are gone
+    async def test_drops_everything_with_the_tutor(
+        self, lessons, store_series, session, make_lesson, workspace, tutor_id
+    ):
+        series = await store_series(workspace_id=workspace.id)
+        await lessons.create(make_lesson(workspace_id=workspace.id, series_id=series.id))
+        session.add(HomeworkModel(workspace_id=workspace.id, title="Essay", description=""))
+        await session.flush()
+
+        await session.execute(sa.text('DELETE FROM "user" WHERE id = :id'), {"id": tutor_id})
+
+        for model in (WorkspaceModel, LessonModel, LessonSeriesModel, HomeworkModel):
+            assert await session.scalar(sa.select(sa.func.count()).select_from(model)) == 0
 
 
 class TestSeriesLink:
