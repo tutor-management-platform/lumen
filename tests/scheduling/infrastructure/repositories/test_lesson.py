@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.infrastructure.models import CalendarEventModel, LessonModel
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarEventRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
@@ -99,48 +99,6 @@ class TestSave:
 
         assert loaded.status is LessonStatus.CANCELLED
         assert loaded.chargeable is True
-
-    # GIVEN a lesson with a meeting generated in Google Meet or Zoom
-    # WHEN it is stored and read back
-    # THEN the platform and the id of the meeting are the same
-    @pytest.mark.parametrize(
-        ("platform", "meeting_id"),
-        [(MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"), (MeetingPlatform.ZOOM, "857460")],
-        ids=["google-meet", "zoom"],
-    )
-    async def test_round_trips_the_generated_meeting(
-        self, lessons, make_lesson, platform, meeting_id
-    ):
-        lesson = make_lesson(meeting_platform=platform, meeting_id=meeting_id)
-
-        await lessons.create(lesson)
-        loaded = await lessons.get_by_id(lesson.id)
-
-        assert loaded.meeting_platform is platform
-        assert loaded.meeting_id == meeting_id
-
-    # GIVEN a stored lesson with a Zoom meeting
-    # WHEN its other fields are changed and updated
-    # THEN the platform and the id of the meeting stay
-    async def test_an_update_keeps_the_generated_meeting(self, lessons, make_lesson):
-        lesson = make_lesson(meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
-        await lessons.create(lesson)
-        loaded = await lessons.get_by_id(lesson.id)
-
-        loaded.update(
-            workspace_id=None,
-            title="Moved",
-            description=None,
-            meeting_url=loaded.meeting_url,
-            scheduled_start=loaded.scheduled_start,
-            duration_minutes=45,
-            price=None,
-        )
-        await lessons.update(loaded)
-
-        loaded = await lessons.get_by_id(lesson.id)
-        assert loaded.meeting_platform is MeetingPlatform.ZOOM
-        assert loaded.meeting_id == "85746065432"
 
     # GIVEN a stored lesson
     # WHEN its title is changed and updated

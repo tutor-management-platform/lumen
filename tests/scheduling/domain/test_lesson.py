@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
@@ -76,70 +76,6 @@ class TestUpdate:
         lesson.update(**(unchanged | {"title": "Past simple"}))
 
         assert lesson.status is LessonStatus.SCHEDULED
-
-
-class TestUpdateWithAGeneratedMeeting:
-    @pytest.fixture
-    def lesson(self, make_lesson):
-        return make_lesson(
-            meeting_url="https://meet.google.com/abc-mnop-xyz",
-            meeting_platform=MeetingPlatform.GOOGLE_MEET,
-            meeting_id="spaces/jQCFfuBOdN5z",
-        )
-
-    # GIVEN a lesson with a generated meeting
-    # WHEN its link is replaced or removed
-    # THEN the platform and the id of the meeting are cleared
-    @pytest.mark.parametrize("meeting_url", ["https://meet.lumen.io/abc", None])
-    def test_forgets_the_meeting_once_the_link_changes(self, lesson, unchanged, meeting_url):
-        lesson.update(**(unchanged | {"meeting_url": meeting_url}))
-
-        assert lesson.meeting_platform is None
-        assert lesson.meeting_id is None
-
-    # GIVEN a lesson with a generated meeting
-    # WHEN its title is updated and the link stays the same
-    # THEN the platform and the id of the meeting stay
-    def test_keeps_the_meeting_while_the_link_stays(self, lesson, unchanged):
-        lesson.update(**(unchanged | {"title": "Past simple"}))
-
-        assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
-        assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
-
-    # GIVEN a lesson with a Google Meet meeting
-    # WHEN it gets a new link generated in Zoom
-    # THEN it has the platform and the id of the Zoom meeting
-    def test_remembers_the_meeting_of_a_new_generated_link(self, lesson, unchanged):
-        lesson.update(
-            **(unchanged | {"meeting_url": "https://us05web.zoom.us/j/85746065432?pwd=abc"}),
-            meeting_platform=MeetingPlatform.ZOOM,
-            meeting_id="85746065432",
-        )
-
-        assert lesson.meeting_platform is MeetingPlatform.ZOOM
-        assert lesson.meeting_id == "85746065432"
-
-    # GIVEN a lesson with a Google Meet meeting
-    # WHEN a Zoom meeting is sent together with the old link
-    # THEN the lesson keeps the Google Meet meeting
-    def test_ignores_a_meeting_while_the_link_stays(self, lesson, unchanged):
-        lesson.update(**unchanged, meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
-
-        assert lesson.meeting_platform is MeetingPlatform.GOOGLE_MEET
-        assert lesson.meeting_id == "spaces/jQCFfuBOdN5z"
-
-    # GIVEN a lesson with a generated meeting
-    # WHEN its link is removed and a Zoom meeting is sent
-    # THEN the lesson has no meeting
-    def test_ignores_a_meeting_without_a_link(self, lesson, unchanged):
-        lesson.update(
-            **(unchanged | {"meeting_url": None}),
-            meeting_platform=MeetingPlatform.ZOOM,
-            meeting_id="85746065432",
-        )
-
-        assert lesson.meeting_platform is None
-        assert lesson.meeting_id is None
 
 
 class TestAssignment:

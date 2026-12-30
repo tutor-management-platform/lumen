@@ -18,7 +18,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonCommand,
     UpdateLessonUseCase,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
@@ -64,8 +64,6 @@ class TestCreateLesson:
         assert created.workspace_id is None
         assert created.price is None
         assert created.meeting_url is None
-        assert created.meeting_platform is None
-        assert created.meeting_id is None
         lesson_repo.create.assert_awaited_once_with(created)
         uow.commit.assert_awaited_once()
 
@@ -191,49 +189,17 @@ class TestCreateLesson:
 
             assert created.meeting_url is None
 
-        # GIVEN a link generated in Google Meet or Zoom
+        # GIVEN a link of Google Meet or Zoom
         # WHEN the tutor creates a lesson with it
-        # THEN the lesson keeps the link, the platform and the id of the meeting
-        @pytest.mark.parametrize(
-            ("meeting_url", "platform", "meeting_id"),
-            [
-                (MEET, MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"),
-                (ZOOM, MeetingPlatform.ZOOM, "85746065432"),
-            ],
-            ids=["google-meet", "zoom"],
-        )
-        async def test_stores_the_meeting_of_a_generated_link(
-            self, use_case, lesson_repo, tutor_id, command, meeting_url, platform, meeting_id
-        ):
+        # THEN the lesson keeps the link
+        @pytest.mark.parametrize("meeting_url", [MEET, ZOOM], ids=["google-meet", "zoom"])
+        async def test_stores_the_link(self, use_case, lesson_repo, tutor_id, command, meeting_url):
             created = await use_case(
-                tutor_id,
-                command.model_copy(
-                    update={
-                        "meeting_url": meeting_url,
-                        "meeting_platform": platform,
-                        "meeting_id": meeting_id,
-                    }
-                ),
+                tutor_id, command.model_copy(update={"meeting_url": meeting_url})
             )
 
             assert created.meeting_url == meeting_url
-            assert created.meeting_platform is platform
-            assert created.meeting_id == meeting_id
             lesson_repo.create.assert_awaited_once_with(created)
-
-        # GIVEN a platform and a meeting id without a link
-        # WHEN the tutor creates a lesson with them
-        # THEN both are ignored
-        async def test_ignores_a_meeting_without_a_link(self, use_case, tutor_id, command):
-            created = await use_case(
-                tutor_id,
-                command.model_copy(
-                    update={"meeting_platform": MeetingPlatform.ZOOM, "meeting_id": "85746065432"}
-                ),
-            )
-
-            assert created.meeting_platform is None
-            assert created.meeting_id is None
 
 
 class TestUpdateLesson:
@@ -371,24 +337,6 @@ class TestUpdateLesson:
         lesson_repo.update.assert_not_awaited()
         calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
-
-    class TestMeetingLink:
-        # GIVEN a lesson without a link
-        # WHEN the tutor sends a link generated in Zoom
-        # THEN the lesson keeps the platform and the id of the meeting
-        async def test_remembers_the_meeting_of_a_generated_link(self, use_case, tutor_id, lesson):
-            updated = await use_case(
-                tutor_id,
-                lesson.id,
-                UpdateLessonCommand(
-                    meeting_url="https://us05web.zoom.us/j/85746065432?pwd=abc",
-                    meeting_platform=MeetingPlatform.ZOOM,
-                    meeting_id="85746065432",
-                ),
-            )
-
-            assert updated.meeting_platform is MeetingPlatform.ZOOM
-            assert updated.meeting_id == "85746065432"
 
 
 class TestChangeLessonStatus:

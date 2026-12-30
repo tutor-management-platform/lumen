@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
@@ -56,10 +56,6 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             title=model.title,
             description=model.description,
             meeting_url=model.meeting_url,
-            meeting_platform=(
-                MeetingPlatform(model.meeting_platform) if model.meeting_platform else None
-            ),
-            meeting_id=model.meeting_id,
             scheduled_start=model.scheduled_start,
             duration_minutes=model.duration_minutes,
             status=LessonStatus(model.status),
@@ -75,7 +71,6 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             "price": price.amount if price else None,
             "currency": price.currency if price else None,
             "status": entity.status.value,
-            "meeting_platform": entity.meeting_platform.value if entity.meeting_platform else None,
         }
 
 
