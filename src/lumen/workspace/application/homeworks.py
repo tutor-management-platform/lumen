@@ -1,15 +1,15 @@
-import logging
 from dataclasses import dataclass
 from typing import assert_never
 
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.storage import FileStorage
+from lumen.core.outbox import Outbox
+from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import HomeworkId, UserId, WorkspaceId
-from lumen.shared.errors import StorageUnavailableError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.workspace.domain.homework import (
@@ -19,8 +19,6 @@ from lumen.workspace.domain.homework import (
     StudentHomework,
 )
 from lumen.workspace.domain.ports import HomeworkRepository, WorkspaceRepository
-
-log = logging.getLogger(__name__)
 
 
 class CreateHomeworkCommand(BaseModel):
@@ -92,20 +90,14 @@ class UpdateHomeworkUseCase:
 class DeleteHomeworkUseCase:
     homework_repo: HomeworkRepository
     uow: UnitOfWork
-    storage: FileStorage
+    outbox: Outbox
 
     async def __call__(self, tutor_id: UserId, homework_id: HomeworkId) -> None:
         homework = await self.homework_repo.get_for_tutor(tutor_id, homework_id)
 
         await self.homework_repo.delete(homework.id)
+        await self.outbox.enqueue(uuid7(), DeleteStoredFolder(prefix=f"homeworks/{homework.id}"))
         await self.uow.commit()
-
-        prefix = f"homeworks/{homework.id}"
-        try:
-            for key in await self.storage.list_object_keys(prefix):
-                await self.storage.delete_object(key)
-        except StorageUnavailableError:
-            log.warning("Left files of a deleted homework in storage under %s", prefix)
 
 
 @dataclass(frozen=True, slots=True)

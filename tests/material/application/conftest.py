@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.material.application.categories import GetMaterialCategoryUseCase
 from lumen.material.application.materials import GetMaterialUseCase
@@ -39,6 +40,11 @@ def category_repo(category) -> AsyncMock:
     repo.exists_with_name.return_value = False
     repo.get_for_tutor.return_value = category
     return repo
+
+
+@pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
 
 
 @pytest.fixture

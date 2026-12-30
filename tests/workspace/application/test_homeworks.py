@@ -1,13 +1,15 @@
 from datetime import UTC, datetime
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
+from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import WorkspaceId
-from lumen.shared.errors import ResourceNotFoundError, StorageUnavailableError
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.application.homeworks import (
     CreateHomeworkCommand,
@@ -168,34 +170,18 @@ class TestUpdateHomework:
 
 class TestDeleteHomework:
     @pytest.fixture
-    def use_case(self, homework_repo, uow, storage) -> DeleteHomeworkUseCase:
-        return DeleteHomeworkUseCase(homework_repo, uow, storage)
+    def use_case(self, homework_repo, uow, outbox) -> DeleteHomeworkUseCase:
+        return DeleteHomeworkUseCase(homework_repo, uow, outbox)
 
-    # GIVEN a homework with two files in the storage
-    # WHEN the tutor deletes the homework
-    # THEN the homework is deleted, and then both files
-    async def test_deletes_the_homework_and_its_files(
-        self, use_case, homework_repo, uow, storage, homework, tutor_id
+    # GIVEN a homework of the tutor
+    # WHEN the tutor deletes it
+    # THEN it is deleted, and the same commit saves the request to delete its folder
+    async def test_deletes_the_homework_and_asks_to_delete_its_folder(
+        self, use_case, homework_repo, uow, outbox, homework, tutor_id
     ):
-        storage.list_object_keys.return_value = ["homeworks/x/a.pdf", "homeworks/x/b.pdf"]
-
-        await use_case(tutor_id, homework.id)
-
-        homework_repo.delete.assert_awaited_once_with(homework.id)
-        uow.commit.assert_awaited_once()
-        storage.list_object_keys.assert_awaited_once_with(f"homeworks/{homework.id}")
-        assert [call.args[0] for call in storage.delete_object.await_args_list] == [
-            "homeworks/x/a.pdf",
-            "homeworks/x/b.pdf",
-        ]
-
-    # GIVEN a homework and a storage that is down
-    # WHEN the tutor deletes the homework
-    # THEN it is still deleted, and no error is raised
-    async def test_survives_a_storage_outage(
-        self, use_case, homework_repo, uow, storage, homework, tutor_id
-    ):
-        storage.list_object_keys.side_effect = StorageUnavailableError("down")
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFolder(prefix=f"homeworks/{homework.id}")
+        )
 
         await use_case(tutor_id, homework.id)
 
@@ -207,7 +193,7 @@ class TestDeleteHomework:
     # THEN the homework is not found, and nothing is deleted
     @pytest.mark.usefixtures("foreign_homework")
     async def test_leaves_a_homework_the_tutor_does_not_own(
-        self, use_case, homework_repo, uow, storage, homework, tutor_id
+        self, use_case, homework_repo, uow, outbox, homework, tutor_id
     ):
         with pytest.raises(ResourceNotFoundError, match="Homework"):
             await use_case(tutor_id, homework.id)
@@ -215,7 +201,7 @@ class TestDeleteHomework:
         homework_repo.get_for_tutor.assert_awaited_once_with(tutor_id, homework.id)
         homework_repo.delete.assert_not_awaited()
         uow.commit.assert_not_awaited()
-        storage.list_object_keys.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
 
 class TestGetHomeworks:

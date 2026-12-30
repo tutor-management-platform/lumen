@@ -11,7 +11,7 @@ from lumen.core.db.session import get_session_factory
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox.message import OutboxMessage, OutboxStatus
 from lumen.core.outbox.repository import OUTBOX_CHANNEL, SqlAlchemyOutbox
-from lumen.shared.errors import ExternalServiceError
+from lumen.shared.errors import ExternalServiceError, StorageUnavailableError
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class OutboxRelay:
         try:
             async with UnitOfWork(self.session_factory) as uow:
                 await self.handlers[message.type](uow, message)
-        except ExternalServiceError as error:
+        except (ExternalServiceError, StorageUnavailableError) as error:
             await self._fail(message, error)
         except Exception as error:
             log.exception("Handling outbox message %s (%s) failed", message.id, message.type)

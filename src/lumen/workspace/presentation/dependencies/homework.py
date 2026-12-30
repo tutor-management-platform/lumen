@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import UowDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.storage.deps import FileStorageDep
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
@@ -72,9 +73,9 @@ UpdateHomeworkUseCaseDep = Annotated[UpdateHomeworkUseCase, Depends(get_update_h
 
 
 def get_delete_homework_use_case(
-    homework_repo: HomeworkRepositoryDep, uow: UowDep, storage: FileStorageDep
+    homework_repo: HomeworkRepositoryDep, uow: UowDep, outbox: OutboxDep
 ) -> DeleteHomeworkUseCase:
-    return DeleteHomeworkUseCase(homework_repo, uow, storage)
+    return DeleteHomeworkUseCase(homework_repo, uow, outbox)
 
 
 DeleteHomeworkUseCaseDep = Annotated[DeleteHomeworkUseCase, Depends(get_delete_homework_use_case)]
@@ -195,11 +196,11 @@ def get_detach_from_homework_use_case(
     uow: UowDep,
     attachment_repo: HomeworkAttachmentRepositoryDep,
     homework_material_repo: HomeworkMaterialRepositoryDep,
-    storage: FileStorageDep,
+    outbox: OutboxDep,
     homework_repo: HomeworkRepositoryDep,
 ) -> DetachFromHomeworkUseCase:
     return DetachFromHomeworkUseCase(
-        uow, attachment_repo, homework_material_repo, storage, homework_repo
+        uow, attachment_repo, homework_material_repo, outbox, homework_repo
     )
 
 
@@ -237,10 +238,10 @@ AddSubmissionAttachmentUseCaseDep = Annotated[
 def get_remove_submission_attachment_use_case(
     uow: UowDep,
     submission_repo: HomeworkSubmissionRepositoryDep,
-    storage: FileStorageDep,
+    outbox: OutboxDep,
     get_student_homework: GetStudentHomeworkUseCaseDep,
 ) -> RemoveSubmissionAttachmentUseCase:
-    return RemoveSubmissionAttachmentUseCase(uow, submission_repo, storage, get_student_homework)
+    return RemoveSubmissionAttachmentUseCase(uow, submission_repo, outbox, get_student_homework)
 
 
 RemoveSubmissionAttachmentUseCaseDep = Annotated[

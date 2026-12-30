@@ -25,6 +25,7 @@ from lumen.core.outbox import OutboxRelay
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
 from lumen.core.storage.deps import get_file_storage
 from lumen.core.storage.objects import build_key
+from lumen.core.storage.outbox import outbox_handlers as storage_outbox_handlers
 from lumen.identity.infrastructure import security
 from lumen.identity.presentation.outbox import outbox_handlers as identity_outbox_handlers
 from lumen.main import create_app
@@ -373,12 +374,18 @@ def app(
     email_sender.relay = OutboxRelay(
         get_session_factory(),
         {
+            **storage_outbox_handlers(file_storage),
             **student_outbox_handlers(email_sender, get_settings()),
             **identity_outbox_handlers(email_sender, get_settings()),
         },
         timedelta(minutes=5),
     )
     return app
+
+
+@pytest.fixture
+def outbox_relay(app, email_sender) -> OutboxRelay:
+    return email_sender.relay
 
 
 @pytest.fixture

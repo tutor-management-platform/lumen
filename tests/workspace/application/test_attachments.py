@@ -1,11 +1,12 @@
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 from uuid import uuid4
 
 import pytest
 from uuid6 import uuid7
 
 from lumen.core.storage import FileStorage, ObjectInfo
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId
@@ -14,7 +15,6 @@ from lumen.shared.errors import (
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
-    StorageUnavailableError,
 )
 from lumen.workspace.application.attachments import (
     AttachFileCommand,
@@ -332,10 +332,10 @@ class TestAttachMaterialToHomework:
 class TestDetachFromHomework:
     @pytest.fixture
     def use_case(
-        self, uow, homework_attachment_repo, homework_material_repo, storage, homework_repo
+        self, uow, homework_attachment_repo, homework_material_repo, outbox, homework_repo
     ):
         return DetachFromHomeworkUseCase(
-            uow, homework_attachment_repo, homework_material_repo, storage, homework_repo
+            uow, homework_attachment_repo, homework_material_repo, outbox, homework_repo
         )
 
     @pytest.fixture
@@ -353,42 +353,33 @@ class TestDetachFromHomework:
 
     # GIVEN a homework with an uploaded file
     # WHEN the tutor detaches the file
-    # THEN the attachment is deleted, and then its file in the storage
-    async def test_removes_a_one_off_file_and_its_object(
+    # THEN the attachment is deleted, and the same commit saves the request to delete its file
+    async def test_removes_a_one_off_file_and_asks_to_delete_its_object(
         self,
         use_case,
         homework_attachment_repo,
         homework_material_repo,
-        storage,
+        outbox,
         uow,
         stored_file,
         homework,
         tutor_id,
     ):
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key="homeworks/h/1.pdf")
+        )
+
         await use_case(tutor_id, homework.id, stored_file.id)
 
         homework_attachment_repo.delete.assert_awaited_once_with(stored_file.id)
         uow.commit.assert_awaited_once()
-        storage.delete_object.assert_awaited_once_with("homeworks/h/1.pdf")
         homework_material_repo.delete.assert_not_awaited()
-
-    # GIVEN a homework with an uploaded file and a storage that is down
-    # WHEN the tutor detaches the file
-    # THEN the attachment is still deleted, and no error is raised
-    async def test_keeps_the_detach_when_storage_is_down(
-        self, use_case, homework_attachment_repo, storage, uow, stored_file, homework, tutor_id
-    ):
-        storage.delete_object.side_effect = StorageUnavailableError("down")
-
-        await use_case(tutor_id, homework.id, stored_file.id)
-
-        uow.commit.assert_awaited_once()
 
     # GIVEN a homework with an attached link
     # WHEN the tutor detaches it
-    # THEN the link is deleted, and the storage is not touched
-    async def test_removes_a_link_without_touching_storage(
-        self, use_case, homework_attachment_repo, storage, homework, tutor_id
+    # THEN the link is deleted, and no file is
+    async def test_removes_a_link_without_deleting_a_file(
+        self, use_case, homework_attachment_repo, outbox, homework, tutor_id
     ):
         link = HomeworkAttachment(
             homework_id=homework.id, kind=AttachmentKind.LINK, url="https://a.io"
@@ -398,27 +389,27 @@ class TestDetachFromHomework:
         await use_case(tutor_id, homework.id, link.id)
 
         homework_attachment_repo.delete.assert_awaited_once_with(link.id)
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN a homework with an attached material
     # WHEN the tutor detaches it
     # THEN only the link to the material is deleted, and its file stays
     async def test_unlinks_a_library_material_and_keeps_it(
-        self, use_case, homework_material_repo, storage, uow, homework, material, tutor_id
+        self, use_case, homework_material_repo, outbox, uow, homework, material, tutor_id
     ):
         await use_case(tutor_id, homework.id, material.id)
 
         homework_material_repo.delete.assert_awaited_once_with(homework.id, material.id)
         uow.commit.assert_awaited_once()
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN an id that is not attached to the homework
     # WHEN the tutor detaches it
     # THEN no error is raised, and no file is deleted
-    async def test_is_idempotent_for_an_unknown_id(self, use_case, storage, homework, tutor_id):
+    async def test_is_idempotent_for_an_unknown_id(self, use_case, outbox, homework, tutor_id):
         await use_case(tutor_id, homework.id, uuid4())
 
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN a homework of another tutor
     # WHEN something is detached from it

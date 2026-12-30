@@ -23,6 +23,7 @@ from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
 from lumen.core.schemas.envelope import EnvelopeResponse, enveloped
 from lumen.core.storage import S3FileStorage, open_client
+from lumen.core.storage.outbox import outbox_handlers as storage_outbox_handlers
 from lumen.finance.presentation import router as finance_router
 from lumen.identity.presentation import router as identity_router
 from lumen.identity.presentation.google_oauth import register_google
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 http_client = await stack.enter_async_context(httpx.AsyncClient(timeout=30))
                 google = get_google_client(http_client, settings)
                 handlers = {
+                    **storage_outbox_handlers(app.state.storage),
                     **scheduling_outbox_handlers(google, settings),
                     **student_outbox_handlers(app.state.email, settings),
                     **identity_outbox_handlers(app.state.email, settings),
