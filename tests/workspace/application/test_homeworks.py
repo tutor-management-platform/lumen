@@ -9,7 +9,7 @@ from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import WorkspaceId
-from lumen.shared.errors import ResourceNotFoundError
+from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.application.homeworks import (
     CreateHomeworkCommand,
@@ -94,6 +94,20 @@ class TestCreateHomework:
             await use_case(tutor_id, command)
 
         workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
+        homework_repo.save.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
+    # GIVEN an archived class
+    # WHEN the tutor creates a homework in it
+    # THEN the request is refused, and nothing is stored
+    async def test_rejects_an_archived_workspace(
+        self, use_case, homework_repo, uow, command, workspace, tutor_id
+    ):
+        workspace.archive()
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(tutor_id, command)
+
         homework_repo.save.assert_not_awaited()
         uow.commit.assert_not_awaited()
 

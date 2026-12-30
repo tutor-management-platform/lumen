@@ -42,6 +42,10 @@ class Workspace(TimestampMixin):
     def is_active(self) -> bool:
         return self.status is WorkspaceStatus.ACTIVE
 
+    def ensure_active(self) -> None:
+        if not self.is_active:
+            raise InvalidStateError("Workspace is archived")
+
     def update(self, name: str, description: str | None, lesson_price: Money | None) -> None:
         self.name = name
         self.description = description

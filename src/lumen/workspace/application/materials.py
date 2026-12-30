@@ -9,7 +9,7 @@ from lumen.material.application.materials import (
     MaterialSummary,
 )
 from lumen.shared.domain.ids import MaterialId, UserId, WorkspaceId
-from lumen.shared.errors import InvalidStateError, ResourceAlreadyExistsError
+from lumen.shared.errors import ResourceAlreadyExistsError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.ports import WorkspaceMaterialRepository, WorkspaceRepository
 from lumen.workspace.domain.workspace import WorkspaceMaterial
@@ -31,9 +31,7 @@ class AttachMaterialToWorkspaceUseCase:
         self, tutor_id: UserId, workspace_id: WorkspaceId, material_id: MaterialId
     ) -> WorkspaceMaterialEntry:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
-
-        if not workspace.is_active:
-            raise InvalidStateError("Workspace is archived")
+        workspace.ensure_active()
 
         material = await self.get_material(tutor_id, material_id)
 
