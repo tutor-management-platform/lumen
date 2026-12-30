@@ -4,6 +4,7 @@ from datetime import timedelta
 import asyncpg
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.notifications import listening
 
@@ -52,6 +53,13 @@ async def notify(url: sa.URL) -> None:
         await connection.close()
 
 
+async def listeners(session: AsyncSession) -> list[int]:
+    query = "SELECT pid FROM pg_stat_activity WHERE query LIKE 'LISTEN%lumen_test%'"
+    pids = list((await session.execute(sa.text(query))).scalars())
+    await session.rollback()
+    return pids
+
+
 class TestListening:
     # GIVEN a channel without notifications and a long interval
     # WHEN listening starts
@@ -94,3 +102,36 @@ class TestListening:
             await handler.wait_for(2)
 
         assert "Handling lumen_test failed" in caplog.text
+
+    # GIVEN a connection that is lost while the listener is added to it
+    # WHEN the interval passes
+    # THEN the loss is logged, and the handler runs on a new connection
+    async def test_connects_again_when_the_listener_cannot_be_added(self, url, monkeypatch, caplog):
+        add_listener = asyncpg.Connection.add_listener
+
+        async def lose_connection(self, channel, callback):
+            monkeypatch.setattr(asyncpg.Connection, "add_listener", add_listener)
+            raise asyncpg.InterfaceError("connection is closed")
+
+        monkeypatch.setattr(asyncpg.Connection, "add_listener", lose_connection)
+        handler = Handler()
+
+        async with listening(url, CHANNEL, handler, SHORT):
+            await handler.wait_for(1)
+
+        assert "Could not listen on lumen_test" in caplog.text
+
+    # GIVEN a listener that has handled its start
+    # WHEN Postgres closes its connection
+    # THEN the handler runs again, and another connection listens to the channel
+    async def test_connects_again_when_the_connection_is_closed(self, url, session):
+        handler = Handler()
+
+        async with listening(url, CHANNEL, handler, SHORT):
+            await handler.wait_for(1)
+            [closed] = await listeners(session)
+            await session.execute(sa.text("SELECT pg_terminate_backend(:pid)"), {"pid": closed})
+            await handler.wait_for(handler.calls + 2)
+            [current] = await listeners(session)
+
+        assert current != closed
