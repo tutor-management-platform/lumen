@@ -14,10 +14,13 @@ from lumen.identity.application.users import (
     GetCurrentUserUseCase,
     GetTutorProfileUseCase,
     GetUserProfileUseCase,
+    GetUserSummariesUseCase,
+    GetUserSummaryUseCase,
     PurgeDeactivatedUsersUseCase,
     ReactivateUserUseCase,
     UpdateUserCommand,
     UpdateUserUseCase,
+    UserSummary,
 )
 from lumen.identity.domain.exceptions import (
     IncorrectPasswordError,
@@ -40,6 +43,38 @@ def user_repo(user_repo, user) -> AsyncMock:
 def password_hasher(password_hasher) -> AsyncMock:
     password_hasher.hash.return_value = "new-hash"
     return password_hasher
+
+
+class TestGetUserSummaries:
+    # GIVEN an existing user
+    # WHEN the users are requested by a list of ids
+    # THEN all of them are read at once and returned as summaries
+    async def test_returns_the_summaries_of_the_users(self, user_repo, user):
+        user_repo.get_by_ids.return_value = [user]
+
+        [found] = await GetUserSummariesUseCase(user_repo)([user.id])
+
+        assert (found.id, found.full_name) == (user.id, user.full_name)
+        user_repo.get_by_ids.assert_awaited_once_with([user.id])
+
+
+class TestGetUserSummary:
+    # GIVEN an existing user
+    # WHEN the summary of the user is requested by id
+    # THEN it has the name and the address of this user
+    async def test_returns_the_summary_of_the_user(self, user_repo, user):
+        found = await GetUserSummaryUseCase(user_repo)(user.id)
+
+        assert found == UserSummary.of(user)
+        user_repo.get_by_id.assert_awaited_once_with(user.id)
+
+    # GIVEN an id that belongs to no user
+    # WHEN the summary of the user is requested by it
+    # THEN there is no summary, and no error is raised
+    async def test_answers_none_for_an_unknown_user(self, user_repo, user):
+        user_repo.get_by_id.return_value = None
+
+        assert await GetUserSummaryUseCase(user_repo)(user.id) is None
 
 
 class TestGetCurrentUser:

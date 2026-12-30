@@ -98,6 +98,15 @@ class UserSummary(BaseModel):
 
 
 @dataclass(frozen=True, slots=True)
+class GetUserSummaryUseCase:
+    user_repo: UserRepository
+
+    async def __call__(self, user_id: UserId) -> UserSummary | None:
+        user = await self.user_repo.get_by_id(user_id)
+        return UserSummary.of(user) if user else None
+
+
+@dataclass(frozen=True, slots=True)
 class GetCurrentUserUseCase:
     user_repo: UserRepository
 
@@ -106,6 +115,14 @@ class GetCurrentUserUseCase:
         if user is None:
             raise ResourceNotFoundError("User", user_id)
         return user
+
+
+@dataclass(frozen=True, slots=True)
+class GetUserSummariesUseCase:
+    user_repo: UserRepository
+
+    async def __call__(self, user_ids: list[UserId]) -> list[UserSummary]:
+        return [UserSummary.of(user) for user in await self.user_repo.get_by_ids(user_ids)]
 
 
 @dataclass(frozen=True, slots=True)
