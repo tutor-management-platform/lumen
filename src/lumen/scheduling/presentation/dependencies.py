@@ -279,9 +279,12 @@ DeleteFollowingLessonsUseCaseDep = Annotated[
 
 
 def get_change_lesson_status_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
+    get_workspace: GetWorkspaceUseCaseDep,
 ) -> ChangeLessonStatusUseCase:
-    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
+    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 ChangeLessonStatusUseCaseDep = Annotated[
