@@ -25,7 +25,7 @@ from lumen.scheduling.application.ports import (
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import CalendarEventRepository, CalendarSyncRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries
+from lumen.scheduling.domain.series import LessonSeries, LessonTemplate
 from lumen.shared.domain.ids import LessonId, LessonSeriesId
 
 ACCESS_TOKEN = "ya29.access"
@@ -529,7 +529,7 @@ class TestSyncSeriesCalendar:
                 first_date=date(2027, 3, 16),
                 end=5,
             ),
-            details=LessonDetails(
+            template=LessonTemplate(
                 workspace_id=workspace.id,
                 description="Bring the workbook",
                 meeting_url="https://meet.google.com/abc-mnop-xyz",

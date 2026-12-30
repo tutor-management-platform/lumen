@@ -10,7 +10,7 @@ from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries
+from lumen.scheduling.domain.series import LessonSeries, LessonTemplate
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.shared.domain.ids import UserId
@@ -100,9 +100,9 @@ def lesson(make_lesson) -> Lesson:
 @pytest.fixture
 def make_series(tutor_id):
     def build(**overrides) -> LessonSeries:
-        details = {
+        template = {
             name: overrides.pop(name)
-            for name in overrides.keys() & LessonDetails.model_fields.keys()
+            for name in overrides.keys() & LessonTemplate.model_fields.keys()
         }
         defaults = {
             "tutor_id": tutor_id,
@@ -114,7 +114,7 @@ def make_series(tutor_id):
                 first_date=date(2026, 9, 1),
                 last_date=date(2026, 12, 29),
             ),
-            "details": LessonDetails(**({"duration_minutes": 60} | details)),
+            "template": LessonTemplate(**({"duration_minutes": 60} | template)),
         }
         return LessonSeries(**(defaults | overrides))
 

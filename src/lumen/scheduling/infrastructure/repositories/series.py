@@ -8,7 +8,7 @@ from lumen.core.db.mapper import BaseMapper
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries, LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary, LessonTemplate
 from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SCHEDULED_END
 from lumen.shared.domain.ids import LessonSeriesId, UserId
@@ -25,7 +25,7 @@ class LessonSeriesMapper(BaseMapper[LessonSeries, LessonSeriesModel]):
             id=model.id,
             tutor_id=model.tutor_id,
             rule=RecurrenceRule.parse(model.rrule, model.dtstart, ZoneInfo(model.timezone)),
-            details=LessonDetails(
+            template=LessonTemplate(
                 workspace_id=model.workspace_id,
                 title=model.title,
                 description=model.description,
@@ -38,10 +38,10 @@ class LessonSeriesMapper(BaseMapper[LessonSeries, LessonSeriesModel]):
         )
 
     def to_dict(self, entity: LessonSeries) -> dict[str, Any]:
-        price = entity.details.price
+        price = entity.template.price
         return (
-            entity.model_dump(exclude={"rule", "details"})
-            | entity.details.model_dump(exclude={"price"})
+            entity.model_dump(exclude={"rule", "template"})
+            | entity.template.model_dump(exclude={"price"})
             | {
                 "rrule": entity.rule.rrule,
                 "dtstart": entity.rule.dtstart,
