@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from pydantic import AwareDatetime, BaseModel
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.storage import FileStorage
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.user import Role
 from lumen.material.application.materials import (
+    GetMaterialDownloadUrlUseCase,
     GetMaterialsByIdsUseCase,
     GetMaterialUseCase,
     MaterialSummary,
@@ -90,14 +90,12 @@ class GetWorkspaceMaterialsUseCase:
         attached_at_by_id = {
             attachment.material_id: attachment.attached_at for attachment in attachments.items
         }
-        hide_category = claims.role is Role.STUDENT
+        with_category = claims.role is Role.TUTOR
 
         return Page(
             items=[
                 WorkspaceMaterialEntry(
-                    material=MaterialSummary.of(material).model_copy(update={"category_id": None})
-                    if hide_category
-                    else MaterialSummary.of(material),
+                    material=MaterialSummary.of(material, with_category=with_category),
                     attached_at=attached_at_by_id[material.id],
                 )
                 for material in materials
@@ -109,22 +107,14 @@ class GetWorkspaceMaterialsUseCase:
 @dataclass(frozen=True, slots=True)
 class GetWorkspaceMaterialDownloadUrlUseCase:
     attachment_repo: WorkspaceMaterialRepository
-    storage: FileStorage
     get_accessible_workspace: GetAccessibleWorkspaceUseCase
-    get_materials_by_ids: GetMaterialsByIdsUseCase
+    get_material_download_url: GetMaterialDownloadUrlUseCase
 
     async def __call__(
         self, claims: AccessClaims, workspace_id: WorkspaceId, material_id: MaterialId
     ) -> str:
         workspace = await self.get_accessible_workspace(claims, workspace_id)
 
-        materials = (
-            await self.get_materials_by_ids(workspace.tutor_id, [material_id])
-            if await self.attachment_repo.exists(workspace_id, material_id)
-            else []
-        )
-        if not materials:
+        if not await self.attachment_repo.exists(workspace_id, material_id):
             raise ResourceNotFoundError("WorkspaceMaterial", material_id)
-        return await self.storage.generate_presigned_download_url(
-            materials[0].s3_object_key, materials[0].file_name
-        )
+        return await self.get_material_download_url(workspace.tutor_id, material_id)

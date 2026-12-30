@@ -1,3 +1,4 @@
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -265,29 +266,31 @@ class TestGetWorkspaceMaterials:
 
 class TestGetWorkspaceMaterialDownloadUrl:
     @pytest.fixture
+    def get_material_download_url(self) -> AsyncMock:
+        return AsyncMock(return_value="https://storage.test/download")
+
+    @pytest.fixture
     def use_case(
-        self, attachment_repo, storage, get_accessible_workspace, get_materials_by_ids
+        self, attachment_repo, get_accessible_workspace, get_material_download_url
     ) -> GetWorkspaceMaterialDownloadUrlUseCase:
         return GetWorkspaceMaterialDownloadUrlUseCase(
-            attachment_repo, storage, get_accessible_workspace, get_materials_by_ids
+            attachment_repo, get_accessible_workspace, get_material_download_url
         )
 
     @pytest.fixture
-    def attached(self, attachment_repo, get_materials_by_ids, material) -> None:
+    def attached(self, attachment_repo) -> None:
         attachment_repo.exists.return_value = True
-        get_materials_by_ids.return_value = [material]
 
     # GIVEN a material attached to a class
     # WHEN the tutor or a member asks for its download link
-    # THEN the key of the material of the tutor is signed under the file name
+    # THEN the material of the tutor is signed by the library
     @pytest.mark.usefixtures("attached")
     @pytest.mark.parametrize("claims", ["tutor_claims", "student_claims"])
     async def test_signs_an_attached_material(
         self,
         use_case,
         attachment_repo,
-        storage,
-        get_materials_by_ids,
+        get_material_download_url,
         workspace,
         material,
         claims,
@@ -297,35 +300,30 @@ class TestGetWorkspaceMaterialDownloadUrl:
 
         assert url == "https://storage.test/download"
         attachment_repo.exists.assert_awaited_once_with(workspace.id, material.id)
-        get_materials_by_ids.assert_awaited_once_with(workspace.tutor_id, [material.id])
-        storage.generate_presigned_download_url.assert_awaited_once_with(
-            material.s3_object_key, material.file_name
-        )
+        get_material_download_url.assert_awaited_once_with(workspace.tutor_id, material.id)
 
     # GIVEN a material that is not or no longer attached to the class
     # WHEN a member asks for its download link
     # THEN the material is not found, and nothing is signed
     async def test_hides_a_material_not_attached_to_the_workspace(
-        self, use_case, storage, get_materials_by_ids, workspace, material, student_claims
+        self, use_case, get_material_download_url, workspace, material, student_claims
     ):
         with pytest.raises(ResourceNotFoundError, match="WorkspaceMaterial"):
             await use_case(student_claims, workspace.id, material.id)
 
-        get_materials_by_ids.assert_not_awaited()
-        storage.generate_presigned_download_url.assert_not_awaited()
+        get_material_download_url.assert_not_awaited()
 
     # GIVEN an attached material that is gone from the library of the tutor
     # WHEN a member asks for its download link
-    # THEN the material is not found, and nothing is signed
+    # THEN the material is not found
+    @pytest.mark.usefixtures("attached")
     async def test_hides_a_material_missing_from_the_library(
-        self, use_case, attachment_repo, storage, workspace, material, student_claims
+        self, use_case, get_material_download_url, workspace, material, student_claims
     ):
-        attachment_repo.exists.return_value = True
+        get_material_download_url.side_effect = ResourceNotFoundError("Material", material.id)
 
-        with pytest.raises(ResourceNotFoundError, match="WorkspaceMaterial"):
+        with pytest.raises(ResourceNotFoundError, match="Material"):
             await use_case(student_claims, workspace.id, material.id)
-
-        storage.generate_presigned_download_url.assert_not_awaited()
 
     # GIVEN a class that is missing, foreign or that the student is not or no longer in
     # WHEN the tutor or the student asks for the download link of a material in it
@@ -333,25 +331,32 @@ class TestGetWorkspaceMaterialDownloadUrl:
     @pytest.mark.usefixtures("foreign_workspace", "attached")
     @pytest.mark.parametrize("claims", ["tutor_claims", "student_claims"])
     async def test_hides_a_workspace_out_of_reach(
-        self, use_case, attachment_repo, storage, workspace, material, claims, request
+        self,
+        use_case,
+        attachment_repo,
+        get_material_download_url,
+        workspace,
+        material,
+        claims,
+        request,
     ):
         with pytest.raises(ResourceNotFoundError, match="Workspace"):
             await use_case(request.getfixturevalue(claims), workspace.id, material.id)
 
         attachment_repo.exists.assert_not_awaited()
-        storage.generate_presigned_download_url.assert_not_awaited()
+        get_material_download_url.assert_not_awaited()
 
     # GIVEN a material attached to an archived class
     # WHEN a member asks for its download link
     # THEN the class is not found, and nothing is signed
     @pytest.mark.usefixtures("attached")
     async def test_hides_an_archived_workspace_from_a_member(
-        self, use_case, storage, archived_for_members, material, student_claims
+        self, use_case, get_material_download_url, archived_for_members, material, student_claims
     ):
         with pytest.raises(ResourceNotFoundError, match="Workspace"):
             await use_case(student_claims, archived_for_members.id, material.id)
 
-        storage.generate_presigned_download_url.assert_not_awaited()
+        get_material_download_url.assert_not_awaited()
 
     # GIVEN a material attached to an archived class
     # WHEN its tutor asks for its download link

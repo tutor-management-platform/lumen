@@ -3,9 +3,12 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import UowDep
-from lumen.core.storage.deps import FileStorageDep
 from lumen.identity.presentation import UserRepositoryDep
-from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
+from lumen.material.presentation import (
+    GetMaterialDownloadUrlUseCaseDep,
+    GetMaterialsByIdsUseCaseDep,
+    GetMaterialUseCaseDep,
+)
 from lumen.student.presentation import (
     GetTutorStudentIdsByStudentUseCaseDep,
     TutorStudentRepositoryDep,
@@ -232,12 +235,11 @@ GetWorkspaceMaterialsUseCaseDep = Annotated[
 
 def get_workspace_material_download_url_use_case(
     attachment_repo: WorkspaceMaterialRepositoryDep,
-    storage: FileStorageDep,
     get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
-    get_materials_by_ids: GetMaterialsByIdsUseCaseDep,
+    get_material_download_url: GetMaterialDownloadUrlUseCaseDep,
 ) -> GetWorkspaceMaterialDownloadUrlUseCase:
     return GetWorkspaceMaterialDownloadUrlUseCase(
-        attachment_repo, storage, get_accessible_workspace, get_materials_by_ids
+        attachment_repo, get_accessible_workspace, get_material_download_url
     )
 
 
