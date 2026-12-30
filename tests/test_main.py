@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -46,6 +47,31 @@ class TestHealth:
 
         assert response.status_code == 200
         assert response.json() == {"status": "UP"}
+
+    # GIVEN an application with the outbox relay turned on
+    # WHEN the health route is requested while the relay runs and after it has stopped
+    # THEN the API is up with the relay and answers 503 without it
+    async def test_health_follows_the_outbox_relay(self, settings, monkeypatch):
+        relay = asyncio.get_running_loop().create_future()
+
+        @asynccontextmanager
+        async def relaying(settings, handlers) -> AsyncIterator[asyncio.Future]:
+            yield relay
+
+        monkeypatch.setattr(main, "relaying", relaying)
+        app = create_app(settings.model_copy(update={"outbox_relay_enabled": True}))
+        transport = httpx.ASGITransport(app=app)
+
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=transport, base_url="http://test") as client,
+        ):
+            running = await client.get("/health")
+            relay.cancel()
+            stopped = await client.get("/health")
+
+        assert (running.status_code, running.json()) == (200, {"status": "UP"})
+        assert (stopped.status_code, stopped.json()) == (503, {"status": "DOWN"})
 
 
 class TestCors:

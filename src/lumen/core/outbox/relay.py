@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import signal
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -60,10 +62,24 @@ class OutboxRelay:
             await SqlAlchemyOutbox(uow.session).fail(message)
 
 
+def _stop_the_process(relay: asyncio.Task[None]) -> None:
+    log.critical(
+        "The outbox relay has stopped, stopping the application",
+        exc_info=None if relay.cancelled() else relay.exception(),
+    )
+    signal.raise_signal(signal.SIGTERM)
+
+
 @asynccontextmanager
 async def relaying(
     settings: Settings, handlers: Mapping[str, OutboxHandler]
-) -> AsyncIterator[None]:
+) -> AsyncIterator[asyncio.Task[None]]:
     relay = OutboxRelay(get_session_factory(), handlers, timedelta(minutes=5))
-    async with listening(settings.database_url, OUTBOX_CHANNEL, relay, timedelta(seconds=30)):
-        yield
+    async with listening(
+        settings.database_url, OUTBOX_CHANNEL, relay, timedelta(seconds=30)
+    ) as task:
+        task.add_done_callback(_stop_the_process)
+        try:
+            yield task
+        finally:
+            task.remove_done_callback(_stop_the_process)
