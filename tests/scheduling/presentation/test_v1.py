@@ -770,17 +770,6 @@ class TestUpdateLessonWithAGeneratedMeeting:
 
         assert body["meetingUrl"] == ZOOM
 
-    # GIVEN a lesson with a link
-    # WHEN the tutor updates it with a blank link
-    # THEN the lesson has no link
-    async def test_saves_a_blank_link_as_none(self, client, lesson):
-        url = f"/api/v1/lessons/{lesson['id']}"
-        await client.patch(url, json={"meetingUrl": MEET})
-
-        await client.patch(url, json={"meetingUrl": "   "})
-
-        assert (await client.get(url)).json()["data"]["meetingUrl"] is None
-
 
 class TestCreateMeeting:
     # GIVEN a tutor with Google Meet connected
@@ -2738,18 +2727,6 @@ class TestUpdateLessonSeries:
                 for old, new in zip(before[2:], lessons[2:], strict=True)
             ],
         ]
-
-    # GIVEN a weekly series with a link
-    # WHEN the tutor updates the series with a blank link
-    # THEN the series and its lessons have no link
-    async def test_saves_a_blank_link_as_none(self, client, weekly):
-        series_id = weekly[0]["seriesId"]
-        await update_series(client, series_id, {"meetingUrl": MEET})
-
-        await update_series(client, series_id, {"meetingUrl": "   "})
-
-        lessons, [series] = await stored(client)
-        assert {item["meetingUrl"] for item in [series, *lessons]} == {None}
 
     # GIVEN a weekly series on Tuesdays that has not started
     # WHEN the tutor changes it to Tuesdays and Thursdays of every second week

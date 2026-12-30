@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
@@ -20,37 +20,28 @@ class MeetingPlatform(StrEnum):
     ZOOM = "ZOOM"
 
 
-class LessonDetails(BaseModel):
-    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
-
-    workspace_id: WorkspaceId | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0)
-    price: Money | None = None
-
-    @field_validator("meeting_url")
-    @classmethod
-    def _drop_a_blank_link(cls, meeting_url: str | None) -> str | None:
-        return meeting_url or None
-
-
 class Lesson(TimestampMixin):
-    model_config = ConfigDict(validate_assignment=True)
+    model_config = ConfigDict(
+        from_attributes=True, str_strip_whitespace=True, validate_assignment=True
+    )
 
     id: LessonId = Field(default_factory=lambda: LessonId(uuid7()))
     tutor_id: UserId
+    workspace_id: WorkspaceId | None = None
     series_id: LessonSeriesId | None = None
     is_series_exception: bool = False
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    meeting_url: str | None = None
     scheduled_start: AwareDatetime
-    details: LessonDetails
+    duration_minutes: int = Field(gt=0)
     status: LessonStatus = LessonStatus.SCHEDULED
     chargeable: bool = False
+    price: Money | None = None
 
     @property
     def scheduled_end(self) -> datetime:
-        return self.scheduled_start + timedelta(minutes=self.details.duration_minutes)
+        return self.scheduled_start + timedelta(minutes=self.duration_minutes)
 
     @property
     def follows_series(self) -> bool:
@@ -80,7 +71,21 @@ class Lesson(TimestampMixin):
     def mark_as_series_exception(self) -> None:
         self.is_series_exception = self.series_id is not None
 
-    def update(self, scheduled_start: datetime, details: LessonDetails) -> None:
+    def update(
+        self,
+        workspace_id: WorkspaceId | None,
+        title: str | None,
+        description: str | None,
+        meeting_url: str | None,
+        scheduled_start: AwareDatetime,
+        duration_minutes: int,
+        price: Money | None,
+    ) -> None:
+        self.workspace_id = workspace_id
+        self.title = title
+        self.description = description
+        self.meeting_url = meeting_url
         self.scheduled_start = scheduled_start
-        self.details = details
+        self.duration_minutes = duration_minutes
+        self.price = price
         self.updated_at = utcnow()

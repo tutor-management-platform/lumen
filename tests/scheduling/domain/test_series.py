@@ -77,22 +77,22 @@ class TestLessons:
     # WHEN its lessons are made
     # THEN there is a scheduled lesson for each start, with the fields of the series
     def test_copies_the_fields_of_the_series(self, make_rule, tutor_id):
-        details = LessonDetails(
-            workspace_id=WorkspaceId(uuid4()),
-            title="Past simple",
-            description="Bring the workbook",
-            meeting_url="https://meet.google.com/abc-mnop-xyz",
-            duration_minutes=90,
-            price=Money(amount=Decimal("150.00"), currency="PLN"),
-        )
-        series = LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=details)
+        shared = {
+            "workspace_id": WorkspaceId(uuid4()),
+            "title": "Past simple",
+            "description": "Bring the workbook",
+            "meeting_url": "https://meet.google.com/abc-mnop-xyz",
+            "duration_minutes": 90,
+            "price": Money(amount=Decimal("150.00"), currency="PLN"),
+        }
+        series = LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=LessonDetails(**shared))
 
         lessons = series.lessons()
 
         assert [lesson.scheduled_start for lesson in lessons] == series.rule.starts
         assert len({lesson.id for lesson in lessons}) == 3
         for lesson in lessons:
-            assert lesson.details == details
+            assert {name: getattr(lesson, name) for name in shared} == shared
             assert (lesson.tutor_id, lesson.series_id) == (tutor_id, series.id)
             assert lesson.is_series_exception is False
             assert lesson.status is LessonStatus.SCHEDULED
@@ -146,8 +146,8 @@ class TestChange:
         assert starts(lessons) == old_starts
         assert series.rule == rule
         assert series.updated_at > before
-        assert series.details == LessonDetails(**fields)
-        assert {lesson.details for lesson in lessons} == {series.details}
+        for changed in [series.details, *lessons]:
+            assert {name: getattr(changed, name) for name in fields} == fields
 
     # GIVEN a series with a started lesson, an exception ahead and two regular lessons ahead
     # WHEN the title is changed
@@ -162,7 +162,7 @@ class TestChange:
 
         assert result == SeriesChange(None, [], lessons[2:], [], [])
         assert series.rule == rule
-        assert [lesson.details.title for lesson in lessons] == [
+        assert [lesson.title for lesson in lessons] == [
             "Past simple",
             "Past simple",
             "Present perfect",
@@ -186,7 +186,7 @@ class TestChange:
         assert result.earlier_series is None
         assert ids(result.updated_lessons) == ids(lessons[1:])
         assert starts(result.created_lessons) == [warsaw(9, 29), warsaw(10, 6), warsaw(10, 13)]
-        assert {lesson.details.title for lesson in result.created_lessons} == {"Present perfect"}
+        assert {lesson.title for lesson in result.created_lessons} == {"Present perfect"}
         assert {lesson.series_id for lesson in result.created_lessons} == {series.id}
         assert series.rule.first_date == TUESDAY
         assert series.rule.last_date == date(2026, 10, 13)
@@ -331,7 +331,7 @@ class TestChange:
 
         assert result == SeriesChange(None, [], lessons[1:], [], [])
         assert lessons[0].scheduled_start == warsaw(9, 1)
-        assert lessons[0].details.duration_minutes == 60
+        assert lessons[0].duration_minutes == 60
 
     # GIVEN a series whose last lesson has started
     # WHEN it gets a new title
@@ -345,7 +345,7 @@ class TestChange:
         assert result == SeriesChange(None, [], [], [], [])
         assert series.details.title == "Present perfect"
         assert series.rule == rule
-        assert {lesson.details.title for lesson in lessons} == {"Past simple"}
+        assert {lesson.title for lesson in lessons} == {"Past simple"}
 
     # GIVEN a series that ended on September 22, more than two weeks ago
     # WHEN it gets a later end, alone or together with another weekday
@@ -462,8 +462,8 @@ class TestChangeFollowingWithoutAMove:
         assert ids(result.updated_lessons) == old_ids
         assert starts(result.updated_lessons) == old_starts
         assert series.rule == rule
-        assert series.details == LessonDetails(**fields)
-        assert {lesson.details for lesson in result.updated_lessons} == {series.details}
+        for changed in [series.details, *result.updated_lessons]:
+            assert {name: getattr(changed, name) for name in fields} == fields
 
     # GIVEN a series that was changed long ago, with a lesson that the tutor completed by hand
     # WHEN the title is changed
@@ -493,7 +493,7 @@ class TestChangeFollowingWithoutAMove:
         assert result.earlier_series.details.title == "Past simple"
         assert result.earlier_series.rule == rule.before(warsaw(9, 15))
         assert result.earlier_lesson_ids == ids(lessons[:2])
-        assert [lesson.details.title for lesson in lessons[:2]] == ["Past simple"] * 2
+        assert [lesson.title for lesson in lessons[:2]] == ["Past simple"] * 2
         assert series.id == series_id
         assert series.details.title == "Present perfect"
         assert series.rule == rule.since(warsaw(9, 15))
@@ -533,7 +533,7 @@ class TestChangeFollowingWithoutAMove:
         assert result.earlier_series is None
         assert result.earlier_lesson_ids == result.deleted_lesson_ids == []
         assert ids(result.updated_lessons) == ids(lessons[1:])
-        assert lessons[0].details.duration_minutes == 60
+        assert lessons[0].duration_minutes == 60
 
     # GIVEN a series with an exception before the cut and one after it
     # WHEN the title is changed from the third lesson
@@ -548,7 +548,7 @@ class TestChangeFollowingWithoutAMove:
         assert result.earlier_lesson_ids == ids(lessons[:2])
         assert ids(result.updated_lessons) == [lessons[2].id]
         assert result.deleted_lesson_ids == []
-        assert lessons[3].details.title == "Past simple"
+        assert lessons[3].title == "Past simple"
 
     # GIVEN a series whose second lesson has started, at this moment or an hour ago
     # WHEN the title is changed from that lesson
@@ -561,7 +561,7 @@ class TestChangeFollowingWithoutAMove:
 
         assert result.earlier_series is None
         assert ids(result.updated_lessons) == ids(lessons[2:])
-        assert lessons[1].details.title == "Past simple"
+        assert lessons[1].title == "Past simple"
 
     # GIVEN a series whose second lesson has started
     # WHEN the duration is changed from that lesson
@@ -574,7 +574,7 @@ class TestChangeFollowingWithoutAMove:
         assert result.earlier_lesson_ids == ids(lessons[:2])
         assert result.earlier_series.rule.last_date == date(2026, 9, 8)
         assert series.rule.first_date == date(2026, 9, 15)
-        assert lessons[1].details.duration_minutes == 60
+        assert lessons[1].duration_minutes == 60
 
     # GIVEN a lesson of the series that was moved by hand past the third lesson
     # WHEN the title is changed from it
@@ -589,7 +589,7 @@ class TestChangeFollowingWithoutAMove:
 
         assert result.earlier_lesson_ids == ids(lessons[1:3])
         assert ids(result.updated_lessons) == [lessons[3].id]
-        assert moved.details.title == "Past simple"
+        assert moved.title == "Past simple"
 
     # GIVEN an exception with no regular lessons after it
     # WHEN the lessons are changed from it
@@ -694,7 +694,7 @@ class TestChangeFollowingWithAMove:
             warsaw(9, new_day + 7, 10),
             warsaw(9, 10, 10),
         ]
-        assert {lesson.details.title for lesson in result.updated_lessons} == {"Present perfect"}
+        assert {lesson.title for lesson in result.updated_lessons} == {"Present perfect"}
         assert set(starts(lessons)) == set(series.rule.starts)
 
     # GIVEN a series for Tuesday and Thursday of every second week

@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
@@ -50,34 +50,28 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
         return Lesson(
             id=model.id,
             tutor_id=model.tutor_id,
+            workspace_id=model.workspace_id,
             series_id=model.series_id,
             is_series_exception=model.is_series_exception,
+            title=model.title,
+            description=model.description,
+            meeting_url=model.meeting_url,
             scheduled_start=model.scheduled_start,
-            details=LessonDetails(
-                workspace_id=model.workspace_id,
-                title=model.title,
-                description=model.description,
-                meeting_url=model.meeting_url,
-                duration_minutes=model.duration_minutes,
-                price=Money.of(model.price, model.currency),
-            ),
+            duration_minutes=model.duration_minutes,
             status=LessonStatus(model.status),
             chargeable=model.chargeable,
+            price=Money.of(model.price, model.currency),
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
 
     def to_dict(self, entity: Lesson) -> dict[str, Any]:
-        price = entity.details.price
-        return (
-            entity.model_dump(exclude={"details"})
-            | entity.details.model_dump(exclude={"price"})
-            | {
-                "price": price.amount if price else None,
-                "currency": price.currency if price else None,
-                "status": entity.status.value,
-            }
-        )
+        price = entity.price
+        return super().to_dict(entity) | {
+            "price": price.amount if price else None,
+            "currency": price.currency if price else None,
+            "status": entity.status.value,
+        }
 
 
 lesson_mapper = LessonMapper()

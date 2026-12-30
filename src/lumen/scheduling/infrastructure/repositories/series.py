@@ -5,10 +5,10 @@ from sqlalchemy import ColumnElement, and_, delete, exists, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.scheduling.domain.lesson import LessonDetails, LessonStatus
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule
-from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonDetails, LessonSeries, LessonSeriesSummary
 from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SCHEDULED_END
 from lumen.shared.domain.ids import LessonSeriesId, UserId

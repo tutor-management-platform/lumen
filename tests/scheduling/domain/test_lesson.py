@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.lesson import LessonDetails, LessonStatus
+from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
@@ -16,19 +16,71 @@ BEFORE_START = datetime(2026, 9, 1, 16, 0, tzinfo=UTC)
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 
 
-DETAILS = LessonDetails(
-    workspace_id=WorkspaceId(uuid4()),
-    title="Past simple",
-    description="Bring the workbook",
-    meeting_url="https://meet.lumen.io/abc",
-    duration_minutes=90,
-    price=PRICE,
-)
+@pytest.fixture
+def unchanged(lesson) -> dict:
+    return {
+        "workspace_id": lesson.workspace_id,
+        "title": lesson.title,
+        "description": lesson.description,
+        "meeting_url": lesson.meeting_url,
+        "scheduled_start": lesson.scheduled_start,
+        "duration_minutes": lesson.duration_minutes,
+        "price": lesson.price,
+    }
 
 
-class TestLessonDetails:
-    # GIVEN a bad title or a duration that is not positive
-    # WHEN the details of a lesson are made with it
+class TestUpdate:
+    # GIVEN a lesson with only a start and a duration
+    # WHEN every field is updated
+    # THEN the lesson has the new values
+    def test_writes_every_field(self, lesson, unchanged):
+        workspace_id = WorkspaceId(uuid4())
+
+        lesson.update(
+            **(
+                unchanged
+                | {
+                    "workspace_id": workspace_id,
+                    "title": "Past simple",
+                    "description": "Bring the workbook",
+                    "meeting_url": "https://meet.lumen.io/abc",
+                    "scheduled_start": MOVED_START,
+                    "duration_minutes": 90,
+                    "price": PRICE,
+                }
+            )
+        )
+
+        assert lesson.workspace_id == workspace_id
+        assert lesson.title == "Past simple"
+        assert lesson.description == "Bring the workbook"
+        assert lesson.meeting_url == "https://meet.lumen.io/abc"
+        assert lesson.scheduled_start == MOVED_START
+        assert lesson.duration_minutes == 90
+        assert lesson.price == PRICE
+
+    # GIVEN a lesson that was changed long ago
+    # WHEN it is updated
+    # THEN it has a new time of the last change
+    def test_bumps_the_update_timestamp(self, lesson, unchanged):
+        before = lesson.updated_at = PAST
+
+        lesson.update(**(unchanged | {"title": "Past simple"}))
+
+        assert lesson.updated_at > before
+
+    # GIVEN a scheduled lesson
+    # WHEN its title is updated
+    # THEN the lesson stays scheduled
+    def test_leaves_the_status_alone(self, lesson, unchanged):
+        lesson.update(**(unchanged | {"title": "Past simple"}))
+
+        assert lesson.status is LessonStatus.SCHEDULED
+
+
+class TestAssignment:
+    # GIVEN a lesson
+    # WHEN a field gets a bad title, a duration that is not positive or a start without a time zone
     # THEN the value is refused
     @pytest.mark.parametrize(
         ("field", "value"),
@@ -38,6 +90,7 @@ class TestLessonDetails:
             ("title", "x" * 256),
             ("duration_minutes", 0),
             ("duration_minutes", -30),
+            ("scheduled_start", MOVED_START.replace(tzinfo=None)),
         ],
         ids=[
             "title-empty",
@@ -45,56 +98,12 @@ class TestLessonDetails:
             "title-too-long",
             "duration-zero",
             "duration-negative",
+            "start-naive",
         ],
     )
-    def test_rejects_an_invalid_field(self, field, value):
+    def test_rejects_an_invalid_field(self, lesson, field, value):
         with pytest.raises(ValueError, match=field):
-            LessonDetails(**({"duration_minutes": 60} | {field: value}))
-
-    # GIVEN a link that is empty or blank
-    # WHEN the details of a lesson are made with it
-    # THEN they have no link
-    @pytest.mark.parametrize("blank", ["", "   "])
-    def test_treats_a_blank_link_as_missing(self, blank):
-        assert LessonDetails(duration_minutes=60, meeting_url=blank).meeting_url is None
-
-
-class TestUpdate:
-    # GIVEN a lesson with only a start and a duration
-    # WHEN the start and the details are updated
-    # THEN the lesson has the new values
-    def test_writes_the_start_and_the_details(self, lesson):
-        lesson.update(MOVED_START, DETAILS)
-
-        assert lesson.scheduled_start == MOVED_START
-        assert lesson.details == DETAILS
-
-    # GIVEN a lesson that was changed long ago
-    # WHEN it is updated
-    # THEN it has a new time of the last change
-    def test_bumps_the_update_timestamp(self, lesson):
-        before = lesson.updated_at = PAST
-
-        lesson.update(MOVED_START, DETAILS)
-
-        assert lesson.updated_at > before
-
-    # GIVEN a scheduled lesson
-    # WHEN it is updated
-    # THEN the lesson stays scheduled
-    def test_leaves_the_status_alone(self, lesson):
-        lesson.update(MOVED_START, DETAILS)
-
-        assert lesson.status is LessonStatus.SCHEDULED
-
-
-class TestAssignment:
-    # GIVEN a lesson
-    # WHEN it gets a start without a time zone
-    # THEN the value is refused
-    def test_rejects_a_naive_start(self, lesson):
-        with pytest.raises(ValueError, match="scheduled_start"):
-            lesson.scheduled_start = MOVED_START.replace(tzinfo=None)
+            setattr(lesson, field, value)
 
 
 class TestScheduledEnd:
