@@ -142,17 +142,21 @@ class LinkProviderAccountUseCase:
             info.provider, info.provider_user_id, for_update=True
         )
         if connection is None:
-            await self._connect(user_id, info, requested_scope)
+            connection = await self._connect(user_id, info, requested_scope)
         elif connection.user_id != user_id:
             raise OAuthAccountConflictError(f"This {info.provider} account belongs to another user")
         else:
             _grant(connection, info, requested_scope)
             await self.oauth_connection_repo.update(connection)
 
-        await self.outbox.enqueue(user_id, IntegrationPermissionsChanged(provider=info.provider))
+        await self.outbox.enqueue(
+            connection.id, IntegrationPermissionsChanged(user_id=user_id, provider=info.provider)
+        )
         await self.uow.commit()
 
-    async def _connect(self, user_id: UserId, info: OAuthUserInfo, requested_scope: str) -> None:
+    async def _connect(
+        self, user_id: UserId, info: OAuthUserInfo, requested_scope: str
+    ) -> OAuthConnection:
         if await self.oauth_connection_repo.get_by_user_id(user_id, info.provider) is not None:
             raise OAuthAccountConflictError(f"Another {info.provider} account is already connected")
 
@@ -161,6 +165,7 @@ class LinkProviderAccountUseCase:
         )
         _grant(connection, info, requested_scope)
         await self.oauth_connection_repo.create(connection)
+        return connection
 
 
 def _grant(connection: OAuthConnection, info: OAuthUserInfo, requested_scope: str) -> None:
@@ -194,7 +199,9 @@ class DisableIntegrationPermissionUseCase:
             connection.clear_tokens()
 
         await self.oauth_connection_repo.update(connection)
-        await self.outbox.enqueue(user_id, IntegrationPermissionsChanged(provider=provider))
+        await self.outbox.enqueue(
+            connection.id, IntegrationPermissionsChanged(user_id=user_id, provider=provider)
+        )
         await self.uow.commit()
 
     async def _revoke(self, connection: OAuthConnection) -> None:

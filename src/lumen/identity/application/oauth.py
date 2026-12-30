@@ -44,6 +44,7 @@ class OAuthUserInfo(BaseModel):
 
 
 class IntegrationPermissionsChanged(BaseModel):
+    user_id: UserId
     provider: OAuthProvider
 
 
@@ -127,7 +128,8 @@ class OAuthLoginUseCase:
             connection.id = earlier.id
             await self.oauth_connection_repo.update(connection)
             await self.outbox.enqueue(
-                user.id, IntegrationPermissionsChanged(provider=info.provider)
+                connection.id,
+                IntegrationPermissionsChanged(user_id=user.id, provider=info.provider),
             )
         return user, created
 
