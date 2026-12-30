@@ -154,6 +154,12 @@ class LessonSeries(TimestampMixin):
         self._update(self.rule.before(since), self.template)
         return following_lesson_ids
 
+    def end(self, remaining_lessons: Sequence[Lesson], now: datetime) -> None:
+        remaining_starts = [
+            item.scheduled_start for item in remaining_lessons if item.series_id == self.id
+        ]
+        self._update(self.rule.before(_right_after(max([now, *remaining_starts]))), self.template)
+
     def _check_dates(
         self,
         upcoming_dates: Collection[date],

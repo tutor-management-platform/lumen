@@ -921,3 +921,36 @@ class TestCutFollowing:
             series.cut_following(lessons[3], lessons, warsaw(9, 22))
 
         assert series.rule == rule
+
+
+class TestEnd:
+    # GIVEN a series whose second lesson starts right now
+    # WHEN it ends without lessons ahead
+    # THEN the rule ends on the date of that lesson, and the template stays
+    def test_ends_on_the_last_started_lesson(self, make_series):
+        series, _ = make_series()
+        template = series.template
+        before = series.updated_at = BEFORE_ALL - timedelta(days=365)
+
+        series.end([], warsaw(9, 8))
+
+        assert local_dates(series.rule) == [TUESDAY, date(2026, 9, 8)]
+        assert series.template == template
+        assert series.updated_at > before
+
+    # GIVEN a regular or a cancelled lesson that stays, and a later lesson of another series
+    # WHEN the series ends, and later gets its old last date back
+    # THEN the rule ends on the date of the lesson that stays, and this date is not created again
+    @pytest.mark.parametrize("status", [LessonStatus.COMPLETED, LessonStatus.CANCELLED])
+    def test_ends_on_the_last_lesson_that_stays(self, make_series, status):
+        series, lessons = make_series()
+        _, others = make_series()
+        last_date = series.rule.last_date
+        lessons[1].change_status(status, chargeable=True)
+
+        series.end([lessons[1], others[3]], BEFORE_ALL)
+        ended_on = series.rule.last_date
+        extended = change_all(series, [lessons[1]], last_date=last_date)
+
+        assert ended_on == date(2026, 9, 8)
+        assert starts(extended.created_lessons) == starts(lessons[2:])
