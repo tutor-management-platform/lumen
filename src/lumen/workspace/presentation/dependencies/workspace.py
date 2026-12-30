@@ -4,11 +4,12 @@ from fastapi import Depends
 
 from lumen.core.deps import UowDep
 from lumen.core.outbox.deps import OutboxDep
-from lumen.identity.presentation import UserRepositoryDep
+from lumen.identity.presentation import GetUserSummaryUseCaseDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.student.presentation import (
+    GetStudentDetailUseCaseDep,
+    GetStudentSummariesUseCaseDep,
     GetTutorStudentIdsByStudentUseCaseDep,
-    TutorStudentRepositoryDep,
 )
 from lumen.workspace.application.materials import (
     AttachMaterialToWorkspaceUseCase,
@@ -84,12 +85,12 @@ GetWorkspaceUseCaseDep = Annotated[GetWorkspaceUseCase, Depends(get_workspace_us
 def get_student_workspace_use_case(
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_user: GetUserSummaryUseCaseDep,
+    get_students: GetStudentSummariesUseCaseDep,
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
 ) -> GetStudentWorkspaceUseCase:
     return GetStudentWorkspaceUseCase(
-        workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
+        workspace_repo, membership_repo, get_user, get_students, get_tutor_student_ids
     )
 
 
@@ -134,12 +135,9 @@ def get_add_student_use_case(
     uow: UowDep,
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_student: GetStudentDetailUseCaseDep,
 ) -> AddStudentToWorkspaceUseCase:
-    return AddStudentToWorkspaceUseCase(
-        uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
-    )
+    return AddStudentToWorkspaceUseCase(uow, workspace_repo, membership_repo, get_student)
 
 
 AddStudentToWorkspaceUseCaseDep = Annotated[
@@ -164,12 +162,9 @@ RemoveStudentFromWorkspaceUseCaseDep = Annotated[
 def get_workspace_members_use_case(
     workspace_repo: WorkspaceRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_students: GetStudentSummariesUseCaseDep,
 ) -> GetWorkspaceMembersUseCase:
-    return GetWorkspaceMembersUseCase(
-        workspace_repo, membership_repo, tutor_student_repo, user_repo
-    )
+    return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, get_students)
 
 
 GetWorkspaceMembersUseCaseDep = Annotated[

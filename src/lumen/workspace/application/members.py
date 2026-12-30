@@ -5,7 +5,6 @@ from pydantic import BaseModel
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import UserSummary
-from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId, WorkspaceId
 from lumen.shared.errors import (
     InvalidInputError,
@@ -13,7 +12,7 @@ from lumen.shared.errors import (
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
 )
-from lumen.student.domain.ports import TutorStudentRepository
+from lumen.student.application.students import GetStudentDetailUseCase, GetStudentSummariesUseCase
 from lumen.workspace.domain.ports import (
     HomeworkSubmissionRepository,
     WorkspaceMembershipRepository,
@@ -32,25 +31,20 @@ class AddStudentToWorkspaceUseCase:
     uow: UnitOfWork
     workspace_repo: WorkspaceRepository
     membership_repo: WorkspaceMembershipRepository
-    tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_student: GetStudentDetailUseCase
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> WorkspaceMember:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
         workspace.ensure_active()
-        entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
+        student = await self.get_student(tutor_id, tutor_student_id)
 
-        if not entry.is_active:
+        if not student.entry.is_active:
             raise InvalidInputError("Student is archived")
 
         if await self.membership_repo.get_active(workspace_id, tutor_student_id) is not None:
             raise ResourceAlreadyExistsError("WorkspaceMembership", tutor_student_id)
-
-        student = await self.user_repo.get_by_id(entry.student_id)
-        if student is None:
-            raise ResourceNotFoundError("User", entry.student_id)
 
         membership = WorkspaceMembership(
             workspace_id=workspace_id, tutor_student_id=tutor_student_id
@@ -59,7 +53,7 @@ class AddStudentToWorkspaceUseCase:
 
         await self.uow.commit()
 
-        return WorkspaceMember(membership=membership, student=UserSummary.of(student))
+        return WorkspaceMember(membership=membership, student=student.student)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,8 +83,7 @@ class RemoveStudentFromWorkspaceUseCase:
 class GetWorkspaceMembersUseCase:
     workspace_repo: WorkspaceRepository
     membership_repo: WorkspaceMembershipRepository
-    tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_students: GetStudentSummariesUseCase
 
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, moment: datetime | None = None
@@ -102,24 +95,15 @@ class GetWorkspaceMembersUseCase:
         else:
             history = await self.membership_repo.list_by_workspace(workspace_id)
             memberships = [membership for membership in history if membership.covers(moment)]
-        if not memberships:
-            return []
 
-        entries = await self.tutor_student_repo.get_by_ids(
+        students = await self.get_students(
             [membership.tutor_student_id for membership in memberships]
         )
-        student_id_by_entry = {entry.id: entry.student_id for entry in entries}
-
-        students = await self.user_repo.get_by_ids(list(student_id_by_entry.values()))
-        summary_by_id = {student.id: UserSummary.of(student) for student in students}
 
         return [
-            WorkspaceMember(
-                membership=membership,
-                student=summary_by_id[student_id_by_entry[membership.tutor_student_id]],
-            )
+            WorkspaceMember(membership=membership, student=students[membership.tutor_student_id])
             for membership in memberships
-            if student_id_by_entry.get(membership.tutor_student_id) in summary_by_id
+            if membership.tutor_student_id in students
         ]
 
 

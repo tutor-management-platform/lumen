@@ -5,11 +5,10 @@ from fastapi import Depends
 from lumen.core.deps import UowDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.core.storage.deps import FileStorageDep
-from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.student.presentation import (
+    GetStudentSummariesUseCaseDep,
     GetTutorStudentIdsByStudentUseCaseDep,
-    TutorStudentRepositoryDep,
 )
 from lumen.workspace.application.attachments import (
     AttachMaterialToHomeworkUseCase,
@@ -304,12 +303,11 @@ ReserveSubmissionUploadUseCaseDep = Annotated[
 def get_homework_submissions_use_case(
     submission_repo: HomeworkSubmissionRepositoryDep,
     membership_repo: MembershipRepositoryDep,
-    tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
     homework_repo: HomeworkRepositoryDep,
+    get_students: GetStudentSummariesUseCaseDep,
 ) -> GetHomeworkSubmissionsUseCase:
     return GetHomeworkSubmissionsUseCase(
-        submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
+        submission_repo, membership_repo, homework_repo, get_students
     )
 
 
