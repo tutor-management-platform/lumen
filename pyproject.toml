@@ -157,37 +157,61 @@ modules = [
 [[tool.importlinter.contracts]]
 name = "Other modules use finance without its internals"
 type = "protected"
-protected_modules = ["lumen.finance.infrastructure", "lumen.finance.presentation.*"]
+protected_modules = [
+    "lumen.finance.domain.ports",
+    "lumen.finance.infrastructure",
+    "lumen.finance.presentation.*",
+]
 allowed_importers = ["lumen.finance", "lumen.main"]
 
 [[tool.importlinter.contracts]]
 name = "Other modules use identity without its internals"
 type = "protected"
-protected_modules = ["lumen.identity.infrastructure", "lumen.identity.presentation.*"]
+protected_modules = [
+    "lumen.identity.domain.ports",
+    "lumen.identity.infrastructure",
+    "lumen.identity.presentation.*",
+]
 allowed_importers = ["lumen.identity", "lumen.main"]
 
 [[tool.importlinter.contracts]]
 name = "Other modules use material without its internals"
 type = "protected"
-protected_modules = ["lumen.material.infrastructure", "lumen.material.presentation.*"]
+protected_modules = [
+    "lumen.material.domain.ports",
+    "lumen.material.infrastructure",
+    "lumen.material.presentation.*",
+]
 allowed_importers = ["lumen.material", "lumen.main"]
 
 [[tool.importlinter.contracts]]
 name = "Other modules use scheduling without its internals"
 type = "protected"
-protected_modules = ["lumen.scheduling.infrastructure", "lumen.scheduling.presentation.*"]
+protected_modules = [
+    "lumen.scheduling.domain.ports",
+    "lumen.scheduling.infrastructure",
+    "lumen.scheduling.presentation.*",
+]
 allowed_importers = ["lumen.scheduling", "lumen.main"]
 
 [[tool.importlinter.contracts]]
 name = "Other modules use student without its internals"
 type = "protected"
-protected_modules = ["lumen.student.infrastructure", "lumen.student.presentation.*"]
+protected_modules = [
+    "lumen.student.domain.ports",
+    "lumen.student.infrastructure",
+    "lumen.student.presentation.*",
+]
 allowed_importers = ["lumen.student", "lumen.main"]
 
 [[tool.importlinter.contracts]]
 name = "Other modules use workspace without its internals"
 type = "protected"
-protected_modules = ["lumen.workspace.infrastructure", "lumen.workspace.presentation.*"]
+protected_modules = [
+    "lumen.workspace.domain.ports",
+    "lumen.workspace.infrastructure",
+    "lumen.workspace.presentation.*",
+]
 allowed_importers = ["lumen.workspace", "lumen.main"]
 
 [tool.pytest.ini_options]
