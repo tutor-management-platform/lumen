@@ -356,3 +356,7 @@ class CreateMeetingRequest(BaseSchema):
 
 class MeetingResponse(BaseSchema):
     meeting_url: str
+
+
+class UpcomingLessonsResponse(BaseSchema):
+    count: int

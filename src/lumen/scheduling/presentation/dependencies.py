@@ -12,6 +12,10 @@ from lumen.identity.presentation import (
     GetTutorProfileUseCaseDep,
     GetZoomAccessTokenUseCaseDep,
 )
+from lumen.scheduling.application.archiving import (
+    ArchiveWorkspaceWithLessonsUseCase,
+    CountUpcomingLessonsUseCase,
+)
 from lumen.scheduling.application.attendance import (
     GetLessonAttendanceUseCase,
     ResetLessonAttendanceUseCase,
@@ -51,7 +55,11 @@ from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCale
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
-from lumen.workspace.presentation import GetWorkspaceMembersUseCaseDep, GetWorkspaceUseCaseDep
+from lumen.workspace.presentation import (
+    ArchiveWorkspaceUseCaseDep,
+    GetWorkspaceMembersUseCaseDep,
+    GetWorkspaceUseCaseDep,
+)
 
 
 def get_lesson_repository(session: SessionDep) -> LessonRepository:
@@ -340,4 +348,31 @@ def get_billable_lessons_use_case(
 
 GetBillableLessonsUseCaseDep = Annotated[
     GetBillableLessonsUseCase, Depends(get_billable_lessons_use_case)
+]
+
+
+def get_count_upcoming_lessons_use_case(
+    lesson_repo: LessonRepositoryDep, get_workspace: GetWorkspaceUseCaseDep
+) -> CountUpcomingLessonsUseCase:
+    return CountUpcomingLessonsUseCase(lesson_repo, get_workspace)
+
+
+CountUpcomingLessonsUseCaseDep = Annotated[
+    CountUpcomingLessonsUseCase, Depends(get_count_upcoming_lessons_use_case)
+]
+
+
+def get_archive_workspace_with_lessons_use_case(
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
+    archive_workspace: ArchiveWorkspaceUseCaseDep,
+) -> ArchiveWorkspaceWithLessonsUseCase:
+    return ArchiveWorkspaceWithLessonsUseCase(
+        lesson_repo, series_repo, calendar_queue, archive_workspace
+    )
+
+
+ArchiveWorkspaceWithLessonsUseCaseDep = Annotated[
+    ArchiveWorkspaceWithLessonsUseCase, Depends(get_archive_workspace_with_lessons_use_case)
 ]

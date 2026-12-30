@@ -1,5 +1,6 @@
 from lumen.workspace.presentation.dependencies.adapters import get_workspace_repository
 from lumen.workspace.presentation.dependencies.workspace import (
+    ArchiveWorkspaceUseCaseDep,
     GetMembershipHistoryUseCaseDep,
     GetWorkspaceMembersUseCaseDep,
     GetWorkspaceUseCaseDep,
@@ -8,6 +9,7 @@ from lumen.workspace.presentation.dependencies.workspace import (
 from lumen.workspace.presentation.router import router
 
 __all__ = [
+    "ArchiveWorkspaceUseCaseDep",
     "GetMembershipHistoryUseCaseDep",
     "GetWorkspaceMembersUseCaseDep",
     "GetWorkspaceUseCaseDep",

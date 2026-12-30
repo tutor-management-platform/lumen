@@ -11,6 +11,7 @@ def routes(workspace_id, tutor_student_id, material_id) -> list[tuple[str, str, 
     return [
         ("GET", base, None),
         ("PATCH", base, {"name": "Physics"}),
+        ("GET", f"{base}/upcoming-lessons", None),
         ("PATCH", f"{base}/archive", None),
         ("PATCH", f"{base}/activate", None),
         ("POST", f"{base}/students", {"tutorStudentId": tutor_student_id}),

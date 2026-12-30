@@ -3177,3 +3177,136 @@ class TestLessonSeriesOfAnotherRequest:
         assert updated.json()["message"] == f"Lesson series not found: {series_id}"
         assert await lessons_from_september(client) == standalone(weekly)
         assert await all_series(client) == []
+
+
+async def queued_owners() -> set[str]:
+    async with get_engine().begin() as connection:
+        owners = await connection.execute(
+            sa.text("SELECT aggregate_id FROM outbox WHERE type LIKE 'Sync%Calendar'")
+        )
+        return {str(owner) for owner in owners.scalars()}
+
+
+class TestArchiveWorkspace:
+    @pytest.fixture
+    def url(self, workspace) -> str:
+        return f"/api/v1/workspaces/{workspace['id']}"
+
+    @pytest.fixture
+    def schedule(self, client, workspace, payload):
+        async def run(offset: timedelta, status: dict | None = None, **overrides) -> dict:
+            change = {"workspaceId": workspace["id"], "scheduledStart": starting_in(offset)}
+            created = await client.post("/api/v1/lessons", json=payload | change | overrides)
+            lesson = created.json()["data"]
+            if status is not None:
+                await client.patch(f"/api/v1/lessons/{lesson['id']}/status", json=status)
+            return lesson
+
+        return run
+
+    @pytest.fixture
+    async def tomorrow_lesson(self, schedule) -> dict:
+        return await schedule(timedelta(days=1))
+
+    @pytest.fixture
+    async def started_series(self, client, workspace, started_payload) -> dict:
+        response = await client.post(
+            "/api/v1/lessons/series", json=started_payload | {"workspaceId": workspace["id"]}
+        )
+        return response.json()["data"]
+
+    # GIVEN a class with past, upcoming and charged lessons and a series, and a lesson outside it
+    # WHEN the tutor counts its upcoming lessons, archives it and activates it again
+    # THEN only the counted lessons are gone for good, the series is over, and both are queued
+    async def test_deletes_the_upcoming_lessons_that_are_not_charged(
+        self, client, url, schedule, started_series
+    ):
+        series_lessons = await lessons_around_now(client)
+        kept = [
+            await schedule(-timedelta(hours=2)),
+            await schedule(timedelta(days=2), {"status": "CANCELLED", "chargeable": True}),
+            await schedule(timedelta(days=4), {"status": "COMPLETED"}),
+            await schedule(timedelta(days=5), workspaceId=None),
+        ]
+        deleted = await schedule(timedelta(days=1))
+        await sync_calendar_of_every_user()
+
+        counted = await client.get(f"{url}/upcoming-lessons")
+        archived = await client.patch(f"{url}/archive")
+        counted_after = await client.get(f"{url}/upcoming-lessons")
+        activated = await client.patch(f"{url}/activate")
+
+        assert (counted.json()["data"], counted_after.json()["data"]) == (
+            {"count": 3},
+            {"count": 0},
+        )
+        assert (archived.status_code, activated.status_code) == (204, 204)
+        assert set(ids(await lessons_around_now(client))) == set(ids(series_lessons[:2] + kept))
+        [series] = await all_series(client)
+        assert (series["startedLessons"], series["remainingLessons"]) == (2, 0)
+        assert series["endDate"] == dates(series_lessons)[1].isoformat()
+        assert await queued_owners() == {deleted["id"], started_series["id"]}
+
+    # GIVEN a class with a series that has not started
+    # WHEN the tutor archives it
+    # THEN the series is deleted together with its lessons
+    async def test_deletes_a_series_without_lessons(self, client, url, workspace, weekly_payload):
+        created = await client.post(
+            "/api/v1/lessons/series", json=weekly_payload | {"workspaceId": workspace["id"]}
+        )
+
+        archived = await client.patch(f"{url}/archive")
+
+        assert (created.status_code, archived.status_code) == (201, 204)
+        assert await stored(client) == ([], [])
+
+    # GIVEN an archived class that still has a lesson and a series ahead
+    # WHEN the tutor archives it again
+    # THEN the API answers 409, and every deletion is taken back
+    async def test_changes_nothing_when_the_archive_fails(
+        self, client, url, tomorrow_lesson, started_series
+    ):
+        await sync_calendar_of_every_user()
+        async with get_engine().begin() as connection:
+            await connection.execute(sa.text("UPDATE workspace SET status = 'ARCHIVED'"))
+        before = await stored(client)
+
+        response = await client.patch(f"{url}/archive")
+
+        assert response.status_code == 409
+        assert await stored(client) == before
+        assert await queued_owners() == set()
+
+    # GIVEN a class with a lesson and a series ahead
+    # WHEN another tutor counts its upcoming lessons and archives it
+    # THEN both answers are 404, and nothing is deleted
+    async def test_hides_another_tutors_workspace(
+        self, client, url, tomorrow_lesson, started_series, signed_in, another_tutor
+    ):
+        counted = await client.get(f"{url}/upcoming-lessons")
+        archived = await client.patch(f"{url}/archive")
+
+        assert (counted.status_code, archived.status_code) == (404, 404)
+        await client.post("/api/v1/auth/login", json=signed_in)
+        kept = await client.get(f"{url}/upcoming-lessons")
+        assert kept.json()["data"] == {"count": 3}
+        assert await all_series(client) == [started_series]
+
+    # GIVEN an archived class with a past lesson
+    # WHEN the tutor adds a lesson to it and moves the past lesson to a future date
+    # THEN both answers are 409, and a new title of the past lesson is saved
+    async def test_accepts_only_corrections_after_the_archive(
+        self, client, url, workspace, schedule, payload
+    ):
+        lesson = await schedule(-timedelta(hours=2))
+        await client.patch(f"{url}/archive")
+        path = f"/api/v1/lessons/{lesson['id']}"
+
+        added = await client.post(
+            "/api/v1/lessons", json=payload | {"workspaceId": workspace["id"]}
+        )
+        moved = await client.patch(path, json={"scheduledStart": SCHEDULED_START})
+        renamed = await client.patch(path, json={"title": "Past simple"})
+
+        assert (added.status_code, moved.status_code, renamed.status_code) == (409, 409, 200)
+        assert added.json()["message"] == moved.json()["message"] == "Workspace is archived"
