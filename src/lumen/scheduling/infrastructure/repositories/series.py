@@ -1,7 +1,8 @@
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, and_, delete, exists, func, insert, select, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
@@ -11,7 +12,7 @@ from lumen.scheduling.domain.recurrence import RecurrenceRule
 from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary, LessonTemplate
 from lumen.scheduling.infrastructure.models import LessonModel, LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SCHEDULED_END
-from lumen.shared.domain.ids import LessonSeriesId, UserId
+from lumen.shared.domain.ids import LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import ResourceNotFoundError
 
@@ -94,6 +95,28 @@ class SqlAlchemyLessonSeriesRepository(LessonSeriesRepository):
         if model is None:
             raise ResourceNotFoundError("Lesson series", series_id)
         return lesson_series_mapper.to_domain(model)
+
+    async def list_upcoming_for_update(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, now: datetime
+    ) -> list[LessonSeries]:
+        models = await self.session.scalars(
+            select(LessonSeriesModel)
+            .where(
+                LessonSeriesModel.tutor_id == tutor_id,
+                exists().where(
+                    LessonModel.series_id == LessonSeriesModel.id,
+                    LessonModel.scheduled_start > now,
+                    or_(
+                        LessonModel.workspace_id == workspace_id,
+                        LessonSeriesModel.workspace_id == workspace_id,
+                    ),
+                ),
+            )
+            .order_by(LessonSeriesModel.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return [lesson_series_mapper.to_domain(model) for model in models]
 
     async def get_for_tutor(
         self, tutor_id: UserId, series_id: LessonSeriesId

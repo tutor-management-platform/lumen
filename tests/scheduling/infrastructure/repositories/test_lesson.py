@@ -1085,3 +1085,57 @@ class TestListRegularStarts:
             earlier.scheduled_start,
             later.scheduled_start,
         ]
+
+
+class TestListUpcoming:
+    @pytest.fixture
+    async def upcoming(self, lessons, make_lesson, workspace):
+        later, sooner = (
+            make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + days * DAY)
+            for days in (2, 1)
+        )
+        await lessons.create_many([later, sooner])
+        return [sooner, later]
+
+    # GIVEN two lessons ahead, one that starts right now, a past one and one outside the class
+    # WHEN the upcoming lessons of the class are listed
+    # THEN the two lessons ahead are returned, the sooner one first
+    @pytest.mark.parametrize("for_update", [False, True])
+    async def test_lists_the_lessons_that_have_not_started(
+        self, lessons, make_lesson, tutor_id, workspace, upcoming, for_update
+    ):
+        await lessons.create_many(
+            [
+                make_lesson(workspace_id=workspace.id),
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START - DAY),
+                make_lesson(scheduled_start=SCHEDULED_START + 3 * DAY),
+            ]
+        )
+
+        listed = await lessons.list_upcoming(
+            tutor_id, workspace.id, SCHEDULED_START, for_update=for_update
+        )
+
+        assert listed == upcoming
+
+    # GIVEN a class with lessons ahead
+    # WHEN another tutor lists its upcoming lessons
+    # THEN the list is empty
+    async def test_skips_the_lessons_of_another_tutor(
+        self, lessons, other_tutor_id, workspace, upcoming
+    ):
+        assert await lessons.list_upcoming(other_tutor_id, workspace.id, SCHEDULED_START) == []
+
+    # GIVEN a transaction that has listed the lessons for an update
+    # WHEN another transaction lists them with and without a lock
+    # THEN only the list with a lock is blocked
+    async def test_locks_the_lessons_only_for_an_update(
+        self, session, lessons, other_session, tutor_id, workspace, upcoming
+    ):
+        await session.commit()
+        await lessons.list_upcoming(tutor_id, workspace.id, SCHEDULED_START, for_update=True)
+        others = SqlAlchemyLessonRepository(other_session)
+
+        assert await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START) == upcoming
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START, for_update=True)

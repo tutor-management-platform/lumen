@@ -75,6 +75,16 @@ class LessonRepository(Protocol):
     @abstractmethod
     async def list_upcoming_ids(self, tutor_id: UserId) -> list[LessonId]: ...
 
+    @abstractmethod
+    async def list_upcoming(
+        self,
+        tutor_id: UserId,
+        workspace_id: WorkspaceId,
+        now: datetime,
+        *,
+        for_update: bool = False,
+    ) -> list[Lesson]: ...
+
 
 class LessonSeriesRepository(Protocol):
     @abstractmethod
@@ -91,6 +101,11 @@ class LessonSeriesRepository(Protocol):
 
     @abstractmethod
     async def get_for_update(self, tutor_id: UserId, series_id: LessonSeriesId) -> LessonSeries: ...
+
+    @abstractmethod
+    async def list_upcoming_for_update(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, now: datetime
+    ) -> list[LessonSeries]: ...
 
     @abstractmethod
     async def get_for_tutor(
