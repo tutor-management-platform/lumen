@@ -100,7 +100,7 @@ class CreateLessonUseCase:
             workspace_id=command.workspace_id,
             title=command.title,
             description=command.description,
-            meeting_url=command.meeting_url or None,
+            meeting_url=command.meeting_url,
             scheduled_start=command.scheduled_start,
             duration_minutes=command.duration_minutes,
             price=price,

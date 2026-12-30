@@ -105,6 +105,17 @@ class TestAssignment:
         with pytest.raises(ValueError, match=field):
             setattr(lesson, field, value)
 
+    # GIVEN a lesson with a link
+    # WHEN the link becomes empty or blank
+    # THEN the lesson has no link
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_treats_a_blank_link_as_missing(self, make_lesson, blank):
+        lesson = make_lesson(meeting_url="https://meet.lumen.io/abc")
+
+        lesson.meeting_url = blank
+
+        assert lesson.meeting_url is None
+
 
 class TestScheduledEnd:
     # GIVEN a lesson that starts at 17:00 and lasts 60 minutes

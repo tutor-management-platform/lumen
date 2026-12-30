@@ -148,7 +148,7 @@ class CreateLessonSeriesUseCase:
                 workspace_id=command.workspace_id,
                 title=command.title,
                 description=command.description,
-                meeting_url=command.meeting_url or None,
+                meeting_url=command.meeting_url,
                 duration_minutes=command.duration_minutes,
                 price=price,
             ),

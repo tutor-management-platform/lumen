@@ -5,7 +5,7 @@ from datetime import date, datetime, time
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import Lesson, MeetingUrl
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
@@ -21,7 +21,7 @@ class LessonDetails(BaseModel):
     workspace_id: WorkspaceId | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
-    meeting_url: str | None = None
+    meeting_url: MeetingUrl = None
     duration_minutes: int = Field(gt=0)
     price: Money | None = None
 
