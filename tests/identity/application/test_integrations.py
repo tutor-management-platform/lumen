@@ -347,8 +347,12 @@ class TestLinkProviderAccount:
 
             await use_case(user.id, info, MEET_CONSENT_SCOPE)
 
+            [stored] = (
+                oauth_connection_repo.update if linked_before else oauth_connection_repo.create
+            ).await_args.args
             outbox.enqueue.assert_awaited_once_with(
-                user.id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+                stored.id,
+                IntegrationPermissionsChanged(user_id=user.id, provider=OAuthProvider.GOOGLE),
             )
 
     class TestConflicts:
@@ -496,12 +500,12 @@ class TestDisableIntegrationPermission:
         # WHEN the user turns Meet off
         # THEN a message about the changed permissions is in the outbox
         async def test_announces_the_disabled_permission(self, use_case, connected, outbox, user):
-            connected()
+            connection = connected()
 
             await use_case(user.id, GOOGLE, MEET)
 
             outbox.enqueue.assert_awaited_once_with(
-                user.id, IntegrationPermissionsChanged(provider=GOOGLE)
+                connection.id, IntegrationPermissionsChanged(user_id=user.id, provider=GOOGLE)
             )
 
     class TestNothingToDisable:

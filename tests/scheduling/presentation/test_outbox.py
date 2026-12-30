@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -18,7 +18,10 @@ from lumen.identity.application.oauth import IntegrationPermissionsChanged, OAut
 from lumen.identity.domain.oauth import OAuthConnection, OAuthProvider
 from lumen.identity.infrastructure.repositories import SqlAlchemyOAuthConnectionRepository
 from lumen.identity.infrastructure.security import FernetTokenEncryptor
-from lumen.identity.presentation.dependencies.adapters import get_google_oauth_client
+from lumen.identity.presentation.dependencies.adapters import (
+    get_google_oauth_client,
+    get_zoom_oauth_client,
+)
 from lumen.scheduling.domain.recurrence import Weekday
 from lumen.scheduling.presentation.outbox import outbox_handlers
 from lumen.shared.domain.mixins import utcnow
@@ -126,7 +129,7 @@ def permissions_changed(user_id):
     async def announce(provider: OAuthProvider = OAuthProvider.GOOGLE) -> None:
         async with AsyncSession(get_engine()) as session:
             await SqlAlchemyOutbox(session).enqueue(
-                user_id, IntegrationPermissionsChanged(provider=provider)
+                uuid4(), IntegrationPermissionsChanged(user_id=user_id, provider=provider)
             )
             await session.commit()
 
@@ -185,6 +188,25 @@ def new_google_account(app, signed_in):
         app.dependency_overrides[get_google_oauth_client] = FakeClient
 
     return grants
+
+
+@pytest.fixture
+def zoom_account(app) -> None:
+    class FakeClient:
+        async def start_consent(self, request, redirect_uri, scope):
+            return RedirectResponse(redirect_uri)
+
+        async def complete(self, request):
+            return OAuthUserInfo(
+                provider=OAuthProvider.ZOOM,
+                provider_user_id="zoom-user",
+                email="ada@zoom.example",
+                access_token="zoom-access",
+                token_expires_at=utcnow() + timedelta(hours=1),
+                scope="user:read:user meeting:write:meeting",
+            )
+
+    app.dependency_overrides[get_zoom_oauth_client] = FakeClient
 
 
 async def scalar(query: str) -> object:
@@ -332,6 +354,23 @@ class TestFirstSync:
 
         assert google_calendar.requests == []
         assert await scalar("SELECT count(*) FROM calendar_sync") == 0
+        assert await open_messages() == 0
+
+    # GIVEN a tutor with an upcoming lesson
+    # WHEN the tutor connects Google and Zoom one after the other before the outbox is processed
+    # THEN the lesson is in the calendar whatever the order, and no messages are left
+    @pytest.mark.parametrize("providers", [("GOOGLE", "ZOOM"), ("ZOOM", "GOOGLE")], ids="-".join)
+    async def test_sets_up_the_calendar_when_zoom_is_connected_too(
+        self, relay, google_calendar, client, lesson, new_google_account, zoom_account, providers
+    ):
+        new_google_account(CALENDAR_SCOPE)
+        for provider in providers:
+            await client.get(f"/api/v1/integrations/{provider}/connect")
+            await client.get(f"/api/v1/integrations/{provider}/callback")
+
+        await relay()
+
+        assert google_calendar.events[event_id(lesson)]["summary"] == "Past simple"
         assert await open_messages() == 0
 
     # GIVEN a tutor who gave access to the calendar

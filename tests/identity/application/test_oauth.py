@@ -354,7 +354,8 @@ class TestLinkingAnExistingAccount:
         user_repo.get_by_email.return_value = user
         oauth_connection_repo.get_by_user_id.return_value = existing_connection
         uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
-            user.id, IntegrationPermissionsChanged(provider=OAuthProvider.GOOGLE)
+            existing_connection.id,
+            IntegrationPermissionsChanged(user_id=user.id, provider=OAuthProvider.GOOGLE),
         )
 
         await use_case(info)
