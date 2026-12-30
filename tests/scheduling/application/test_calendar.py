@@ -22,10 +22,10 @@ from lumen.scheduling.application.ports import (
     CalendarNotFoundError,
     CalendarProvider,
 )
-from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.domain.lesson import LessonDetails, LessonStatus
 from lumen.scheduling.domain.ports import CalendarEventRepository, CalendarSyncRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries
+from lumen.scheduling.domain.series import LessonSeries
 from lumen.shared.domain.ids import LessonId, LessonSeriesId
 
 ACCESS_TOKEN = "ya29.access"

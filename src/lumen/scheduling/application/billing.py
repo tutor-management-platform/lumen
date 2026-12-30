@@ -35,15 +35,15 @@ class GetBillableLessonsUseCase:
         return [
             BillableLesson(
                 lesson_id=lesson.id,
-                workspace_id=lesson.workspace_id,
+                workspace_id=lesson.details.workspace_id,
                 scheduled_start=lesson.scheduled_start,
-                price=lesson.price,
+                price=lesson.details.price,
                 excused=frozenset(excused[lesson.id])
                 if lesson.status_at(now) is LessonStatus.COMPLETED
                 else frozenset(),
             )
             for lesson in lessons
-            if lesson.workspace_id is not None
-            and lesson.price is not None
+            if lesson.details.workspace_id is not None
+            and lesson.details.price is not None
             and lesson.is_chargeable_at(now)
         ]

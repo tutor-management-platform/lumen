@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.identity.domain.user import Role, User
 from lumen.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import LessonDetails
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries
+from lumen.scheduling.domain.series import LessonSeries
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.shared.domain.ids import UserId
@@ -77,24 +77,6 @@ async def workspace(session, tutor_id) -> Workspace:
     workspace = Workspace(tutor_id=tutor_id, name="Math")
     await SqlAlchemyWorkspaceRepository(session).create(workspace)
     return workspace
-
-
-@pytest.fixture
-def make_lesson(tutor_id):
-    def build(**overrides) -> Lesson:
-        defaults = {
-            "tutor_id": tutor_id,
-            "scheduled_start": SCHEDULED_START,
-            "duration_minutes": 60,
-        }
-        return Lesson(**(defaults | overrides))
-
-    return build
-
-
-@pytest.fixture
-def lesson(make_lesson) -> Lesson:
-    return make_lesson()
 
 
 @pytest.fixture

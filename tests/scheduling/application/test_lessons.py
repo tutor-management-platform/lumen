@@ -18,7 +18,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonCommand,
     UpdateLessonUseCase,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
@@ -46,8 +46,18 @@ class TestCreateLesson:
         return CreateLessonUseCase(uow, lesson_repo, calendar_queue, get_workspace, get_profile)
 
     @pytest.fixture
-    def command(self) -> CreateLessonCommand:
-        return CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=60)
+    def make_command(self):
+        def build(**details) -> CreateLessonCommand:
+            return CreateLessonCommand(
+                scheduled_start=SCHEDULED_START,
+                details=LessonDetails(**({"duration_minutes": 60} | details)),
+            )
+
+        return build
+
+    @pytest.fixture
+    def command(self, make_command) -> CreateLessonCommand:
+        return make_command()
 
     # GIVEN a start and a duration without any other fields
     # WHEN the tutor creates a lesson
@@ -59,11 +69,11 @@ class TestCreateLesson:
 
         assert created.tutor_id == tutor_id
         assert created.scheduled_start == SCHEDULED_START
-        assert created.duration_minutes == 60
+        assert created.details.duration_minutes == 60
         assert created.status is LessonStatus.SCHEDULED
-        assert created.workspace_id is None
-        assert created.price is None
-        assert created.meeting_url is None
+        assert created.details.workspace_id is None
+        assert created.details.price is None
+        assert created.details.meeting_url is None
         lesson_repo.create.assert_awaited_once_with(created)
         uow.commit.assert_awaited_once()
 
@@ -84,23 +94,21 @@ class TestCreateLesson:
     # GIVEN a class of the tutor
     # WHEN the tutor creates a lesson with the class, a title, a description and a link
     # THEN the lesson has all of them
-    async def test_keeps_the_optional_fields(self, use_case, tutor_id, workspace, command):
+    async def test_keeps_the_optional_fields(self, use_case, tutor_id, workspace, make_command):
         created = await use_case(
             tutor_id,
-            command.model_copy(
-                update={
-                    "workspace_id": workspace.id,
-                    "title": "Past simple",
-                    "description": "Bring the workbook",
-                    "meeting_url": "https://meet.lumen.io/abc",
-                }
+            make_command(
+                workspace_id=workspace.id,
+                title="Past simple",
+                description="Bring the workbook",
+                meeting_url="https://meet.lumen.io/abc",
             ),
         )
 
-        assert created.workspace_id == workspace.id
-        assert created.title == "Past simple"
-        assert created.description == "Bring the workbook"
-        assert created.meeting_url == "https://meet.lumen.io/abc"
+        assert created.details.workspace_id == workspace.id
+        assert created.details.title == "Past simple"
+        assert created.details.description == "Bring the workbook"
+        assert created.details.meeting_url == "https://meet.lumen.io/abc"
 
     # GIVEN a price in the request, in the class and in the profile, with some of them missing
     # WHEN the tutor creates a lesson
@@ -123,7 +131,7 @@ class TestCreateLesson:
         get_workspace,
         workspace,
         tutor_id,
-        command,
+        make_command,
         explicit,
         workspace_price,
         default_price,
@@ -135,11 +143,9 @@ class TestCreateLesson:
             user_id=tutor_id, default_lesson_price=default_price
         )
 
-        created = await use_case(
-            tutor_id, command.model_copy(update={"workspace_id": workspace.id, "price": explicit})
-        )
+        created = await use_case(tutor_id, make_command(workspace_id=workspace.id, price=explicit))
 
-        assert created.price == expected
+        assert created.details.price == expected
         assert get_profile.await_count == asks_the_profile
 
     # GIVEN a tutor without a profile
@@ -150,56 +156,34 @@ class TestCreateLesson:
     ):
         get_profile.return_value = None
 
-        assert (await use_case(tutor_id, command)).price is None
+        assert (await use_case(tutor_id, command)).details.price is None
 
     # GIVEN a class that the tutor does not have
     # WHEN the tutor creates a lesson in it
     # THEN the class is reported as not found, and nothing is stored
     async def test_rejects_a_workspace_the_tutor_does_not_have(
-        self, use_case, lesson_repo, get_workspace, uow, tutor_id, workspace, command
+        self, use_case, lesson_repo, get_workspace, uow, tutor_id, workspace, make_command
     ):
         get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
 
         with pytest.raises(ResourceNotFoundError):
-            await use_case(tutor_id, command.model_copy(update={"workspace_id": workspace.id}))
+            await use_case(tutor_id, make_command(workspace_id=workspace.id))
 
         get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         lesson_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
-    # GIVEN a duration of zero
-    # WHEN a command to create a lesson is built
-    # THEN the duration is refused
-    def test_refuses_a_lesson_the_entity_would_refuse(self):
-        with pytest.raises(ValueError, match="duration_minutes"):
-            CreateLessonCommand(scheduled_start=SCHEDULED_START, duration_minutes=0)
+    # GIVEN a link of Google Meet or Zoom
+    # WHEN the tutor creates a lesson with it
+    # THEN the lesson keeps the link
+    @pytest.mark.parametrize("meeting_url", [MEET, ZOOM], ids=["google-meet", "zoom"])
+    async def test_stores_the_link(
+        self, use_case, lesson_repo, tutor_id, make_command, meeting_url
+    ):
+        created = await use_case(tutor_id, make_command(meeting_url=meeting_url))
 
-    class TestMeetingLink:
-        # GIVEN a link that is empty or blank
-        # WHEN the tutor creates a lesson with it
-        # THEN the lesson has no link
-        @pytest.mark.parametrize("blank", ["", "   "])
-        async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, blank):
-            created = await use_case(
-                tutor_id,
-                CreateLessonCommand(
-                    scheduled_start=SCHEDULED_START, duration_minutes=60, meeting_url=blank
-                ),
-            )
-
-            assert created.meeting_url is None
-
-        # GIVEN a link of Google Meet or Zoom
-        # WHEN the tutor creates a lesson with it
-        # THEN the lesson keeps the link
-        @pytest.mark.parametrize("meeting_url", [MEET, ZOOM], ids=["google-meet", "zoom"])
-        async def test_stores_the_link(self, use_case, lesson_repo, tutor_id, command, meeting_url):
-            created = await use_case(
-                tutor_id, command.model_copy(update={"meeting_url": meeting_url})
-            )
-
-            assert created.meeting_url == meeting_url
-            lesson_repo.create.assert_awaited_once_with(created)
+        assert created.details.meeting_url == meeting_url
+        lesson_repo.create.assert_awaited_once_with(created)
 
 
 class TestUpdateLesson:
@@ -237,13 +221,13 @@ class TestUpdateLesson:
 
         updated = await use_case(tutor_id, lesson.id, command)
 
-        assert updated.workspace_id == workspace.id
-        assert updated.title == "Past simple"
-        assert updated.description == "Bring the workbook"
-        assert updated.meeting_url == "https://meet.lumen.io/abc"
+        assert updated.details.workspace_id == workspace.id
+        assert updated.details.title == "Past simple"
+        assert updated.details.description == "Bring the workbook"
+        assert updated.details.meeting_url == "https://meet.lumen.io/abc"
         assert updated.scheduled_start == MOVED_START
-        assert updated.duration_minutes == 90
-        assert updated.price == PRICE
+        assert updated.details.duration_minutes == 90
+        assert updated.details.price == PRICE
         lesson_repo.update.assert_awaited_once_with(lesson)
         uow.commit.assert_awaited_once()
 
@@ -285,13 +269,13 @@ class TestUpdateLesson:
             tutor_id, filled_lesson.id, UpdateLessonCommand(title="Present perfect")
         )
 
-        assert updated.title == "Present perfect"
-        assert updated.workspace_id == workspace.id
-        assert updated.description == "Bring the workbook"
-        assert updated.meeting_url == "https://meet.lumen.io/abc"
-        assert updated.price == PRICE
+        assert updated.details.title == "Present perfect"
+        assert updated.details.workspace_id == workspace.id
+        assert updated.details.description == "Bring the workbook"
+        assert updated.details.meeting_url == "https://meet.lumen.io/abc"
+        assert updated.details.price == PRICE
         assert updated.scheduled_start == datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
-        assert updated.duration_minutes == 60
+        assert updated.details.duration_minutes == 60
 
     # GIVEN a lesson with every field filled
     # WHEN the tutor sends one of the optional fields as null
@@ -304,7 +288,15 @@ class TestUpdateLesson:
     ):
         updated = await use_case(tutor_id, filled_lesson.id, UpdateLessonCommand(**{field: None}))
 
-        assert getattr(updated, field) is None
+        assert getattr(updated.details, field) is None
+
+    # GIVEN a lesson with a link
+    # WHEN the tutor sends a blank link
+    # THEN the lesson has no link
+    async def test_treats_a_blank_link_as_missing(self, use_case, tutor_id, filled_lesson):
+        updated = await use_case(tutor_id, filled_lesson.id, UpdateLessonCommand(meeting_url="  "))
+
+        assert updated.details.meeting_url is None
 
     # GIVEN a class that the tutor does not have
     # WHEN the tutor moves a lesson to it

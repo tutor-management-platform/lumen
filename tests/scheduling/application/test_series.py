@@ -20,9 +20,9 @@ from lumen.scheduling.application.series import (
     UpdateLessonSeriesCommand,
     UpdateLessonSeriesUseCase,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
+from lumen.scheduling.domain.series import LessonSeries, SeriesChange
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
@@ -68,15 +68,22 @@ class TestCreateLessonSeries:
         )
 
     @pytest.fixture
-    def command(self) -> CreateLessonSeriesCommand:
-        return CreateLessonSeriesCommand(
-            weekdays=(Weekday.TU,),
-            interval_weeks=1,
-            start_time=time(18),
-            first_date=date(2027, 3, 16),
-            end=3,
-            duration_minutes=60,
-        )
+    def make_command(self):
+        def build(**details) -> CreateLessonSeriesCommand:
+            return CreateLessonSeriesCommand(
+                details=LessonDetails(**({"duration_minutes": 60} | details)),
+                weekdays=(Weekday.TU,),
+                interval_weeks=1,
+                start_time=time(18),
+                first_date=date(2027, 3, 16),
+                end=3,
+            )
+
+        return build
+
+    @pytest.fixture
+    def command(self, make_command) -> CreateLessonSeriesCommand:
+        return make_command()
 
     @pytest.fixture
     def assert_nothing_saved(self, uow, lesson_repo, series_repo, calendar_queue):
@@ -109,38 +116,22 @@ class TestCreateLessonSeries:
     # WHEN the tutor creates a series with them
     # THEN the series and each of its lessons have all of them
     async def test_copies_the_fields_to_the_series_and_its_lessons(
-        self, use_case, lesson_repo, series_repo, tutor_id, workspace, command
+        self, use_case, lesson_repo, series_repo, tutor_id, workspace, make_command
     ):
-        fields = {
-            "workspace_id": workspace.id,
-            "title": "Past simple",
-            "description": "Bring the workbook",
-            "meeting_url": "https://meet.google.com/abc-mnop-xyz",
-            "duration_minutes": 45,
-        }
+        command = make_command(
+            workspace_id=workspace.id,
+            title="Past simple",
+            description="Bring the workbook",
+            meeting_url="https://meet.google.com/abc-mnop-xyz",
+            duration_minutes=45,
+            price=PRICE,
+        )
 
-        await use_case(tutor_id, command.model_copy(update=fields), skip_conflicts=False)
+        await use_case(tutor_id, command, skip_conflicts=False)
 
         series, lessons = saved(series_repo, lesson_repo)
         assert len(lessons) == 3
-        for item in [series.details, *lessons]:
-            assert item.model_dump(include=set(fields)) == fields
-
-    # GIVEN an empty link
-    # WHEN the tutor creates a series with it
-    # THEN the series and its lessons have no link
-    async def test_stores_an_empty_link_as_no_link(
-        self, use_case, lesson_repo, series_repo, tutor_id, command
-    ):
-        await use_case(
-            tutor_id,
-            command.model_copy(update={"meeting_url": ""}),
-            skip_conflicts=False,
-        )
-
-        series, lessons = saved(series_repo, lesson_repo)
-        for item in [series.details, *lessons]:
-            assert item.meeting_url is None
+        assert [item.details for item in [series, *lessons]] == [command.details] * 4
 
     # GIVEN a price in the profile, and in some cases also in the class and in the request
     # WHEN the tutor creates a series
@@ -162,7 +153,7 @@ class TestCreateLessonSeries:
         get_workspace,
         tutor_id,
         workspace,
-        command,
+        make_command,
         explicit,
         workspace_price,
         expected,
@@ -171,12 +162,12 @@ class TestCreateLessonSeries:
 
         await use_case(
             tutor_id,
-            command.model_copy(update={"workspace_id": workspace.id, "price": explicit}),
+            make_command(workspace_id=workspace.id, price=explicit),
             skip_conflicts=False,
         )
 
         series, lessons = saved(series_repo, lesson_repo)
-        assert [item.price for item in [series.details, *lessons]] == [expected] * 4
+        assert [item.details.price for item in [series, *lessons]] == [expected] * 4
 
     # GIVEN a series without conflicts
     # WHEN the tutor creates it
@@ -211,14 +202,14 @@ class TestCreateLessonSeries:
     # WHEN the tutor creates a series in it
     # THEN the class is reported as not found, and nothing is saved
     async def test_rejects_a_workspace_the_tutor_does_not_have(
-        self, use_case, get_workspace, tutor_id, workspace, command, assert_nothing_saved
+        self, use_case, get_workspace, tutor_id, workspace, make_command, assert_nothing_saved
     ):
         get_workspace.side_effect = ResourceNotFoundError("Workspace", workspace.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(
                 tutor_id,
-                command.model_copy(update={"workspace_id": workspace.id}),
+                make_command(workspace_id=workspace.id),
                 skip_conflicts=True,
             )
 
@@ -740,7 +731,7 @@ class TestUpdateFollowingLessons:
     @pytest.fixture
     def exception(self, lessons) -> Lesson:
         lessons[1].is_series_exception = True
-        lessons[1].title = "Exam"
+        lessons[1].details = LessonDetails(title="Exam", duration_minutes=60)
         return lessons[1]
 
     # GIVEN a series with every field filled, and a lesson with an older title
@@ -749,7 +740,7 @@ class TestUpdateFollowingLessons:
     async def test_keeps_the_values_of_the_series(
         self, use_case, series_repo, change_following, tutor_id, series, lessons
     ):
-        lessons[1].title = "Old title"
+        lessons[1].details = LessonDetails(title="Old title", duration_minutes=60)
         method = change_following(updated_lessons=lessons[1:])
 
         await use_case(tutor_id, lessons[1].id, UpdateLessonCommand(), skip_conflicts=False)
@@ -922,7 +913,10 @@ class TestUpdateFollowingLessons:
                 call.commit(),
             ]
             assert answer is exception
-            assert (exception.title, exception.description) == ("Exam", "No homework")
+            assert (exception.details.title, exception.details.description) == (
+                "Exam",
+                "No homework",
+            )
             assert exception.scheduled_start == start
             assert exception.is_series_exception is True
 
@@ -939,7 +933,7 @@ class TestUpdateFollowingLessons:
             )
 
             assert answer is exception
-            assert exception.title == "Test"
+            assert exception.details.title == "Test"
             lesson_repo.update.assert_awaited_once_with(exception)
             lesson_repo.move_to_series.assert_not_awaited()
             lesson_repo.update_many.assert_not_awaited()
@@ -968,7 +962,7 @@ class TestUpdateFollowingLessons:
             )
 
             assert answer is lessons[2]
-            assert exception.title == "Exam"
+            assert exception.details.title == "Exam"
             lesson_repo.update.assert_not_awaited()
             calendar_queue.enqueue.assert_awaited_once_with(
                 tutor_id, lesson_ids=[], series_ids=[series.id]

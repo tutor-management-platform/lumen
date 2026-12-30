@@ -6,7 +6,7 @@ from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
@@ -16,19 +16,11 @@ from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 MAX_RANGE = timedelta(days=62)
 
 
-class LessonFields(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+class CreateLessonCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    workspace_id: WorkspaceId | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0)
-    price: Money | None = None
-
-
-class CreateLessonCommand(LessonFields):
     scheduled_start: AwareDatetime
+    details: LessonDetails
 
 
 class UpdateLessonFields(BaseModel):
@@ -53,35 +45,34 @@ class ChangeLessonStatusCommand(BaseModel):
     chargeable: bool = False
 
 
-async def resolve_price(
+async def with_price(
     tutor_id: UserId,
-    fields: LessonFields,
+    details: LessonDetails,
     get_workspace: GetWorkspaceUseCase,
     get_profile: GetTutorProfileUseCase,
-) -> Money | None:
-    price = fields.price
-    if fields.workspace_id is not None:
-        workspace = await get_workspace(tutor_id, fields.workspace_id)
+) -> LessonDetails:
+    price = details.price
+    if details.workspace_id is not None:
+        workspace = await get_workspace(tutor_id, details.workspace_id)
         price = price or workspace.lesson_price
     if price is None:
         profile = await get_profile(tutor_id)
         price = profile.default_lesson_price if profile else None
-    return price
+    return details.model_copy(update={"price": price})
 
 
 def sent_or[T](sent: T | MISSING, current: T) -> T:
     return current if sent is MISSING else sent
 
 
-def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
-    lesson.update(
-        workspace_id=sent_or(command.workspace_id, lesson.workspace_id),
-        title=sent_or(command.title, lesson.title),
-        description=sent_or(command.description, lesson.description),
-        meeting_url=sent_or(command.meeting_url, lesson.meeting_url),
-        scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-        duration_minutes=sent_or(command.duration_minutes, lesson.duration_minutes),
-        price=sent_or(command.price, lesson.price),
+def merge_details(details: LessonDetails, command: UpdateLessonFields) -> LessonDetails:
+    return LessonDetails(
+        workspace_id=sent_or(command.workspace_id, details.workspace_id),
+        title=sent_or(command.title, details.title),
+        description=sent_or(command.description, details.description),
+        meeting_url=sent_or(command.meeting_url, details.meeting_url),
+        duration_minutes=sent_or(command.duration_minutes, details.duration_minutes),
+        price=sent_or(command.price, details.price),
     )
 
 
@@ -94,16 +85,12 @@ class CreateLessonUseCase:
     get_profile: GetTutorProfileUseCase
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
-        price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
         lesson = Lesson(
             tutor_id=tutor_id,
-            workspace_id=command.workspace_id,
-            title=command.title,
-            description=command.description,
-            meeting_url=command.meeting_url or None,
             scheduled_start=command.scheduled_start,
-            duration_minutes=command.duration_minutes,
-            price=price,
+            details=await with_price(
+                tutor_id, command.details, self.get_workspace, self.get_profile
+            ),
         )
         await self.lesson_repo.create(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)
@@ -127,7 +114,10 @@ class UpdateLessonUseCase:
         if command.workspace_id is not MISSING and command.workspace_id is not None:
             await self.get_workspace(tutor_id, command.workspace_id)
 
-        apply_changes(lesson, command)
+        lesson.update(
+            sent_or(command.scheduled_start, lesson.scheduled_start),
+            merge_details(lesson.details, command),
+        )
         lesson.mark_as_series_exception()
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)

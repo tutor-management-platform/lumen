@@ -2,28 +2,16 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 from uuid6 import uuid7
 
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
+from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
-from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
 
 MAX_LESSON_MINUTES = 23 * 60
-
-
-class LessonDetails(BaseModel):
-    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
-
-    workspace_id: WorkspaceId | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
-    meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0)
-    price: Money | None = None
 
 
 class LessonSeries(TimestampMixin):
@@ -194,7 +182,7 @@ class LessonSeries(TimestampMixin):
         updated_lessons = []
         for day, lesson in lessons_by_date.items():
             if day in starts:
-                lesson.update(scheduled_start=starts[day], **dict(self.details))
+                lesson.update(starts[day], self.details)
                 updated_lessons.append(lesson)
         return updated_lessons
 
@@ -203,7 +191,7 @@ class LessonSeries(TimestampMixin):
             tutor_id=self.tutor_id,
             series_id=self.id,
             scheduled_start=start,
-            **dict(self.details),
+            details=self.details,
         )
 
 

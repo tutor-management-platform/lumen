@@ -13,7 +13,7 @@ from lumen.scheduling.application.ports import (
     CalendarNotFoundError,
     CalendarProvider,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus
 from lumen.scheduling.domain.ports import (
     CalendarEventRepository,
     CalendarSyncRepository,
@@ -21,7 +21,6 @@ from lumen.scheduling.domain.ports import (
     LessonSeriesRepository,
 )
 from lumen.scheduling.domain.recurrence import RecurrenceRule
-from lumen.scheduling.domain.series import LessonDetails
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
@@ -41,7 +40,7 @@ class SyncSeriesCalendar(BaseModel):
 
 
 async def event_summary(
-    tutor_id: UserId, details: Lesson | LessonDetails, get_workspace: GetWorkspaceUseCase
+    tutor_id: UserId, details: LessonDetails, get_workspace: GetWorkspaceUseCase
 ) -> str:
     if details.title:
         return details.title
@@ -177,9 +176,9 @@ class SyncLessonCalendarUseCase:
             return None
         return CalendarEvent(
             id=lesson.id.hex,
-            summary=await event_summary(lesson.tutor_id, lesson, self.get_workspace),
-            description=lesson.description,
-            location=lesson.meeting_url,
+            summary=await event_summary(lesson.tutor_id, lesson.details, self.get_workspace),
+            description=lesson.details.description,
+            location=lesson.details.meeting_url,
             start=lesson.scheduled_start,
             end=lesson.scheduled_end,
         )

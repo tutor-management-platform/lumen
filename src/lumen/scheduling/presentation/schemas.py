@@ -17,7 +17,7 @@ from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     UpdateLessonSeriesCommand,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.recurrence import Weekday
 from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary
 from lumen.shared.domain.ids import (
@@ -60,20 +60,23 @@ class LessonFieldsRequest(BaseSchema):
             raise ValueError("price and currency must be given together")
         return self
 
+    @property
+    def details(self) -> LessonDetails:
+        return LessonDetails(
+            workspace_id=self.workspace_id,
+            title=self.title,
+            description=self.description,
+            meeting_url=self.meeting_url,
+            duration_minutes=self.duration_minutes,
+            price=Money.of(self.price, self.currency),
+        )
+
 
 class CreateLessonRequest(LessonFieldsRequest):
     scheduled_start: RequestTimestamp
 
     def to_command(self) -> CreateLessonCommand:
-        return CreateLessonCommand(
-            workspace_id=self.workspace_id,
-            title=self.title,
-            description=self.description,
-            meeting_url=self.meeting_url,
-            scheduled_start=self.scheduled_start,
-            duration_minutes=self.duration_minutes,
-            price=Money.of(self.price, self.currency),
-        )
+        return CreateLessonCommand(scheduled_start=self.scheduled_start, details=self.details)
 
 
 class CreateLessonSeriesRequest(LessonFieldsRequest):
@@ -93,12 +96,7 @@ class CreateLessonSeriesRequest(LessonFieldsRequest):
 
     def to_command(self) -> CreateLessonSeriesCommand:
         return CreateLessonSeriesCommand(
-            workspace_id=self.workspace_id,
-            title=self.title,
-            description=self.description,
-            meeting_url=self.meeting_url,
-            duration_minutes=self.duration_minutes,
-            price=Money.of(self.price, self.currency),
+            details=self.details,
             weekdays=tuple(self.weekdays),
             interval_weeks=self.interval_weeks,
             start_time=self.start_time,
@@ -220,15 +218,16 @@ class LessonSummaryResponse(BaseSchema):
 
     @classmethod
     def of(cls, lesson: Lesson) -> Self:
+        details = lesson.details
         now = utcnow()
         return cls(
             id=lesson.id,
-            workspace_id=lesson.workspace_id,
+            workspace_id=details.workspace_id,
             series_id=lesson.series_id,
             is_series_exception=lesson.is_series_exception,
-            title=lesson.title,
+            title=details.title,
             scheduled_start=lesson.scheduled_start,
-            duration_minutes=lesson.duration_minutes,
+            duration_minutes=details.duration_minutes,
             status=lesson.status_at(now),
             chargeable=lesson.is_chargeable_at(now),
         )
@@ -254,19 +253,20 @@ class LessonResponse(BaseSchema):
 
     @classmethod
     def of(cls, lesson: Lesson) -> Self:
-        price = lesson.price
+        details = lesson.details
+        price = details.price
         now = utcnow()
         return cls(
             id=lesson.id,
             tutor_id=lesson.tutor_id,
-            workspace_id=lesson.workspace_id,
+            workspace_id=details.workspace_id,
             series_id=lesson.series_id,
             is_series_exception=lesson.is_series_exception,
-            title=lesson.title,
-            description=lesson.description,
-            meeting_url=lesson.meeting_url,
+            title=details.title,
+            description=details.description,
+            meeting_url=details.meeting_url,
             scheduled_start=lesson.scheduled_start,
-            duration_minutes=lesson.duration_minutes,
+            duration_minutes=details.duration_minutes,
             status=lesson.status_at(now),
             chargeable=lesson.is_chargeable_at(now),
             price=price.amount if price else None,

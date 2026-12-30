@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.domain.lesson import LessonDetails, LessonStatus
 from lumen.scheduling.infrastructure.models import CalendarEventModel, LessonModel
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarEventRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
@@ -106,10 +106,10 @@ class TestSave:
     async def test_updates_an_existing_lesson_instead_of_inserting(self, lessons, lesson, list_day):
         await lessons.create(lesson)
 
-        lesson.title = "Renamed"
+        lesson.details = LessonDetails(title="Renamed", duration_minutes=60)
         await lessons.update(lesson)
 
-        assert (await lessons.get_by_id(lesson.id)).title == "Renamed"
+        assert (await lessons.get_by_id(lesson.id)).details.title == "Renamed"
         assert len(await list_day()) == 1
 
     # GIVEN an id that belongs to no lesson
@@ -376,7 +376,7 @@ class TestWorkspaceLink:
 
         await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
 
-        assert (await lessons.get_by_id(lesson.id)).workspace_id is None
+        assert (await lessons.get_by_id(lesson.id)).details.workspace_id is None
 
 
 class TestSeriesLink:
@@ -600,7 +600,7 @@ class TestOverlap:
         following = make_lesson(scheduled_start=SCHEDULED_START + timedelta(minutes=60))
         await lessons.create(stretched)
         await lessons.create(following)
-        stretched.duration_minutes = 90
+        stretched.details = LessonDetails(duration_minutes=90)
 
         with pytest.raises(ResourceConflictError) as error:
             await lessons.update(stretched)
@@ -613,11 +613,11 @@ class TestOverlap:
     async def test_lets_a_lesson_be_updated_in_place(self, lessons, make_lesson):
         lesson = make_lesson()
         await lessons.create(lesson)
-        lesson.duration_minutes = 45
+        lesson.details = LessonDetails(duration_minutes=45)
 
         await lessons.update(lesson)
 
-        assert (await lessons.get_by_id(lesson.id)).duration_minutes == 45
+        assert (await lessons.get_by_id(lesson.id)).details.duration_minutes == 45
 
     # GIVEN a free time
     # WHEN two transactions store a lesson at this time at once
@@ -800,8 +800,7 @@ class TestUpdateMany:
         changed = [make_lesson(scheduled_start=DAY_START + n * DAY) for n in range(30)]
         await lessons.create_many(changed)
         for lesson in changed:
-            lesson.title = "Moved"
-            lesson.price = PRICE
+            lesson.details = LessonDetails(title="Moved", duration_minutes=60, price=PRICE)
         batches = []
 
         @sa.event.listens_for(session.bind.sync_engine, "before_cursor_execute")
@@ -872,7 +871,7 @@ class TestMoveToSeries:
         lesson = make_lesson(series_id=old.id)
         await lessons.create(lesson)
         await lessons.move_to_series([lesson.id], new.id)
-        lesson.title = "Renamed"
+        lesson.details = LessonDetails(title="Renamed", duration_minutes=60)
         lesson.is_series_exception = True
 
         await (lessons.update_many([lesson]) if batch else lessons.update(lesson))
@@ -982,7 +981,7 @@ class TestListForUpdate:
     ):
         loaded = await session.get(LessonModel, stored[0].id)
         await session.commit()
-        stored[0].title = "Renamed"
+        stored[0].details = LessonDetails(title="Renamed", duration_minutes=60)
         await SqlAlchemyLessonRepository(other_session).update(stored[0])
         await other_session.commit()
         assert loaded.title is None

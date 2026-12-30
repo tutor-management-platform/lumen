@@ -1,35 +1,32 @@
 from dataclasses import dataclass
 from datetime import date, time
 
-from pydantic import MISSING
+from pydantic import MISSING, BaseModel, ConfigDict
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetCurrentUserUseCase, GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.application.lessons import (
-    LessonFields,
     UpdateLessonCommand,
     UpdateLessonFields,
-    apply_changes,
-    resolve_price,
+    merge_details,
     sent_or,
+    with_price,
 )
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import (
-    LessonDetails,
-    LessonSeries,
-    LessonSeriesSummary,
-    SeriesChange,
-)
+from lumen.scheduling.domain.series import LessonSeries, LessonSeriesSummary, SeriesChange
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, ScheduleConflictError
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
 
-class CreateLessonSeriesCommand(LessonFields):
+class CreateLessonSeriesCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    details: LessonDetails
     weekdays: tuple[Weekday, ...]
     interval_weeks: int
     start_time: time
@@ -42,17 +39,6 @@ class UpdateLessonSeriesCommand(UpdateLessonFields):
     interval_weeks: int | MISSING = MISSING
     start_time: time | MISSING = MISSING
     end_date: date | MISSING = MISSING
-
-
-def changed_details(details: LessonDetails, command: UpdateLessonFields) -> LessonDetails:
-    return LessonDetails(
-        workspace_id=sent_or(command.workspace_id, details.workspace_id),
-        title=sent_or(command.title, details.title),
-        description=sent_or(command.description, details.description),
-        meeting_url=sent_or(command.meeting_url, details.meeting_url),
-        duration_minutes=sent_or(command.duration_minutes, details.duration_minutes),
-        price=sent_or(command.price, details.price),
-    )
 
 
 async def leave_out_taken(
@@ -133,7 +119,7 @@ class CreateLessonSeriesUseCase:
         self, tutor_id: UserId, command: CreateLessonSeriesCommand, skip_conflicts: bool
     ) -> LessonSeriesSummary:
         user = await self.get_user(tutor_id)
-        price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
+        details = await with_price(tutor_id, command.details, self.get_workspace, self.get_profile)
         series = LessonSeries(
             tutor_id=tutor_id,
             rule=RecurrenceRule.starting(
@@ -144,14 +130,7 @@ class CreateLessonSeriesUseCase:
                 first_date=command.first_date,
                 end=command.end,
             ),
-            details=LessonDetails(
-                workspace_id=command.workspace_id,
-                title=command.title,
-                description=command.description,
-                meeting_url=command.meeting_url or None,
-                duration_minutes=command.duration_minutes,
-                price=price,
-            ),
+            details=details,
         )
 
         lessons = await leave_out_taken(self.lesson_repo, series.lessons(), skip_conflicts)
@@ -208,7 +187,7 @@ class UpdateLessonSeriesUseCase:
             interval_weeks=sent_or(command.interval_weeks, series.rule.interval_weeks),
             start_time=sent_or(command.start_time, series.rule.start_time),
             last_date=sent_or(command.end_date, series.rule.last_date),
-            details=changed_details(series.details, command),
+            details=merge_details(series.details, command),
         )
 
         await save_change(self.lesson_repo, self.series_repo, series, change, skip_conflicts)
@@ -280,11 +259,14 @@ class UpdateFollowingLessonsUseCase:
             lessons,
             now,
             scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-            details=changed_details(series.details, command),
+            details=merge_details(series.details, command),
         )
 
         if changes_exception:
-            apply_changes(lesson, command)
+            lesson.update(
+                sent_or(command.scheduled_start, lesson.scheduled_start),
+                merge_details(lesson.details, command),
+            )
             await self.lesson_repo.update(lesson)
         saved_lessons = await save_change(
             self.lesson_repo, self.series_repo, series, change, skip_conflicts

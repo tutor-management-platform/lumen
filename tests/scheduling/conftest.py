@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.lesson import Lesson
+from lumen.scheduling.domain.lesson import Lesson, LessonDetails
 from lumen.shared.domain.ids import UserId
 from lumen.workspace.domain.workspace import Workspace
 
@@ -21,10 +21,14 @@ def workspace(tutor_id) -> Workspace:
 @pytest.fixture
 def make_lesson(tutor_id):
     def build(**overrides) -> Lesson:
+        details = {
+            name: overrides.pop(name)
+            for name in overrides.keys() & LessonDetails.model_fields.keys()
+        }
         defaults = {
             "tutor_id": tutor_id,
             "scheduled_start": datetime(2026, 9, 1, 17, 0, tzinfo=UTC),
-            "duration_minutes": 60,
+            "details": LessonDetails(**({"duration_minutes": 60} | details)),
         }
         return Lesson(**(defaults | overrides))
 
