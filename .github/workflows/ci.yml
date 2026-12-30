@@ -6,11 +6,6 @@ on:
   # Called by cd.yml on main: the same checks gate the deploy without running
   # twice for one commit.
   workflow_call:
-    inputs:
-      build-image:
-        description: Build the image to prove it builds; cd.yml skips it because it builds and pushes the image itself
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -58,25 +53,3 @@ jobs:
         with:
           report_paths: test-results.xml
           require_tests: false
-
-  docker:
-    name: Docker Build
-    # On pull requests inputs is empty, so the build runs.
-    if: inputs.build-image != false
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v4
-
-      # Proves the image still builds; publishing is cd.yml's job, so nothing
-      # leaves the runner here and no AWS role is assumed.
-      - name: Build image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
