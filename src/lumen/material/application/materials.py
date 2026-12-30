@@ -2,9 +2,12 @@ from dataclasses import dataclass
 from typing import Self
 
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, PresignedUpload
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.material.domain.material import Material
 from lumen.material.domain.ports import MaterialCategoryRepository, MaterialRepository
 from lumen.shared.domain.ids import MaterialCategoryId, MaterialId, UserId
@@ -169,12 +172,12 @@ class UpdateMaterialUseCase:
 class DeleteMaterialUseCase:
     uow: UnitOfWork
     material_repo: MaterialRepository
-    storage: FileStorage
+    outbox: Outbox
     get_material: GetMaterialUseCase
 
     async def __call__(self, tutor_id: UserId, material_id: MaterialId) -> None:
         material = await self.get_material(tutor_id, material_id)
 
-        await self.storage.delete_object(material.s3_object_key)
         await self.material_repo.delete(material_id)
+        await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=material.s3_object_key))
         await self.uow.commit()

@@ -1,10 +1,12 @@
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 from uuid6 import uuid7
 
+from lumen.core.outbox import Outbox
 from lumen.core.storage import ObjectInfo
 from lumen.core.storage.objects import build_key
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.identity.application.avatars import (
     ConfirmAvatarUploadCommand,
     ConfirmAvatarUploadUseCase,
@@ -20,6 +22,11 @@ from lumen.shared.errors import InvalidInputError, InvalidStateError, ResourceNo
 def user_repo(user_repo, user) -> AsyncMock:
     user_repo.get_by_id.return_value = user
     return user_repo
+
+
+@pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
 
 
 def command(**overrides) -> ReserveAvatarUploadCommand:
@@ -79,19 +86,20 @@ def uploaded(file_storage, user, content_type: str = "image/png", size: int = 10
 
 class TestConfirmAvatarUpload:
     @pytest.fixture
-    def use_case(self, uow, user_repo, file_storage) -> ConfirmAvatarUploadUseCase:
+    def use_case(self, uow, user_repo, file_storage, outbox) -> ConfirmAvatarUploadUseCase:
         return ConfirmAvatarUploadUseCase(
             uow,
             user_repo,
             file_storage,
+            outbox,
             GetUserProfileUseCase(GetCurrentUserUseCase(user_repo), file_storage),
         )
 
     # GIVEN an image that the user has uploaded
     # WHEN the user confirms the upload
-    # THEN the image is the avatar of the user, and the profile has a link to it
+    # THEN the image is the avatar of the user, the profile has a link to it, and no file is deleted
     async def test_points_the_user_at_the_uploaded_avatar(
-        self, use_case, user, user_repo, uow, file_storage
+        self, use_case, user, user_repo, uow, file_storage, outbox
     ):
         key = uploaded(file_storage, user)
 
@@ -101,18 +109,37 @@ class TestConfirmAvatarUpload:
         assert profile.photo_url == f"https://storage.test/{key}?signature=download"
         user_repo.update.assert_awaited_once_with(user)
         uow.commit.assert_awaited_once()
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN a user with an avatar and a newly uploaded image
     # WHEN the user confirms the upload
-    # THEN the file of the old avatar is deleted
-    async def test_deletes_the_replaced_avatar(self, use_case, user, file_storage):
+    # THEN the commit also saves the request to delete the file of the old avatar
+    async def test_asks_to_delete_the_replaced_avatar(
+        self, use_case, user, uow, file_storage, outbox
+    ):
         previous = uploaded(file_storage, user)
         user.change_avatar(previous)
         key = uploaded(file_storage, user)
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key=previous)
+        )
 
         await use_case(user.id, ConfirmAvatarUploadCommand(key=key))
 
-        assert file_storage.deleted == [previous]
+        uow.commit.assert_awaited_once()
+
+    # GIVEN a user whose avatar is already the uploaded image
+    # WHEN the user confirms the same upload again
+    # THEN its file is not deleted
+    async def test_keeps_the_file_of_an_upload_confirmed_twice(
+        self, use_case, user, file_storage, outbox
+    ):
+        key = uploaded(file_storage, user)
+        user.change_avatar(key)
+
+        await use_case(user.id, ConfirmAvatarUploadCommand(key=key))
+
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN a key that belongs to another user, another folder or was never reserved
     # WHEN the user confirms an upload with it
@@ -142,44 +169,49 @@ class TestConfirmAvatarUpload:
 
     # GIVEN an uploaded file that is not an image
     # WHEN the user confirms the upload
-    # THEN the file is refused and deleted, and the user does not change
+    # THEN it is refused, the request to delete the file is saved, and the user does not change
     async def test_discards_an_upload_that_is_not_an_image(
-        self, use_case, user, user_repo, file_storage
+        self, use_case, user, user_repo, uow, file_storage, outbox
     ):
         key = uploaded(file_storage, user, content_type="application/pdf")
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key=key)
+        )
 
         with pytest.raises(InvalidInputError):
             await use_case(user.id, ConfirmAvatarUploadCommand(key=key))
 
-        assert file_storage.deleted == [key]
+        uow.commit.assert_awaited_once()
         user_repo.update.assert_not_awaited()
 
 
 class TestDeleteAvatar:
     @pytest.fixture
-    def use_case(self, uow, user_repo, file_storage) -> DeleteAvatarUseCase:
-        return DeleteAvatarUseCase(uow, user_repo, file_storage)
+    def use_case(self, uow, user_repo, outbox) -> DeleteAvatarUseCase:
+        return DeleteAvatarUseCase(uow, user_repo, outbox)
 
     # GIVEN a user with an avatar
     # WHEN the user deletes it
-    # THEN the user has no avatar, and its file is deleted
-    async def test_clears_the_avatar_and_removes_the_file(
-        self, use_case, user, user_repo, uow, file_storage
+    # THEN the user has no avatar, and the same commit saves the request to delete its file
+    async def test_clears_the_avatar_and_asks_to_delete_the_file(
+        self, use_case, user, user_repo, uow, outbox
     ):
         user.change_avatar(f"avatars/{user.id}/old.png")
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key=f"avatars/{user.id}/old.png")
+        )
 
         await use_case(user.id)
 
         assert user.avatar_key is None
         user_repo.update.assert_awaited_once_with(user)
         uow.commit.assert_awaited_once()
-        assert file_storage.deleted == [f"avatars/{user.id}/old.png"]
 
     # GIVEN a user without an avatar
     # WHEN the user deletes it
     # THEN nothing is stored or deleted
-    async def test_does_nothing_without_an_avatar(self, use_case, user, user_repo, file_storage):
+    async def test_does_nothing_without_an_avatar(self, use_case, user, user_repo, outbox):
         await use_case(user.id)
 
         user_repo.update.assert_not_awaited()
-        assert file_storage.deleted == []
+        outbox.enqueue.assert_not_awaited()

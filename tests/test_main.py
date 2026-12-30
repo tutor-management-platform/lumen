@@ -266,6 +266,8 @@ class TestOutboxRelay:
         async with app.router.lifespan_context(app):
             assert started == [
                 {
+                    "DeleteStoredFile",
+                    "DeleteStoredFolder",
                     "SyncLessonCalendar",
                     "SyncSeriesCalendar",
                     "SetUpCalendar",

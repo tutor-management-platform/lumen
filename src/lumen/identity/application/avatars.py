@@ -1,23 +1,18 @@
-import logging
 import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, PresignedUpload
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.identity.application.users import GetUserProfileUseCase, UserProfile
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import AVATAR_EXTENSIONS, avatar_mime_type
 from lumen.shared.domain.ids import UserId
-from lumen.shared.errors import (
-    InvalidInputError,
-    InvalidStateError,
-    ResourceNotFoundError,
-    StorageUnavailableError,
-)
-
-log = logging.getLogger(__name__)
+from lumen.shared.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
 
 _OWN_UPLOAD = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\.[a-z0-9]{1,10})?")
 
@@ -62,6 +57,7 @@ class ConfirmAvatarUploadUseCase:
     uow: UnitOfWork
     user_repo: UserRepository
     storage: FileStorage
+    outbox: Outbox
     get_user_profile: GetUserProfileUseCase
 
     async def __call__(self, user_id: UserId, command: ConfirmAvatarUploadCommand) -> UserProfile:
@@ -81,30 +77,24 @@ class ConfirmAvatarUploadUseCase:
         try:
             avatar_mime_type(stored.content_type, stored.size_bytes)
         except InvalidInputError:
-            await self._discard(command.key)
+            await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=command.key))
+            await self.uow.commit()
             raise
 
         previous = user.change_avatar(command.key)
         await self.user_repo.update(user)
+        if previous is not None and previous != command.key:
+            await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=previous))
         await self.uow.commit()
 
-        if previous is not None and previous != command.key:
-            await self._discard(previous)
-
         return await self.get_user_profile(user_id)
-
-    async def _discard(self, key: str) -> None:
-        try:
-            await self.storage.delete_object(key)
-        except StorageUnavailableError:
-            log.warning("Left an unreferenced avatar in storage: %s", key)
 
 
 @dataclass(frozen=True, slots=True)
 class DeleteAvatarUseCase:
     uow: UnitOfWork
     user_repo: UserRepository
-    storage: FileStorage
+    outbox: Outbox
 
     async def __call__(self, user_id: UserId) -> None:
         user = await self.user_repo.get_by_id(user_id)
@@ -117,9 +107,5 @@ class DeleteAvatarUseCase:
 
         user.change_avatar(None)
         await self.user_repo.update(user)
+        await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=key))
         await self.uow.commit()
-
-        try:
-            await self.storage.delete_object(key)
-        except StorageUnavailableError:
-            log.warning("Left an unreferenced avatar in storage: %s", key)

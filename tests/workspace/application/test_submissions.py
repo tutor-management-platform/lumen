@@ -1,15 +1,15 @@
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 from uuid6 import uuid7
 
 from lumen.core.storage import ObjectInfo
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.shared.errors import (
     InvalidInputError,
     InvalidStateError,
     ResourceNotFoundError,
-    StorageUnavailableError,
 )
 from lumen.workspace.application.attachments import ReserveUploadCommand
 from lumen.workspace.application.submissions import (
@@ -252,10 +252,8 @@ class TestAddSubmissionAttachment:
 
 class TestRemoveSubmissionAttachment:
     @pytest.fixture
-    def use_case(self, uow, submission_repo, storage, get_student_homework):
-        return RemoveSubmissionAttachmentUseCase(
-            uow, submission_repo, storage, get_student_homework
-        )
+    def use_case(self, uow, submission_repo, outbox, get_student_homework):
+        return RemoveSubmissionAttachmentUseCase(uow, submission_repo, outbox, get_student_homework)
 
     @pytest.fixture
     def file(self, submission, submission_repo) -> SubmissionAttachment:
@@ -272,34 +270,25 @@ class TestRemoveSubmissionAttachment:
 
     # GIVEN a submission with a file
     # WHEN the student removes the file
-    # THEN the attachment is deleted, and then its file in the storage
-    async def test_removes_the_row_and_then_the_object(
-        self, use_case, uow, submission_repo, storage, submission, file, homework, student_id
+    # THEN the attachment is deleted, and the same commit saves the request to delete its file
+    async def test_removes_the_row_and_asks_to_delete_the_object(
+        self, use_case, uow, submission_repo, outbox, submission, file, homework, student_id
     ):
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key=file.s3_object_key)
+        )
+
         await use_case(student_id, homework.id, file.id)
 
         submission_repo.delete_attachment.assert_awaited_once_with(file.id)
         submission_repo.update.assert_awaited_once_with(submission)
         uow.commit.assert_awaited_once()
-        storage.delete_object.assert_awaited_once_with(file.s3_object_key)
-
-    # GIVEN a submission with a file and a storage that is down
-    # WHEN the student removes the file
-    # THEN the removal is still committed, and no error is raised
-    async def test_keeps_the_removal_when_storage_is_down(
-        self, use_case, uow, storage, file, homework, student_id
-    ):
-        storage.delete_object.side_effect = StorageUnavailableError("down")
-
-        await use_case(student_id, homework.id, file.id)
-
-        uow.commit.assert_awaited_once()
 
     # GIVEN a submission with a link
     # WHEN the student removes it
-    # THEN the storage is not touched
-    async def test_removes_a_link_without_touching_storage(
-        self, use_case, submission_repo, storage, submission, homework, student_id
+    # THEN no file is deleted
+    async def test_removes_a_link_without_deleting_a_file(
+        self, use_case, submission_repo, outbox, submission, homework, student_id
     ):
         link = SubmissionAttachment(
             submission_id=submission.id, kind=AttachmentKind.LINK, url="https://a.io"
@@ -308,7 +297,7 @@ class TestRemoveSubmissionAttachment:
 
         await use_case(student_id, homework.id, link.id)
 
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
     # GIVEN an attachment that does not belong to the submission
     # WHEN the student removes it
@@ -337,14 +326,14 @@ class TestRemoveSubmissionAttachment:
     # WHEN the student removes a file from it
     # THEN the request is refused, and nothing is deleted
     async def test_refuses_to_change_a_reviewed_submission(
-        self, use_case, uow, submission_repo, storage, submission, file, homework, student_id
+        self, use_case, uow, submission_repo, outbox, submission, file, homework, student_id
     ):
         submission.status = SubmissionStatus.REVIEWED
 
         with pytest.raises(InvalidStateError):
             await use_case(student_id, homework.id, file.id)
 
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
         submission_repo.delete_attachment.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
@@ -367,7 +356,7 @@ class TestRemoveSubmissionAttachment:
         self,
         use_case,
         submission_repo,
-        storage,
+        outbox,
         get_student_homework,
         student_homework,
         file,
@@ -381,7 +370,7 @@ class TestRemoveSubmissionAttachment:
         with pytest.raises(InvalidStateError, match="archived"):
             await use_case(student_id, homework.id, file.id)
         submission_repo.delete_attachment.assert_not_awaited()
-        storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
 
 
 def due_in(homework, delta: timedelta) -> None:

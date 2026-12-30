@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.storage.deps import FileStorageDep
 from lumen.material.application.categories import (
     CreateMaterialCategoryUseCase,
@@ -91,10 +92,10 @@ UpdateMaterialUseCaseDep = Annotated[UpdateMaterialUseCase, Depends(get_update_m
 def get_delete_material_use_case(
     uow: UowDep,
     material_repo: MaterialRepositoryDep,
-    storage: FileStorageDep,
+    outbox: OutboxDep,
     get_material: GetMaterialUseCaseDep,
 ) -> DeleteMaterialUseCase:
-    return DeleteMaterialUseCase(uow, material_repo, storage, get_material)
+    return DeleteMaterialUseCase(uow, material_repo, outbox, get_material)
 
 
 DeleteMaterialUseCaseDep = Annotated[DeleteMaterialUseCase, Depends(get_delete_material_use_case)]

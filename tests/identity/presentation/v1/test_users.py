@@ -222,7 +222,7 @@ class TestAvatar:
     # GIVEN a user with an avatar
     # WHEN the user deletes it
     # THEN the profile has no photo, and the file is deleted
-    async def test_removes_the_avatar(self, client, signed_in, file_storage):
+    async def test_removes_the_avatar(self, client, signed_in, file_storage, outbox_relay):
         key = await self.upload(client, file_storage)
         await client.put("/api/v1/users/me/avatar", json={"key": key})
 
@@ -230,4 +230,19 @@ class TestAvatar:
 
         assert response.status_code == 204
         assert (await client.get("/api/v1/users/me")).json()["data"]["photoUrl"] is None
-        assert key in file_storage.deleted
+        await outbox_relay()
+        assert file_storage.deleted == [key]
+
+    # GIVEN a user who has changed the avatar twice in a row
+    # WHEN the outbox is processed
+    # THEN the files of both replaced avatars are deleted, and the current one stays
+    async def test_deletes_every_replaced_avatar(
+        self, client, signed_in, file_storage, outbox_relay
+    ):
+        keys = [await self.upload(client, file_storage) for _ in range(3)]
+        for key in keys:
+            await client.put("/api/v1/users/me/avatar", json={"key": key})
+
+        await outbox_relay()
+
+        assert file_storage.deleted == keys[:2]

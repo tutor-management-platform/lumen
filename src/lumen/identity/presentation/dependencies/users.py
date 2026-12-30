@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import UowDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.core.storage.deps import FileStorageDep
 from lumen.identity.application.avatars import (
     ConfirmAvatarUploadUseCase,
@@ -87,9 +88,10 @@ def get_confirm_avatar_upload_use_case(
     uow: UowDep,
     user_repo: UserRepositoryDep,
     storage: FileStorageDep,
+    outbox: OutboxDep,
     get_user_profile: GetUserProfileUseCaseDep,
 ) -> ConfirmAvatarUploadUseCase:
-    return ConfirmAvatarUploadUseCase(uow, user_repo, storage, get_user_profile)
+    return ConfirmAvatarUploadUseCase(uow, user_repo, storage, outbox, get_user_profile)
 
 
 ConfirmAvatarUploadUseCaseDep = Annotated[
@@ -98,9 +100,9 @@ ConfirmAvatarUploadUseCaseDep = Annotated[
 
 
 def get_delete_avatar_use_case(
-    uow: UowDep, user_repo: UserRepositoryDep, storage: FileStorageDep
+    uow: UowDep, user_repo: UserRepositoryDep, outbox: OutboxDep
 ) -> DeleteAvatarUseCase:
-    return DeleteAvatarUseCase(uow, user_repo, storage)
+    return DeleteAvatarUseCase(uow, user_repo, outbox)
 
 
 DeleteAvatarUseCaseDep = Annotated[DeleteAvatarUseCase, Depends(get_delete_avatar_use_case)]

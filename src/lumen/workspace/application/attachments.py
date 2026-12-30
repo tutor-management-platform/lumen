@@ -1,13 +1,15 @@
-import logging
 import re
 from dataclasses import dataclass
 from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, ObjectInfo, PresignedUpload
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.identity.application.ports import AccessClaims
 from lumen.material.application.materials import GetMaterialsByIdsUseCase, GetMaterialUseCase
 from lumen.material.domain.material import Material
@@ -17,7 +19,6 @@ from lumen.shared.errors import (
     InvalidStateError,
     ResourceAlreadyExistsError,
     ResourceNotFoundError,
-    StorageUnavailableError,
 )
 from lumen.workspace.application.homeworks import GetReadableHomeworkUseCase
 from lumen.workspace.domain.attachment import (
@@ -31,8 +32,6 @@ from lumen.workspace.domain.ports import (
     HomeworkMaterialRepository,
     HomeworkRepository,
 )
-
-log = logging.getLogger(__name__)
 
 _OWN_UPLOAD = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\.[a-z0-9]{1,10})?")
 
@@ -258,7 +257,7 @@ class DetachFromHomeworkUseCase:
     uow: UnitOfWork
     attachment_repo: HomeworkAttachmentRepository
     homework_material_repo: HomeworkMaterialRepository
-    storage: FileStorage
+    outbox: Outbox
     homework_repo: HomeworkRepository
 
     async def __call__(
@@ -273,9 +272,6 @@ class DetachFromHomeworkUseCase:
             return
 
         await self.attachment_repo.delete(upload.id)
-        await self.uow.commit()
         if upload.s3_object_key is not None:
-            try:
-                await self.storage.delete_object(upload.s3_object_key)
-            except StorageUnavailableError:
-                log.warning("Left a detached homework file in storage: %s", upload.s3_object_key)
+            await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=upload.s3_object_key))
+        await self.uow.commit()
