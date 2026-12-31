@@ -22,7 +22,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonCommand,
     UpdateLessonUseCase,
 )
-from lumen.scheduling.domain.absence import Attendance, LessonAbsence
+from lumen.scheduling.domain.absence import AttendanceStatus, LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.shared.domain.ids import LessonSeriesId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
@@ -715,35 +715,25 @@ class TestGetStudentLessons:
             ("Physics", "Eve Curie"),
         ]
         lesson_repo.list_in_workspaces.assert_awaited_once_with(
-            [workspace.id, other_workspace.id], START, END, LessonStatus.COMPLETED
+            [workspace.id, other_workspace.id], START, END, LessonStatus.COMPLETED, None
         )
 
     # GIVEN a student in two classes
     # WHEN the student lists the lessons of one of them
-    # THEN only that class is read
+    # THEN the lessons are read from the classes the student sees, narrowed to that one
     async def test_narrows_the_lessons_to_one_workspace(
-        self, use_case, lesson_repo, other_workspace, student_id
+        self, use_case, lesson_repo, workspace, other_workspace, student_id
     ):
         await use_case(student_id, START, END, workspace_id=other_workspace.id)
 
         lesson_repo.list_in_workspaces.assert_awaited_once_with(
-            [other_workspace.id], START, END, None
+            [workspace.id, other_workspace.id], START, END, None, other_workspace.id
         )
 
-    # GIVEN a class that the student cannot see
-    # WHEN the student lists the lessons of it
-    # THEN the list is empty, and no lesson is read
-    async def test_answers_an_empty_list_for_a_foreign_workspace(
-        self, use_case, lesson_repo, student_id
-    ):
-        assert await use_case(student_id, START, END, workspace_id=WorkspaceId(uuid4())) == []
-
-        lesson_repo.list_in_workspaces.assert_not_awaited()
-
-    # GIVEN a student without a class to see, being removed or having only archived ones
+    # GIVEN a student without a class to see, being removed
     # WHEN the student lists the lessons
-    # THEN the list is empty, and no lesson is read
-    async def test_answers_an_empty_list_without_an_accessible_workspace(
+    # THEN the lessons are read from no class
+    async def test_reads_no_class_without_an_accessible_workspace(
         self, use_case, lesson_repo, get_accessible_workspace_ids, student_id
     ):
         get_accessible_workspace_ids.return_value = []
@@ -751,7 +741,7 @@ class TestGetStudentLessons:
         assert await use_case(student_id, START, END) == []
 
         get_accessible_workspace_ids.assert_awaited_once_with(student_id)
-        lesson_repo.list_in_workspaces.assert_not_awaited()
+        lesson_repo.list_in_workspaces.assert_awaited_once_with([], START, END, None, None)
 
     # GIVEN a range that ends before it starts or is longer than allowed
     # WHEN the student lists the lessons in it
@@ -863,7 +853,7 @@ class TestDescribeStudentLessons:
         described = await describe(student_id, [completed, scheduled, before])
 
         assert [(entry.attendance, entry.pays) for entry in described] == [
-            (Attendance.ATTENDED, True),
+            (AttendanceStatus.ATTENDED, True),
             (None, None),
             (None, False),
         ]
@@ -883,8 +873,8 @@ class TestDescribeStudentLessons:
         described = await describe(student_id, [charged, excused])
 
         assert [(entry.attendance, entry.pays) for entry in described] == [
-            (Attendance.ABSENT, True),
-            (Attendance.ABSENT, False),
+            (AttendanceStatus.ABSENT, True),
+            (AttendanceStatus.ABSENT, False),
         ]
 
     # GIVEN a completed lesson of a class without a price and one cancelled without payment
@@ -900,7 +890,7 @@ class TestDescribeStudentLessons:
         described = await describe(student_id, [free, cancelled])
 
         assert [(entry.attendance, entry.pays) for entry in described] == [
-            (Attendance.ATTENDED, False),
+            (AttendanceStatus.ATTENDED, False),
             (None, False),
         ]
 

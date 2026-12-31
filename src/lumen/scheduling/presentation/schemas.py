@@ -19,7 +19,7 @@ from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     UpdateLessonSeriesCommand,
 )
-from lumen.scheduling.domain.absence import Attendance
+from lumen.scheduling.domain.absence import AttendanceStatus
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.recurrence import Weekday
 from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary
@@ -225,11 +225,6 @@ class ChangeLessonStatusRequest(BaseSchema):
         return ChangeLessonStatusCommand(status=self.status, chargeable=bool(self.chargeable))
 
 
-class AttendanceStatus(StrEnum):
-    ATTENDED = "ATTENDED"
-    ABSENT = "ABSENT"
-
-
 class SetLessonAttendanceRequest(BaseSchema):
     status: Literal[AttendanceStatus.ABSENT]
     chargeable: bool
@@ -322,7 +317,7 @@ class StudentLessonSummaryResponse(BaseSchema):
     status: LessonStatus
     meeting_url: str | None
     tutor: LessonTutorResponse
-    attendance: Attendance | None
+    attendance: AttendanceStatus | None
     pays: bool | None
 
     @classmethod
@@ -334,7 +329,7 @@ class StudentLessonSummaryResponse(BaseSchema):
             title=lesson.title,
             scheduled_start=lesson.scheduled_start,
             duration_minutes=lesson.duration_minutes,
-            status=lesson.status_at(utcnow()),
+            status=entry.status,
             meeting_url=lesson.meeting_url,
             tutor=LessonTutorResponse(id=entry.tutor.id, full_name=entry.tutor.full_name),
             attendance=entry.attendance,
@@ -355,12 +350,21 @@ class StudentLessonResponse(StudentLessonSummaryResponse):
     def of(cls, entry: StudentLesson) -> Self:
         lesson = entry.lesson
         return cls(
-            **StudentLessonSummaryResponse.of(entry).model_dump(),
+            id=lesson.id,
+            workspace_id=lesson.workspace_id,
+            title=lesson.title,
+            scheduled_start=lesson.scheduled_start,
+            duration_minutes=lesson.duration_minutes,
+            status=entry.status,
+            meeting_url=lesson.meeting_url,
+            tutor=LessonTutorResponse(id=entry.tutor.id, full_name=entry.tutor.full_name),
+            attendance=entry.attendance,
+            pays=entry.pays,
             tutor_id=lesson.tutor_id,
             series_id=lesson.series_id,
             is_series_exception=lesson.is_series_exception,
             description=lesson.description,
-            chargeable=lesson.is_chargeable_at(utcnow()),
+            chargeable=entry.chargeable,
             created_at=lesson.created_at,
             updated_at=lesson.updated_at,
         )

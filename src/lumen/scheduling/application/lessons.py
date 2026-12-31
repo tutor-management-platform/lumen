@@ -11,7 +11,7 @@ from lumen.identity.application.users import (
     UserSummary,
 )
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.domain.absence import Attendance, LessonAbsence
+from lumen.scheduling.domain.absence import AttendanceStatus, LessonAbsence
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.ports import (
     LessonAbsenceRepository,
@@ -27,6 +27,7 @@ from lumen.workspace.application.workspaces import (
     GetAccessibleWorkspaceIdsUseCase,
     GetWorkspaceUseCase,
 )
+from lumen.workspace.domain.workspace import WorkspaceMembership
 
 MAX_RANGE = timedelta(days=62)
 
@@ -68,7 +69,9 @@ class UpdateLessonCommand(UpdateLessonFields):
 class StudentLesson(BaseModel):
     lesson: Lesson
     tutor: UserSummary
-    attendance: Attendance | None
+    status: LessonStatus
+    chargeable: bool
+    attendance: AttendanceStatus | None
     pays: bool | None
 
 
@@ -100,16 +103,6 @@ def check_range(start: datetime, end: datetime) -> None:
         raise InvalidInputError("Range start must be before its end")
     if end - start > MAX_RANGE:
         raise InvalidInputError(f"Range must not exceed {MAX_RANGE.days} days")
-
-
-def attendance_of(
-    lesson: Lesson, now: datetime, joined: bool, absence: LessonAbsence | None
-) -> Attendance | None:
-    if absence is not None:
-        return Attendance.ABSENT
-    if joined and lesson.status_at(now) is LessonStatus.COMPLETED:
-        return Attendance.ATTENDED
-    return None
 
 
 def sent_or[T](sent: T | MISSING, current: T) -> T:
@@ -276,24 +269,31 @@ class DescribeStudentLessonsUseCase:
             for tutor in await self.get_users(list({lesson.tutor_id for lesson in lessons}))
         }
 
-        described = []
-        for lesson in lessons:
-            joined = any(
-                period.workspace_id == lesson.workspace_id and period.covers(lesson.scheduled_start)
-                for period in periods
-            )
-            absence = absences.get(lesson.id)
-            described.append(
-                StudentLesson(
-                    lesson=lesson,
-                    tutor=tutors[lesson.tutor_id],
-                    attendance=attendance_of(lesson, now, joined, absence),
-                    pays=lesson.is_charged_to_member(
-                        now, joined, absence is not None and not absence.chargeable
-                    ),
-                )
-            )
-        return described
+        return [
+            self._describe(lesson, now, periods, absences.get(lesson.id), tutors[lesson.tutor_id])
+            for lesson in lessons
+        ]
+
+    @staticmethod
+    def _describe(
+        lesson: Lesson,
+        now: datetime,
+        periods: Sequence[WorkspaceMembership],
+        absence: LessonAbsence | None,
+        tutor: UserSummary,
+    ) -> StudentLesson:
+        joined = any(
+            period.workspace_id == lesson.workspace_id and period.covers(lesson.scheduled_start)
+            for period in periods
+        )
+        return StudentLesson(
+            lesson=lesson,
+            tutor=tutor,
+            status=lesson.status_at(now),
+            chargeable=lesson.is_chargeable_at(now),
+            attendance=lesson.attendance_of_member(now, joined, absence),
+            pays=lesson.is_charged_to_member(now, joined, absence),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,13 +312,9 @@ class GetStudentLessonsUseCase:
     ) -> list[StudentLesson]:
         check_range(start, end)
 
-        workspace_ids = await self.get_accessible_workspace_ids(student_id)
-        if workspace_id is not None:
-            workspace_ids = [workspace_id] if workspace_id in workspace_ids else []
-        if not workspace_ids:
-            return []
-
-        lessons = await self.lesson_repo.list_in_workspaces(workspace_ids, start, end, status)
+        lessons = await self.lesson_repo.list_in_workspaces(
+            await self.get_accessible_workspace_ids(student_id), start, end, status, workspace_id
+        )
         return await self.describe(student_id, lessons)
 
 

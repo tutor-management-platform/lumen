@@ -81,6 +81,7 @@ class LessonRepository(Protocol):
         start: datetime,
         end: datetime,
         status: LessonStatus | None,
+        workspace_id: WorkspaceId | None,
     ) -> list[Lesson]: ...
 
     @abstractmethod

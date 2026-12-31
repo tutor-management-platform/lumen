@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
+from lumen.scheduling.domain.absence import AttendanceStatus, LessonAbsence
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
@@ -63,10 +64,22 @@ class Lesson(TimestampMixin):
             status is LessonStatus.CANCELLED and self.chargeable
         )
 
-    def is_charged_to_member(self, now: datetime, joined: bool, excused: bool) -> bool | None:
+    def attendance_of_member(
+        self, now: datetime, joined: bool, absence: LessonAbsence | None
+    ) -> AttendanceStatus | None:
+        if absence is not None:
+            return AttendanceStatus.ABSENT
+        if joined and self.status_at(now) is LessonStatus.COMPLETED:
+            return AttendanceStatus.ATTENDED
+        return None
+
+    def is_charged_to_member(
+        self, now: datetime, joined: bool, absence: LessonAbsence | None
+    ) -> bool | None:
         status = self.status_at(now)
         if status is LessonStatus.SCHEDULED:
             return None
+        excused = absence is not None and not absence.chargeable
         return (
             joined
             and self.workspace_id is not None

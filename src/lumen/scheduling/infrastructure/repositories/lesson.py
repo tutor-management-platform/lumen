@@ -307,13 +307,14 @@ class SqlAlchemyLessonRepository(LessonRepository):
         start: datetime,
         end: datetime,
         status: LessonStatus | None,
+        workspace_id: WorkspaceId | None,
     ) -> list[Lesson]:
         owner = LessonModel.workspace_id.in_(workspace_ids)
         models = (
             (
                 await self.session.execute(
                     select(LessonModel)
-                    .where(*_filters(owner, start, end, status, None))
+                    .where(*_filters(owner, start, end, status, workspace_id))
                     .order_by(LessonModel.scheduled_start, LessonModel.id)
                 )
             )

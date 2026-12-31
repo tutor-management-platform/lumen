@@ -16,6 +16,6 @@ class LessonAbsence(BaseModel):
     created_at: AwareDatetime = Field(default_factory=utcnow)
 
 
-class Attendance(StrEnum):
+class AttendanceStatus(StrEnum):
     ATTENDED = "ATTENDED"
     ABSENT = "ABSENT"

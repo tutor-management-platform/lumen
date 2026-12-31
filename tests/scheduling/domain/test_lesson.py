@@ -4,8 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
-from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
+from lumen.scheduling.domain.absence import AttendanceStatus, LessonAbsence
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.shared.domain.ids import LessonSeriesId, TutorStudentId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
@@ -367,6 +368,53 @@ class TestMarkAsSeriesException:
 AFTER_END = LESSON_END + timedelta(hours=1)
 
 
+def absence(lesson: Lesson, chargeable: bool) -> LessonAbsence:
+    return LessonAbsence(
+        lesson_id=lesson.id,
+        tutor_student_id=TutorStudentId(uuid4()),
+        chargeable=chargeable,
+        notified=True,
+    )
+
+
+class TestAttendanceOfMember:
+    # GIVEN a lesson that a member missed, before and after it ends
+    # WHEN the attendance of the member is asked
+    # THEN the member is absent
+    @pytest.mark.parametrize("now", [BEFORE_START, AFTER_END], ids=["planned", "past"])
+    def test_marks_a_recorded_absence(self, make_lesson, now):
+        lesson = make_lesson()
+
+        assert (
+            lesson.attendance_of_member(now, True, absence(lesson, False))
+            is AttendanceStatus.ABSENT
+        )
+
+    # GIVEN a completed lesson of a class without an absence of the member
+    # WHEN the attendance of a member and of someone not in the class yet is asked
+    # THEN the member attended, and the other has no attendance
+    @pytest.mark.parametrize(
+        ("joined", "attendance"), [(True, AttendanceStatus.ATTENDED), (False, None)]
+    )
+    def test_counts_a_member_of_a_completed_lesson_as_attended(
+        self, make_lesson, joined, attendance
+    ):
+        assert make_lesson().attendance_of_member(AFTER_END, joined, None) is attendance
+
+    # GIVEN a lesson that has not ended and one cancelled
+    # WHEN the attendance of a member without an absence is asked
+    # THEN there is no attendance
+    @pytest.mark.parametrize("cancelled", [False, True], ids=["scheduled", "cancelled"])
+    def test_has_no_attendance_for_a_lesson_not_held(self, make_lesson, cancelled):
+        lesson = make_lesson()
+        now = BEFORE_START
+        if cancelled:
+            lesson.change_status(LessonStatus.CANCELLED)
+            now = AFTER_END
+
+        assert lesson.attendance_of_member(now, True, None) is None
+
+
 class TestIsChargedToMember:
     @pytest.fixture
     def priced(self, make_lesson):
@@ -381,13 +429,13 @@ class TestIsChargedToMember:
     # WHEN a member asks whether it is charged
     # THEN there is no answer yet
     def test_has_no_answer_while_the_lesson_is_scheduled(self, priced):
-        assert priced().is_charged_to_member(BEFORE_START, joined=True, excused=False) is None
+        assert priced().is_charged_to_member(BEFORE_START, joined=True, absence=None) is None
 
     # GIVEN a lesson of a class with a price that has ended
     # WHEN a member who was in the class asks whether it is charged
     # THEN it is charged
     def test_charges_a_completed_lesson(self, priced):
-        assert priced().is_charged_to_member(AFTER_END, joined=True, excused=False) is True
+        assert priced().is_charged_to_member(AFTER_END, joined=True, absence=None) is True
 
     # GIVEN a completed lesson of a class without a price
     # WHEN a member asks whether it is charged
@@ -395,7 +443,7 @@ class TestIsChargedToMember:
     def test_does_not_charge_a_lesson_without_a_price(self, priced):
         lesson = priced(price=None)
 
-        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, absence=None) is False
 
     # GIVEN a lesson cancelled with payment due, now and before its date
     # WHEN a member asks whether it is charged
@@ -405,7 +453,7 @@ class TestIsChargedToMember:
         lesson = priced()
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
 
-        assert lesson.is_charged_to_member(now, joined=True, excused=False) is True
+        assert lesson.is_charged_to_member(now, joined=True, absence=None) is True
 
     # GIVEN a lesson cancelled without payment
     # WHEN a member asks whether it is charged
@@ -414,14 +462,19 @@ class TestIsChargedToMember:
         lesson = priced()
         lesson.change_status(LessonStatus.CANCELLED)
 
-        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, absence=None) is False
 
     # GIVEN a completed lesson that a member missed, with or without being excused from payment
     # WHEN the member asks whether it is charged
     # THEN only the absence without an excuse is charged
-    @pytest.mark.parametrize(("excused", "charged"), [(False, True), (True, False)])
-    def test_charges_an_absence_unless_it_is_excused(self, priced, excused, charged):
-        assert priced().is_charged_to_member(AFTER_END, joined=True, excused=excused) is charged
+    @pytest.mark.parametrize(("chargeable", "charged"), [(True, True), (False, False)])
+    def test_charges_an_absence_unless_it_is_excused(self, priced, chargeable, charged):
+        lesson = priced()
+
+        assert (
+            lesson.is_charged_to_member(AFTER_END, joined=True, absence=absence(lesson, chargeable))
+            is charged
+        )
 
     # GIVEN a lesson cancelled with payment due that a member missed with an excuse
     # WHEN the member asks whether it is charged
@@ -430,13 +483,16 @@ class TestIsChargedToMember:
         lesson = priced()
         lesson.change_status(LessonStatus.CANCELLED, chargeable=True)
 
-        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=True) is True
+        assert (
+            lesson.is_charged_to_member(AFTER_END, joined=True, absence=absence(lesson, False))
+            is True
+        )
 
     # GIVEN a completed lesson that started before the student joined the class
     # WHEN the student asks whether it is charged
     # THEN it is not charged
     def test_does_not_charge_a_lesson_before_the_student_joined(self, priced):
-        assert priced().is_charged_to_member(AFTER_END, joined=False, excused=False) is False
+        assert priced().is_charged_to_member(AFTER_END, joined=False, absence=None) is False
 
     # GIVEN a completed lesson with a price but without a class
     # WHEN it is asked whether it is charged
@@ -444,4 +500,4 @@ class TestIsChargedToMember:
     def test_does_not_charge_a_lesson_without_a_workspace(self, priced):
         lesson = priced(workspace_id=None)
 
-        assert lesson.is_charged_to_member(AFTER_END, joined=True, excused=False) is False
+        assert lesson.is_charged_to_member(AFTER_END, joined=True, absence=None) is False

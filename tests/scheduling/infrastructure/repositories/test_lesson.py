@@ -554,7 +554,7 @@ class TestInWorkspaces:
             await lessons.create(lesson)
 
         listed = await lessons.list_in_workspaces(
-            [workspace.id, other_workspace.id, unrelated.id], DAY_START, DAY_END, None
+            [workspace.id, other_workspace.id, unrelated.id], DAY_START, DAY_END, None, None
         )
 
         assert [lesson.id for lesson in listed] == [first.id, later.id]
@@ -570,10 +570,43 @@ class TestInWorkspaces:
         )
 
         listed = await lessons.list_in_workspaces(
-            [workspace.id], DAY_START, DAY_END, LessonStatus.CANCELLED
+            [workspace.id], DAY_START, DAY_END, LessonStatus.CANCELLED, None
         )
 
         assert [lesson.id for lesson in listed] == [cancelled.id]
+
+    # GIVEN a lesson in each of two classes
+    # WHEN the lessons are listed for both classes narrowed to one, and to a class not among them
+    # THEN the lesson of that one class is returned, and nothing for the other
+    async def test_narrows_to_one_of_the_workspaces(
+        self, lessons, make_lesson, workspace, other_workspace, other_tutor_id
+    ):
+        own = make_lesson(workspace_id=workspace.id)
+        await lessons.create(own)
+        await lessons.create(
+            make_lesson(
+                workspace_id=other_workspace.id,
+                tutor_id=other_tutor_id,
+                scheduled_start=SCHEDULED_START + timedelta(hours=2),
+            )
+        )
+
+        narrowed = await lessons.list_in_workspaces(
+            [workspace.id, other_workspace.id], DAY_START, DAY_END, None, workspace.id
+        )
+        outside = await lessons.list_in_workspaces(
+            [other_workspace.id], DAY_START, DAY_END, None, workspace.id
+        )
+
+        assert ([lesson.id for lesson in narrowed], outside) == ([own.id], [])
+
+    # GIVEN a lesson of a class
+    # WHEN the lessons of no class are listed
+    # THEN the list is empty
+    async def test_lists_nothing_for_no_workspace(self, lessons, make_lesson, workspace):
+        await lessons.create(make_lesson(workspace_id=workspace.id))
+
+        assert await lessons.list_in_workspaces([], DAY_START, DAY_END, None, None) == []
 
     # GIVEN a lesson of a class and one without a class
     # WHEN each is opened within the class
