@@ -19,6 +19,7 @@ def routes(workspace_id, tutor_student_id, material_id) -> list[tuple[str, str, 
         ("DELETE", f"{base}/students/{tutor_student_id}", None),
         ("POST", f"{base}/materials", {"materialId": material_id}),
         ("GET", f"{base}/materials", None),
+        ("GET", f"{base}/materials/{material_id}/download-url", None),
         ("DELETE", f"{base}/materials/{material_id}", None),
     ]
 
@@ -158,13 +159,23 @@ class TestAccess:
         self, client, workspace, student_account, student_credentials
     ):
         await client.post("/api/v1/auth/login", json=student_credentials)
+        material_id = str(uuid4())
+        base = f"/api/v1/workspaces/{workspace['id']}"
+        readable = {
+            ("GET", base),
+            ("GET", f"{base}/materials"),
+            ("GET", f"{base}/materials/{material_id}/download-url"),
+        }
         table = [
             ("POST", "/api/v1/workspaces", {"name": "Math"}),
             *(
                 route
-                for route in routes(workspace["id"], str(uuid4()), str(uuid4()))
-                if route[:2] != ("GET", f"/api/v1/workspaces/{workspace['id']}")
+                for route in routes(workspace["id"], str(uuid4()), material_id)
+                if route[:2] not in readable
             ),
+            ("GET", "/api/v1/materials", None),
+            ("GET", f"/api/v1/materials/{material_id}", None),
+            ("GET", f"/api/v1/materials/{material_id}/download-url", None),
         ]
 
         actual, expected = await answers(client, table, 403)
@@ -684,3 +695,148 @@ class TestMaterials:
         assert (detached.status_code, detached_again.status_code) == (204, 204)
         assert (await client.get(path)).json()["data"]["content"] == []
         assert (await client.get(f"/api/v1/materials/{material['id']}")).status_code == 200
+
+
+class TestStudentMaterials:
+    @pytest.fixture
+    async def shared(self, client, workspace_with_member, workspace_with_material, material):
+        category = await client.post("/api/v1/material-categories", json={"name": "Grammar"})
+        await client.patch(
+            f"/api/v1/materials/{material['id']}",
+            json={"categoryId": category.json()["data"]["id"]},
+        )
+        return f"/api/v1/workspaces/{workspace_with_member['id']}/materials"
+
+    # GIVEN a material in a category of the tutor, attached to a class with a student
+    # WHEN the tutor and then the student open the materials of the class
+    # THEN both see the same material, and only the student sees it without the category
+    async def test_shows_a_member_the_materials_without_a_category(
+        self, client, shared, material, student_credentials
+    ):
+        for_tutor = (await client.get(shared)).json()["data"]
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        response = await client.get(shared)
+
+        assert response.status_code == 200
+        body = response.json()["data"]
+        assert for_tutor["content"][0]["categoryId"] is not None
+        assert body["content"] == [for_tutor["content"][0] | {"categoryId": None}]
+        assert body["totalElements"] == 1
+
+    # GIVEN a material attached to a class with a student
+    # WHEN the tutor and then the student ask for its download link
+    # THEN both get a signed link to the file, and the object key is not in the answer
+    async def test_gives_the_tutor_and_a_member_a_download_link(
+        self, client, shared, material, student_credentials
+    ):
+        path = f"{shared}/{material['id']}/download-url"
+        for_tutor = await client.get(path)
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        response = await client.get(path)
+
+        assert (for_tutor.status_code, response.status_code) == (200, 200)
+        body = response.json()["data"]
+        assert set(body) == {"url"}
+        assert body["url"].startswith("https://storage.test/")
+        assert body["url"].endswith("?signature=download")
+
+    # GIVEN a class with a student and a material of the tutor that is not attached to it
+    # WHEN the student asks for the download link of that material and of an unknown id
+    # THEN the answers are the same 404
+    async def test_hides_a_material_not_attached_to_the_workspace(
+        self, client, shared, student_credentials
+    ):
+        created = await client.post(
+            "/api/v1/materials",
+            json={
+                "title": "Past simple",
+                "fileName": "past-simple.pdf",
+                "mimeType": "application/pdf",
+                "fileSizeBytes": 24_576,
+            },
+        )
+        not_attached = created.json()["data"]["material"]["id"]
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        for hidden in (not_attached, str(uuid4())):
+            table = [("GET", f"{shared}/{hidden}/download-url", None)]
+            assert await outcomes(client, table, hidden) == {
+                f"GET {shared}/<id>/download-url": (404, "WorkspaceMaterial not found: <id>")
+            }
+
+    # GIVEN a material that the tutor detached from a class with a student
+    # WHEN the student asks for its download link
+    # THEN the API answers 404
+    async def test_stops_signing_a_detached_material(
+        self, client, shared, material, student_credentials
+    ):
+        await client.delete(f"{shared}/{material['id']}")
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        response = await client.get(f"{shared}/{material['id']}/download-url")
+
+        assert response.status_code == 404
+
+    # GIVEN a class with a material that the student never joined or has left
+    # WHEN the student opens its materials and asks for the download link
+    # THEN the class is not found on both routes
+    @pytest.mark.parametrize("out_of_reach", ["never_joined", "left"])
+    async def test_hides_a_workspace_out_of_reach(
+        self,
+        client,
+        shared,
+        workspace_with_member,
+        rostered_student,
+        material,
+        student_credentials,
+        out_of_reach,
+    ):
+        workspace_id = workspace_with_member["id"]
+        if out_of_reach == "never_joined":
+            created = await client.post("/api/v1/workspaces", json={"name": "Physics"})
+            workspace_id = created.json()["data"]["id"]
+            await client.post(
+                f"/api/v1/workspaces/{workspace_id}/materials",
+                json={"materialId": material["id"]},
+            )
+        if out_of_reach == "left":
+            await client.delete(f"/api/v1/workspaces/{workspace_id}/students/{rostered_student}")
+        await client.post("/api/v1/auth/login", json=student_credentials)
+        materials = f"/api/v1/workspaces/{workspace_id}/materials"
+        table = [
+            ("GET", materials, None),
+            ("GET", f"{materials}/{material['id']}/download-url", None),
+        ]
+
+        assert set((await outcomes(client, table, workspace_id)).values()) == {
+            (404, "Workspace not found: <id>")
+        }
+
+    # GIVEN an archived class with a material that the student is in
+    # WHEN the student opens the materials and asks for the download link
+    # THEN the student still gets both
+    async def test_keeps_an_archived_workspace_for_a_member(
+        self, client, shared, material, student_credentials
+    ):
+        await client.patch(shared.removesuffix("/materials") + "/archive")
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        listed = await client.get(shared)
+        link = await client.get(f"{shared}/{material['id']}/download-url")
+
+        assert (listed.status_code, link.status_code) == (200, 200)
+        assert [item["id"] for item in listed.json()["data"]["content"]] == [material["id"]]
+
+    # GIVEN an archived class with a material
+    # WHEN its tutor opens the materials and asks for the download link
+    # THEN the tutor still gets both
+    async def test_keeps_an_archived_workspace_for_its_tutor(self, client, shared, material):
+        await client.patch(shared.removesuffix("/materials") + "/archive")
+
+        listed = await client.get(shared)
+        link = await client.get(f"{shared}/{material['id']}/download-url")
+
+        assert (listed.status_code, link.status_code) == (200, 200)
+        assert [item["id"] for item in listed.json()["data"]["content"]] == [material["id"]]

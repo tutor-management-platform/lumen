@@ -47,8 +47,11 @@ class MaterialSummary(BaseModel):
     created_at: AwareDatetime
 
     @classmethod
-    def of(cls, material: Material) -> Self:
-        return cls.model_validate(material)
+    def of(cls, material: Material, *, with_category: bool = True) -> Self:
+        summary = cls.model_validate(material)
+        if not with_category:
+            summary.category_id = None
+        return summary
 
 
 class MaterialUpload(BaseModel):

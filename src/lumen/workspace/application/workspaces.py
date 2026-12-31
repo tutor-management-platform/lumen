@@ -137,6 +137,23 @@ class GetWorkspaceUseCase:
 
 
 @dataclass(frozen=True, slots=True)
+class GetAccessibleWorkspaceUseCase:
+    workspace_repo: WorkspaceRepository
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
+
+    async def __call__(self, claims: AccessClaims, workspace_id: WorkspaceId) -> Workspace:
+        match claims.role:
+            case Role.TUTOR:
+                return await self.workspace_repo.get_for_tutor(claims.user_id, workspace_id)
+            case Role.STUDENT:
+                return await self.workspace_repo.get_for_student(
+                    await self.get_tutor_student_ids(claims.user_id), workspace_id
+                )
+            case _:
+                assert_never(claims.role)
+
+
+@dataclass(frozen=True, slots=True)
 class GetStudentWorkspaceUseCase:
     workspace_repo: WorkspaceRepository
     membership_repo: WorkspaceMembershipRepository

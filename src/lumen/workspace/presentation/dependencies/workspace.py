@@ -5,7 +5,11 @@ from fastapi import Depends
 from lumen.core.deps import UowDep
 from lumen.core.outbox.deps import OutboxDep
 from lumen.identity.presentation import UserRepositoryDep
-from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
+from lumen.material.presentation import (
+    GetMaterialDownloadUrlUseCaseDep,
+    GetMaterialsByIdsUseCaseDep,
+    GetMaterialUseCaseDep,
+)
 from lumen.student.presentation import (
     GetTutorStudentIdsByStudentUseCaseDep,
     TutorStudentRepositoryDep,
@@ -13,6 +17,7 @@ from lumen.student.presentation import (
 from lumen.workspace.application.materials import (
     AttachMaterialToWorkspaceUseCase,
     DetachMaterialFromWorkspaceUseCase,
+    GetWorkspaceMaterialDownloadUrlUseCase,
     GetWorkspaceMaterialsUseCase,
 )
 from lumen.workspace.application.members import (
@@ -25,6 +30,7 @@ from lumen.workspace.application.workspaces import (
     ActivateWorkspaceUseCase,
     ArchiveWorkspaceUseCase,
     CreateWorkspaceUseCase,
+    GetAccessibleWorkspaceUseCase,
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
@@ -79,6 +85,18 @@ def get_workspace_use_case(workspace_repo: WorkspaceRepositoryDep) -> GetWorkspa
 
 
 GetWorkspaceUseCaseDep = Annotated[GetWorkspaceUseCase, Depends(get_workspace_use_case)]
+
+
+def get_accessible_workspace_use_case(
+    workspace_repo: WorkspaceRepositoryDep,
+    get_tutor_student_ids: GetTutorStudentIdsByStudentUseCaseDep,
+) -> GetAccessibleWorkspaceUseCase:
+    return GetAccessibleWorkspaceUseCase(workspace_repo, get_tutor_student_ids)
+
+
+GetAccessibleWorkspaceUseCaseDep = Annotated[
+    GetAccessibleWorkspaceUseCase, Depends(get_accessible_workspace_use_case)
+]
 
 
 def get_student_workspace_use_case(
@@ -216,13 +234,30 @@ DetachMaterialFromWorkspaceUseCaseDep = Annotated[
 
 
 def get_workspace_materials_use_case(
-    workspace_repo: WorkspaceRepositoryDep,
     attachment_repo: WorkspaceMaterialRepositoryDep,
+    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
     get_materials_by_ids: GetMaterialsByIdsUseCaseDep,
 ) -> GetWorkspaceMaterialsUseCase:
-    return GetWorkspaceMaterialsUseCase(workspace_repo, attachment_repo, get_materials_by_ids)
+    return GetWorkspaceMaterialsUseCase(
+        attachment_repo, get_accessible_workspace, get_materials_by_ids
+    )
 
 
 GetWorkspaceMaterialsUseCaseDep = Annotated[
     GetWorkspaceMaterialsUseCase, Depends(get_workspace_materials_use_case)
+]
+
+
+def get_workspace_material_download_url_use_case(
+    attachment_repo: WorkspaceMaterialRepositoryDep,
+    get_accessible_workspace: GetAccessibleWorkspaceUseCaseDep,
+    get_material_download_url: GetMaterialDownloadUrlUseCaseDep,
+) -> GetWorkspaceMaterialDownloadUrlUseCase:
+    return GetWorkspaceMaterialDownloadUrlUseCase(
+        attachment_repo, get_accessible_workspace, get_material_download_url
+    )
+
+
+GetWorkspaceMaterialDownloadUrlUseCaseDep = Annotated[
+    GetWorkspaceMaterialDownloadUrlUseCase, Depends(get_workspace_material_download_url_use_case)
 ]
