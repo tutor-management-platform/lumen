@@ -67,6 +67,26 @@ class TestGetBalances:
         assert before[0]["charged"] == "180.00"
         assert (await client.get("/api/v1/balances")).json()["data"] == before
 
+    # GIVEN a class with charged lessons, and another class of the student with a lesson ahead
+    # WHEN the tutor deletes both classes
+    # THEN only the other class is deleted, and the balance of the student stays the same
+    async def test_keeps_the_balance_when_another_class_is_deleted(
+        self, client, charged_lessons, workspace, roster_entry, schedule
+    ):
+        other = (await client.post("/api/v1/workspaces", json={"name": "Art"})).json()["data"]
+        await client.post(
+            f"/api/v1/workspaces/{other['id']}/students", json={"tutorStudentId": roster_entry}
+        )
+        await schedule(-1, workspaceId=other["id"], price="50.00", currency="PLN")
+        before = (await client.get("/api/v1/balances")).json()["data"]
+
+        deleted = await client.delete(f"/api/v1/workspaces/{other['id']}")
+        refused = await client.delete(f"/api/v1/workspaces/{workspace['id']}")
+
+        assert (deleted.status_code, refused.status_code) == (204, 409)
+        assert before[0]["charged"] == "180.00"
+        assert (await client.get("/api/v1/balances")).json()["data"] == before
+
     # GIVEN a lesson that took place before the student joined the workspace
     # WHEN the tutor opens the balances
     # THEN the list is empty

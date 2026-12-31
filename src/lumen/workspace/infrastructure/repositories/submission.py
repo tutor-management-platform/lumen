@@ -1,4 +1,4 @@
-from sqlalchemy import delete, exists, insert, or_, select, update
+from sqlalchemy import delete, exists, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,6 +99,18 @@ class SqlAlchemyHomeworkSubmissionRepository(HomeworkSubmissionRepository):
             )
         ).scalars()
         return [HomeworkSubmission.model_validate(model) for model in models]
+
+    async def count_submitted(self, workspace_id: WorkspaceId) -> int:
+        found = await self.session.execute(
+            select(func.count())
+            .select_from(HomeworkSubmissionModel)
+            .join(HomeworkModel, HomeworkModel.id == HomeworkSubmissionModel.homework_id)
+            .where(
+                HomeworkModel.workspace_id == workspace_id,
+                HomeworkSubmissionModel.status != SubmissionStatus.DRAFT,
+            )
+        )
+        return found.scalar_one()
 
     async def add_attachment(self, attachment: SubmissionAttachment) -> None:
         await self.session.execute(

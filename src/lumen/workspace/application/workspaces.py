@@ -2,8 +2,11 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from pydantic import MISSING, BaseModel, ConfigDict
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
+from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
 from lumen.identity.domain.user import Role
@@ -13,7 +16,12 @@ from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
 from lumen.student.domain.ports import TutorStudentRepository
-from lumen.workspace.domain.ports import WorkspaceMembershipRepository, WorkspaceRepository
+from lumen.workspace.domain.ports import (
+    HomeworkRepository,
+    HomeworkSubmissionRepository,
+    WorkspaceMembershipRepository,
+    WorkspaceRepository,
+)
 from lumen.workspace.domain.workspace import Workspace, WorkspaceName, WorkspaceStatus
 
 
@@ -47,6 +55,34 @@ class StudentWorkspace(BaseModel):
     workspace: Workspace
     tutor: WorkspaceTutor
     members: list[WorkspaceCoMember]
+
+
+class HomeworkCount(BaseModel):
+    homeworks: int
+    submissions: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceService:
+    workspace_repo: WorkspaceRepository
+    homework_repo: HomeworkRepository
+    submission_repo: HomeworkSubmissionRepository
+    outbox: Outbox
+
+    async def count_homework(self, tutor_id: UserId, workspace_id: WorkspaceId) -> HomeworkCount:
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        return HomeworkCount(
+            homeworks=await self.homework_repo.count(workspace.id),
+            submissions=await self.submission_repo.count_submitted(workspace.id),
+        )
+
+    async def delete(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        for homework_id in await self.homework_repo.delete_all(workspace.id):
+            await self.outbox.enqueue(
+                uuid7(), DeleteStoredFolder(prefix=f"homeworks/{homework_id}")
+            )
+        await self.workspace_repo.delete(workspace.id)
 
 
 @dataclass(frozen=True, slots=True)

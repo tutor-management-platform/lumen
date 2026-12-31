@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import UowDep
+from lumen.core.outbox.deps import OutboxDep
 from lumen.identity.presentation import UserRepositoryDep
 from lumen.material.presentation import GetMaterialsByIdsUseCaseDep, GetMaterialUseCaseDep
 from lumen.student.presentation import (
@@ -28,13 +29,27 @@ from lumen.workspace.application.workspaces import (
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
     UpdateWorkspaceUseCase,
+    WorkspaceService,
 )
 from lumen.workspace.presentation.dependencies.adapters import (
+    HomeworkRepositoryDep,
     HomeworkSubmissionRepositoryDep,
     MembershipRepositoryDep,
     WorkspaceMaterialRepositoryDep,
     WorkspaceRepositoryDep,
 )
+
+
+def get_workspace_service(
+    workspace_repo: WorkspaceRepositoryDep,
+    homework_repo: HomeworkRepositoryDep,
+    submission_repo: HomeworkSubmissionRepositoryDep,
+    outbox: OutboxDep,
+) -> WorkspaceService:
+    return WorkspaceService(workspace_repo, homework_repo, submission_repo, outbox)
+
+
+WorkspaceServiceDep = Annotated[WorkspaceService, Depends(get_workspace_service)]
 
 
 def get_create_workspace_use_case(

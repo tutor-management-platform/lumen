@@ -203,6 +203,33 @@ class TestSubmitted:
 
         assert await submissions.list_submitted(stored_homework.id) == [other, stored_submission]
 
+    # GIVEN a class with a handed-in submission and a draft, and a class without homework
+    # WHEN the submissions of each class are counted
+    # THEN only the handed-in one is counted, and only in its class
+    async def test_counts_the_handed_in_submissions_of_a_workspace(
+        self,
+        submissions,
+        stored_submission,
+        stored_homework,
+        make_member,
+        other_roster_entry,
+        workspaces,
+        make_workspace,
+    ):
+        await submissions.create_or_get(
+            HomeworkSubmission(
+                homework_id=stored_homework.id,
+                tutor_student_id=(await make_member(other_roster_entry)).tutor_student_id,
+            )
+        )
+        stored_submission.submit("x = 4", None, START)
+        await submissions.update(stored_submission)
+        empty_workspace = make_workspace()
+        await workspaces.create(empty_workspace)
+
+        assert await submissions.count_submitted(stored_homework.workspace_id) == 1
+        assert await submissions.count_submitted(empty_workspace.id) == 0
+
     # GIVEN a submission that is handed in
     # WHEN it is reviewed and updated
     # THEN the grade, the comment and the status are read back

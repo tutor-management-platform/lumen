@@ -85,6 +85,11 @@ class LessonRepository(Protocol):
         for_update: bool = False,
     ) -> list[Lesson]: ...
 
+    @abstractmethod
+    async def count_started(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, now: datetime
+    ) -> int: ...
+
 
 class LessonSeriesRepository(Protocol):
     @abstractmethod
