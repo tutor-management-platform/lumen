@@ -53,6 +53,20 @@ class TestGetBalances:
         assert everyone[0]["lastChargedOn"] is not None
         assert narrowed == everyone
 
+    # GIVEN a class with charged lessons
+    # WHEN the tutor archives the class
+    # THEN the balance of the student stays the same
+    async def test_keeps_the_balance_when_the_class_is_archived(
+        self, client, charged_lessons, workspace
+    ):
+        before = (await client.get("/api/v1/balances")).json()["data"]
+
+        archived = await client.patch(f"/api/v1/workspaces/{workspace['id']}/archive")
+
+        assert archived.status_code == 204
+        assert before[0]["charged"] == "180.00"
+        assert (await client.get("/api/v1/balances")).json()["data"] == before
+
     # GIVEN a lesson that took place before the student joined the workspace
     # WHEN the tutor opens the balances
     # THEN the list is empty

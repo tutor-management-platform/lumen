@@ -8,7 +8,9 @@ from lumen.core.ratelimit.decorators import limit
 from lumen.identity.presentation import CurrentTutorId
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.presentation.dependencies import (
+    ArchiveWorkspaceWithLessonsUseCaseDep,
     ChangeLessonStatusUseCaseDep,
+    CountUpcomingLessonsUseCaseDep,
     CreateLessonSeriesUseCaseDep,
     CreateLessonUseCaseDep,
     CreateMeetingUseCaseDep,
@@ -38,12 +40,14 @@ from lumen.scheduling.presentation.schemas import (
     MeetingResponse,
     SetLessonAttendanceRequest,
     UpcomingLessonsAction,
+    UpcomingLessonsResponse,
     UpdateLessonRequest,
     UpdateLessonSeriesRequest,
 )
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, TutorStudentId, WorkspaceId
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
+workspace_router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -210,4 +214,23 @@ async def reset_lesson_attendance(
     use_case: ResetLessonAttendanceUseCaseDep,
 ) -> Response:
     await use_case(tutor_id, lesson_id, tutor_student_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@workspace_router.get("/{workspace_id}/upcoming-lessons")
+async def count_upcoming_lessons(
+    workspace_id: WorkspaceId,
+    tutor_id: CurrentTutorId,
+    use_case: CountUpcomingLessonsUseCaseDep,
+) -> UpcomingLessonsResponse:
+    return UpcomingLessonsResponse(count=await use_case(tutor_id, workspace_id))
+
+
+@workspace_router.patch("/{workspace_id}/archive", status_code=status.HTTP_204_NO_CONTENT)
+async def archive_workspace(
+    workspace_id: WorkspaceId,
+    tutor_id: CurrentTutorId,
+    use_case: ArchiveWorkspaceWithLessonsUseCaseDep,
+) -> Response:
+    await use_case(tutor_id, workspace_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

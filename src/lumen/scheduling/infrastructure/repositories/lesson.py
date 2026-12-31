@@ -316,3 +316,24 @@ class SqlAlchemyLessonRepository(LessonRepository):
                 )
             ).scalars()
         )
+
+    async def list_upcoming(
+        self,
+        tutor_id: UserId,
+        workspace_id: WorkspaceId,
+        now: datetime,
+        *,
+        for_update: bool = False,
+    ) -> list[Lesson]:
+        query = (
+            select(LessonModel)
+            .where(
+                LessonModel.tutor_id == tutor_id,
+                LessonModel.workspace_id == workspace_id,
+                LessonModel.scheduled_start > now,
+            )
+            .order_by(LessonModel.scheduled_start)
+        )
+        if for_update:
+            query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+        return [lesson_mapper.to_domain(model) for model in await self.session.scalars(query)]
