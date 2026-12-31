@@ -39,11 +39,6 @@ class CalendarProvider(Protocol):
     async def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None: ...
 
 
-class Meeting(BaseModel):
-    meeting_id: str
-    url: str
-
-
 class MeetingProvider(Protocol):
     @abstractmethod
-    async def create_meeting(self, access_token: str) -> Meeting: ...
+    async def create_meeting(self, access_token: str) -> str: ...

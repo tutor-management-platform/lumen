@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -46,6 +47,31 @@ class TestHealth:
 
         assert response.status_code == 200
         assert response.json() == {"status": "UP"}
+
+    # GIVEN an application with the outbox relay turned on
+    # WHEN the health route is requested while the relay runs and after it has stopped
+    # THEN the API is up with the relay and answers 503 without it
+    async def test_health_follows_the_outbox_relay(self, settings, monkeypatch):
+        relay = asyncio.get_running_loop().create_future()
+
+        @asynccontextmanager
+        async def relaying(settings, handlers) -> AsyncIterator[asyncio.Future]:
+            yield relay
+
+        monkeypatch.setattr(main, "relaying", relaying)
+        app = create_app(settings.model_copy(update={"outbox_relay_enabled": True}))
+        transport = httpx.ASGITransport(app=app)
+
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=transport, base_url="http://test") as client,
+        ):
+            running = await client.get("/health")
+            relay.cancel()
+            stopped = await client.get("/health")
+
+        assert (running.status_code, running.json()) == (200, {"status": "UP"})
+        assert (stopped.status_code, stopped.json()) == (503, {"status": "DOWN"})
 
 
 class TestCors:
@@ -104,11 +130,30 @@ async def test_every_json_response_is_described_with_the_envelope(client):
         "health",
         "register",
         "requestPasswordReset",
+    }
+
+
+# GIVEN the OpenAPI schema of the application
+# WHEN the routes that are described with a redirect are read
+# THEN they are the OAuth routes, and none of them promises a success response or a body
+async def test_every_oauth_redirect_is_described_with_status_302(client):
+    async with client:
+        schema = (await client.get("/openapi.json")).json()
+
+    redirects = {
+        operation["operationId"]: operation["responses"]
+        for operations in schema["paths"].values()
+        for operation in operations.values()
+        if "302" in operation["responses"]
+    }
+    assert set(redirects) == {
         "googleAuthorization",
         "googleCallback",
         "connectIntegration",
         "integrationCallback",
     }
+    assert all(set(responses) == {"302", "4XX", "5XX"} for responses in redirects.values())
+    assert all("content" not in responses["302"] for responses in redirects.values())
 
 
 # GIVEN the OpenAPI schema of the application
@@ -221,6 +266,8 @@ class TestOutboxRelay:
         async with app.router.lifespan_context(app):
             assert started == [
                 {
+                    "DeleteStoredFile",
+                    "DeleteStoredFolder",
                     "SyncLessonCalendar",
                     "SyncSeriesCalendar",
                     "SetUpCalendar",

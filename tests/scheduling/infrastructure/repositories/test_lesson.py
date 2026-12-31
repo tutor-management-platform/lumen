@@ -8,8 +8,12 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lumen.scheduling.domain.lesson import LessonStatus, MeetingPlatform
-from lumen.scheduling.infrastructure.models import CalendarEventModel, LessonModel
+from lumen.scheduling.domain.lesson import LessonStatus
+from lumen.scheduling.infrastructure.models import (
+    CalendarEventModel,
+    LessonModel,
+    LessonSeriesModel,
+)
 from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCalendarEventRepository
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.shared.domain.ids import LessonId, WorkspaceId
@@ -21,6 +25,7 @@ from lumen.shared.errors import (
     ScheduleConflict,
     ScheduleConflictError,
 )
+from lumen.workspace.infrastructure.models import HomeworkModel, WorkspaceModel
 
 from ..conftest import SCHEDULED_START
 
@@ -40,8 +45,8 @@ def list_day(lessons, tutor_id):
 
 @pytest.fixture
 def store_series(series_repo, make_series):
-    async def store():
-        series = make_series()
+    async def store(**overrides):
+        series = make_series(**overrides)
         await series_repo.create(series)
         return series
 
@@ -99,48 +104,6 @@ class TestSave:
 
         assert loaded.status is LessonStatus.CANCELLED
         assert loaded.chargeable is True
-
-    # GIVEN a lesson with a meeting generated in Google Meet or Zoom
-    # WHEN it is stored and read back
-    # THEN the platform and the id of the meeting are the same
-    @pytest.mark.parametrize(
-        ("platform", "meeting_id"),
-        [(MeetingPlatform.GOOGLE_MEET, "spaces/jQCFfuBOdN5z"), (MeetingPlatform.ZOOM, "857460")],
-        ids=["google-meet", "zoom"],
-    )
-    async def test_round_trips_the_generated_meeting(
-        self, lessons, make_lesson, platform, meeting_id
-    ):
-        lesson = make_lesson(meeting_platform=platform, meeting_id=meeting_id)
-
-        await lessons.create(lesson)
-        loaded = await lessons.get_by_id(lesson.id)
-
-        assert loaded.meeting_platform is platform
-        assert loaded.meeting_id == meeting_id
-
-    # GIVEN a stored lesson with a Zoom meeting
-    # WHEN its other fields are changed and updated
-    # THEN the platform and the id of the meeting stay
-    async def test_an_update_keeps_the_generated_meeting(self, lessons, make_lesson):
-        lesson = make_lesson(meeting_platform=MeetingPlatform.ZOOM, meeting_id="85746065432")
-        await lessons.create(lesson)
-        loaded = await lessons.get_by_id(lesson.id)
-
-        loaded.update(
-            workspace_id=None,
-            title="Moved",
-            description=None,
-            meeting_url=loaded.meeting_url,
-            scheduled_start=loaded.scheduled_start,
-            duration_minutes=45,
-            price=None,
-        )
-        await lessons.update(loaded)
-
-        loaded = await lessons.get_by_id(lesson.id)
-        assert loaded.meeting_platform is MeetingPlatform.ZOOM
-        assert loaded.meeting_id == "85746065432"
 
     # GIVEN a stored lesson
     # WHEN its title is changed and updated
@@ -409,16 +372,42 @@ class TestReportedStatusFilter:
 class TestWorkspaceLink:
     # GIVEN a lesson of a class
     # WHEN the class is deleted in the database
-    # THEN the lesson stays without a class
-    async def test_detaches_the_lesson_when_the_workspace_is_deleted(
+    # THEN the database refuses it
+    async def test_keeps_a_workspace_that_has_a_lesson(
         self, lessons, session, make_lesson, workspace
     ):
-        lesson = make_lesson(workspace_id=workspace.id)
+        await lessons.create(make_lesson(workspace_id=workspace.id))
+
+        with pytest.raises(IntegrityError, match="fk_lesson_workspace_id"):
+            await session.execute(
+                sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id}
+            )
+
+    # GIVEN a class without lessons, and a lesson outside a class
+    # WHEN the class is deleted in the database
+    # THEN the class is gone
+    async def test_drops_a_workspace_without_lessons(self, lessons, session, lesson, workspace):
         await lessons.create(lesson)
 
         await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
 
-        assert (await lessons.get_by_id(lesson.id)).workspace_id is None
+        assert await session.scalar(sa.select(sa.func.count()).select_from(WorkspaceModel)) == 0
+
+    # GIVEN a tutor with a class that has a lesson of a series and a homework
+    # WHEN the tutor is deleted in the database
+    # THEN the class, the lesson, the series and the homework are gone
+    async def test_drops_everything_with_the_tutor(
+        self, lessons, store_series, session, make_lesson, workspace, tutor_id
+    ):
+        series = await store_series(workspace_id=workspace.id)
+        await lessons.create(make_lesson(workspace_id=workspace.id, series_id=series.id))
+        session.add(HomeworkModel(workspace_id=workspace.id, title="Essay", description=""))
+        await session.flush()
+
+        await session.execute(sa.text('DELETE FROM "user" WHERE id = :id'), {"id": tutor_id})
+
+        for model in (WorkspaceModel, LessonModel, LessonSeriesModel, HomeworkModel):
+            assert await session.scalar(sa.select(sa.func.count()).select_from(model)) == 0
 
 
 class TestSeriesLink:
@@ -1096,3 +1085,77 @@ class TestListRegularStarts:
             earlier.scheduled_start,
             later.scheduled_start,
         ]
+
+
+class TestListUpcoming:
+    @pytest.fixture
+    async def upcoming(self, lessons, make_lesson, workspace):
+        later, sooner = (
+            make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + days * DAY)
+            for days in (2, 1)
+        )
+        await lessons.create_many([later, sooner])
+        return [sooner, later]
+
+    # GIVEN two lessons ahead, one that starts right now, a past one and one outside the class
+    # WHEN the upcoming lessons of the class are listed
+    # THEN the two lessons ahead are returned, the sooner one first
+    @pytest.mark.parametrize("for_update", [False, True])
+    async def test_lists_the_lessons_that_have_not_started(
+        self, lessons, make_lesson, tutor_id, workspace, upcoming, for_update
+    ):
+        await lessons.create_many(
+            [
+                make_lesson(workspace_id=workspace.id),
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START - DAY),
+                make_lesson(scheduled_start=SCHEDULED_START + 3 * DAY),
+            ]
+        )
+
+        listed = await lessons.list_upcoming(
+            tutor_id, workspace.id, SCHEDULED_START, for_update=for_update
+        )
+
+        assert listed == upcoming
+
+    # GIVEN a class with lessons ahead
+    # WHEN another tutor lists its upcoming lessons
+    # THEN the list is empty
+    async def test_skips_the_lessons_of_another_tutor(
+        self, lessons, other_tutor_id, workspace, upcoming
+    ):
+        assert await lessons.list_upcoming(other_tutor_id, workspace.id, SCHEDULED_START) == []
+
+    # GIVEN a transaction that has listed the lessons for an update
+    # WHEN another transaction lists them with and without a lock
+    # THEN only the list with a lock is blocked
+    async def test_locks_the_lessons_only_for_an_update(
+        self, session, lessons, other_session, tutor_id, workspace, upcoming
+    ):
+        await session.commit()
+        await lessons.list_upcoming(tutor_id, workspace.id, SCHEDULED_START, for_update=True)
+        others = SqlAlchemyLessonRepository(other_session)
+
+        assert await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START) == upcoming
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START, for_update=True)
+
+
+class TestCountStarted:
+    # GIVEN a past, a starting and an upcoming lesson of a class, and a past one outside it
+    # WHEN the tutor and another tutor count the started lessons of the class
+    # THEN the past and the starting one are counted, and only for their tutor
+    async def test_counts_the_lessons_that_have_started(
+        self, lessons, make_lesson, tutor_id, other_tutor_id, workspace
+    ):
+        await lessons.create_many(
+            [
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START - DAY),
+                make_lesson(workspace_id=workspace.id),
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + DAY),
+                make_lesson(scheduled_start=SCHEDULED_START - 2 * DAY),
+            ]
+        )
+
+        assert await lessons.count_started(tutor_id, workspace.id, SCHEDULED_START) == 2
+        assert await lessons.count_started(other_tutor_id, workspace.id, SCHEDULED_START) == 0

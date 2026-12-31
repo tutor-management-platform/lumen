@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonSeriesSummary, LessonTemplate
 from lumen.scheduling.infrastructure.models import LessonSeriesModel
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
@@ -87,7 +87,7 @@ class TestUpdate:
     # THEN the new values are read back, and the other series is the same
     async def test_updates_only_the_given_series(self, series_repo, store_series, tutor_id):
         changed, untouched = await store_series(), await store_series()
-        changed.details = LessonDetails(
+        changed.template = LessonTemplate(
             title="Renamed",
             duration_minutes=90,
             price=Money(amount=Decimal("150.00"), currency="PLN"),
@@ -180,7 +180,7 @@ class TestGetForUpdate:
         series = await store_series()
         loaded = await session.get(LessonSeriesModel, series.id)
         await session.commit()
-        series.details = LessonDetails(title="Renamed", duration_minutes=60)
+        series.template = LessonTemplate(title="Renamed", duration_minutes=60)
         await SqlAlchemyLessonSeriesRepository(other_session).update(series)
         await other_session.commit()
         assert loaded.title is None
@@ -342,4 +342,69 @@ class TestWorkspaceLink:
         await session.execute(sa.text("DELETE FROM workspace WHERE id = :id"), {"id": workspace.id})
 
         summary = await series_repo.get_for_tutor(tutor_id, series.id)
-        assert summary.series.details.workspace_id is None
+        assert summary.series.template.workspace_id is None
+
+
+class TestListUpcomingForUpdate:
+    # GIVEN series with lessons ahead: two of the class, and two others, one with a lesson in it
+    # WHEN the upcoming series of the class are listed for an update
+    # THEN the series of the class and the one with a lesson in the class are returned
+    async def test_lists_the_series_that_touch_the_workspace(
+        self, series_repo, lessons, store_series, make_lesson, tutor_id, workspace
+    ):
+        now = utcnow()
+        regular = await store_series(now + DAY, now + 2 * DAY, workspace_id=workspace.id)
+        moved_out = await store_series(now + 3 * DAY, workspace_id=workspace.id)
+        moved_in = await store_series()
+        await lessons.create(
+            make_lesson(
+                series_id=moved_in.id,
+                is_series_exception=True,
+                workspace_id=workspace.id,
+                scheduled_start=now + 4 * DAY,
+            )
+        )
+        await store_series(now + 5 * DAY)
+
+        listed = await series_repo.list_upcoming_for_update(tutor_id, workspace.id, now)
+
+        assert listed == sorted([regular, moved_out, moved_in], key=lambda item: item.id)
+
+    # GIVEN a series of the class whose last lesson starts right now
+    # WHEN the upcoming series of the class are listed for an update
+    # THEN the list is empty
+    async def test_skips_a_series_without_a_lesson_ahead(
+        self, series_repo, store_series, tutor_id, workspace
+    ):
+        now = utcnow()
+        await store_series(now - DAY, now, workspace_id=workspace.id)
+
+        assert await series_repo.list_upcoming_for_update(tutor_id, workspace.id, now) == []
+
+    # GIVEN a series of the class with a lesson ahead
+    # WHEN another tutor lists the upcoming series of the class for an update
+    # THEN the list is empty
+    async def test_skips_the_series_of_another_tutor(
+        self, series_repo, store_series, other_tutor_id, workspace
+    ):
+        now = utcnow()
+        await store_series(now + DAY, workspace_id=workspace.id)
+
+        assert await series_repo.list_upcoming_for_update(other_tutor_id, workspace.id, now) == []
+
+    # GIVEN a transaction that has listed the upcoming series for an update
+    # WHEN another transaction reads one of them for an update
+    # THEN the read is blocked
+    async def test_locks_the_series(
+        self, session, series_repo, store_series, other_session, tutor_id, workspace
+    ):
+        now = utcnow()
+        series = await store_series(now + DAY, workspace_id=workspace.id)
+        await session.commit()
+
+        await series_repo.list_upcoming_for_update(tutor_id, workspace.id, now)
+
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await SqlAlchemyLessonSeriesRepository(other_session).get_for_update(
+                tutor_id, series.id
+            )

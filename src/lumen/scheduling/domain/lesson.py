@@ -1,12 +1,15 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import AwareDatetime, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, ConfigDict, Field
 from uuid6 import uuid7
 
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
+
+MeetingUrl = Annotated[str | None, AfterValidator(lambda url: url or None)]
 
 
 class LessonStatus(StrEnum):
@@ -32,9 +35,7 @@ class Lesson(TimestampMixin):
     is_series_exception: bool = False
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
-    meeting_url: str | None = None
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
+    meeting_url: MeetingUrl = None
     scheduled_start: AwareDatetime
     duration_minutes: int = Field(gt=0)
     status: LessonStatus = LessonStatus.SCHEDULED
@@ -82,15 +83,10 @@ class Lesson(TimestampMixin):
         scheduled_start: AwareDatetime,
         duration_minutes: int,
         price: Money | None,
-        meeting_platform: MeetingPlatform | None = None,
-        meeting_id: str | None = None,
     ) -> None:
         self.workspace_id = workspace_id
         self.title = title
         self.description = description
-        if meeting_url != self.meeting_url:
-            self.meeting_platform = meeting_platform if meeting_url else None
-            self.meeting_id = meeting_id if meeting_url else None
         self.meeting_url = meeting_url
         self.scheduled_start = scheduled_start
         self.duration_minutes = duration_minutes

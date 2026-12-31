@@ -36,7 +36,9 @@ async def list_integrations(
     return [IntegrationResponse.model_validate(item) for item in await use_case(tutor_id)]
 
 
-@router.get("/{provider}/connect")
+@router.get(
+    "/{provider}/connect", status_code=status.HTTP_302_FOUND, response_class=RedirectResponse
+)
 async def connect_integration(
     request: Request,
     provider: OAuthProvider,
@@ -67,7 +69,12 @@ async def connect_integration(
     return response
 
 
-@router.get("/{provider}/callback", name=CALLBACK_ROUTE)
+@router.get(
+    "/{provider}/callback",
+    name=CALLBACK_ROUTE,
+    status_code=status.HTTP_302_FOUND,
+    response_class=RedirectResponse,
+)
 async def integration_callback(
     request: Request,
     provider: OAuthProvider,

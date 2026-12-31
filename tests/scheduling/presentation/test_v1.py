@@ -14,7 +14,6 @@ from lumen.identity.presentation.dependencies.integrations import (
     get_token_refreshers,
     get_token_revokers,
 )
-from lumen.scheduling.application.ports import Meeting
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.presentation.dependencies import (
@@ -551,25 +550,23 @@ GENERATE_ZOOM = {"platform": "ZOOM"}
 
 
 class FakeMeetingProvider:
-    def __init__(self, meeting: Meeting) -> None:
-        self.meeting = meeting
+    def __init__(self, meeting_url: str) -> None:
+        self.meeting_url = meeting_url
         self.tokens: list[str] = []
         self.failure: Exception | None = None
 
-    async def create_meeting(self, access_token) -> Meeting:
+    async def create_meeting(self, access_token) -> str:
         self.tokens.append(access_token)
         if self.failure:
             raise self.failure
-        return self.meeting
+        return self.meeting_url
 
 
 @pytest.fixture
 def meeting_providers(app) -> dict[MeetingPlatform, FakeMeetingProvider]:
     providers = {
-        MeetingPlatform.GOOGLE_MEET: FakeMeetingProvider(
-            Meeting(meeting_id="spaces/jQCFfuBOdN5z", url=MEET)
-        ),
-        MeetingPlatform.ZOOM: FakeMeetingProvider(Meeting(meeting_id="85746065432", url=ZOOM)),
+        MeetingPlatform.GOOGLE_MEET: FakeMeetingProvider(MEET),
+        MeetingPlatform.ZOOM: FakeMeetingProvider(ZOOM),
     }
     app.dependency_overrides[get_google_meet_provider] = lambda: providers[
         MeetingPlatform.GOOGLE_MEET
@@ -687,17 +684,6 @@ async def stored_tokens(test_env, provider: OAuthProvider) -> tuple[str | None, 
     return encryptor.decrypt(access), encryptor.decrypt(refresh)
 
 
-async def stored_meeting(lesson_id: str) -> tuple[str | None, str | None]:
-    async with get_engine().begin() as connection:
-        platform, meeting_id = (
-            await connection.execute(
-                sa.text("SELECT meeting_platform, meeting_id FROM lesson WHERE id = :id"),
-                {"id": UUID(lesson_id)},
-            )
-        ).one()
-    return platform, meeting_id
-
-
 async def lesson_count() -> int:
     async with get_engine().begin() as connection:
         return (await connection.execute(sa.text("SELECT count(*) FROM lesson"))).scalar_one()
@@ -724,8 +710,8 @@ class TestCreateLessonWithAGeneratedMeeting:
 
     # GIVEN a Google Meet link generated for the form
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and the Meet space is stored
-    async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, payload
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)).json()["data"]
@@ -733,12 +719,11 @@ class TestCreateLessonWithAGeneratedMeeting:
         body = (await client.post("/api/v1/lessons", json=payload | meeting)).json()["data"]
 
         assert body["meetingUrl"] == MEET
-        assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
     # GIVEN a Zoom link generated for the form
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and the id of the Zoom meeting is stored
-    async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, payload
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
@@ -746,27 +731,11 @@ class TestCreateLessonWithAGeneratedMeeting:
         body = (await client.post("/api/v1/lessons", json=payload | meeting)).json()["data"]
 
         assert body["meetingUrl"] == ZOOM
-        assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
-
-    # GIVEN a lesson with a generated meeting
-    # WHEN the API returns it
-    # THEN the answer has neither the platform nor the id of the meeting
-    async def test_keeps_the_meeting_out_of_the_response(self, client, signed_in, payload):
-        body = (
-            await client.post(
-                "/api/v1/lessons",
-                json=payload
-                | {"meetingUrl": ZOOM, "meetingPlatform": "ZOOM", "meetingId": "85746065432"},
-            )
-        ).json()["data"]
-
-        assert "meetingPlatform" not in body
-        assert "meetingId" not in body
 
     # GIVEN a link typed by hand
     # WHEN the tutor creates a lesson with it
-    # THEN the lesson has the link, and no meeting is stored
-    async def test_keeps_a_typed_link_without_a_meeting(self, client, signed_in, payload):
+    # THEN the lesson has the link
+    async def test_saves_a_typed_link(self, client, signed_in, payload):
         body = (
             await client.post(
                 "/api/v1/lessons", json=payload | {"meetingUrl": "https://zoom.us/j/1"}
@@ -774,37 +743,13 @@ class TestCreateLessonWithAGeneratedMeeting:
         ).json()["data"]
 
         assert body["meetingUrl"] == "https://zoom.us/j/1"
-        assert await stored_meeting(body["id"]) == (None, None)
-
-    # GIVEN a meeting with a missing part, a wrong id or an unknown platform
-    # WHEN the tutor creates a lesson with it
-    # THEN the API answers 400
-    @pytest.mark.parametrize(
-        "meeting",
-        [
-            {"meetingPlatform": "GOOGLE_MEET", "meetingId": "jQCFfuBOdN5z"},
-            {"meetingPlatform": "ZOOM", "meetingId": "spaces/jQCFfuBOdN5z"},
-            {"meetingPlatform": "ZOOM"},
-            {"meetingId": "85746065432"},
-            {"meetingPlatform": "TEAMS", "meetingId": "85746065432"},
-        ],
-        ids=["malformed-space", "space-as-zoom", "no-id", "no-platform", "unknown-platform"],
-    )
-    async def test_rejects_an_incomplete_or_malformed_meeting(
-        self, client, signed_in, payload, meeting
-    ):
-        response = await client.post(
-            "/api/v1/lessons", json=payload | {"meetingUrl": MEET} | meeting
-        )
-
-        assert response.status_code == 400
 
 
 class TestUpdateLessonWithAGeneratedMeeting:
     # GIVEN a Google Meet link generated for the form
     # WHEN the tutor updates a lesson with it
-    # THEN the lesson has the link, and the Meet space is stored
-    async def test_remembers_the_space_of_a_meet_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_meet_link_generated_in_the_form(
         self, client, meet_connected, meet, lesson
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)).json()["data"]
@@ -812,12 +757,11 @@ class TestUpdateLessonWithAGeneratedMeeting:
         body = (await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)).json()["data"]
 
         assert body["meetingUrl"] == MEET
-        assert await stored_meeting(body["id"]) == ("GOOGLE_MEET", "spaces/jQCFfuBOdN5z")
 
     # GIVEN a Zoom link generated for the form
     # WHEN the tutor updates a lesson with it
-    # THEN the lesson has the link, and the id of the Zoom meeting is stored
-    async def test_remembers_the_id_of_a_zoom_link_generated_in_the_form(
+    # THEN the lesson has the link
+    async def test_saves_a_zoom_link_generated_in_the_form(
         self, client, zoom_connected, zoom, lesson
     ):
         meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
@@ -825,44 +769,29 @@ class TestUpdateLessonWithAGeneratedMeeting:
         body = (await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)).json()["data"]
 
         assert body["meetingUrl"] == ZOOM
-        assert await stored_meeting(body["id"]) == ("ZOOM", "85746065432")
 
-    # GIVEN a lesson with a generated Zoom meeting
-    # WHEN the tutor replaces its link with another one
-    # THEN the stored platform and id are cleared
-    async def test_forgets_the_meeting_once_a_typed_link_replaces_it(
-        self, client, zoom_connected, zoom, lesson
-    ):
-        meeting = (await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)).json()["data"]
-        await client.patch(f"/api/v1/lessons/{lesson['id']}", json=meeting)
+    # GIVEN a lesson with a link
+    # WHEN the tutor updates it with a blank link
+    # THEN the lesson has no link
+    async def test_saves_a_blank_link_as_none(self, client, lesson):
+        url = f"/api/v1/lessons/{lesson['id']}"
+        await client.patch(url, json={"meetingUrl": MEET})
 
-        await client.patch(f"/api/v1/lessons/{lesson['id']}", json={"meetingUrl": MEET})
+        await client.patch(url, json={"meetingUrl": "   "})
 
-        assert await stored_meeting(lesson["id"]) == (None, None)
-
-    # GIVEN a lesson of the tutor
-    # WHEN the tutor sends a link and a platform without the id of the meeting
-    # THEN the API answers 400
-    async def test_rejects_a_platform_without_an_id(self, client, lesson):
-        response = await client.patch(
-            f"/api/v1/lessons/{lesson['id']}", json={"meetingUrl": ZOOM, "meetingPlatform": "ZOOM"}
-        )
-
-        assert response.status_code == 400
+        assert (await client.get(url)).json()["data"]["meetingUrl"] is None
 
 
 class TestCreateMeeting:
     # GIVEN a tutor with Google Meet connected
     # WHEN the tutor asks for a Meet link
-    # THEN the API returns the link, the platform and the id of the space
+    # THEN the API returns only the link
     async def test_returns_a_fresh_meet_link(self, client, meet_connected, meet):
         response = await client.post("/api/v1/lessons/meetings", json=GENERATE_MEET)
 
         assert response.status_code == 200
         assert response.json()["data"] == {
             "meetingUrl": MEET,
-            "meetingPlatform": "GOOGLE_MEET",
-            "meetingId": "spaces/jQCFfuBOdN5z",
         }
 
     # GIVEN a tutor with a stored Google token
@@ -1003,15 +932,13 @@ class TestCreateMeeting:
 class TestCreateZoomMeeting:
     # GIVEN a tutor with Zoom connected
     # WHEN the tutor asks for a Zoom link
-    # THEN the API returns the link, the platform and the id of the meeting
+    # THEN the API returns only the link
     async def test_returns_a_fresh_zoom_link(self, client, zoom_connected, zoom):
         response = await client.post("/api/v1/lessons/meetings", json=GENERATE_ZOOM)
 
         assert response.status_code == 200
         assert response.json()["data"] == {
             "meetingUrl": ZOOM,
-            "meetingPlatform": "ZOOM",
-            "meetingId": "85746065432",
         }
 
     # GIVEN a tutor with Google and Zoom connected
@@ -2812,6 +2739,18 @@ class TestUpdateLessonSeries:
             ],
         ]
 
+    # GIVEN a weekly series with a link
+    # WHEN the tutor updates the series with a blank link
+    # THEN the series and its lessons have no link
+    async def test_saves_a_blank_link_as_none(self, client, weekly):
+        series_id = weekly[0]["seriesId"]
+        await update_series(client, series_id, {"meetingUrl": MEET})
+
+        await update_series(client, series_id, {"meetingUrl": "   "})
+
+        lessons, [series] = await stored(client)
+        assert {item["meetingUrl"] for item in [series, *lessons]} == {None}
+
     # GIVEN a weekly series on Tuesdays that has not started
     # WHEN the tutor changes it to Tuesdays and Thursdays of every second week
     # THEN the lessons on common dates keep their ids, and the other dates are deleted or created
@@ -3238,3 +3177,233 @@ class TestLessonSeriesOfAnotherRequest:
         assert updated.json()["message"] == f"Lesson series not found: {series_id}"
         assert await lessons_from_september(client) == standalone(weekly)
         assert await all_series(client) == []
+
+
+async def queued_owners() -> set[str]:
+    async with get_engine().begin() as connection:
+        owners = await connection.execute(
+            sa.text("SELECT aggregate_id FROM outbox WHERE type LIKE 'Sync%Calendar'")
+        )
+        return {str(owner) for owner in owners.scalars()}
+
+
+@pytest.fixture
+def url(workspace) -> str:
+    return f"/api/v1/workspaces/{workspace['id']}"
+
+
+@pytest.fixture
+def schedule(client, workspace, payload):
+    async def run(offset: timedelta, status: dict | None = None, **overrides) -> dict:
+        change = {"workspaceId": workspace["id"], "scheduledStart": starting_in(offset)}
+        created = await client.post("/api/v1/lessons", json=payload | change | overrides)
+        lesson = created.json()["data"]
+        if status is not None:
+            await client.patch(f"/api/v1/lessons/{lesson['id']}/status", json=status)
+        return lesson
+
+    return run
+
+
+@pytest.fixture
+async def tomorrow_lesson(schedule) -> dict:
+    return await schedule(timedelta(days=1))
+
+
+@pytest.fixture
+async def started_series(client, workspace, started_payload) -> dict:
+    response = await client.post(
+        "/api/v1/lessons/series", json=started_payload | {"workspaceId": workspace["id"]}
+    )
+    return response.json()["data"]
+
+
+class TestArchiveWorkspace:
+    # GIVEN a class with past, upcoming and charged lessons and a series, and a lesson outside it
+    # WHEN the tutor counts its upcoming lessons, archives it and activates it again
+    # THEN only the counted lessons are gone for good, the series is over, and both are queued
+    async def test_deletes_the_upcoming_lessons_that_are_not_charged(
+        self, client, url, schedule, started_series
+    ):
+        series_lessons = await lessons_around_now(client)
+        kept = [
+            await schedule(-timedelta(hours=2)),
+            await schedule(timedelta(days=2), {"status": "CANCELLED", "chargeable": True}),
+            await schedule(timedelta(days=4), {"status": "COMPLETED"}),
+            await schedule(timedelta(days=5), workspaceId=None),
+        ]
+        deleted = await schedule(timedelta(days=1))
+        await sync_calendar_of_every_user()
+
+        counted = await client.get(f"{url}/upcoming-lessons")
+        archived = await client.patch(f"{url}/archive")
+        counted_after = await client.get(f"{url}/upcoming-lessons")
+        activated = await client.patch(f"{url}/activate")
+
+        assert (counted.json()["data"], counted_after.json()["data"]) == (
+            {"count": 3},
+            {"count": 0},
+        )
+        assert (archived.status_code, activated.status_code) == (204, 204)
+        assert set(ids(await lessons_around_now(client))) == set(ids(series_lessons[:2] + kept))
+        [series] = await all_series(client)
+        assert (series["startedLessons"], series["remainingLessons"]) == (2, 0)
+        assert series["endDate"] == dates(series_lessons)[1].isoformat()
+        assert await queued_owners() == {deleted["id"], started_series["id"]}
+
+    # GIVEN a class with a series that has not started
+    # WHEN the tutor archives it
+    # THEN the series is deleted together with its lessons
+    async def test_deletes_a_series_without_lessons(self, client, url, workspace, weekly_payload):
+        created = await client.post(
+            "/api/v1/lessons/series", json=weekly_payload | {"workspaceId": workspace["id"]}
+        )
+
+        archived = await client.patch(f"{url}/archive")
+
+        assert (created.status_code, archived.status_code) == (201, 204)
+        assert await stored(client) == ([], [])
+
+    # GIVEN an archived class that still has a lesson and a series ahead
+    # WHEN the tutor archives it again
+    # THEN the API answers 409, and every deletion is taken back
+    async def test_changes_nothing_when_the_archive_fails(
+        self, client, url, tomorrow_lesson, started_series
+    ):
+        await sync_calendar_of_every_user()
+        async with get_engine().begin() as connection:
+            await connection.execute(sa.text("UPDATE workspace SET status = 'ARCHIVED'"))
+        before = await stored(client)
+
+        response = await client.patch(f"{url}/archive")
+
+        assert response.status_code == 409
+        assert await stored(client) == before
+        assert await queued_owners() == set()
+
+    # GIVEN a class with a lesson and a series ahead
+    # WHEN another tutor counts its upcoming lessons and archives it
+    # THEN both answers are 404, and nothing is deleted
+    async def test_hides_another_tutors_workspace(
+        self, client, url, tomorrow_lesson, started_series, signed_in, another_tutor
+    ):
+        counted = await client.get(f"{url}/upcoming-lessons")
+        archived = await client.patch(f"{url}/archive")
+
+        assert (counted.status_code, archived.status_code) == (404, 404)
+        await client.post("/api/v1/auth/login", json=signed_in)
+        kept = await client.get(f"{url}/upcoming-lessons")
+        assert kept.json()["data"] == {"count": 3}
+        assert await all_series(client) == [started_series]
+
+    # GIVEN an archived class with a past lesson
+    # WHEN the tutor adds a lesson to it and moves the past lesson to a future date
+    # THEN both answers are 409, and a new title of the past lesson is saved
+    async def test_accepts_only_corrections_after_the_archive(
+        self, client, url, workspace, schedule, payload
+    ):
+        lesson = await schedule(-timedelta(hours=2))
+        await client.patch(f"{url}/archive")
+        path = f"/api/v1/lessons/{lesson['id']}"
+
+        added = await client.post(
+            "/api/v1/lessons", json=payload | {"workspaceId": workspace["id"]}
+        )
+        moved = await client.patch(path, json={"scheduledStart": SCHEDULED_START})
+        renamed = await client.patch(path, json={"title": "Past simple"})
+
+        assert (added.status_code, moved.status_code, renamed.status_code) == (409, 409, 200)
+        assert added.json()["message"] == moved.json()["message"] == "Workspace is archived"
+
+
+class TestDeleteWorkspace:
+    # GIVEN a class with a lesson and a series ahead, and a series lesson moved to another class
+    # WHEN the tutor opens the numbers of the deletion and deletes the class
+    # THEN only the moved lesson is left, with its series but without the class, and all is queued
+    async def test_deletes_the_workspace_with_its_lessons_and_series(
+        self, client, url, workspace, weekly_payload, tomorrow_lesson
+    ):
+        other = (await client.post("/api/v1/workspaces", json={"name": "Art"})).json()["data"]
+        created = await client.post(
+            "/api/v1/lessons/series", json=weekly_payload | {"workspaceId": workspace["id"]}
+        )
+        series_id = created.json()["data"]["id"]
+        moved, *others = await lessons_from_september(client)
+        await client.patch(f"/api/v1/lessons/{moved['id']}", json={"workspaceId": other["id"]})
+        await sync_calendar_of_every_user()
+
+        counted = await client.get(f"{url}/deletion")
+        deleted = await client.delete(url)
+
+        assert counted.json()["data"] == {
+            "blockingLessons": 0,
+            "upcomingLessons": 1 + len(others),
+            "homeworks": 0,
+            "submissions": 0,
+        }
+        assert deleted.status_code == 204
+        assert (await client.get(url)).status_code == 404
+        lessons, [series] = await stored(client)
+        assert [(lesson["id"], lesson["seriesId"]) for lesson in lessons] == [
+            (moved["id"], series_id)
+        ]
+        assert (series["id"], series["workspaceId"]) == (series_id, None)
+        assert await queued_owners() == {tomorrow_lesson["id"], series_id}
+
+    # GIVEN an archived class without lessons
+    # WHEN the tutor deletes it
+    # THEN it is gone from the list of classes
+    async def test_deletes_an_archived_workspace(self, client, url):
+        await client.patch(f"{url}/archive")
+
+        deleted = await client.delete(url)
+
+        assert deleted.status_code == 204
+        assert (await client.get("/api/v1/workspaces")).json()["data"]["content"] == []
+
+    # GIVEN a class with a started, an upcoming and a charged upcoming lesson
+    # WHEN the tutor deletes it
+    # THEN the API answers 409, the numbers name two blocking lessons, and nothing is deleted
+    async def test_keeps_a_workspace_with_history(self, client, url, schedule, tomorrow_lesson):
+        await schedule(-timedelta(hours=2))
+        await schedule(timedelta(days=2), {"status": "CANCELLED", "chargeable": True})
+        await sync_calendar_of_every_user()
+        before = await stored(client)
+
+        deleted = await client.delete(url)
+
+        assert deleted.status_code == 409
+        numbers = (await client.get(f"{url}/deletion")).json()["data"]
+        assert (numbers["blockingLessons"], numbers["upcomingLessons"]) == (2, 1)
+        assert await stored(client) == before
+        assert await queued_owners() == set()
+
+    # GIVEN a request that adds a lesson to a class, and one that deletes the class
+    # WHEN the deletion has found no lessons and waits until the lesson is saved
+    # THEN the deletion answers 409, and the class keeps the lesson
+    async def test_keeps_a_workspace_that_gets_a_lesson_meanwhile(
+        self, client, url, workspace, payload, overlap
+    ):
+        created, deleted = await overlap(
+            lambda: client.post("/api/v1/lessons", json=payload | {"workspaceId": workspace["id"]}),
+            lambda: client.delete(url),
+        )
+
+        assert (created.status_code, deleted.status_code) == (201, 409)
+        assert deleted.json()["message"] == "Workspace still has lessons"
+        lesson = await lesson_by_id(client, created.json()["data"]["id"])
+        assert lesson["workspaceId"] == workspace["id"]
+
+    # GIVEN a class with a lesson ahead
+    # WHEN another tutor opens the numbers of the deletion and deletes the class
+    # THEN both answers are 404, and the class and the lesson stay
+    async def test_hides_another_tutors_workspace(
+        self, client, url, tomorrow_lesson, signed_in, another_tutor
+    ):
+        counted = await client.get(f"{url}/deletion")
+        deleted = await client.delete(url)
+
+        assert (counted.status_code, deleted.status_code) == (404, 404)
+        await client.post("/api/v1/auth/login", json=signed_in)
+        assert (await client.get(url)).status_code == 200
+        assert ids(await lessons_around_now(client)) == [tomorrow_lesson["id"]]

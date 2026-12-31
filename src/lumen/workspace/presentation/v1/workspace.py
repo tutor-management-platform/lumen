@@ -11,7 +11,6 @@ from lumen.workspace.domain.workspace import WorkspaceStatus
 from lumen.workspace.presentation.dependencies.workspace import (
     ActivateWorkspaceUseCaseDep,
     AddStudentToWorkspaceUseCaseDep,
-    ArchiveWorkspaceUseCaseDep,
     AttachMaterialToWorkspaceUseCaseDep,
     CreateWorkspaceUseCaseDep,
     DetachMaterialFromWorkspaceUseCaseDep,
@@ -91,16 +90,6 @@ async def update_workspace(
 ) -> WorkspaceResponse:
     workspace = await use_case(tutor_id, workspace_id, request.to_command())
     return WorkspaceResponse.of(workspace)
-
-
-@router.patch("/{workspace_id}/archive", status_code=status.HTTP_204_NO_CONTENT)
-async def archive_workspace(
-    workspace_id: WorkspaceId,
-    tutor_id: CurrentTutorId,
-    use_case: ArchiveWorkspaceUseCaseDep,
-) -> Response:
-    await use_case(tutor_id, workspace_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/{workspace_id}/activate", status_code=status.HTTP_204_NO_CONTENT)

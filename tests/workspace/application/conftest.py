@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, PresignedUpload
 from lumen.identity.application.ports import AccessClaims
 from lumen.identity.domain.ports import UserRepository
@@ -24,6 +25,11 @@ from lumen.workspace.domain.ports import (
     WorkspaceRepository,
 )
 from lumen.workspace.domain.submission import HomeworkSubmission
+
+
+@pytest.fixture
+def outbox() -> AsyncMock:
+    return AsyncMock(spec=Outbox)
 
 
 @pytest.fixture
@@ -123,7 +129,6 @@ def storage() -> AsyncMock:
     storage = AsyncMock(spec=FileStorage)
     storage.generate_presigned_upload_url.side_effect = presigned
     storage.generate_presigned_download_url.return_value = "https://storage.test/download"
-    storage.list_object_keys.return_value = []
     return storage
 
 

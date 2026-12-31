@@ -18,32 +18,30 @@ async def listen(url: URL, channel: str, handle: Handler, interval: timedelta) -
     while True:
         try:
             connection = await asyncpg.connect(dsn)
-        except (OSError, asyncpg.PostgresError):
+            try:
+                await connection.add_listener(channel, lambda *_: wake.set())
+                while not connection.is_closed():
+                    wake.clear()
+                    try:
+                        await handle()
+                    except Exception:
+                        log.exception("Handling %s failed", channel)
+                    with suppress(TimeoutError):
+                        await asyncio.wait_for(wake.wait(), interval.total_seconds())
+            finally:
+                await connection.close()
+        except Exception:
             log.warning("Could not listen on %s, retrying", channel, exc_info=True)
             await asyncio.sleep(interval.total_seconds())
-            continue
-
-        try:
-            await connection.add_listener(channel, lambda *_: wake.set())
-            while not connection.is_closed():
-                wake.clear()
-                try:
-                    await handle()
-                except Exception:
-                    log.exception("Handling %s failed", channel)
-                with suppress(TimeoutError):
-                    await asyncio.wait_for(wake.wait(), interval.total_seconds())
-        finally:
-            await connection.close()
 
 
 @asynccontextmanager
 async def listening(
     url: URL, channel: str, handle: Handler, interval: timedelta
-) -> AsyncIterator[None]:
+) -> AsyncIterator[asyncio.Task[None]]:
     task = asyncio.create_task(listen(url, channel, handle, interval))
     try:
-        yield
+        yield task
     finally:
         task.cancel()
         with suppress(asyncio.CancelledError):

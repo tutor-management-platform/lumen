@@ -70,4 +70,4 @@ uv run pytest -m "not integration"   # unit tests only, no Docker
 uv run pytest --cov=src/lumen        # coverage
 ```
 
-CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check`, `mypy src`, `lint-imports`, `pytest`, plus a Docker build.
+CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check`, `mypy src`, `lint-imports` and `pytest`.

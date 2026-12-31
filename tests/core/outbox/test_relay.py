@@ -1,3 +1,7 @@
+import asyncio
+import signal
+from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -7,7 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.core.outbox import OutboxMessage, OutboxRelay, OutboxStatus, SqlAlchemyOutbox
+from lumen.core.outbox import (
+    OutboxMessage,
+    OutboxRelay,
+    OutboxStatus,
+    SqlAlchemyOutbox,
+    relaying,
+)
 from lumen.core.outbox.message import MAX_ATTEMPTS
 from lumen.shared.errors import ExternalServiceError
 
@@ -176,3 +186,57 @@ class TestDrain:
         assert {message.aggregate_id for message in handler.handled} == {first, second}
         for aggregate_id in (first, second):
             assert (await message_row(session, aggregate_id)).status == OutboxStatus.DONE
+
+
+class TestRelaying:
+    @pytest.fixture
+    async def listener(self, monkeypatch) -> asyncio.Future[None]:
+        listener = asyncio.get_running_loop().create_future()
+
+        @asynccontextmanager
+        async def listening(*args):
+            yield listener
+            listener.cancel()
+
+        monkeypatch.setattr("lumen.core.outbox.relay.listening", listening)
+        monkeypatch.setattr("lumen.core.outbox.relay.get_session_factory", lambda: None)
+        return listener
+
+    @pytest.fixture
+    def signals(self) -> Iterator[list[int]]:
+        received: list[int] = []
+        previous = signal.signal(signal.SIGTERM, lambda number, _: received.append(number))
+        yield received
+        signal.signal(signal.SIGTERM, previous)
+
+    # GIVEN a running relay
+    # WHEN its task is cancelled or fails
+    # THEN this is logged, and the process is asked to stop so that it is started again
+    @pytest.mark.parametrize(
+        "stop",
+        [
+            lambda listener: listener.cancel(),
+            lambda listener: listener.set_exception(RuntimeError("boom")),
+        ],
+        ids=["cancelled", "failed"],
+    )
+    async def test_stops_the_process_when_the_relay_stops(
+        self, settings, listener, signals, caplog, stop
+    ):
+        async with relaying(settings, {}):
+            stop(listener)
+            await asyncio.sleep(0)
+
+            assert signals == [signal.SIGTERM]
+        assert "The outbox relay has stopped" in caplog.text
+
+    # GIVEN a running relay
+    # WHEN the application shuts down
+    # THEN the caller had the task of the relay, and the process gets no signal
+    async def test_stays_silent_on_a_normal_shutdown(self, settings, listener, signals):
+        async with relaying(settings, {}) as task:
+            assert task is listener
+        await asyncio.sleep(0)
+
+        assert listener.cancelled()
+        assert signals == []

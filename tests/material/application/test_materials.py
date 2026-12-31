@@ -1,7 +1,9 @@
+from unittest.mock import ANY
 from uuid import uuid4
 
 import pytest
 
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.material.application.materials import (
     CreateMaterialCommand,
     CreateMaterialUseCase,
@@ -14,7 +16,7 @@ from lumen.material.application.materials import (
     UpdateMaterialUseCase,
 )
 from lumen.shared.domain.ids import MaterialCategoryId
-from lumen.shared.errors import ResourceNotFoundError, StorageUnavailableError
+from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 
 
@@ -317,47 +319,35 @@ class TestUpdateMaterial:
 
 class TestDeleteMaterial:
     @pytest.fixture
-    def use_case(self, uow, material_repo, material_storage, get_material) -> DeleteMaterialUseCase:
-        return DeleteMaterialUseCase(uow, material_repo, material_storage, get_material)
+    def use_case(self, uow, material_repo, outbox, get_material) -> DeleteMaterialUseCase:
+        return DeleteMaterialUseCase(uow, material_repo, outbox, get_material)
 
     # GIVEN a material of the tutor
     # WHEN the tutor deletes it
-    # THEN its file and its row are removed, and the change is saved
-    async def test_removes_the_material_and_its_file(
-        self, use_case, material_repo, material_storage, uow, tutor_id, material
+    # THEN its row is removed, and the same commit saves the request to delete its file
+    async def test_removes_the_material_and_asks_to_delete_its_file(
+        self, use_case, material_repo, outbox, uow, tutor_id, material
     ):
-        await use_case(tutor_id, material.id)
-
-        material_storage.delete_object.assert_awaited_once_with(material.s3_object_key)
-        material_repo.delete.assert_awaited_once_with(material.id)
-        uow.commit.assert_awaited_once()
-
-    # GIVEN a file storage that is unavailable
-    # WHEN the tutor deletes a material
-    # THEN the error is passed on, and the row stays
-    async def test_keeps_the_row_when_the_file_cannot_be_removed(
-        self, use_case, material_repo, material_storage, tutor_id, material
-    ):
-        material_storage.delete_object.side_effect = StorageUnavailableError(
-            "storage delete failed"
+        uow.commit.side_effect = lambda: outbox.enqueue.assert_awaited_once_with(
+            ANY, DeleteStoredFile(key=material.s3_object_key)
         )
 
-        with pytest.raises(StorageUnavailableError):
-            await use_case(tutor_id, material.id)
+        await use_case(tutor_id, material.id)
 
-        material_repo.delete.assert_not_awaited()
+        material_repo.delete.assert_awaited_once_with(material.id)
+        uow.commit.assert_awaited_once()
 
     # GIVEN a material that the tutor does not have
     # WHEN the tutor deletes it
     # THEN the material is reported as not found, and neither the file nor the row is removed
     async def test_removes_nothing_when_the_tutor_has_no_such_material(
-        self, use_case, material_repo, material_storage, uow, tutor_id, material
+        self, use_case, material_repo, outbox, uow, tutor_id, material
     ):
         material_repo.get_for_tutor.side_effect = ResourceNotFoundError("Material", material.id)
 
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, material.id)
 
-        material_storage.delete_object.assert_not_awaited()
+        outbox.enqueue.assert_not_awaited()
         material_repo.delete.assert_not_awaited()
         uow.commit.assert_not_awaited()

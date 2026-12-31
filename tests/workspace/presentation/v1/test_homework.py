@@ -166,6 +166,22 @@ class TestHomework:
             assert await titles(client, tutor) == [("Irregular verbs", "COMPLETED")]
 
         # GIVEN a homework with a due date
+        # WHEN the tutor moves the due date to the evening of another day
+        # THEN the homework has exactly the new instant
+        async def test_moves_the_due_date(self, client, tutor, homework):
+            response = await client.patch(
+                f"/api/v1/homeworks/{homework['id']}",
+                json={"dueDate": "2026-11-21T23:59:00+01:00"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 204
+            [stored] = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"][
+                "content"
+            ]
+            assert stored["dueDate"] == "2026-11-21T22:59:00Z"
+
+        # GIVEN a homework with a due date
         # WHEN the tutor updates it with the due date left out or sent as null
         # THEN the due date stays when it is left out and is removed when it is null
         @pytest.mark.parametrize(
@@ -475,7 +491,7 @@ class TestHomeworkAttachments:
         # WHEN the tutor detaches it
         # THEN the attachment is gone, and its file is deleted
         async def test_removes_a_one_off_file_and_its_object(
-            self, client, homework, tutor, file_storage
+            self, client, homework, tutor, file_storage, outbox_relay
         ):
             attachment = await attach_file(client, homework, tutor, file_storage)
 
@@ -485,13 +501,14 @@ class TestHomeworkAttachments:
 
             assert response.status_code == 204
             assert (await client.get(attachments_url(homework), headers=tutor)).json()["data"] == []
+            await outbox_relay()
             assert file_storage.deleted == list(file_storage.reserved)
 
         # GIVEN a homework with an attached material
         # WHEN the tutor detaches it
         # THEN the attachment is gone, and the material and its file stay in the library
         async def test_unlinks_a_library_material_and_keeps_it(
-            self, client, homework, material, tutor, file_storage
+            self, client, homework, material, tutor, file_storage, outbox_relay
         ):
             await client.post(
                 attachments_url(homework, "materials"), json={"materialId": material}, headers=tutor
@@ -504,6 +521,7 @@ class TestHomeworkAttachments:
             assert (
                 await client.get(f"/api/v1/materials/{material}", headers=tutor)
             ).status_code == 200
+            await outbox_relay()
             assert file_storage.deleted == []
 
         # GIVEN a homework with an attached material
@@ -524,7 +542,7 @@ class TestHomeworkAttachments:
         # WHEN the tutor deletes the homework
         # THEN all files in its folder are deleted, and the material stays
         async def test_removes_the_attachments_and_their_objects(
-            self, client, homework, material, tutor, file_storage
+            self, client, homework, material, tutor, file_storage, outbox_relay
         ):
             await attach_file(client, homework, tutor, file_storage)
             stray = await reserve_worksheet(client, homework, tutor)
@@ -536,6 +554,7 @@ class TestHomeworkAttachments:
             response = await client.delete(f"/api/v1/homeworks/{homework}", headers=tutor)
 
             assert response.status_code == 204
+            await outbox_relay()
             assert sorted(file_storage.deleted) == sorted(
                 key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")
             )
@@ -564,7 +583,7 @@ class TestHomeworkAttachments:
         # WHEN the file is downloaded and detached
         # THEN the API answers 404 both times, and the file stays
         async def test_another_tutor_cannot_detach_or_download(
-            self, client, homework, tutor, other_tutor, file_storage
+            self, client, homework, tutor, other_tutor, file_storage, outbox_relay
         ):
             attachment_id = (await attach_file(client, homework, tutor, file_storage))["id"]
 
@@ -576,6 +595,7 @@ class TestHomeworkAttachments:
             )
 
             assert (download.status_code, detach.status_code) == (404, 404)
+            await outbox_relay()
             assert file_storage.deleted == []
             listing = await client.get(attachments_url(homework), headers=tutor)
             assert len(listing.json()["data"]) == 1
@@ -859,7 +879,9 @@ class TestHomeworkSubmission:
         # GIVEN a submission with a file
         # WHEN the student removes the file
         # THEN the attachment is gone, and its file is deleted
-        async def test_removes_a_file_and_its_object(self, client, homework, student, file_storage):
+        async def test_removes_a_file_and_its_object(
+            self, client, homework, student, file_storage, outbox_relay
+        ):
             attachment = await upload(client, homework, student, file_storage)
 
             response = await client.delete(
@@ -867,6 +889,7 @@ class TestHomeworkSubmission:
             )
 
             assert response.status_code == 204
+            await outbox_relay()
             assert len(file_storage.deleted) == 1
             own = await client.get(own_url(homework), headers=student)
             assert own.json()["data"]["attachments"] == []
@@ -924,6 +947,21 @@ class TestHomeworkSubmission:
 
             assert response.status_code == 200
             assert response.json()["data"]["status"] == "SUBMITTED_LATE"
+
+        # GIVEN a homework whose deadline is later on the same day
+        # WHEN the student hands it in
+        # THEN the submission has the status "on time"
+        async def test_on_the_due_day_before_the_deadline_it_is_on_time(
+            self, client, tutor, student
+        ):
+            homework = await homework_of(
+                client, tutor, due=datetime.now(UTC) + timedelta(minutes=5)
+            )
+            await enrol(client, homework, tutor, student)
+
+            response = await submit(client, homework, student, "x = 4")
+
+            assert response.json()["data"]["status"] == "SUBMITTED_ON_TIME"
 
         # GIVEN a homework without a due date
         # WHEN the student hands it in
@@ -1032,7 +1070,7 @@ class TestHomeworkSubmission:
         # WHEN the second student opens the submission, downloads the file and removes it
         # THEN the student sees no submission, both other answers are 404, and the file stays
         async def test_classmates_never_see_each_others_submission(
-            self, client, homework, tutor, student, other_student, file_storage
+            self, client, homework, tutor, student, other_student, file_storage, outbox_relay
         ):
             await enrol(client, homework, tutor, other_student)
             attachment_id = (await upload(client, homework, student, file_storage))["id"]
@@ -1048,6 +1086,7 @@ class TestHomeworkSubmission:
 
             assert theirs.json()["data"] is None
             assert (download.status_code, removal.status_code) == (404, 404)
+            await outbox_relay()
             assert file_storage.deleted == []
             own = (await client.get(own_url(homework), headers=student)).json()["data"]
             assert [item["id"] for item in own["attachments"]] == [attachment_id]
@@ -1697,3 +1736,58 @@ class TestForeignIds:
             )
             assert set(as_tutor.values()) == {(404, "Submission attachment not found: <id>")}
             assert set(as_student.values()) == {(404, "Submission attachment not found: <id>")}
+
+
+class TestDeleteWorkspace:
+    # GIVEN a class with a student, a material and a homework with a file, a submission and a draft
+    # WHEN the tutor opens the numbers of the deletion and deletes the class
+    # THEN the homework and all its files are gone, and the students and the material stay
+    async def test_deletes_the_homework_and_keeps_the_students_and_the_library(
+        self, client, tutor, student, file_storage, outbox_relay
+    ):
+        homework = await homework_of(client, tutor)
+        await enrol(client, homework, tutor, student)
+        classmate = await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+        await enrol(client, homework, tutor, classmate)
+        material = await material_of(client, tutor)
+        url = f"/api/v1/workspaces/{await workspace_of(client, homework, tutor)}"
+        await client.post(f"{url}/materials", json={"materialId": material}, headers=tutor)
+        await attach_file(client, homework, tutor, file_storage)
+        await upload(client, homework, student, file_storage)
+        await submit(client, homework, student, "x = 4")
+        await upload(client, homework, classmate, file_storage)
+
+        counted = await client.get(f"{url}/deletion", headers=tutor)
+        deleted = await client.delete(url, headers=tutor)
+
+        assert counted.json()["data"] == {
+            "blockingLessons": 0,
+            "upcomingLessons": 0,
+            "homeworks": 1,
+            "submissions": 1,
+        }
+        assert deleted.status_code == 204
+        homeworks = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"]
+        assert homeworks["content"] == []
+        roster = (await client.get("/api/v1/students", headers=tutor)).json()["data"]
+        assert len(roster["content"]) == 2
+        kept = await client.get(f"/api/v1/materials/{material}", headers=tutor)
+        assert kept.status_code == 200
+        await outbox_relay()
+        folder = [key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")]
+        assert len(folder) == 3
+        assert sorted(file_storage.deleted) == sorted(folder)
+
+    # GIVEN a student of a class
+    # WHEN the student opens the numbers of the deletion and deletes the class
+    # THEN both answers are 403, and the class stays
+    async def test_is_tutor_only(self, client, tutor, student):
+        homework = await homework_of(client, tutor)
+        await enrol(client, homework, tutor, student)
+        url = f"/api/v1/workspaces/{await workspace_of(client, homework, tutor)}"
+
+        counted = await client.get(f"{url}/deletion", headers=student)
+        deleted = await client.delete(url, headers=student)
+
+        assert (counted.status_code, deleted.status_code) == (403, 403)
+        assert (await client.get(url, headers=tutor)).status_code == 200

@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from lumen.core.db.base import Base
+from lumen.core.db.base import Base, price_check
 from lumen.shared.domain.ids import StudentInvitationId, TutorStudentId, UserId
 
 
@@ -23,6 +23,7 @@ class TutorStudentModel(Base):
     __table_args__ = (
         UniqueConstraint("tutor_id", "student_id"),
         CheckConstraint("status IN ('ACTIVE', 'ARCHIVED')", name="status"),
+        price_check("custom_lesson_price"),
     )
 
     id: Mapped[TutorStudentId] = mapped_column(

@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 from authlib.integrations.starlette_client import OAuth
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute
@@ -23,6 +23,7 @@ from lumen.core.outbox import relaying
 from lumen.core.ratelimit import bind_storage
 from lumen.core.schemas.envelope import EnvelopeResponse, enveloped
 from lumen.core.storage import S3FileStorage, open_client
+from lumen.core.storage.outbox import outbox_handlers as storage_outbox_handlers
 from lumen.finance.presentation import router as finance_router
 from lumen.identity.presentation import router as identity_router
 from lumen.identity.presentation.google_oauth import register_google
@@ -69,11 +70,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 http_client = await stack.enter_async_context(httpx.AsyncClient(timeout=30))
                 google = get_google_client(http_client, settings)
                 handlers = {
+                    **storage_outbox_handlers(app.state.storage),
                     **scheduling_outbox_handlers(google, settings),
                     **student_outbox_handlers(app.state.email, settings),
                     **identity_outbox_handlers(app.state.email, settings),
                 }
-                await stack.enter_async_context(relaying(settings, handlers))
+                app.state.relay = await stack.enter_async_context(relaying(settings, handlers))
             yield
 
     app = LumenAPI(
@@ -85,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         generate_unique_id_function=operation_id,
         lifespan=lifespan,
     )
+    app.state.relay = None
     app.state.oauth = OAuth()
     register_google(app.state.oauth, settings)
     register_zoom(app.state.oauth, settings)
@@ -133,7 +136,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/health", tags=["health"])
-    async def health() -> dict[str, str]:
+    async def health(response: Response) -> dict[str, str]:
+        if app.state.relay is not None and app.state.relay.done():
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            return {"status": "DOWN"}
         return {"status": "UP"}
 
     return app

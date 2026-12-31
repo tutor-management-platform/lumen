@@ -21,7 +21,7 @@ from lumen.scheduling.domain.ports import (
     LessonSeriesRepository,
 )
 from lumen.scheduling.domain.recurrence import RecurrenceRule
-from lumen.scheduling.domain.series import LessonDetails
+from lumen.scheduling.domain.series import LessonTemplate
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
 
@@ -41,12 +41,12 @@ class SyncSeriesCalendar(BaseModel):
 
 
 async def event_summary(
-    tutor_id: UserId, details: Lesson | LessonDetails, get_workspace: GetWorkspaceUseCase
+    tutor_id: UserId, lesson: Lesson | LessonTemplate, get_workspace: GetWorkspaceUseCase
 ) -> str:
-    if details.title:
-        return details.title
-    if details.workspace_id is not None:
-        return (await get_workspace(tutor_id, details.workspace_id)).name
+    if lesson.title:
+        return lesson.title
+    if lesson.workspace_id is not None:
+        return (await get_workspace(tutor_id, lesson.workspace_id)).name
     return "Lesson"
 
 
@@ -204,11 +204,11 @@ class SyncSeriesCalendarUseCase:
             return None
         return CalendarEvent(
             id=series.id.hex,
-            summary=await event_summary(series.tutor_id, series.details, self.get_workspace),
-            description=series.details.description,
-            location=series.details.meeting_url,
+            summary=await event_summary(series.tutor_id, series.template, self.get_workspace),
+            description=series.template.description,
+            location=series.template.meeting_url,
             start=lesson_starts[0],
-            end=lesson_starts[0] + timedelta(minutes=series.details.duration_minutes),
+            end=lesson_starts[0] + timedelta(minutes=series.template.duration_minutes),
             time_zone=series.rule.timezone.key,
             recurrence=recurrence_lines(series.rule, lesson_starts),
         )

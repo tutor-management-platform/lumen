@@ -54,7 +54,7 @@ class TestMaterialAccess:
     # WHEN a missing material is requested on every route, then this one by another tutor
     # THEN the API answers 404 each time, and the material and its file do not change
     async def test_hides_a_missing_or_foreign_material_on_every_route(
-        self, client, signed_in, material, file_storage, sign_in_as, answers
+        self, client, signed_in, material, file_storage, outbox_relay, sign_in_as, answers
     ):
         actual, expected = await answers(material_routes(uuid4()), 404)
         assert actual == expected
@@ -66,6 +66,7 @@ class TestMaterialAccess:
 
         await client.post("/api/v1/auth/login", json=signed_in)
         assert (await client.get(f"/api/v1/materials/{material['id']}")).json()["data"] == material
+        await outbox_relay()
         assert file_storage.deleted == []
 
     # GIVEN a material of the tutor
@@ -176,11 +177,15 @@ class TestDownloadUrl:
 class TestDeleteMaterial:
     # GIVEN a material of the tutor
     # WHEN the tutor deletes it
-    # THEN its file is removed from the storage, and the list is empty
-    async def test_removes_the_row_and_the_stored_file(self, client, material, file_storage):
+    # THEN the list is empty, and its file is removed from the storage only by the outbox
+    async def test_removes_the_row_and_the_stored_file(
+        self, client, material, file_storage, outbox_relay
+    ):
         response = await client.delete(f"/api/v1/materials/{material['id']}")
 
         assert response.status_code == 204
+        assert file_storage.deleted == []
+        await outbox_relay()
         assert len(file_storage.deleted) == 1
         assert file_storage.deleted == list(file_storage.reserved)
         assert (await client.get("/api/v1/materials")).json()["data"]["totalElements"] == 0

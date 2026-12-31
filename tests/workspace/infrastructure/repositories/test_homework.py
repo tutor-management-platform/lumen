@@ -81,6 +81,27 @@ class TestHomeworkRepository:
         with pytest.raises(ResourceNotFoundError):
             await homework_repo.get_for_tutor(tutor_id, homework.id)
 
+    # GIVEN a class with two homeworks and another class with one
+    # WHEN the homework of the first class is counted and deleted
+    # THEN the ids of the two are returned, and the third one stays
+    async def test_removes_the_homework_of_one_workspace(
+        self, homework_repo, workspaces, make_workspace, make_homework, stored_workspace, tutor_id
+    ):
+        other_workspace = make_workspace()
+        await workspaces.create(other_workspace)
+        homeworks = [make_homework(workspace_id=stored_workspace.id) for _ in range(2)]
+        other = make_homework(workspace_id=other_workspace.id)
+        for homework in (*homeworks, other):
+            await homework_repo.save(homework)
+
+        counted = await homework_repo.count(stored_workspace.id)
+        deleted_ids = await homework_repo.delete_all(stored_workspace.id)
+
+        assert counted == 2
+        assert sorted(deleted_ids) == sorted(homework.id for homework in homeworks)
+        left = await homework_repo.list_for_tutor(tutor_id, None, None, FIRST_PAGE)
+        assert [homework.id for homework in left.items] == [other.id]
+
     # GIVEN a homework of one tutor
     # WHEN another tutor reads it, and an unknown id is read
     # THEN both errors are the same "not found" error

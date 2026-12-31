@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository
 from lumen.scheduling.infrastructure.models import LESSON_PERIOD, LessonModel
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
@@ -56,10 +56,6 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             title=model.title,
             description=model.description,
             meeting_url=model.meeting_url,
-            meeting_platform=(
-                MeetingPlatform(model.meeting_platform) if model.meeting_platform else None
-            ),
-            meeting_id=model.meeting_id,
             scheduled_start=model.scheduled_start,
             duration_minutes=model.duration_minutes,
             status=LessonStatus(model.status),
@@ -75,7 +71,6 @@ class LessonMapper(BaseMapper[Lesson, LessonModel]):
             "price": price.amount if price else None,
             "currency": price.currency if price else None,
             "status": entity.status.value,
-            "meeting_platform": entity.meeting_platform.value if entity.meeting_platform else None,
         }
 
 
@@ -321,3 +316,38 @@ class SqlAlchemyLessonRepository(LessonRepository):
                 )
             ).scalars()
         )
+
+    async def list_upcoming(
+        self,
+        tutor_id: UserId,
+        workspace_id: WorkspaceId,
+        now: datetime,
+        *,
+        for_update: bool = False,
+    ) -> list[Lesson]:
+        query = (
+            select(LessonModel)
+            .where(
+                LessonModel.tutor_id == tutor_id,
+                LessonModel.workspace_id == workspace_id,
+                LessonModel.scheduled_start > now,
+            )
+            .order_by(LessonModel.scheduled_start)
+        )
+        if for_update:
+            query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+        return [lesson_mapper.to_domain(model) for model in await self.session.scalars(query)]
+
+    async def count_started(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, now: datetime
+    ) -> int:
+        found = await self.session.execute(
+            select(func.count())
+            .select_from(LessonModel)
+            .where(
+                LessonModel.tutor_id == tutor_id,
+                LessonModel.workspace_id == workspace_id,
+                LessonModel.scheduled_start <= now,
+            )
+        )
+        return found.scalar_one()

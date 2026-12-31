@@ -31,16 +31,14 @@ class TestGoogleMeetProvider:
     class TestCreateMeeting:
         # GIVEN Google answering with a new Meet space
         # WHEN a meeting is created with the token of the tutor
-        # THEN the name of the space and its link are returned
+        # THEN the link of the space is returned
         async def test_returns_the_space_created_with_the_tutor_token(self, provider, google):
-            meeting = await provider.create_meeting(GOOGLE_ACCESS_TOKEN)
+            assert await provider.create_meeting(GOOGLE_ACCESS_TOKEN) == MEET
 
-            assert meeting.meeting_id == "spaces/jQCFfuBOdN5z"
-            assert meeting.url == MEET
             google.create_meet_space.assert_awaited_once_with(GOOGLE_ACCESS_TOKEN)
 
     class TestFailures:
-        # GIVEN Google answering with a space without a link or a name
+        # GIVEN Google answering with a space without a link
         # WHEN a meeting is created
         # THEN an error says that there is no link
         @pytest.mark.parametrize(
@@ -48,9 +46,8 @@ class TestGoogleMeetProvider:
             [
                 {"name": "spaces/jQCFfuBOdN5z"},
                 {"name": "spaces/jQCFfuBOdN5z", "meetingUri": None},
-                {"meetingUri": MEET},
             ],
-            ids=["no-link", "null-link", "no-name"],
+            ids=["no-link", "null-link"],
         )
         async def test_reports_a_space_without_a_link(self, provider, google, space):
             google.create_meet_space.return_value = space
@@ -78,22 +75,20 @@ class TestZoomMeetingProvider:
     class TestCreateMeeting:
         # GIVEN Zoom answering with a new meeting
         # WHEN a meeting is created with the token of the tutor
-        # THEN the id and the link for guests are returned
+        # THEN the link for guests is returned
         async def test_returns_the_meeting_created_with_the_tutor_token(self, provider, zoom):
-            meeting = await provider.create_meeting(ZOOM_ACCESS_TOKEN)
+            assert await provider.create_meeting(ZOOM_ACCESS_TOKEN) == JOIN_URL
 
-            assert meeting.meeting_id == "85746065432"
-            assert meeting.url == JOIN_URL
             zoom.create_meeting.assert_awaited_once_with(ZOOM_ACCESS_TOKEN)
 
     class TestFailures:
-        # GIVEN Zoom answering with a meeting without a link or an id
+        # GIVEN Zoom answering with a meeting without a link
         # WHEN a meeting is created
         # THEN an error says that there is no link
         @pytest.mark.parametrize(
             "meeting",
-            [{"id": 85746065432}, {"id": 85746065432, "join_url": None}, {"join_url": JOIN_URL}],
-            ids=["no-link", "null-link", "no-id"],
+            [{"id": 85746065432}, {"id": 85746065432, "join_url": None}],
+            ids=["no-link", "null-link"],
         )
         async def test_reports_a_meeting_without_a_link(self, provider, zoom, meeting):
             zoom.create_meeting.return_value = meeting

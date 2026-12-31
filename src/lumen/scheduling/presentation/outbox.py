@@ -112,7 +112,7 @@ def outbox_handlers(google: GoogleClient, settings: Settings) -> dict[str, Outbo
     async def request_calendar_set_up(uow: UnitOfWork, message: OutboxMessage) -> None:
         event = IntegrationPermissionsChanged.model_validate(message.payload)
         if event.provider is OAuthProvider.GOOGLE:
-            await get_outbox(uow.session).enqueue(message.aggregate_id, SetUpCalendar())
+            await get_outbox(uow.session).enqueue(event.user_id, SetUpCalendar())
 
     return {
         SyncLessonCalendar.__name__: sync_lesson_calendar,

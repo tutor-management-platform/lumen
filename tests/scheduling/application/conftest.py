@@ -8,7 +8,7 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.user import Role, User
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.application.ports import Meeting, MeetingProvider
+from lumen.scheduling.application.ports import MeetingProvider
 from lumen.scheduling.domain.ports import (
     LessonAbsenceRepository,
     LessonRepository,
@@ -110,7 +110,5 @@ def get_google_access_token() -> AsyncMock:
 @pytest.fixture
 def meeting_provider() -> AsyncMock:
     provider = AsyncMock(spec=MeetingProvider)
-    provider.create_meeting.return_value = Meeting(
-        meeting_id="spaces/jQCFfuBOdN5z", url="https://meet.google.com/abc-mnop-xyz"
-    )
+    provider.create_meeting.return_value = "https://meet.google.com/abc-mnop-xyz"
     return provider

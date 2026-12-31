@@ -38,6 +38,13 @@ from lumen.scheduling.application.series import (
     UpdateFollowingLessonsUseCase,
     UpdateLessonSeriesUseCase,
 )
+from lumen.scheduling.application.workspaces import (
+    ArchiveWorkspaceWithLessonsUseCase,
+    CountUpcomingLessonsUseCase,
+    DeleteWorkspaceUseCase,
+    GetWorkspaceDeletionUseCase,
+    WorkspaceLessonService,
+)
 from lumen.scheduling.domain.lesson import MeetingPlatform
 from lumen.scheduling.domain.ports import (
     CalendarSyncRepository,
@@ -51,7 +58,12 @@ from lumen.scheduling.infrastructure.repositories.calendar import SqlAlchemyCale
 from lumen.scheduling.infrastructure.repositories.lesson import SqlAlchemyLessonRepository
 from lumen.scheduling.infrastructure.repositories.series import SqlAlchemyLessonSeriesRepository
 from lumen.scheduling.presentation.schemas import CreateMeetingRequest
-from lumen.workspace.presentation import GetWorkspaceMembersUseCaseDep, GetWorkspaceUseCaseDep
+from lumen.workspace.presentation import (
+    ArchiveWorkspaceUseCaseDep,
+    GetWorkspaceMembersUseCaseDep,
+    GetWorkspaceUseCaseDep,
+    WorkspaceServiceDep,
+)
 
 
 def get_lesson_repository(session: SessionDep) -> LessonRepository:
@@ -279,9 +291,12 @@ DeleteFollowingLessonsUseCaseDep = Annotated[
 
 
 def get_change_lesson_status_use_case(
-    uow: UowDep, lesson_repo: LessonRepositoryDep, calendar_queue: LessonCalendarQueueDep
+    uow: UowDep,
+    lesson_repo: LessonRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
+    get_workspace: GetWorkspaceUseCaseDep,
 ) -> ChangeLessonStatusUseCase:
-    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
+    return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
 
 ChangeLessonStatusUseCaseDep = Annotated[
@@ -337,4 +352,61 @@ def get_billable_lessons_use_case(
 
 GetBillableLessonsUseCaseDep = Annotated[
     GetBillableLessonsUseCase, Depends(get_billable_lessons_use_case)
+]
+
+
+def get_workspace_lesson_service(
+    lesson_repo: LessonRepositoryDep,
+    series_repo: LessonSeriesRepositoryDep,
+    calendar_queue: LessonCalendarQueueDep,
+) -> WorkspaceLessonService:
+    return WorkspaceLessonService(lesson_repo, series_repo, calendar_queue)
+
+
+WorkspaceLessonServiceDep = Annotated[WorkspaceLessonService, Depends(get_workspace_lesson_service)]
+
+
+def get_count_upcoming_lessons_use_case(
+    get_workspace: GetWorkspaceUseCaseDep, lesson_service: WorkspaceLessonServiceDep
+) -> CountUpcomingLessonsUseCase:
+    return CountUpcomingLessonsUseCase(get_workspace, lesson_service)
+
+
+CountUpcomingLessonsUseCaseDep = Annotated[
+    CountUpcomingLessonsUseCase, Depends(get_count_upcoming_lessons_use_case)
+]
+
+
+def get_archive_workspace_with_lessons_use_case(
+    lesson_service: WorkspaceLessonServiceDep, archive_workspace: ArchiveWorkspaceUseCaseDep
+) -> ArchiveWorkspaceWithLessonsUseCase:
+    return ArchiveWorkspaceWithLessonsUseCase(lesson_service, archive_workspace)
+
+
+ArchiveWorkspaceWithLessonsUseCaseDep = Annotated[
+    ArchiveWorkspaceWithLessonsUseCase, Depends(get_archive_workspace_with_lessons_use_case)
+]
+
+
+def get_workspace_deletion_use_case(
+    workspace_service: WorkspaceServiceDep, lesson_service: WorkspaceLessonServiceDep
+) -> GetWorkspaceDeletionUseCase:
+    return GetWorkspaceDeletionUseCase(workspace_service, lesson_service)
+
+
+GetWorkspaceDeletionUseCaseDep = Annotated[
+    GetWorkspaceDeletionUseCase, Depends(get_workspace_deletion_use_case)
+]
+
+
+def get_delete_workspace_use_case(
+    uow: UowDep,
+    lesson_service: WorkspaceLessonServiceDep,
+    workspace_service: WorkspaceServiceDep,
+) -> DeleteWorkspaceUseCase:
+    return DeleteWorkspaceUseCase(uow, lesson_service, workspace_service)
+
+
+DeleteWorkspaceUseCaseDep = Annotated[
+    DeleteWorkspaceUseCase, Depends(get_delete_workspace_use_case)
 ]

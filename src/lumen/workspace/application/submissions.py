@@ -1,10 +1,12 @@
-import logging
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
+from uuid6 import uuid7
 
 from lumen.core.db.uow import UnitOfWork
+from lumen.core.outbox import Outbox
 from lumen.core.storage import FileStorage, PresignedUpload
+from lumen.core.storage.outbox import DeleteStoredFile
 from lumen.shared.domain.ids import (
     HomeworkId,
     HomeworkSubmissionId,
@@ -14,7 +16,7 @@ from lumen.shared.domain.ids import (
 )
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Email
-from lumen.shared.errors import InvalidInputError, ResourceNotFoundError, StorageUnavailableError
+from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
 from lumen.workspace.application.attachments import ReserveUploadCommand, uploaded_object
 from lumen.workspace.application.homeworks import GetStudentHomeworkUseCase
 from lumen.workspace.domain.attachment import MAX_URL_LENGTH, AttachmentKind
@@ -26,8 +28,6 @@ from lumen.workspace.domain.submission import (
     HomeworkSubmission,
     SubmissionAttachment,
 )
-
-log = logging.getLogger(__name__)
 
 MAX_ANSWER_LENGTH = 10000
 MAX_FEEDBACK_LENGTH = 10000
@@ -154,7 +154,7 @@ class AddSubmissionAttachmentUseCase:
 class RemoveSubmissionAttachmentUseCase:
     uow: UnitOfWork
     submission_repo: HomeworkSubmissionRepository
-    storage: FileStorage
+    outbox: Outbox
     get_student_homework: GetStudentHomeworkUseCase
 
     async def __call__(
@@ -176,14 +176,9 @@ class RemoveSubmissionAttachmentUseCase:
 
         await self.submission_repo.delete_attachment(attachment.id)
         await self.submission_repo.update(submission)
-        await self.uow.commit()
         if attachment.s3_object_key is not None:
-            try:
-                await self.storage.delete_object(attachment.s3_object_key)
-            except StorageUnavailableError:
-                log.warning(
-                    "Left a removed submission file in storage: %s", attachment.s3_object_key
-                )
+            await self.outbox.enqueue(uuid7(), DeleteStoredFile(key=attachment.s3_object_key))
+        await self.uow.commit()
 
 
 @dataclass(frozen=True, slots=True)

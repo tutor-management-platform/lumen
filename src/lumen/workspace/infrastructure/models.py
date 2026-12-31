@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from lumen.core.db.base import Base
+from lumen.core.db.base import Base, price_check
 from lumen.shared.domain.ids import (
     HomeworkAttachmentId,
     HomeworkId,
@@ -34,7 +34,10 @@ from lumen.workspace.domain.submission import MAX_GRADE, MIN_GRADE
 
 class WorkspaceModel(Base):
     __tablename__ = "workspace"
-    __table_args__ = (CheckConstraint("status IN ('ACTIVE', 'ARCHIVED')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'ARCHIVED')", name="status"),
+        price_check("lesson_price"),
+    )
 
     id: Mapped[WorkspaceId] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")

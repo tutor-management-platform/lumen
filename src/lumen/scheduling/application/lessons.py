@@ -6,9 +6,10 @@ from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
@@ -28,8 +29,6 @@ class LessonFields(BaseModel):
 
 
 class CreateLessonCommand(LessonFields):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime
 
 
@@ -45,8 +44,6 @@ class UpdateLessonFields(BaseModel):
 
 
 class UpdateLessonCommand(UpdateLessonFields):
-    meeting_platform: MeetingPlatform | None = None
-    meeting_id: str | None = Field(default=None, max_length=255)
     scheduled_start: AwareDatetime | MISSING = MISSING
 
 
@@ -66,6 +63,7 @@ async def resolve_price(
     price = fields.price
     if fields.workspace_id is not None:
         workspace = await get_workspace(tutor_id, fields.workspace_id)
+        workspace.ensure_active()
         price = price or workspace.lesson_price
     if price is None:
         profile = await get_profile(tutor_id)
@@ -77,6 +75,14 @@ def sent_or[T](sent: T | MISSING, current: T) -> T:
     return current if sent is MISSING else sent
 
 
+async def ensure_active_workspace(
+    tutor_id: UserId, workspace_id: WorkspaceId | None, get_workspace: GetWorkspaceUseCase
+) -> None:
+    if workspace_id is not None:
+        workspace = await get_workspace(tutor_id, workspace_id)
+        workspace.ensure_active()
+
+
 def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
     lesson.update(
         workspace_id=sent_or(command.workspace_id, lesson.workspace_id),
@@ -86,8 +92,6 @@ def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
         scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
         duration_minutes=sent_or(command.duration_minutes, lesson.duration_minutes),
         price=sent_or(command.price, lesson.price),
-        meeting_platform=command.meeting_platform,
-        meeting_id=command.meeting_id,
     )
 
 
@@ -101,15 +105,12 @@ class CreateLessonUseCase:
 
     async def __call__(self, tutor_id: UserId, command: CreateLessonCommand) -> Lesson:
         price = await resolve_price(tutor_id, command, self.get_workspace, self.get_profile)
-        meeting_url = command.meeting_url or None
         lesson = Lesson(
             tutor_id=tutor_id,
             workspace_id=command.workspace_id,
             title=command.title,
             description=command.description,
-            meeting_url=meeting_url,
-            meeting_platform=command.meeting_platform if meeting_url else None,
-            meeting_id=command.meeting_id if meeting_url else None,
+            meeting_url=command.meeting_url,
             scheduled_start=command.scheduled_start,
             duration_minutes=command.duration_minutes,
             price=price,
@@ -132,11 +133,13 @@ class UpdateLessonUseCase:
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand
     ) -> Lesson:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
-
-        if command.workspace_id is not MISSING and command.workspace_id is not None:
-            await self.get_workspace(tutor_id, command.workspace_id)
+        workspace_id, scheduled_start = lesson.workspace_id, lesson.scheduled_start
 
         apply_changes(lesson, command)
+        moves_ahead = lesson.scheduled_start != scheduled_start and not lesson.has_started(utcnow())
+        if lesson.workspace_id != workspace_id or moves_ahead:
+            await ensure_active_workspace(tutor_id, lesson.workspace_id, self.get_workspace)
+
         lesson.mark_as_series_exception()
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)
@@ -150,6 +153,7 @@ class ChangeLessonStatusUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     calendar_queue: LessonCalendarQueue
+    get_workspace: GetWorkspaceUseCase
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: ChangeLessonStatusCommand
@@ -157,6 +161,9 @@ class ChangeLessonStatusUseCase:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         lesson.change_status(command.status, command.chargeable)
+        if lesson.status is LessonStatus.SCHEDULED and not lesson.has_started(utcnow()):
+            await ensure_active_workspace(tutor_id, lesson.workspace_id, self.get_workspace)
+
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()

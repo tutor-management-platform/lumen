@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.recurrence import Weekday
-from lumen.scheduling.domain.series import LessonDetails, LessonSeries, SeriesChange
+from lumen.scheduling.domain.series import LessonSeries, LessonTemplate, SeriesChange
 from lumen.shared.domain.ids import LessonId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
@@ -22,7 +22,7 @@ def make_series(make_rule, tutor_id):
         series = LessonSeries(
             tutor_id=tutor_id,
             rule=make_rule(**({"end": 4} | rule)),
-            details=LessonDetails(title="Past simple", duration_minutes=duration_minutes),
+            template=LessonTemplate(title="Past simple", duration_minutes=duration_minutes),
         )
         return series, series.lessons()
 
@@ -35,14 +35,14 @@ def change(
     lessons: list[Lesson],
     now: datetime = BEFORE_ALL,
     scheduled_start: datetime | None = None,
-    **details,
+    **template,
 ) -> SeriesChange:
     return series.change_following(
         lesson,
         lessons,
         now,
         scheduled_start=scheduled_start or lesson.scheduled_start,
-        details=series.details.model_copy(update=details),
+        template=series.template.model_copy(update=template),
     )
 
 
@@ -55,12 +55,12 @@ def change_all(
         "start_time": series.rule.start_time,
         "last_date": series.rule.last_date,
     }
-    details = {name: overrides.pop(name) for name in overrides.keys() - rule.keys()}
+    template = {name: overrides.pop(name) for name in overrides.keys() - rule.keys()}
     return series.change(
         lessons,
         now,
         **(rule | overrides),
-        details=series.details.model_copy(update=details),
+        template=series.template.model_copy(update=template),
     )
 
 
@@ -85,7 +85,9 @@ class TestLessons:
             "duration_minutes": 90,
             "price": Money(amount=Decimal("150.00"), currency="PLN"),
         }
-        series = LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=LessonDetails(**shared))
+        series = LessonSeries(
+            tutor_id=tutor_id, rule=make_rule(), template=LessonTemplate(**shared)
+        )
 
         lessons = series.lessons()
 
@@ -105,9 +107,9 @@ class TestLessons:
     ):
         rule = make_rule(weekdays=tuple(Weekday), first_date=date(2027, 3, 26), end=4)
 
-        details = LessonDetails(duration_minutes=23 * 60)
+        template = LessonTemplate(duration_minutes=23 * 60)
 
-        lessons = LessonSeries(tutor_id=tutor_id, rule=rule, details=details).lessons()
+        lessons = LessonSeries(tutor_id=tutor_id, rule=rule, template=template).lessons()
 
         assert all(
             earlier.scheduled_end <= later.scheduled_start for earlier, later in pairwise(lessons)
@@ -117,10 +119,10 @@ class TestLessons:
     # WHEN a series is made with it
     # THEN it is refused, because on the day of 23 hours the lessons would overlap
     def test_refuses_a_lesson_longer_than_the_shortest_day(self, make_rule, tutor_id):
-        details = LessonDetails(duration_minutes=23 * 60 + 1)
+        template = LessonTemplate(duration_minutes=23 * 60 + 1)
 
         with pytest.raises(ValidationError, match="lasts up to 1380 minutes"):
-            LessonSeries(tutor_id=tutor_id, rule=make_rule(), details=details)
+            LessonSeries(tutor_id=tutor_id, rule=make_rule(), template=template)
 
 
 class TestChange:
@@ -146,7 +148,7 @@ class TestChange:
         assert starts(lessons) == old_starts
         assert series.rule == rule
         assert series.updated_at > before
-        for changed in [series.details, *lessons]:
+        for changed in [series.template, *lessons]:
             assert {name: getattr(changed, name) for name in fields} == fields
 
     # GIVEN a series with a started lesson, an exception ahead and two regular lessons ahead
@@ -343,7 +345,7 @@ class TestChange:
         result = change_all(series, lessons, warsaw(10, 7), title="Present perfect")
 
         assert result == SeriesChange(None, [], [], [], [])
-        assert series.details.title == "Present perfect"
+        assert series.template.title == "Present perfect"
         assert series.rule == rule
         assert {lesson.title for lesson in lessons} == {"Past simple"}
 
@@ -462,7 +464,7 @@ class TestChangeFollowingWithoutAMove:
         assert ids(result.updated_lessons) == old_ids
         assert starts(result.updated_lessons) == old_starts
         assert series.rule == rule
-        for changed in [series.details, *result.updated_lessons]:
+        for changed in [series.template, *result.updated_lessons]:
             assert {name: getattr(changed, name) for name in fields} == fields
 
     # GIVEN a series that was changed long ago, with a lesson that the tutor completed by hand
@@ -490,12 +492,12 @@ class TestChangeFollowingWithoutAMove:
         result = change(series, lessons[2], lessons, title="Present perfect")
 
         assert result.earlier_series.id != series_id
-        assert result.earlier_series.details.title == "Past simple"
+        assert result.earlier_series.template.title == "Past simple"
         assert result.earlier_series.rule == rule.before(warsaw(9, 15))
         assert result.earlier_lesson_ids == ids(lessons[:2])
         assert [lesson.title for lesson in lessons[:2]] == ["Past simple"] * 2
         assert series.id == series_id
-        assert series.details.title == "Present perfect"
+        assert series.template.title == "Present perfect"
         assert series.rule == rule.since(warsaw(9, 15))
         assert ids(result.updated_lessons) == ids(lessons[2:])
         assert result.deleted_lesson_ids == []
@@ -919,3 +921,36 @@ class TestCutFollowing:
             series.cut_following(lessons[3], lessons, warsaw(9, 22))
 
         assert series.rule == rule
+
+
+class TestEnd:
+    # GIVEN a series whose second lesson starts right now
+    # WHEN it ends without lessons ahead
+    # THEN the rule ends on the date of that lesson, and the template stays
+    def test_ends_on_the_last_started_lesson(self, make_series):
+        series, _ = make_series()
+        template = series.template
+        before = series.updated_at = BEFORE_ALL - timedelta(days=365)
+
+        series.end([], warsaw(9, 8))
+
+        assert local_dates(series.rule) == [TUESDAY, date(2026, 9, 8)]
+        assert series.template == template
+        assert series.updated_at > before
+
+    # GIVEN a regular or a cancelled lesson that stays, and a later lesson of another series
+    # WHEN the series ends, and later gets its old last date back
+    # THEN the rule ends on the date of the lesson that stays, and this date is not created again
+    @pytest.mark.parametrize("status", [LessonStatus.COMPLETED, LessonStatus.CANCELLED])
+    def test_ends_on_the_last_lesson_that_stays(self, make_series, status):
+        series, lessons = make_series()
+        _, others = make_series()
+        last_date = series.rule.last_date
+        lessons[1].change_status(status, chargeable=True)
+
+        series.end([lessons[1], others[3]], BEFORE_ALL)
+        ended_on = series.rule.last_date
+        extended = change_all(series, [lessons[1]], last_date=last_date)
+
+        assert ended_on == date(2026, 9, 8)
+        assert starts(extended.created_lessons) == starts(lessons[2:])
