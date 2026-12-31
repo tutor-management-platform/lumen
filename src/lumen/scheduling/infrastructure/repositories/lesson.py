@@ -337,3 +337,17 @@ class SqlAlchemyLessonRepository(LessonRepository):
         if for_update:
             query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
         return [lesson_mapper.to_domain(model) for model in await self.session.scalars(query)]
+
+    async def count_started(
+        self, tutor_id: UserId, workspace_id: WorkspaceId, now: datetime
+    ) -> int:
+        found = await self.session.execute(
+            select(func.count())
+            .select_from(LessonModel)
+            .where(
+                LessonModel.tutor_id == tutor_id,
+                LessonModel.workspace_id == workspace_id,
+                LessonModel.scheduled_start <= now,
+            )
+        )
+        return found.scalar_one()

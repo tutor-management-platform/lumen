@@ -1139,3 +1139,23 @@ class TestListUpcoming:
         assert await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START) == upcoming
         with pytest.raises(DBAPIError, match="lock timeout"):
             await others.list_upcoming(tutor_id, workspace.id, SCHEDULED_START, for_update=True)
+
+
+class TestCountStarted:
+    # GIVEN a past, a starting and an upcoming lesson of a class, and a past one outside it
+    # WHEN the tutor and another tutor count the started lessons of the class
+    # THEN the past and the starting one are counted, and only for their tutor
+    async def test_counts_the_lessons_that_have_started(
+        self, lessons, make_lesson, tutor_id, other_tutor_id, workspace
+    ):
+        await lessons.create_many(
+            [
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START - DAY),
+                make_lesson(workspace_id=workspace.id),
+                make_lesson(workspace_id=workspace.id, scheduled_start=SCHEDULED_START + DAY),
+                make_lesson(scheduled_start=SCHEDULED_START - 2 * DAY),
+            ]
+        )
+
+        assert await lessons.count_started(tutor_id, workspace.id, SCHEDULED_START) == 2
+        assert await lessons.count_started(other_tutor_id, workspace.id, SCHEDULED_START) == 0

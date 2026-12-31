@@ -360,3 +360,10 @@ class MeetingResponse(BaseSchema):
 
 class UpcomingLessonsResponse(BaseSchema):
     count: int
+
+
+class WorkspaceDeletionResponse(BaseSchema):
+    blocking_lessons: int
+    upcoming_lessons: int
+    homeworks: int
+    submissions: int

@@ -1736,3 +1736,58 @@ class TestForeignIds:
             )
             assert set(as_tutor.values()) == {(404, "Submission attachment not found: <id>")}
             assert set(as_student.values()) == {(404, "Submission attachment not found: <id>")}
+
+
+class TestDeleteWorkspace:
+    # GIVEN a class with a student, a material and a homework with a file, a submission and a draft
+    # WHEN the tutor opens the numbers of the deletion and deletes the class
+    # THEN the homework and all its files are gone, and the students and the material stay
+    async def test_deletes_the_homework_and_keeps_the_students_and_the_library(
+        self, client, tutor, student, file_storage, outbox_relay
+    ):
+        homework = await homework_of(client, tutor)
+        await enrol(client, homework, tutor, student)
+        classmate = await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+        await enrol(client, homework, tutor, classmate)
+        material = await material_of(client, tutor)
+        url = f"/api/v1/workspaces/{await workspace_of(client, homework, tutor)}"
+        await client.post(f"{url}/materials", json={"materialId": material}, headers=tutor)
+        await attach_file(client, homework, tutor, file_storage)
+        await upload(client, homework, student, file_storage)
+        await submit(client, homework, student, "x = 4")
+        await upload(client, homework, classmate, file_storage)
+
+        counted = await client.get(f"{url}/deletion", headers=tutor)
+        deleted = await client.delete(url, headers=tutor)
+
+        assert counted.json()["data"] == {
+            "blockingLessons": 0,
+            "upcomingLessons": 0,
+            "homeworks": 1,
+            "submissions": 1,
+        }
+        assert deleted.status_code == 204
+        homeworks = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"]
+        assert homeworks["content"] == []
+        roster = (await client.get("/api/v1/students", headers=tutor)).json()["data"]
+        assert len(roster["content"]) == 2
+        kept = await client.get(f"/api/v1/materials/{material}", headers=tutor)
+        assert kept.status_code == 200
+        await outbox_relay()
+        folder = [key for key in file_storage.reserved if key.startswith(f"homeworks/{homework}/")]
+        assert len(folder) == 3
+        assert sorted(file_storage.deleted) == sorted(folder)
+
+    # GIVEN a student of a class
+    # WHEN the student opens the numbers of the deletion and deletes the class
+    # THEN both answers are 403, and the class stays
+    async def test_is_tutor_only(self, client, tutor, student):
+        homework = await homework_of(client, tutor)
+        await enrol(client, homework, tutor, student)
+        url = f"/api/v1/workspaces/{await workspace_of(client, homework, tutor)}"
+
+        counted = await client.get(f"{url}/deletion", headers=student)
+        deleted = await client.delete(url, headers=student)
+
+        assert (counted.status_code, deleted.status_code) == (403, 403)
+        assert (await client.get(url, headers=tutor)).status_code == 200

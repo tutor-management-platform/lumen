@@ -17,10 +17,12 @@ from lumen.scheduling.presentation.dependencies import (
     DeleteFollowingLessonsUseCaseDep,
     DeleteLessonSeriesUseCaseDep,
     DeleteLessonUseCaseDep,
+    DeleteWorkspaceUseCaseDep,
     GetLessonAttendanceUseCaseDep,
     GetLessonSeriesUseCaseDep,
     GetLessonsUseCaseDep,
     GetLessonUseCaseDep,
+    GetWorkspaceDeletionUseCaseDep,
     ListLessonSeriesUseCaseDep,
     ResetLessonAttendanceUseCaseDep,
     SetLessonAttendanceUseCaseDep,
@@ -43,6 +45,7 @@ from lumen.scheduling.presentation.schemas import (
     UpcomingLessonsResponse,
     UpdateLessonRequest,
     UpdateLessonSeriesRequest,
+    WorkspaceDeletionResponse,
 )
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, TutorStudentId, WorkspaceId
 
@@ -231,6 +234,25 @@ async def archive_workspace(
     workspace_id: WorkspaceId,
     tutor_id: CurrentTutorId,
     use_case: ArchiveWorkspaceWithLessonsUseCaseDep,
+) -> Response:
+    await use_case(tutor_id, workspace_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@workspace_router.get("/{workspace_id}/deletion")
+async def get_workspace_deletion(
+    workspace_id: WorkspaceId,
+    tutor_id: CurrentTutorId,
+    use_case: GetWorkspaceDeletionUseCaseDep,
+) -> WorkspaceDeletionResponse:
+    return WorkspaceDeletionResponse.model_validate(await use_case(tutor_id, workspace_id))
+
+
+@workspace_router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workspace(
+    workspace_id: WorkspaceId,
+    tutor_id: CurrentTutorId,
+    use_case: DeleteWorkspaceUseCaseDep,
 ) -> Response:
     await use_case(tutor_id, workspace_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
