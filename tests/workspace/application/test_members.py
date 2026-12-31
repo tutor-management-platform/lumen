@@ -109,6 +109,20 @@ class TestAddStudentToWorkspace:
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    # GIVEN an archived class
+    # WHEN the tutor adds a student to it
+    # THEN the request is refused, and nothing is stored
+    async def test_rejects_an_archived_workspace(
+        self, use_case, uow, membership_repo, workspace, tutor_id, roster_entry
+    ):
+        workspace.archive()
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(tutor_id, workspace.id, roster_entry.id)
+
+        membership_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
     # GIVEN a student whose account no longer exists
     # WHEN the tutor adds the student to a class
     # THEN the user is not found

@@ -9,6 +9,7 @@ from lumen.scheduling.application.calendar import LessonCalendarQueue
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
+from lumen.shared.domain.mixins import utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
 from lumen.workspace.application.workspaces import GetWorkspaceUseCase
@@ -62,6 +63,7 @@ async def resolve_price(
     price = fields.price
     if fields.workspace_id is not None:
         workspace = await get_workspace(tutor_id, fields.workspace_id)
+        workspace.ensure_active()
         price = price or workspace.lesson_price
     if price is None:
         profile = await get_profile(tutor_id)
@@ -71,6 +73,14 @@ async def resolve_price(
 
 def sent_or[T](sent: T | MISSING, current: T) -> T:
     return current if sent is MISSING else sent
+
+
+async def ensure_active_workspace(
+    tutor_id: UserId, workspace_id: WorkspaceId | None, get_workspace: GetWorkspaceUseCase
+) -> None:
+    if workspace_id is not None:
+        workspace = await get_workspace(tutor_id, workspace_id)
+        workspace.ensure_active()
 
 
 def apply_changes(lesson: Lesson, command: UpdateLessonCommand) -> None:
@@ -123,11 +133,13 @@ class UpdateLessonUseCase:
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand
     ) -> Lesson:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
-
-        if command.workspace_id is not MISSING and command.workspace_id is not None:
-            await self.get_workspace(tutor_id, command.workspace_id)
+        workspace_id, scheduled_start = lesson.workspace_id, lesson.scheduled_start
 
         apply_changes(lesson, command)
+        moves_ahead = lesson.scheduled_start != scheduled_start and not lesson.has_started(utcnow())
+        if lesson.workspace_id != workspace_id or moves_ahead:
+            await ensure_active_workspace(tutor_id, lesson.workspace_id, self.get_workspace)
+
         lesson.mark_as_series_exception()
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)
@@ -141,6 +153,7 @@ class ChangeLessonStatusUseCase:
     uow: UnitOfWork
     lesson_repo: LessonRepository
     calendar_queue: LessonCalendarQueue
+    get_workspace: GetWorkspaceUseCase
 
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: ChangeLessonStatusCommand
@@ -148,6 +161,9 @@ class ChangeLessonStatusUseCase:
         lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
 
         lesson.change_status(command.status, command.chargeable)
+        if lesson.status is LessonStatus.SCHEDULED and not lesson.has_started(utcnow()):
+            await ensure_active_workspace(tutor_id, lesson.workspace_id, self.get_workspace)
+
         await self.lesson_repo.update(lesson)
         await self.calendar_queue.enqueue_lesson(lesson)
         await self.uow.commit()

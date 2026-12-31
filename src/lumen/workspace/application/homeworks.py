@@ -47,7 +47,8 @@ class CreateHomeworkUseCase:
     uow: UnitOfWork
 
     async def __call__(self, tutor_id: UserId, command: CreateHomeworkCommand) -> Homework:
-        await self.workspace_repo.get_for_tutor(tutor_id, command.workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, command.workspace_id)
+        workspace.ensure_active()
 
         homework = Homework(
             workspace_id=command.workspace_id,

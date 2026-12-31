@@ -38,7 +38,8 @@ class AddStudentToWorkspaceUseCase:
     async def __call__(
         self, tutor_id: UserId, workspace_id: WorkspaceId, tutor_student_id: TutorStudentId
     ) -> WorkspaceMember:
-        await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)
+        workspace.ensure_active()
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
 
         if not entry.is_active:

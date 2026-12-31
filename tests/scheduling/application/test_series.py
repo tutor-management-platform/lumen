@@ -27,6 +27,7 @@ from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import (
     InvalidInputError,
+    InvalidStateError,
     ResourceConflictError,
     ResourceNotFoundError,
     ScheduleConflict,
@@ -223,6 +224,23 @@ class TestCreateLessonSeries:
             )
 
         get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
+        assert_nothing_saved()
+
+    # GIVEN an archived class
+    # WHEN the tutor creates a series in it
+    # THEN the request is refused, and nothing is saved
+    async def test_rejects_an_archived_workspace(
+        self, use_case, tutor_id, workspace, command, assert_nothing_saved
+    ):
+        workspace.archive()
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(
+                tutor_id,
+                command.model_copy(update={"workspace_id": workspace.id}),
+                skip_conflicts=True,
+            )
+
         assert_nothing_saved()
 
     # GIVEN an end before the first date, one later than 52 weeks, or a count of zero
@@ -559,6 +577,39 @@ class TestUpdateLessonSeries:
         get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         assert writes.mock_calls == []
 
+    # GIVEN a series of an archived class, or one that the tutor moves to it
+    # WHEN the tutor updates the series
+    # THEN the request is refused, and nothing is written
+    @pytest.mark.parametrize("moves_in", [False, True], ids=["extend", "move-in"])
+    async def test_rejects_an_archived_workspace(
+        self, use_case, writes, tutor_id, series, workspace, moves_in
+    ):
+        workspace.archive()
+        command = UpdateLessonSeriesCommand(end_date=date(2099, 12, 1))
+        if moves_in:
+            series.template = series.template.model_copy(update={"workspace_id": None})
+            command = UpdateLessonSeriesCommand(workspace_id=workspace.id)
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(tutor_id, series.id, command, skip_conflicts=False)
+
+        assert writes.mock_calls == []
+
+    # GIVEN a series of an archived class
+    # WHEN the tutor takes the series out of the class
+    # THEN the change is saved
+    async def test_lets_a_series_out_of_an_archived_workspace(
+        self, use_case, uow, change, tutor_id, series, lessons, workspace
+    ):
+        workspace.archive()
+        change(updated_lessons=lessons)
+
+        await use_case(
+            tutor_id, series.id, UpdateLessonSeriesCommand(workspace_id=None), skip_conflicts=False
+        )
+
+        uow.commit.assert_awaited_once()
+
     # GIVEN a change that the domain refuses
     # WHEN the tutor updates the series
     # THEN the error reaches the caller, and nothing is written
@@ -881,6 +932,24 @@ class TestUpdateFollowingLessons:
         get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         assert writes.mock_calls == []
 
+    # GIVEN a series of an archived class, or one that the tutor moves to it
+    # WHEN the tutor updates the following lessons
+    # THEN the request is refused, and nothing is written
+    @pytest.mark.parametrize("moves_in", [False, True], ids=["stay", "move-in"])
+    async def test_rejects_an_archived_workspace(
+        self, use_case, writes, tutor_id, series, lessons, workspace, moves_in
+    ):
+        workspace.archive()
+        command = UpdateLessonCommand(title="Present perfect")
+        if moves_in:
+            series.template = series.template.model_copy(update={"workspace_id": None})
+            command = UpdateLessonCommand(workspace_id=workspace.id)
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(tutor_id, lessons[1].id, command, skip_conflicts=False)
+
+        assert writes.mock_calls == []
+
     # GIVEN a change that the domain refuses
     # WHEN the tutor updates the following lessons
     # THEN the error reaches the caller, and nothing is written
@@ -895,6 +964,43 @@ class TestUpdateFollowingLessons:
         assert writes.mock_calls == []
 
     class TestException:
+        # GIVEN the last lesson ahead of a series of an archived class, moved to an active class
+        # WHEN the tutor updates the following lessons
+        # THEN the lesson is saved, because it does not go to the archived class
+        async def test_changes_a_lesson_that_left_an_archived_workspace(
+            self, use_case, uow, change_following, tutor_id, workspace, exception
+        ):
+            workspace.archive()
+            exception.workspace_id = WorkspaceId(uuid4())
+            change_following()
+
+            await use_case(
+                tutor_id, exception.id, UpdateLessonCommand(title="Test"), skip_conflicts=False
+            )
+
+            assert exception.title == "Test"
+            uow.commit.assert_awaited_once()
+
+        # GIVEN a changed lesson in an active class without other lessons of its series ahead
+        # WHEN the tutor moves the following lessons to an archived class
+        # THEN the request is refused, and nothing is written
+        async def test_refuses_to_move_into_an_archived_workspace(
+            self, use_case, writes, change_following, tutor_id, workspace, exception
+        ):
+            workspace.archive()
+            exception.workspace_id = WorkspaceId(uuid4())
+            change_following()
+
+            with pytest.raises(InvalidStateError, match="Workspace is archived"):
+                await use_case(
+                    tutor_id,
+                    exception.id,
+                    UpdateLessonCommand(workspace_id=workspace.id),
+                    skip_conflicts=False,
+                )
+
+            assert writes.mock_calls == []
+
         # GIVEN an opened lesson that was changed on its own, and later lessons of the rule
         # WHEN the tutor updates the following lessons
         # THEN the opened lesson takes the sent fields first, is queued with the series and returned

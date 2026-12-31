@@ -21,10 +21,12 @@ from lumen.scheduling.application.lessons import (
 from lumen.scheduling.domain.lesson import Lesson, LessonStatus
 from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
+from lumen.shared.errors import InvalidInputError, InvalidStateError, ResourceNotFoundError
+from lumen.workspace.domain.workspace import Workspace
 
 SCHEDULED_START = datetime(2026, 9, 1, 17, 0, tzinfo=UTC)
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
+FUTURE_START = datetime(2099, 9, 1, 17, 0, tzinfo=UTC)
 START = datetime(2026, 9, 1, tzinfo=UTC)
 END = START + timedelta(days=7)
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
@@ -165,6 +167,25 @@ class TestCreateLesson:
 
         get_workspace.assert_awaited_once_with(tutor_id, workspace.id)
         lesson_repo.create.assert_not_awaited()
+        uow.commit.assert_not_awaited()
+
+    # GIVEN an archived class
+    # WHEN the tutor creates a past or a future lesson in it
+    # THEN the request is refused, and nothing is stored
+    @pytest.mark.parametrize("start", [SCHEDULED_START, FUTURE_START], ids=["past", "future"])
+    async def test_rejects_an_archived_workspace(
+        self, use_case, lesson_repo, calendar_queue, uow, tutor_id, workspace, command, start
+    ):
+        workspace.archive()
+
+        with pytest.raises(InvalidStateError, match="Workspace is archived"):
+            await use_case(
+                tutor_id,
+                command.model_copy(update={"workspace_id": workspace.id, "scheduled_start": start}),
+            )
+
+        lesson_repo.create.assert_not_awaited()
+        calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
     # GIVEN a duration of zero
@@ -338,11 +359,91 @@ class TestUpdateLesson:
         calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
+    class TestArchivedWorkspace:
+        # GIVEN a past or a future lesson without a class, and an archived class
+        # WHEN the tutor moves the lesson to the class
+        # THEN the request is refused, and nothing is stored
+        @pytest.mark.parametrize("start", [SCHEDULED_START, FUTURE_START], ids=["past", "future"])
+        async def test_takes_no_lesson_in(
+            self, use_case, lesson_repo, uow, tutor_id, make_lesson, workspace, start
+        ):
+            workspace.archive()
+            lesson = make_lesson(scheduled_start=start)
+            lesson_repo.get_for_tutor.return_value = lesson
+
+            with pytest.raises(InvalidStateError, match="Workspace is archived"):
+                await use_case(tutor_id, lesson.id, UpdateLessonCommand(workspace_id=workspace.id))
+
+            lesson_repo.update.assert_not_awaited()
+            uow.commit.assert_not_awaited()
+
+        # GIVEN a past lesson of an archived class
+        # WHEN the tutor moves it to a future date
+        # THEN the request is refused, and nothing is stored
+        async def test_refuses_a_future_date(
+            self, use_case, lesson_repo, calendar_queue, uow, tutor_id, filled_lesson, workspace
+        ):
+            workspace.archive()
+
+            with pytest.raises(InvalidStateError, match="Workspace is archived"):
+                await use_case(
+                    tutor_id, filled_lesson.id, UpdateLessonCommand(scheduled_start=FUTURE_START)
+                )
+
+            lesson_repo.update.assert_not_awaited()
+            calendar_queue.enqueue_lesson.assert_not_awaited()
+            uow.commit.assert_not_awaited()
+
+        # GIVEN a past lesson of an archived class
+        # WHEN the tutor corrects its title, its price or its date in the past
+        # THEN the correction is saved
+        @pytest.mark.parametrize(
+            "command",
+            [
+                UpdateLessonCommand(title="Present perfect"),
+                UpdateLessonCommand(price=DEFAULT_PRICE),
+                UpdateLessonCommand(scheduled_start=MOVED_START),
+            ],
+            ids=["title", "price", "date"],
+        )
+        async def test_lets_the_past_be_corrected(
+            self, use_case, lesson_repo, uow, tutor_id, filled_lesson, workspace, command
+        ):
+            workspace.archive()
+
+            await use_case(tutor_id, filled_lesson.id, command)
+
+            lesson_repo.update.assert_awaited_once_with(filled_lesson)
+            uow.commit.assert_awaited_once()
+
+        # GIVEN a past lesson of an archived class, and an active class
+        # WHEN the tutor moves the lesson to the active class and to a future date
+        # THEN the move is saved
+        async def test_lets_a_lesson_out(
+            self, use_case, get_workspace, tutor_id, filled_lesson, workspace
+        ):
+            workspace.archive()
+            active = Workspace(tutor_id=tutor_id, name="Physics")
+            get_workspace.side_effect = lambda _, workspace_id: {
+                workspace.id: workspace,
+                active.id: active,
+            }[workspace_id]
+
+            moved = await use_case(
+                tutor_id,
+                filled_lesson.id,
+                UpdateLessonCommand(workspace_id=active.id, scheduled_start=FUTURE_START),
+            )
+
+            assert (moved.workspace_id, moved.scheduled_start) == (active.id, FUTURE_START)
+
 
 class TestChangeLessonStatus:
     @pytest.fixture
-    def use_case(self, uow, lesson_repo, calendar_queue) -> ChangeLessonStatusUseCase:
-        return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue)
+    def use_case(
+        self, uow, lesson_repo, calendar_queue, get_workspace
+    ) -> ChangeLessonStatusUseCase:
+        return ChangeLessonStatusUseCase(uow, lesson_repo, calendar_queue, get_workspace)
 
     # GIVEN a scheduled lesson
     # WHEN the tutor cancels it with a charge
@@ -401,6 +502,64 @@ class TestChangeLessonStatus:
         lesson_repo.update.assert_not_awaited()
         calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()
+
+    class TestArchivedWorkspace:
+        @pytest.fixture
+        def cancelled_lesson(self, make_lesson, lesson_repo, workspace) -> Lesson:
+            workspace.archive()
+            lesson = make_lesson(
+                workspace_id=workspace.id,
+                scheduled_start=FUTURE_START,
+                status=LessonStatus.CANCELLED,
+                chargeable=True,
+            )
+            lesson_repo.get_for_tutor.return_value = lesson
+            return lesson
+
+        # GIVEN a cancelled lesson of an archived class that has not started
+        # WHEN the tutor restores it
+        # THEN the request is refused, and nothing is stored or queued
+        async def test_refuses_to_restore_an_upcoming_lesson(
+            self, use_case, lesson_repo, calendar_queue, uow, tutor_id, cancelled_lesson
+        ):
+            with pytest.raises(InvalidStateError, match="Workspace is archived"):
+                await use_case(
+                    tutor_id,
+                    cancelled_lesson.id,
+                    ChangeLessonStatusCommand(status=LessonStatus.SCHEDULED),
+                )
+
+            lesson_repo.update.assert_not_awaited()
+            calendar_queue.enqueue_lesson.assert_not_awaited()
+            uow.commit.assert_not_awaited()
+
+        # GIVEN a cancelled lesson of an archived class that has already started
+        # WHEN the tutor restores it
+        # THEN the lesson is scheduled again and saved
+        async def test_restores_a_past_lesson(self, use_case, uow, tutor_id, cancelled_lesson):
+            cancelled_lesson.scheduled_start = SCHEDULED_START
+
+            changed = await use_case(
+                tutor_id,
+                cancelled_lesson.id,
+                ChangeLessonStatusCommand(status=LessonStatus.SCHEDULED),
+            )
+
+            assert changed.status is LessonStatus.SCHEDULED
+            uow.commit.assert_awaited_once()
+
+        # GIVEN a cancelled lesson of an archived class that has not started and is charged
+        # WHEN the tutor drops the charge
+        # THEN the lesson stays cancelled without a charge
+        async def test_lets_the_charge_be_dropped(self, use_case, uow, tutor_id, cancelled_lesson):
+            changed = await use_case(
+                tutor_id,
+                cancelled_lesson.id,
+                ChangeLessonStatusCommand(status=LessonStatus.CANCELLED, chargeable=False),
+            )
+
+            assert (changed.status, changed.chargeable) == (LessonStatus.CANCELLED, False)
+            uow.commit.assert_awaited_once()
 
 
 class TestDeleteLesson:

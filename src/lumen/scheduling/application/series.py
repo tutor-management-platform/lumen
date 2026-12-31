@@ -11,6 +11,7 @@ from lumen.scheduling.application.lessons import (
     UpdateLessonCommand,
     UpdateLessonFields,
     apply_changes,
+    ensure_active_workspace,
     resolve_price,
     sent_or,
 )
@@ -198,8 +199,8 @@ class UpdateLessonSeriesUseCase:
     ) -> LessonSeriesSummary:
         series = await self.series_repo.get_for_update(tutor_id, series_id)
         lessons = await self.lesson_repo.list_for_update(series_id)
-        if command.workspace_id is not MISSING and command.workspace_id is not None:
-            await self.get_workspace(tutor_id, command.workspace_id)
+        template = changed_template(series.template, command)
+        await ensure_active_workspace(tutor_id, template.workspace_id, self.get_workspace)
 
         change = series.change(
             lessons,
@@ -208,7 +209,7 @@ class UpdateLessonSeriesUseCase:
             interval_weeks=sent_or(command.interval_weeks, series.rule.interval_weeks),
             start_time=sent_or(command.start_time, series.rule.start_time),
             last_date=sent_or(command.end_date, series.rule.last_date),
-            template=changed_template(series.template, command),
+            template=template,
         )
 
         await save_change(self.lesson_repo, self.series_repo, series, change, skip_conflicts)
@@ -270,8 +271,7 @@ class UpdateFollowingLessonsUseCase:
         series, lesson, lessons = await lock_series(
             tutor_id, lesson_id, self.lesson_repo, self.series_repo
         )
-        if command.workspace_id is not MISSING and command.workspace_id is not None:
-            await self.get_workspace(tutor_id, command.workspace_id)
+        template = changed_template(series.template, command)
 
         now = utcnow()
         changes_exception = lesson.is_series_exception and not lesson.has_started(now)
@@ -280,8 +280,10 @@ class UpdateFollowingLessonsUseCase:
             lessons,
             now,
             scheduled_start=sent_or(command.scheduled_start, lesson.scheduled_start),
-            template=changed_template(series.template, command),
+            template=template,
         )
+        if change.updated_lessons or command.workspace_id is not MISSING:
+            await ensure_active_workspace(tutor_id, template.workspace_id, self.get_workspace)
 
         if changes_exception:
             apply_changes(lesson, command)
