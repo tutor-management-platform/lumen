@@ -1,13 +1,14 @@
 from typing import Any
 
 from sqlalchemy import Select, delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
 from lumen.core.db.pagination import fetch_page
 from lumen.shared.domain.ids import MaterialId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
-from lumen.shared.errors import ResourceNotFoundError
+from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.ports import (
     WorkspaceMaterialRepository,
@@ -25,6 +26,8 @@ from lumen.workspace.infrastructure.models import (
     WorkspaceMembershipModel,
     WorkspaceModel,
 )
+
+FOREIGN_KEY_VIOLATION = "23503"
 
 
 class WorkspaceMapper(BaseMapper[Workspace, WorkspaceModel]):
@@ -78,6 +81,16 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         await self.session.execute(
             update(WorkspaceModel).where(WorkspaceModel.id == values.pop("id")).values(**values)
         )
+
+    async def delete(self, workspace_id: WorkspaceId) -> None:
+        try:
+            await self.session.execute(
+                delete(WorkspaceModel).where(WorkspaceModel.id == workspace_id)
+            )
+        except IntegrityError as exc:
+            if getattr(exc.orig, "sqlstate", None) != FOREIGN_KEY_VIOLATION:
+                raise
+            raise InvalidStateError("Workspace still has lessons") from exc
 
     async def get_for_tutor(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace:
         model = await self.session.scalar(

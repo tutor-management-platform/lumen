@@ -31,6 +31,9 @@ class WorkspaceRepository(Protocol):
     async def update(self, workspace: Workspace) -> None: ...
 
     @abstractmethod
+    async def delete(self, workspace_id: WorkspaceId) -> None: ...
+
+    @abstractmethod
     async def get_for_tutor(self, tutor_id: UserId, workspace_id: WorkspaceId) -> Workspace: ...
 
     @abstractmethod
@@ -126,6 +129,12 @@ class HomeworkRepository(ABC):
     @abstractmethod
     async def delete(self, homework_id: HomeworkId) -> None: ...
 
+    @abstractmethod
+    async def delete_all(self, workspace_id: WorkspaceId) -> list[HomeworkId]: ...
+
+    @abstractmethod
+    async def count(self, workspace_id: WorkspaceId) -> int: ...
+
 
 class HomeworkAttachmentRepository(Protocol):
     @abstractmethod
@@ -184,6 +193,9 @@ class HomeworkSubmissionRepository(Protocol):
 
     @abstractmethod
     async def list_submitted(self, homework_id: HomeworkId) -> list[HomeworkSubmission]: ...
+
+    @abstractmethod
+    async def count_submitted(self, workspace_id: WorkspaceId) -> int: ...
 
     @abstractmethod
     async def add_attachment(self, attachment: SubmissionAttachment) -> None: ...

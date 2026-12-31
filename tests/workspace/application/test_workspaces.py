@@ -1,9 +1,12 @@
 from decimal import Decimal
+from unittest.mock import Mock, call
+from uuid import uuid4
 
 import pytest
 
+from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.domain.user import Role
-from lumen.shared.domain.ids import UserId
+from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
@@ -16,14 +19,72 @@ from lumen.workspace.application.workspaces import (
     GetStudentWorkspaceUseCase,
     GetWorkspacesUseCase,
     GetWorkspaceUseCase,
+    HomeworkCount,
     UpdateWorkspaceCommand,
     UpdateWorkspaceUseCase,
     WorkspaceCoMember,
+    WorkspaceService,
 )
 from lumen.workspace.domain.workspace import WorkspaceMembership, WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
 PAGE = PageRequest(page=2, size=5)
+
+
+class TestWorkspaceService:
+    @pytest.fixture
+    def service(self, workspace_repo, homework_repo, submission_repo, outbox) -> WorkspaceService:
+        return WorkspaceService(workspace_repo, homework_repo, submission_repo, outbox)
+
+    # GIVEN a class with homework and submissions
+    # WHEN they are counted
+    # THEN both numbers are returned
+    async def test_counts_the_homework_and_the_submissions(
+        self, service, homework_repo, submission_repo, workspace, tutor_id
+    ):
+        homework_repo.count.return_value = 4
+        submission_repo.count_submitted.return_value = 7
+
+        counted = await service.count_homework(tutor_id, workspace.id)
+
+        assert counted == HomeworkCount(homeworks=4, submissions=7)
+        homework_repo.count.assert_awaited_once_with(workspace.id)
+        submission_repo.count_submitted.assert_awaited_once_with(workspace.id)
+
+    # GIVEN a class with two homeworks
+    # WHEN the class is deleted
+    # THEN the homework goes first, and the folder of each is queued for deletion
+    async def test_deletes_the_workspace_with_the_folders_of_its_homework(
+        self, service, workspace_repo, homework_repo, outbox, workspace, tutor_id
+    ):
+        homework_ids = [HomeworkId(uuid4()), HomeworkId(uuid4())]
+        homework_repo.delete_all.return_value = homework_ids
+        steps = Mock()
+        steps.attach_mock(homework_repo.delete_all, "delete_homework")
+        steps.attach_mock(workspace_repo.delete, "delete_workspace")
+
+        await service.delete(tutor_id, workspace.id)
+
+        assert steps.mock_calls == [
+            call.delete_homework(workspace.id),
+            call.delete_workspace(workspace.id),
+        ]
+        assert [item.args[1] for item in outbox.enqueue.await_args_list] == [
+            DeleteStoredFolder(prefix=f"homeworks/{homework_id}") for homework_id in homework_ids
+        ]
+
+    # GIVEN a class that is missing or belongs to another tutor
+    # WHEN its homework is counted and it is deleted
+    # THEN both raise a "not found" error, and nothing is deleted
+    async def test_hides_a_workspace_that_is_missing_or_foreign(
+        self, service, workspace_repo, homework_repo, foreign_workspace, workspace, tutor_id
+    ):
+        for step in (service.count_homework, service.delete):
+            with pytest.raises(ResourceNotFoundError):
+                await step(tutor_id, workspace.id)
+
+        homework_repo.delete_all.assert_not_awaited()
+        workspace_repo.delete.assert_not_awaited()
 
 
 class TestCreateWorkspace:

@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, delete, insert, select
+from sqlalchemy import Select, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
@@ -159,6 +159,22 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
         stmt = delete(HomeworkModel).where(HomeworkModel.id == homework_id)
         await self.session.execute(stmt)
         await self.session.flush()
+
+    async def delete_all(self, workspace_id: WorkspaceId) -> list[HomeworkId]:
+        deleted_ids = await self.session.scalars(
+            delete(HomeworkModel)
+            .where(HomeworkModel.workspace_id == workspace_id)
+            .returning(HomeworkModel.id)
+        )
+        return list(deleted_ids)
+
+    async def count(self, workspace_id: WorkspaceId) -> int:
+        found = await self.session.execute(
+            select(func.count())
+            .select_from(HomeworkModel)
+            .where(HomeworkModel.workspace_id == workspace_id)
+        )
+        return found.scalar_one()
 
 
 class SqlAlchemyHomeworkAttachmentRepository(HomeworkAttachmentRepository):
