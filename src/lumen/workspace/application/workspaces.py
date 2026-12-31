@@ -106,7 +106,7 @@ class GetAccessibleWorkspaceIdsUseCase:
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(self, student_id: UserId) -> list[WorkspaceId]:
-        return await self.workspace_repo.list_active_ids_for_student(
+        return await self.workspace_repo.list_ids_for_student(
             await self.get_tutor_student_ids(student_id)
         )
 

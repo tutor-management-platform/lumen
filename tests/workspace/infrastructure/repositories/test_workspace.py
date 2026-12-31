@@ -379,11 +379,11 @@ class TestListForStudent:
         assert [item for page in pages for item in page.items] == simultaneous_workspaces
 
 
-class TestListActiveIdsForStudent:
+class TestListIdsForStudent:
     # GIVEN a student in an active and an archived class, who left a third and never joined a fourth
     # WHEN the ids of the classes the student may see are listed
-    # THEN only the active class they are in now is returned
-    async def test_lists_only_active_workspaces_the_student_is_in_now(
+    # THEN the active and the archived class they are in now are returned
+    async def test_lists_the_workspaces_the_student_is_in_now(
         self,
         workspaces,
         memberships,
@@ -408,13 +408,16 @@ class TestListActiveIdsForStudent:
             )
         )
 
-        assert await workspaces.list_active_ids_for_student([roster_entry.id]) == [attended.id]
+        assert set(await workspaces.list_ids_for_student([roster_entry.id])) == {
+            archived.id,
+            attended.id,
+        }
 
     # GIVEN a student without roster entries
     # WHEN the ids of the classes the student may see are listed
     # THEN the list is empty
     async def test_answers_an_empty_list_without_roster_entries(self, workspaces):
-        assert await workspaces.list_active_ids_for_student([]) == []
+        assert await workspaces.list_ids_for_student([]) == []
 
 
 class TestWorkspaceCascade:

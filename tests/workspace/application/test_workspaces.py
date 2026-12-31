@@ -144,16 +144,16 @@ class TestGetWorkspace:
 class TestGetAccessibleWorkspaceIds:
     # GIVEN a student with a roster entry
     # WHEN the classes the student may see are requested
-    # THEN the active classes of the roster entries of the student are returned
-    async def test_reads_the_active_workspaces_of_the_roster_entries(
+    # THEN the classes of the roster entries of the student are returned
+    async def test_reads_the_workspaces_of_the_roster_entries(
         self, workspace_repo, get_tutor_student_ids, roster_entry, workspace, student_id
     ):
-        workspace_repo.list_active_ids_for_student.return_value = [workspace.id]
+        workspace_repo.list_ids_for_student.return_value = [workspace.id]
         use_case = GetAccessibleWorkspaceIdsUseCase(workspace_repo, get_tutor_student_ids)
 
         assert await use_case(student_id) == [workspace.id]
         get_tutor_student_ids.assert_awaited_once_with(student_id)
-        workspace_repo.list_active_ids_for_student.assert_awaited_once_with([roster_entry.id])
+        workspace_repo.list_ids_for_student.assert_awaited_once_with([roster_entry.id])
 
 
 class TestGetWorkspaces:

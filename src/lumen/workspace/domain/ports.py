@@ -52,7 +52,7 @@ class WorkspaceRepository(Protocol):
     ) -> Page[Workspace]: ...
 
     @abstractmethod
-    async def list_active_ids_for_student(
+    async def list_ids_for_student(
         self, tutor_student_ids: list[TutorStudentId]
     ) -> list[WorkspaceId]: ...
 

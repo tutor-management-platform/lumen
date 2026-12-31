@@ -3500,19 +3500,15 @@ class TestStudentLessons:
                 "message": f"Lesson not found: {lesson_id}",
             }
 
-    # GIVEN a lesson of a class that the student was removed from or that was archived
+    # GIVEN a lesson of a class that the student was removed from
     # WHEN the student lists the lessons and opens the lesson
     # THEN the list is empty, and the lesson answers 404
-    @pytest.mark.parametrize("out_of_reach", ["removed", "archived"])
-    async def test_hides_the_lessons_of_a_workspace_out_of_reach(
-        self, client, taught, priced_workspace, rostered_student, start, out_of_reach
+    async def test_hides_the_lessons_of_a_workspace_the_student_left(
+        self, client, taught, priced_workspace, rostered_student, start
     ):
-        if out_of_reach == "removed":
-            await client.delete(
-                f"/api/v1/workspaces/{priced_workspace['id']}/students/{rostered_student}"
-            )
-        else:
-            await client.patch(f"/api/v1/workspaces/{priced_workspace['id']}/archive")
+        await client.delete(
+            f"/api/v1/workspaces/{priced_workspace['id']}/students/{rostered_student}"
+        )
         await client.post("/api/v1/auth/login", json=STUDENT)
 
         listed = await client.get("/api/v1/lessons", params=self.window(start))
@@ -3520,6 +3516,21 @@ class TestStudentLessons:
 
         assert (listed.status_code, listed.json()["data"]) == (200, [])
         assert opened.status_code == 404
+
+    # GIVEN a lesson of an archived class that the student is in
+    # WHEN the student lists the lessons and opens the lesson
+    # THEN the lesson is listed and opened
+    async def test_shows_the_lessons_of_an_archived_workspace(
+        self, client, taught, priced_workspace, start
+    ):
+        await client.patch(f"/api/v1/workspaces/{priced_workspace['id']}/archive")
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        listed = await client.get("/api/v1/lessons", params=self.window(start))
+        opened = await client.get(f"/api/v1/lessons/{taught['id']}")
+
+        assert [lesson["id"] for lesson in listed.json()["data"]] == [taught["id"]]
+        assert (opened.status_code, opened.json()["data"]["id"]) == (200, taught["id"])
 
     # GIVEN a member of a class
     # WHEN the student lists the lessons of a range that is too wide

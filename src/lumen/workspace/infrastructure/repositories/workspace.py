@@ -125,15 +125,14 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         query = query.order_by(WorkspaceModel.created_at.desc(), WorkspaceModel.id.desc())
         return await fetch_page(self.session, query, page, workspace_mapper.to_domain)
 
-    async def list_active_ids_for_student(
+    async def list_ids_for_student(
         self, tutor_student_ids: list[TutorStudentId]
     ) -> list[WorkspaceId]:
         return list(
             (
                 await self.session.execute(
                     select(WorkspaceModel.id).where(
-                        WorkspaceModel.id.in_(attended_workspaces(tutor_student_ids)),
-                        WorkspaceModel.status == WorkspaceStatus.ACTIVE.value,
+                        WorkspaceModel.id.in_(attended_workspaces(tutor_student_ids))
                     )
                 )
             ).scalars()
