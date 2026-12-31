@@ -110,12 +110,9 @@ class GetAccessibleWorkspaceUseCase:
             case Role.TUTOR:
                 return await self.workspace_repo.get_for_tutor(claims.user_id, workspace_id)
             case Role.STUDENT:
-                workspace = await self.workspace_repo.get_for_student(
+                return await self.workspace_repo.get_for_student(
                     await self.get_tutor_student_ids(claims.user_id), workspace_id
                 )
-                if not workspace.is_active:
-                    raise ResourceNotFoundError("Workspace", workspace_id)
-                return workspace
             case _:
                 assert_never(claims.role)
 

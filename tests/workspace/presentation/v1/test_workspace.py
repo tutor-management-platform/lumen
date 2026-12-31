@@ -778,10 +778,10 @@ class TestStudentMaterials:
 
         assert response.status_code == 404
 
-    # GIVEN a class with a material that the student never joined, has left, or that is archived
+    # GIVEN a class with a material that the student never joined or has left
     # WHEN the student opens its materials and asks for the download link
     # THEN the class is not found on both routes
-    @pytest.mark.parametrize("out_of_reach", ["never_joined", "left", "archived"])
+    @pytest.mark.parametrize("out_of_reach", ["never_joined", "left"])
     async def test_hides_a_workspace_out_of_reach(
         self,
         client,
@@ -802,8 +802,6 @@ class TestStudentMaterials:
             )
         if out_of_reach == "left":
             await client.delete(f"/api/v1/workspaces/{workspace_id}/students/{rostered_student}")
-        if out_of_reach == "archived":
-            await client.patch(f"/api/v1/workspaces/{workspace_id}/archive")
         await client.post("/api/v1/auth/login", json=student_credentials)
         materials = f"/api/v1/workspaces/{workspace_id}/materials"
         table = [
@@ -814,6 +812,21 @@ class TestStudentMaterials:
         assert set((await outcomes(client, table, workspace_id)).values()) == {
             (404, "Workspace not found: <id>")
         }
+
+    # GIVEN an archived class with a material that the student is in
+    # WHEN the student opens the materials and asks for the download link
+    # THEN the student still gets both
+    async def test_keeps_an_archived_workspace_for_a_member(
+        self, client, shared, material, student_credentials
+    ):
+        await client.patch(shared.removesuffix("/materials") + "/archive")
+        await client.post("/api/v1/auth/login", json=student_credentials)
+
+        listed = await client.get(shared)
+        link = await client.get(f"{shared}/{material['id']}/download-url")
+
+        assert (listed.status_code, link.status_code) == (200, 200)
+        assert [item["id"] for item in listed.json()["data"]["content"]] == [material["id"]]
 
     # GIVEN an archived class with a material
     # WHEN its tutor opens the materials and asks for the download link

@@ -180,15 +180,14 @@ class TestGetAccessibleWorkspace:
 
     # GIVEN a student who is in an archived class
     # WHEN the student opens it
-    # THEN the class is not found
-    async def test_hides_an_archived_workspace_from_a_member(
+    # THEN the class is returned
+    async def test_keeps_an_archived_workspace_for_a_member(
         self, use_case, workspace_repo, make_workspace, student_claims
     ):
         archived = make_workspace(status=WorkspaceStatus.ARCHIVED)
         workspace_repo.get_for_student.return_value = archived
 
-        with pytest.raises(ResourceNotFoundError, match="Workspace"):
-            await use_case(student_claims, archived.id)
+        assert await use_case(student_claims, archived.id) == archived
 
     # GIVEN an archived class of the tutor
     # WHEN the tutor opens it

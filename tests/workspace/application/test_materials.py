@@ -244,14 +244,13 @@ class TestGetWorkspaceMaterials:
 
     # GIVEN an archived class
     # WHEN a member opens its materials
-    # THEN the class is not found, and no material is read
-    async def test_hides_an_archived_workspace_from_a_member(
+    # THEN the page is returned
+    async def test_keeps_an_archived_workspace_for_a_member(
         self, use_case, attachment_repo, archived_for_members, student_claims
     ):
-        with pytest.raises(ResourceNotFoundError, match="Workspace"):
-            await use_case(student_claims, archived_for_members.id, PAGE)
+        await use_case(student_claims, archived_for_members.id, PAGE)
 
-        attachment_repo.list_by_workspace.assert_not_awaited()
+        attachment_repo.list_by_workspace.assert_awaited_once_with(archived_for_members.id, PAGE)
 
     # GIVEN an archived class
     # WHEN its tutor opens its materials
@@ -348,15 +347,15 @@ class TestGetWorkspaceMaterialDownloadUrl:
 
     # GIVEN a material attached to an archived class
     # WHEN a member asks for its download link
-    # THEN the class is not found, and nothing is signed
+    # THEN the link is signed
     @pytest.mark.usefixtures("attached")
-    async def test_hides_an_archived_workspace_from_a_member(
-        self, use_case, get_material_download_url, archived_for_members, material, student_claims
+    async def test_keeps_an_archived_workspace_for_a_member(
+        self, use_case, archived_for_members, material, student_claims
     ):
-        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+        assert (
             await use_case(student_claims, archived_for_members.id, material.id)
-
-        get_material_download_url.assert_not_awaited()
+            == "https://storage.test/download"
+        )
 
     # GIVEN a material attached to an archived class
     # WHEN its tutor asks for its download link
