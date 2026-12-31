@@ -332,8 +332,9 @@ class SqlAlchemyLessonRepository(LessonRepository):
                         LessonModel.workspace_id.is_not(None),
                         LessonModel.price.is_not(None),
                         or_(
+                            LessonModel.status == LessonStatus.COMPLETED.value,
                             and_(
-                                LessonModel.status != LessonStatus.CANCELLED.value,
+                                LessonModel.status == LessonStatus.SCHEDULED.value,
                                 LessonModel.scheduled_start < until,
                             ),
                             LessonModel.chargeable,

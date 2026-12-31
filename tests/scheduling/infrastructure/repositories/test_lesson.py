@@ -504,6 +504,24 @@ class TestListBillable:
 
         assert [lesson.id for lesson in listed] == [planned.id]
 
+    # GIVEN a lesson after the cutoff that the tutor marked completed ahead of time
+    # WHEN the billable lessons before the cutoff are listed
+    # THEN the completed lesson is charged already
+    async def test_charges_a_lesson_completed_ahead_of_the_cutoff(
+        self, lessons, make_lesson, workspace, tutor_id
+    ):
+        completed = make_lesson(
+            workspace_id=workspace.id,
+            price=PRICE,
+            scheduled_start=SCHEDULED_START + DAY,
+            status=LessonStatus.COMPLETED,
+        )
+        await lessons.create(completed)
+
+        listed = await lessons.list_billable(tutor_id, SCHEDULED_START)
+
+        assert [lesson.id for lesson in listed] == [completed.id]
+
 
 class TestInWorkspaces:
     @pytest.fixture

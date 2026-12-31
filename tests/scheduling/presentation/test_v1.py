@@ -3351,6 +3351,84 @@ class TestStudentLessons:
             assert "ABSENT" not in response.text
             assert classmate not in response.text
 
+    # GIVEN priced lessons of the class in every state that decides a charge, one completed early
+    # WHEN the student lists the lessons and the tutor opens the balance of the student
+    # THEN the balance charges exactly the lessons the student is told to pay for
+    async def test_pays_matches_the_charges_of_the_balance(
+        self, client, priced_workspace, rostered_student, start
+    ):
+        await store_memberships(priced_workspace, rostered_student, start, [(-24, None)])
+        now = utcnow()
+        table = {
+            "completed": (start, None, None),
+            "completed early": (now + timedelta(days=40), {"status": "COMPLETED"}, None),
+            "scheduled": (now + timedelta(days=2), None, None),
+            "cancelled with payment": (
+                start + timedelta(hours=2),
+                {"status": "CANCELLED", "chargeable": True},
+                None,
+            ),
+            "planned and cancelled with payment": (
+                now + timedelta(days=3),
+                {"status": "CANCELLED", "chargeable": True},
+                None,
+            ),
+            "cancelled without payment": (
+                start + timedelta(hours=4),
+                {"status": "CANCELLED", "chargeable": False},
+                None,
+            ),
+            "charged absence": (
+                start + timedelta(hours=6),
+                None,
+                ABSENT_MARK | {"chargeable": True},
+            ),
+            "excused absence": (start + timedelta(hours=8), None, ABSENT_MARK),
+        }
+        ids = {}
+        for name, (at, status, absence) in table.items():
+            lesson = (
+                await client.post(
+                    "/api/v1/lessons",
+                    json={
+                        "workspaceId": priced_workspace["id"],
+                        "scheduledStart": at.isoformat(),
+                        "durationMinutes": 60,
+                    },
+                )
+            ).json()["data"]
+            ids[lesson["id"]] = name
+            if status:
+                await client.patch(f"/api/v1/lessons/{lesson['id']}/status", json=status)
+            if absence:
+                await client.put(
+                    f"/api/v1/lessons/{lesson['id']}/attendance/{rostered_student}", json=absence
+                )
+        balances = (await client.get("/api/v1/balances")).json()["data"]
+        await client.post("/api/v1/auth/login", json=STUDENT)
+
+        listed = (
+            await client.get(
+                "/api/v1/lessons",
+                params={
+                    "from": (start - timedelta(days=1)).isoformat(),
+                    "to": (now + timedelta(days=41)).isoformat(),
+                },
+            )
+        ).json()["data"]
+
+        paid_for = {ids[lesson["id"]] for lesson in listed if lesson["pays"] is True}
+        assert paid_for == {
+            "completed",
+            "completed early",
+            "cancelled with payment",
+            "planned and cancelled with payment",
+            "charged absence",
+        }
+        [balance] = balances
+        assert balance["tutorStudentId"] == rostered_student
+        assert balance["charged"] == f"{90 * len(paid_for)}.00"
+
     # GIVEN a lesson that the student missed with an excuse from payment
     # WHEN the student opens it
     # THEN it is marked absent and is not charged
