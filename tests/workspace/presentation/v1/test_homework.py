@@ -166,6 +166,22 @@ class TestHomework:
             assert await titles(client, tutor) == [("Irregular verbs", "COMPLETED")]
 
         # GIVEN a homework with a due date
+        # WHEN the tutor moves the due date to the evening of another day
+        # THEN the homework has exactly the new instant
+        async def test_moves_the_due_date(self, client, tutor, homework):
+            response = await client.patch(
+                f"/api/v1/homeworks/{homework['id']}",
+                json={"dueDate": "2026-11-21T23:59:00+01:00"},
+                headers=tutor,
+            )
+
+            assert response.status_code == 204
+            [stored] = (await client.get("/api/v1/homeworks", headers=tutor)).json()["data"][
+                "content"
+            ]
+            assert stored["dueDate"] == "2026-11-21T22:59:00Z"
+
+        # GIVEN a homework with a due date
         # WHEN the tutor updates it with the due date left out or sent as null
         # THEN the due date stays when it is left out and is removed when it is null
         @pytest.mark.parametrize(
@@ -931,6 +947,21 @@ class TestHomeworkSubmission:
 
             assert response.status_code == 200
             assert response.json()["data"]["status"] == "SUBMITTED_LATE"
+
+        # GIVEN a homework whose deadline is later on the same day
+        # WHEN the student hands it in
+        # THEN the submission has the status "on time"
+        async def test_on_the_due_day_before_the_deadline_it_is_on_time(
+            self, client, tutor, student
+        ):
+            homework = await homework_of(
+                client, tutor, due=datetime.now(UTC) + timedelta(minutes=5)
+            )
+            await enrol(client, homework, tutor, student)
+
+            response = await submit(client, homework, student, "x = 4")
+
+            assert response.json()["data"]["status"] == "SUBMITTED_ON_TIME"
 
         # GIVEN a homework without a due date
         # WHEN the student hands it in
