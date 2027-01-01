@@ -8,14 +8,16 @@ from lumen.core.db.uow import UnitOfWork
 from lumen.core.outbox import Outbox
 from lumen.core.storage.outbox import DeleteStoredFolder
 from lumen.identity.application.ports import AccessClaims
-from lumen.identity.domain.ports import UserRepository
+from lumen.identity.application.users import GetUserSummaryUseCase
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import UserId, WorkspaceId
 from lumen.shared.domain.value_objects import Email, Money
 from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
-from lumen.student.application.students import GetTutorStudentIdsByStudentUseCase
-from lumen.student.domain.ports import TutorStudentRepository
+from lumen.student.application.students import (
+    GetStudentSummariesUseCase,
+    GetTutorStudentIdsByStudentUseCase,
+)
 from lumen.workspace.domain.ports import (
     HomeworkRepository,
     HomeworkSubmissionRepository,
@@ -140,8 +142,8 @@ class GetWorkspaceUseCase:
 class GetStudentWorkspaceUseCase:
     workspace_repo: WorkspaceRepository
     membership_repo: WorkspaceMembershipRepository
-    tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_user: GetUserSummaryUseCase
+    get_students: GetStudentSummariesUseCase
     get_tutor_student_ids: GetTutorStudentIdsByStudentUseCase
 
     async def __call__(self, student_id: UserId, workspace_id: WorkspaceId) -> StudentWorkspace:
@@ -149,30 +151,22 @@ class GetStudentWorkspaceUseCase:
             await self.get_tutor_student_ids(student_id), workspace_id
         )
 
-        memberships = await self.membership_repo.list_active(workspace.id)
-        entries = await self.tutor_student_repo.get_by_ids(
-            [membership.tutor_student_id for membership in memberships]
-        )
-        student_id_by_entry = {entry.id: entry.student_id for entry in entries}
-
-        users = await self.user_repo.get_by_ids([workspace.tutor_id, *student_id_by_entry.values()])
-        user_by_id = {user.id: user for user in users}
-
-        tutor = user_by_id.get(workspace.tutor_id)
+        tutor = await self.get_user(workspace.tutor_id)
         if tutor is None:
             raise ResourceNotFoundError("Workspace", workspace_id)
 
-        member_users = [
-            user_by_id[member_id]
-            for membership in memberships
-            if (member_id := student_id_by_entry.get(membership.tutor_student_id)) in user_by_id
-        ]
+        memberships = await self.membership_repo.list_active(workspace.id)
+        students = await self.get_students(
+            [membership.tutor_student_id for membership in memberships]
+        )
+
         return StudentWorkspace(
             workspace=workspace,
             tutor=WorkspaceTutor(id=tutor.id, full_name=tutor.full_name),
             members=[
-                WorkspaceCoMember(full_name=user.full_name, email=user.email)
-                for user in member_users
+                WorkspaceCoMember(full_name=student.full_name, email=student.email)
+                for membership in memberships
+                if (student := students.get(membership.tutor_student_id))
             ],
         )
 

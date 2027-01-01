@@ -26,10 +26,10 @@ SUBMITTED_AT = datetime(2026, 11, 1, tzinfo=UTC)
 class TestGetHomeworkSubmissions:
     @pytest.fixture
     def use_case(
-        self, submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
+        self, submission_repo, membership_repo, homework_repo, get_students
     ) -> GetHomeworkSubmissionsUseCase:
         return GetHomeworkSubmissionsUseCase(
-            submission_repo, membership_repo, tutor_student_repo, user_repo, homework_repo
+            submission_repo, membership_repo, homework_repo, get_students
         )
 
     @pytest.fixture(autouse=True)
@@ -89,8 +89,7 @@ class TestGetHomeworkSubmissions:
         use_case,
         membership_repo,
         submission_repo,
-        tutor_student_repo,
-        user_repo,
+        get_students,
         membership,
         handed_in,
         roster_entry,
@@ -102,19 +101,13 @@ class TestGetHomeworkSubmissions:
 
         await use_case(tutor_id, homework.id)
 
-        tutor_student_repo.get_by_ids.assert_awaited_once_with([roster_entry.id])
-        user_repo.get_by_ids.assert_awaited_once_with([roster_entry.student_id])
+        get_students.assert_awaited_once_with([roster_entry.id])
 
     # GIVEN a class without students and submissions
     # WHEN the tutor opens the submissions
-    # THEN the list is empty, and no student is looked up
-    async def test_skips_the_lookups_for_an_empty_workspace(
-        self, use_case, tutor_student_repo, user_repo, homework, tutor_id
-    ):
+    # THEN the list is empty
+    async def test_is_empty_for_a_workspace_without_students(self, use_case, homework, tutor_id):
         assert await use_case(tutor_id, homework.id) == []
-
-        tutor_student_repo.get_by_ids.assert_not_awaited()
-        user_repo.get_by_ids.assert_not_awaited()
 
     # GIVEN a homework of another tutor
     # WHEN the submissions are opened

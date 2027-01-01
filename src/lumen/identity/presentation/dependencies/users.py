@@ -16,6 +16,8 @@ from lumen.identity.application.users import (
     GetCurrentUserUseCase,
     GetTutorProfileUseCase,
     GetUserProfileUseCase,
+    GetUserSummariesUseCase,
+    GetUserSummaryUseCase,
     ReactivateUserUseCase,
     UpdateUserUseCase,
 )
@@ -39,6 +41,13 @@ def get_change_password_use_case(
 ChangePasswordUseCaseDep = Annotated[ChangePasswordUseCase, Depends(get_change_password_use_case)]
 
 
+def get_user_summary_use_case(user_repo: UserRepositoryDep) -> GetUserSummaryUseCase:
+    return GetUserSummaryUseCase(user_repo)
+
+
+GetUserSummaryUseCaseDep = Annotated[GetUserSummaryUseCase, Depends(get_user_summary_use_case)]
+
+
 def get_current_user_use_case(user_repo: UserRepositoryDep) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(user_repo)
 
@@ -53,6 +62,15 @@ def get_tutor_profile_use_case(
 
 
 GetTutorProfileUseCaseDep = Annotated[GetTutorProfileUseCase, Depends(get_tutor_profile_use_case)]
+
+
+def get_user_summaries_use_case(user_repo: UserRepositoryDep) -> GetUserSummariesUseCase:
+    return GetUserSummariesUseCase(user_repo)
+
+
+GetUserSummariesUseCaseDep = Annotated[
+    GetUserSummariesUseCase, Depends(get_user_summaries_use_case)
+]
 
 
 def get_user_profile_use_case(

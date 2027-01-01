@@ -2,11 +2,10 @@ from dataclasses import dataclass
 
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.storage import FileStorage
-from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import HomeworkId, HomeworkSubmissionId, SubmissionAttachmentId, UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.errors import InvalidInputError, ResourceNotFoundError
-from lumen.student.domain.ports import TutorStudentRepository
+from lumen.student.application.students import GetStudentSummariesUseCase
 from lumen.workspace.application.submissions import (
     GradeSubmissionCommand,
     HomeworkSubmissionEntry,
@@ -23,9 +22,8 @@ from lumen.workspace.domain.ports import (
 class GetHomeworkSubmissionsUseCase:
     submission_repo: HomeworkSubmissionRepository
     membership_repo: WorkspaceMembershipRepository
-    tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
     homework_repo: HomeworkRepository
+    get_students: GetStudentSummariesUseCase
 
     async def __call__(
         self, tutor_id: UserId, homework_id: HomeworkId
@@ -42,17 +40,7 @@ class GetHomeworkSubmissionsUseCase:
                 + list(submission_by_entry)
             )
         )
-        if not entry_ids:
-            return []
-
-        entries = await self.tutor_student_repo.get_by_ids(entry_ids)
-        students = await self.user_repo.get_by_ids([entry.student_id for entry in entries])
-        student_by_id = {student.id: student for student in students}
-        student_by_entry = {
-            entry.id: student_by_id[entry.student_id]
-            for entry in entries
-            if entry.student_id in student_by_id
-        }
+        students = await self.get_students(entry_ids)
 
         return [
             HomeworkSubmissionEntry(
@@ -63,7 +51,7 @@ class GetHomeworkSubmissionsUseCase:
                 submission=submission_by_entry.get(entry_id),
             )
             for entry_id in entry_ids
-            if (student := student_by_entry.get(entry_id))
+            if (student := students.get(entry_id))
         ]
 
 

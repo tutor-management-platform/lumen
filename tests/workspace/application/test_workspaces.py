@@ -1,10 +1,11 @@
 from decimal import Decimal
-from unittest.mock import Mock, call
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
 
 from lumen.core.storage.outbox import DeleteStoredFolder
+from lumen.identity.application.users import UserSummary
 from lumen.identity.domain.user import Role
 from lumen.shared.domain.ids import HomeworkId, UserId
 from lumen.shared.domain.value_objects import Money
@@ -343,30 +344,31 @@ class TestActivateWorkspace:
 
 class TestGetStudentWorkspace:
     @pytest.fixture
-    def tutor_user(self, make_student, tutor_id):
-        return make_student(
-            id=tutor_id, full_name="Ada Lovelace", email="ada@lumen.io", role=Role.TUTOR
+    def get_user(self, tutor_id) -> AsyncMock:
+        return AsyncMock(
+            return_value=UserSummary(
+                id=tutor_id, full_name="Ada Lovelace", email="ada@lumen.io", role=Role.TUTOR
+            )
         )
 
     @pytest.fixture
     def use_case(
-        self, workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
+        self, workspace_repo, membership_repo, get_user, get_students, get_tutor_student_ids
     ) -> GetStudentWorkspaceUseCase:
         return GetStudentWorkspaceUseCase(
-            workspace_repo, membership_repo, tutor_student_repo, user_repo, get_tutor_student_ids
+            workspace_repo, membership_repo, get_user, get_students, get_tutor_student_ids
         )
 
     @pytest.fixture
-    def member_of_workspace(self, membership_repo, user_repo, membership, tutor_user, student_user):
+    def member_of_workspace(self, membership_repo, membership) -> None:
         membership_repo.list_active.return_value = [membership]
-        user_repo.get_by_ids.return_value = [tutor_user, student_user]
 
     # GIVEN a student who attends a class
     # WHEN the student opens it
     # THEN the class is returned with its tutor and its members
     @pytest.mark.usefixtures("member_of_workspace")
     async def test_shows_a_member_the_tutor_and_the_members(
-        self, use_case, user_repo, workspace, tutor_id, student_id
+        self, use_case, get_user, get_students, workspace, tutor_id, student_id, roster_entry
     ):
         view = await use_case(student_id, workspace.id)
 
@@ -374,7 +376,8 @@ class TestGetStudentWorkspace:
         assert view.tutor.id == tutor_id
         assert view.tutor.full_name == "Ada Lovelace"
         assert view.members == [WorkspaceCoMember(full_name="John Doe", email="john@lumen.io")]
-        user_repo.get_by_ids.assert_awaited_once_with([tutor_id, student_id])
+        get_user.assert_awaited_once_with(tutor_id)
+        get_students.assert_awaited_once_with([roster_entry.id])
 
     # GIVEN a class with two students
     # WHEN one of them opens it
@@ -383,13 +386,11 @@ class TestGetStudentWorkspace:
         self,
         use_case,
         membership_repo,
-        tutor_student_repo,
-        user_repo,
+        get_students,
         make_student,
         membership,
         roster_entry,
-        tutor_user,
-        student_user,
+        student,
         workspace,
         tutor_id,
         student_id,
@@ -400,8 +401,7 @@ class TestGetStudentWorkspace:
             membership,
             WorkspaceMembership(workspace_id=workspace.id, tutor_student_id=classmate_entry.id),
         ]
-        tutor_student_repo.get_by_ids.return_value = [roster_entry, classmate_entry]
-        user_repo.get_by_ids.return_value = [tutor_user, student_user, classmate]
+        get_students.return_value = {classmate_entry.id: classmate, roster_entry.id: student}
 
         view = await use_case(student_id, workspace.id)
 
@@ -411,18 +411,9 @@ class TestGetStudentWorkspace:
     # WHEN a student opens it
     # THEN the list of members is empty
     async def test_leaves_out_a_member_removed_from_the_workspace(
-        self,
-        use_case,
-        membership_repo,
-        tutor_student_repo,
-        user_repo,
-        tutor_user,
-        workspace,
-        student_id,
+        self, use_case, membership_repo, workspace, student_id
     ):
         membership_repo.list_active.return_value = []
-        tutor_student_repo.get_by_ids.return_value = []
-        user_repo.get_by_ids.return_value = [tutor_user]
 
         assert (await use_case(student_id, workspace.id)).members == []
 
@@ -437,6 +428,18 @@ class TestGetStudentWorkspace:
             await use_case(student_id, workspace.id)
         ).workspace.status is WorkspaceStatus.ARCHIVED
 
+    # GIVEN a class whose tutor no longer has an account
+    # WHEN a student opens it
+    # THEN the class is not found
+    @pytest.mark.usefixtures("member_of_workspace")
+    async def test_hides_a_workspace_whose_tutor_is_gone(
+        self, use_case, get_user, workspace, student_id
+    ):
+        get_user.return_value = None
+
+        with pytest.raises(ResourceNotFoundError, match="Workspace"):
+            await use_case(student_id, workspace.id)
+
     # GIVEN a class that the student does not attend
     # WHEN the student opens it
     # THEN the class is not found, and neither members nor users are read
@@ -446,7 +449,8 @@ class TestGetStudentWorkspace:
         use_case,
         workspace_repo,
         membership_repo,
-        user_repo,
+        get_user,
+        get_students,
         get_tutor_student_ids,
         roster_entry,
         workspace,
@@ -458,4 +462,5 @@ class TestGetStudentWorkspace:
         get_tutor_student_ids.assert_awaited_once_with(student_id)
         workspace_repo.get_for_student.assert_awaited_once_with([roster_entry.id], workspace.id)
         membership_repo.list_active.assert_not_awaited()
-        user_repo.get_by_ids.assert_not_awaited()
+        get_user.assert_not_awaited()
+        get_students.assert_not_awaited()

@@ -21,11 +21,9 @@ from lumen.workspace.domain.workspace import WorkspaceMembership
 class TestAddStudentToWorkspace:
     @pytest.fixture
     def use_case(
-        self, uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
+        self, uow, workspace_repo, membership_repo, get_student
     ) -> AddStudentToWorkspaceUseCase:
-        return AddStudentToWorkspaceUseCase(
-            uow, workspace_repo, membership_repo, tutor_student_repo, user_repo
-        )
+        return AddStudentToWorkspaceUseCase(uow, workspace_repo, membership_repo, get_student)
 
     # GIVEN a class and a student of the tutor
     # WHEN the tutor adds the student to the class
@@ -47,16 +45,14 @@ class TestAddStudentToWorkspace:
     # WHEN the student is added to a class
     # THEN the student is not found, and nothing is stored
     async def test_hides_a_roster_entry_that_is_missing_or_foreign(
-        self, use_case, uow, membership_repo, tutor_student_repo, workspace, tutor_id, roster_entry
+        self, use_case, uow, membership_repo, get_student, workspace, tutor_id, roster_entry
     ):
-        tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
-            "TutorStudent", roster_entry.id
-        )
+        get_student.side_effect = ResourceNotFoundError("TutorStudent", roster_entry.id)
 
         with pytest.raises(ResourceNotFoundError, match="TutorStudent"):
             await use_case(tutor_id, workspace.id, roster_entry.id)
 
-        tutor_student_repo.get_for_tutor.assert_awaited_once_with(tutor_id, roster_entry.id)
+        get_student.assert_awaited_once_with(tutor_id, roster_entry.id)
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
@@ -95,7 +91,7 @@ class TestAddStudentToWorkspace:
         use_case,
         uow,
         workspace_repo,
-        tutor_student_repo,
+        get_student,
         membership_repo,
         workspace,
         tutor_id,
@@ -105,7 +101,7 @@ class TestAddStudentToWorkspace:
             await use_case(tutor_id, workspace.id, roster_entry.id)
 
         workspace_repo.get_for_tutor.assert_awaited_once_with(tutor_id, workspace.id)
-        tutor_student_repo.get_for_tutor.assert_not_awaited()
+        get_student.assert_not_awaited()
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
 
@@ -122,17 +118,6 @@ class TestAddStudentToWorkspace:
 
         membership_repo.create.assert_not_awaited()
         uow.commit.assert_not_awaited()
-
-    # GIVEN a student whose account no longer exists
-    # WHEN the tutor adds the student to a class
-    # THEN the user is not found
-    async def test_rejects_a_student_whose_account_is_gone(
-        self, use_case, user_repo, workspace, tutor_id, roster_entry
-    ):
-        user_repo.get_by_id.return_value = None
-
-        with pytest.raises(ResourceNotFoundError, match="User"):
-            await use_case(tutor_id, workspace.id, roster_entry.id)
 
 
 class TestRemoveStudentFromWorkspace:
@@ -211,12 +196,8 @@ class TestRemoveStudentFromWorkspace:
 
 class TestGetWorkspaceMembers:
     @pytest.fixture
-    def use_case(
-        self, workspace_repo, membership_repo, tutor_student_repo, user_repo
-    ) -> GetWorkspaceMembersUseCase:
-        return GetWorkspaceMembersUseCase(
-            workspace_repo, membership_repo, tutor_student_repo, user_repo
-        )
+    def use_case(self, workspace_repo, membership_repo, get_students) -> GetWorkspaceMembersUseCase:
+        return GetWorkspaceMembersUseCase(workspace_repo, membership_repo, get_students)
 
     # GIVEN a class with one student
     # WHEN the tutor opens the members
@@ -267,27 +248,18 @@ class TestGetWorkspaceMembers:
 
     # GIVEN a class without students
     # WHEN the tutor opens the members
-    # THEN the list is empty, and no student is looked up
-    async def test_skips_the_lookups_when_empty(
-        self, use_case, tutor_student_repo, user_repo, workspace, tutor_id
-    ):
-        members = await use_case(tutor_id, workspace.id)
+    # THEN the list is empty
+    async def test_is_empty_for_a_workspace_without_students(self, use_case, workspace, tutor_id):
+        assert await use_case(tutor_id, workspace.id) == []
 
-        assert members == []
-        tutor_student_repo.get_by_ids.assert_not_awaited()
-        user_repo.get_by_ids.assert_not_awaited()
-
-    # GIVEN a membership whose student or account no longer exists
+    # GIVEN a membership whose student no longer exists
     # WHEN the tutor opens the members
     # THEN the membership is left out
-    @pytest.mark.parametrize(
-        "gone", ["tutor_student_repo", "user_repo"], ids=["roster-entry", "user"]
-    )
     async def test_drops_a_membership_whose_student_is_gone(
-        self, request, use_case, membership_repo, membership, workspace, tutor_id, gone
+        self, use_case, membership_repo, get_students, membership, workspace, tutor_id
     ):
         membership_repo.list_active.return_value = [membership]
-        request.getfixturevalue(gone).get_by_ids.return_value = []
+        get_students.return_value = {}
 
         assert await use_case(tutor_id, workspace.id) == []
 
@@ -298,8 +270,7 @@ class TestGetWorkspaceMembers:
         self,
         use_case,
         membership_repo,
-        tutor_student_repo,
-        user_repo,
+        get_students,
         membership,
         workspace,
         tutor_id,
@@ -310,16 +281,10 @@ class TestGetWorkspaceMembers:
             workspace_id=workspace.id, tutor_student_id=other_roster_entry.id
         )
         membership_repo.list_active.return_value = [membership, other]
-        tutor_student_repo.get_by_ids.return_value = [roster_entry, other_roster_entry]
 
         await use_case(tutor_id, workspace.id)
 
-        tutor_student_repo.get_by_ids.assert_awaited_once_with(
-            [roster_entry.id, other_roster_entry.id]
-        )
-        user_repo.get_by_ids.assert_awaited_once_with(
-            [roster_entry.student_id, other_roster_entry.student_id]
-        )
+        get_students.assert_awaited_once_with([roster_entry.id, other_roster_entry.id])
 
     # GIVEN a class that does not exist or belongs to another tutor
     # WHEN its members are opened

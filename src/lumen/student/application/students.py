@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.application.users import UserSummary
+from lumen.identity.application.users import GetUserSummariesUseCase, UserSummary
 from lumen.identity.domain.ports import UserRepository
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
@@ -60,6 +60,28 @@ class GetStudentDetailUseCase:
             raise ResourceNotFoundError("User", entry.student_id)
 
         return StudentEntry(entry=entry, student=UserSummary.of(student))
+
+
+@dataclass(frozen=True, slots=True)
+class GetStudentSummariesUseCase:
+    tutor_student_repo: TutorStudentRepository
+    get_users: GetUserSummariesUseCase
+
+    async def __call__(
+        self, tutor_student_ids: list[TutorStudentId]
+    ) -> dict[TutorStudentId, UserSummary]:
+        if not tutor_student_ids:
+            return {}
+
+        entries = await self.tutor_student_repo.get_by_ids(tutor_student_ids)
+        users = await self.get_users([entry.student_id for entry in entries])
+        user_by_id = {user.id: user for user in users}
+
+        return {
+            entry.id: user_by_id[entry.student_id]
+            for entry in entries
+            if entry.student_id in user_by_id
+        }
 
 
 @dataclass(frozen=True, slots=True)
