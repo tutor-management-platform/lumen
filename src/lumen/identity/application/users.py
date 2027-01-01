@@ -87,14 +87,28 @@ class UserSummary(BaseModel):
     role: Role
 
     @classmethod
-    def of(cls, user: User) -> Self:
+    def of(cls, user: User, photo_url: str | None = None) -> Self:
         return cls(
             id=user.id,
             full_name=user.full_name,
             email=user.email,
-            photo_url=None,
+            photo_url=photo_url,
             role=user.role,
         )
+
+
+async def sign_photo_url(
+    storage: FileStorage, avatar_key: str | None, *, check_exists: bool = True
+) -> str | None:
+    if avatar_key is None:
+        return None
+    try:
+        return await storage.generate_presigned_download_url(
+            avatar_key, PurePosixPath(avatar_key).name, inline=True, check_exists=check_exists
+        )
+    except (ResourceNotFoundError, StorageUnavailableError):
+        log.warning("Could not sign the avatar link: %s", avatar_key)
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,9 +143,15 @@ class GetCurrentUserUseCase:
 @dataclass(frozen=True, slots=True)
 class GetUserSummariesUseCase:
     user_repo: UserRepository
+    storage: FileStorage
 
     async def __call__(self, user_ids: list[UserId]) -> list[UserSummary]:
-        return [UserSummary.of(user) for user in await self.user_repo.get_by_ids(user_ids)]
+        return [
+            UserSummary.of(
+                user, await sign_photo_url(self.storage, user.avatar_key, check_exists=False)
+            )
+            for user in await self.user_repo.get_by_ids(user_ids)
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,18 +169,7 @@ class GetUserProfileUseCase:
 
     async def __call__(self, user_id: UserId) -> UserProfile:
         user = await self.get_current_user(user_id)
-        return UserProfile.of(user, await self._photo_url(user.avatar_key))
-
-    async def _photo_url(self, avatar_key: str | None) -> str | None:
-        if avatar_key is None:
-            return None
-        try:
-            return await self.storage.generate_presigned_download_url(
-                avatar_key, PurePosixPath(avatar_key).name, inline=True
-            )
-        except (ResourceNotFoundError, StorageUnavailableError):
-            log.warning("Could not sign the avatar link: %s", avatar_key)
-            return None
+        return UserProfile.of(user, await sign_photo_url(self.storage, user.avatar_key))
 
 
 @dataclass(frozen=True, slots=True)

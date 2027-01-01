@@ -76,8 +76,10 @@ def get_tutor_profile_use_case(
 GetTutorProfileUseCaseDep = Annotated[GetTutorProfileUseCase, Depends(get_tutor_profile_use_case)]
 
 
-def get_user_summaries_use_case(user_repo: UserRepositoryDep) -> GetUserSummariesUseCase:
-    return GetUserSummariesUseCase(user_repo)
+def get_user_summaries_use_case(
+    user_repo: UserRepositoryDep, storage: FileStorageDep
+) -> GetUserSummariesUseCase:
+    return GetUserSummariesUseCase(user_repo, storage)
 
 
 GetUserSummariesUseCaseDep = Annotated[

@@ -106,8 +106,10 @@ class S3FileStorage(FileStorage):
         expires_in: timedelta | None = None,
         *,
         inline: bool = False,
+        check_exists: bool = True,
     ) -> str:
-        await self.get_object_info(key)
+        if check_exists:
+            await self.get_object_info(key)
         lifetime = self._lifetime(expires_in)
 
         async with _storage_call("generate_presigned_download_url", key):
