@@ -151,6 +151,79 @@ class TestHomework:
             assert [item["id"] for item in body.pop("content")] == [later]
             assert body == {"page": 1, "size": 1, "totalElements": 2, "totalPages": 2}
 
+        # GIVEN a tutor with a homework that has a long description
+        # WHEN the tutor lists the homework
+        # THEN a row has only the fields that the list shows, without the description
+        async def test_sends_only_the_fields_of_a_row(self, client, tutor, homework):
+            response = await client.get("/api/v1/homeworks", headers=tutor)
+
+            [row] = response.json()["data"]["content"]
+            assert row == {
+                "id": homework["id"],
+                "workspaceId": homework["workspaceId"],
+                "title": "Past simple",
+                "status": "TODO",
+                "dueDate": "2026-11-20T18:00:00Z",
+                "createdAt": homework["createdAt"],
+            }
+
+    class TestGet:
+        @pytest.fixture
+        async def other_student(self, client) -> dict[str, str]:
+            return await bearer(client, "mary@lumen.io", "203.0.113.23", role="STUDENT")
+
+        # GIVEN a tutor with a homework
+        # WHEN the tutor opens the homework by its id
+        # THEN the API returns every field of the homework, the same as on creation
+        async def test_returns_the_homework_to_its_tutor(self, client, tutor, homework):
+            response = await client.get(f"/api/v1/homeworks/{homework['id']}", headers=tutor)
+
+            assert response.status_code == 200
+            assert response.json()["data"] == homework
+
+        # GIVEN a student who attends the class of a homework and has handed in nothing
+        # WHEN the student opens the homework by its id
+        # THEN the student gets the same fields as the tutor, without a submission
+        async def test_returns_the_same_homework_to_a_student_of_the_workspace(
+            self, client, tutor, student, homework
+        ):
+            await enrol(client, homework["id"], tutor, student)
+
+            response = await client.get(f"/api/v1/homeworks/{homework['id']}", headers=student)
+
+            assert response.status_code == 200
+            assert response.json()["data"] == homework
+
+        # GIVEN a homework of a class that another tutor owns
+        # WHEN the other tutor opens it by its id and by an unknown one
+        # THEN both answers are the same 404
+        async def test_answers_another_tutor_like_a_missing_homework(
+            self, client, homework, other_tutor
+        ):
+            answered = [
+                await outcomes(
+                    client, [("GET", f"/api/v1/homeworks/{hidden}", None)], hidden, other_tutor
+                )
+                for hidden in (homework["id"], str(uuid4()))
+            ]
+
+            assert answered[0] == answered[1]
+            assert set(answered[0].values()) == {(404, "Homework not found: <id>")}
+
+        # GIVEN a homework of a class that the student does not attend
+        # WHEN the student opens it by its id
+        # THEN the API answers 404
+        async def test_answers_404_to_a_student_outside_the_workspace(
+            self, client, tutor, other_student, homework
+        ):
+            await enrol(client, await homework_of(client, tutor), tutor, other_student)
+
+            response = await client.get(
+                f"/api/v1/homeworks/{homework['id']}", headers=other_student
+            )
+
+            assert response.status_code == 404
+
     class TestUpdate:
         # GIVEN a tutor with a homework
         # WHEN the tutor sends a new title and a new status
@@ -1548,6 +1621,7 @@ def tutor_routes(homework_id, submission_id, attachment_id) -> list[tuple[str, s
         ("GET", review, None),
         ("PUT", f"{review}/grade", {"grade": 7}),
         ("GET", f"{review}/attachments/{attachment_id}/download-url", None),
+        ("GET", base, None),
         ("PATCH", base, {"title": "Mine"}),
         ("DELETE", base, None),
     ]
@@ -1557,6 +1631,7 @@ def student_routes(homework_id, attachment_id) -> list[tuple[str, str, dict | No
     attachments = f"/api/v1/homeworks/{homework_id}/attachments"
     own = own_url(homework_id)
     return [
+        ("GET", f"/api/v1/homeworks/{homework_id}", None),
         ("GET", attachments, None),
         ("GET", f"{attachments}/{attachment_id}/download-url", None),
         ("GET", own, None),

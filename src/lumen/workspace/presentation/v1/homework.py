@@ -26,6 +26,7 @@ from lumen.workspace.presentation.dependencies.homework import (
     GetHomeworkSubmissionsUseCaseDep,
     GetHomeworkSubmissionUseCaseDep,
     GetHomeworksUseCaseDep,
+    GetReadableHomeworkUseCaseDep,
     GetReviewableAttachmentDownloadUrlUseCaseDep,
     GetReviewableSubmissionUseCaseDep,
     GetSubmissionAttachmentDownloadUrlUseCaseDep,
@@ -47,6 +48,7 @@ from lumen.workspace.presentation.schemas.homework import (
     HomeworkResponse,
     HomeworkSubmissionEntryResponse,
     HomeworkSubmissionResponse,
+    HomeworkSummaryResponse,
     HomeworkUploadResponse,
     ReserveHomeworkUploadRequest,
     SubmissionAttachmentResponse,
@@ -57,17 +59,17 @@ from lumen.workspace.presentation.schemas.homework import (
 homework_router = APIRouter(prefix="/homeworks", tags=["homeworks"])
 
 
-@homework_router.get("", response_model=PageResponse[HomeworkResponse])
+@homework_router.get("", response_model=PageResponse[HomeworkSummaryResponse])
 async def get_homeworks(
     claims: CurrentClaims,
     page_request: PageRequestDep,
     use_case: GetHomeworksUseCaseDep,
     workspace_id: Annotated[WorkspaceId | None, Query(alias="workspaceId")] = None,
     status_filter: Annotated[HomeworkStatus | None, Query(alias="status")] = None,
-) -> PageResponse[HomeworkResponse]:
+) -> PageResponse[HomeworkSummaryResponse]:
     page = await use_case(claims, workspace_id, status_filter, page_request)
     return PageResponse.of(
-        [HomeworkResponse.of(item) for item in page.items], page_request, page.total
+        [HomeworkSummaryResponse.of(item) for item in page.items], page_request, page.total
     )
 
 
@@ -80,6 +82,16 @@ async def create_homework(
     command = CreateHomeworkCommand(**request.model_dump())
     homework = await use_case(tutor_id, command)
     return HomeworkResponse.of(homework)
+
+
+@homework_router.get("/{homework_id}")
+async def get_homework(
+    homework_id: HomeworkId,
+    claims: CurrentClaims,
+    use_case: GetReadableHomeworkUseCaseDep,
+) -> HomeworkResponse:
+    access = await use_case(claims, homework_id)
+    return HomeworkResponse.of(access.homework)
 
 
 @homework_router.patch("/{homework_id}", status_code=status.HTTP_204_NO_CONTENT)

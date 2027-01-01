@@ -83,6 +83,26 @@ class HomeworkResponse(BaseSchema):
         )
 
 
+class HomeworkSummaryResponse(BaseSchema):
+    id: HomeworkId
+    workspace_id: WorkspaceId
+    title: str
+    status: HomeworkStatus
+    due_date: UtcTimestamp | None
+    created_at: UtcTimestamp
+
+    @classmethod
+    def of(cls, item: Homework) -> Self:
+        return cls(
+            id=item.id,
+            workspace_id=item.workspace_id,
+            title=item.title,
+            status=item.status,
+            due_date=item.due_date,
+            created_at=item.created_at,
+        )
+
+
 class ReserveHomeworkUploadRequest(BaseSchema):
     model_config = ConfigDict(str_strip_whitespace=True)
 
