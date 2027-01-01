@@ -9,6 +9,7 @@ from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceI
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 
+LessonMinutes = Annotated[int, Field(gt=0, le=23 * 60)]
 MeetingUrl = Annotated[str | None, AfterValidator(lambda url: url or None)]
 
 
@@ -37,7 +38,7 @@ class Lesson(TimestampMixin):
     description: str | None = None
     meeting_url: MeetingUrl = None
     scheduled_start: AwareDatetime
-    duration_minutes: int = Field(gt=0)
+    duration_minutes: LessonMinutes
     status: LessonStatus = LessonStatus.SCHEDULED
     chargeable: bool = False
     price: Money | None = None

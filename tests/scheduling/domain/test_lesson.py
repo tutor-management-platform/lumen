@@ -81,7 +81,7 @@ class TestUpdate:
 
 class TestAssignment:
     # GIVEN a lesson
-    # WHEN a field gets a bad title, a duration that is not positive or a start without a time zone
+    # WHEN a field gets a bad title, a duration out of 1 to 1380 or a start without a time zone
     # THEN the value is refused
     @pytest.mark.parametrize(
         ("field", "value"),
@@ -91,6 +91,7 @@ class TestAssignment:
             ("title", "x" * 256),
             ("duration_minutes", 0),
             ("duration_minutes", -30),
+            ("duration_minutes", 1381),
             ("scheduled_start", MOVED_START.replace(tzinfo=None)),
         ],
         ids=[
@@ -99,6 +100,7 @@ class TestAssignment:
             "title-too-long",
             "duration-zero",
             "duration-negative",
+            "duration-over-23-hours",
             "start-naive",
         ],
     )

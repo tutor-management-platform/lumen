@@ -2,17 +2,15 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.scheduling.domain.lesson import Lesson, MeetingUrl
+from lumen.scheduling.domain.lesson import Lesson, LessonMinutes, MeetingUrl
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
-
-MAX_LESSON_MINUTES = 23 * 60
 
 
 class LessonTemplate(BaseModel):
@@ -22,7 +20,7 @@ class LessonTemplate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: MeetingUrl = None
-    duration_minutes: int = Field(gt=0)
+    duration_minutes: LessonMinutes
     price: Money | None = None
 
 
@@ -33,13 +31,6 @@ class LessonSeries(TimestampMixin):
     tutor_id: UserId
     rule: RecurrenceRule
     template: LessonTemplate
-
-    @field_validator("template")
-    @classmethod
-    def _check_duration(cls, template: LessonTemplate) -> LessonTemplate:
-        if template.duration_minutes > MAX_LESSON_MINUTES:
-            raise ValueError(f"a lesson of a series lasts up to {MAX_LESSON_MINUTES} minutes")
-        return template
 
     def lessons(self) -> list[Lesson]:
         return [self._lesson_at(start) for start in self.rule.starts]

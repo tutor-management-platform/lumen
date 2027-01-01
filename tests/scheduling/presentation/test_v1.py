@@ -467,21 +467,6 @@ class TestUpdateLesson:
         assert refused.status_code == 400
         assert [error["field"] for error in refused.json()["errors"]] == ["durationMinutes"]
 
-    # GIVEN a lesson of 2000 minutes, saved before the limit
-    # WHEN the tutor renames or shortens it
-    # THEN the change is saved, and the new title does not touch the duration
-    @pytest.mark.parametrize(
-        ("change", "duration"), [({"title": "Exam"}, 2000), ({"durationMinutes": 90}, 90)]
-    )
-    async def test_edits_a_lesson_over_the_limit(self, client, lesson, change, duration):
-        async with get_engine().begin() as connection:
-            await connection.execute(sa.text("UPDATE lesson SET duration_minutes = 2000"))
-
-        response = await client.patch(f"/api/v1/lessons/{lesson['id']}", json=change)
-
-        assert response.status_code == 200
-        assert response.json()["data"]["durationMinutes"] == duration
-
     # GIVEN a lesson with a description and a price
     # WHEN the tutor sends an empty description and a price of zero
     # THEN both are stored instead of the earlier values

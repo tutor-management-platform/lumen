@@ -17,9 +17,9 @@ from lumen.scheduling.application.series import (
     CreateLessonSeriesCommand,
     UpdateLessonSeriesCommand,
 )
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus, MeetingPlatform
+from lumen.scheduling.domain.lesson import Lesson, LessonMinutes, LessonStatus, MeetingPlatform
 from lumen.scheduling.domain.recurrence import Weekday
-from lumen.scheduling.domain.series import MAX_LESSON_MINUTES, LessonSeriesSummary
+from lumen.scheduling.domain.series import LessonSeriesSummary
 from lumen.shared.domain.ids import (
     LessonId,
     LessonSeriesId,
@@ -50,7 +50,7 @@ class LessonFieldsRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0, le=MAX_LESSON_MINUTES)
+    duration_minutes: LessonMinutes
     price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
 
@@ -123,7 +123,7 @@ class UpdateLessonFieldsRequest(BaseSchema):
     title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
     description: str | MISSING | None = MISSING
     meeting_url: str | MISSING | None = MISSING
-    duration_minutes: int | MISSING = Field(default=MISSING, gt=0, le=MAX_LESSON_MINUTES)
+    duration_minutes: LessonMinutes | MISSING = MISSING
     price: MoneyAmount | MISSING | None = MISSING
     currency: CurrencyCode | MISSING | None = MISSING
 

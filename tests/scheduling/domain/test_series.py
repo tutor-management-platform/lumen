@@ -116,13 +116,11 @@ class TestLessons:
         )
 
     # GIVEN a duration of one minute over 23 hours
-    # WHEN a series is made with it
+    # WHEN the fields of a series are made with it
     # THEN it is refused, because on the day of 23 hours the lessons would overlap
-    def test_refuses_a_lesson_longer_than_the_shortest_day(self, make_rule, tutor_id):
-        template = LessonTemplate(duration_minutes=23 * 60 + 1)
-
-        with pytest.raises(ValidationError, match="lasts up to 1380 minutes"):
-            LessonSeries(tutor_id=tutor_id, rule=make_rule(), template=template)
+    def test_refuses_a_lesson_longer_than_the_shortest_day(self):
+        with pytest.raises(ValidationError, match="less than or equal to 1380"):
+            LessonTemplate(duration_minutes=23 * 60 + 1)
 
 
 class TestChange:

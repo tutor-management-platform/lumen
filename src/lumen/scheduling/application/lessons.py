@@ -6,7 +6,7 @@ from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict, Field
 from lumen.core.db.uow import UnitOfWork
 from lumen.identity.application.users import GetTutorProfileUseCase
 from lumen.scheduling.application.calendar import LessonCalendarQueue
-from lumen.scheduling.domain.lesson import Lesson, LessonStatus
+from lumen.scheduling.domain.lesson import Lesson, LessonMinutes, LessonStatus
 from lumen.scheduling.domain.ports import LessonRepository, LessonSeriesRepository
 from lumen.shared.domain.ids import LessonId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -24,7 +24,7 @@ class LessonFields(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0)
+    duration_minutes: LessonMinutes
     price: Money | None = None
 
 
@@ -39,7 +39,7 @@ class UpdateLessonFields(BaseModel):
     title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
     description: str | MISSING | None = MISSING
     meeting_url: str | MISSING | None = MISSING
-    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
+    duration_minutes: LessonMinutes | MISSING = MISSING
     price: Money | MISSING | None = MISSING
 
 
