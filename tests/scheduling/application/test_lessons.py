@@ -353,7 +353,7 @@ class TestUpdateLesson:
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, lesson.id, UpdateLessonCommand(workspace_id=workspace.id))
 
-        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id, for_update=True)
         get_workspace.assert_not_awaited()
         lesson_repo.update.assert_not_awaited()
         calendar_queue.enqueue_lesson.assert_not_awaited()
@@ -498,7 +498,7 @@ class TestChangeLessonStatus:
                 tutor_id, lesson.id, ChangeLessonStatusCommand(status=LessonStatus.COMPLETED)
             )
 
-        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id)
+        lesson_repo.get_for_tutor.assert_awaited_once_with(tutor_id, lesson.id, for_update=True)
         lesson_repo.update.assert_not_awaited()
         calendar_queue.enqueue_lesson.assert_not_awaited()
         uow.commit.assert_not_awaited()

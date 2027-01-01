@@ -132,7 +132,7 @@ class UpdateLessonUseCase:
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: UpdateLessonCommand
     ) -> Lesson:
-        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id, for_update=True)
         workspace_id, scheduled_start = lesson.workspace_id, lesson.scheduled_start
 
         apply_changes(lesson, command)
@@ -158,7 +158,7 @@ class ChangeLessonStatusUseCase:
     async def __call__(
         self, tutor_id: UserId, lesson_id: LessonId, command: ChangeLessonStatusCommand
     ) -> Lesson:
-        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id)
+        lesson = await self.lesson_repo.get_for_tutor(tutor_id, lesson_id, for_update=True)
 
         lesson.change_status(command.status, command.chargeable)
         if lesson.status is LessonStatus.SCHEDULED and not lesson.has_started(utcnow()):

@@ -1151,6 +1151,20 @@ class TestChangeLessonStatus:
 
         assert response.status_code == 400
 
+    # GIVEN a request that cancels a lesson with a charge
+    # WHEN another one renames the lesson and waits for the first one
+    # THEN the lesson has the new title and is still cancelled with the charge
+    async def test_keeps_the_charge_while_the_lesson_is_renamed(self, client, lesson, overlap):
+        cancelled, renamed = await overlap(
+            lambda: self.change(client, lesson, status="CANCELLED", chargeable=True),
+            lambda: client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Exam"}),
+        )
+
+        assert (cancelled.status_code, renamed.status_code) == (200, 200)
+        assert (
+            renamed.json()["data"].items() >= (CANCELLED_WITH_PAYMENT | {"title": "Exam"}).items()
+        )
+
 
 class TestStatusFilter:
     @pytest.fixture
@@ -2666,6 +2680,27 @@ class TestFollowingLessonsOfAnotherRequest:
         assert updated.json()["message"] == f"Lesson not found: {weekly[2]['id']}"
         assert await lessons_from_september(client) == weekly[:1]
 
+    # GIVEN a request that moves a series to Wednesdays, and one that schedules its third lesson
+    # WHEN the status waits for the move, and the tutor then renames the third lesson and the rest
+    # THEN all three answer 200, and every lesson is on a Wednesday
+    async def test_keeps_the_new_time_when_a_status_changes(self, client, weekly, overlap):
+        moved, scheduled = await overlap(
+            lambda: update_following(client, weekly[0], {"scheduledStart": "2099-09-02T15:00:00Z"}),
+            lambda: client.patch(
+                f"/api/v1/lessons/{weekly[2]['id']}/status", json={"status": "SCHEDULED"}
+            ),
+        )
+        renamed = await update_following(client, weekly[2], {"title": "Exam"})
+
+        assert [item.status_code for item in (moved, scheduled, renamed)] == [200] * 3
+        lessons = await lessons_from_september(client)
+        assert ids(lessons) == ids(weekly[:3])
+        assert starts(lessons) == [
+            "2099-09-02T15:00:00Z",
+            "2099-09-09T15:00:00Z",
+            "2099-09-16T15:00:00Z",
+        ]
+
     # GIVEN a series with one lesson left
     # WHEN the tutor deletes this lesson, and updates it with the following ones at the same time
     # THEN the update waits and answers 404, and the lesson and the series are gone
@@ -3226,6 +3261,23 @@ class TestLessonSeriesOfAnotherRequest:
         lessons, [series] = await stored(client)
         assert (series["title"], series["weekdays"]) == ("Exam", ["TU", "TH"])
         assert [lesson["title"] for lesson in lessons] == ["Exam"] * 7
+
+    # GIVEN a request that cancels a lesson of a series with payment
+    # WHEN another one deletes the series before the lesson is saved
+    # THEN the deletion waits, and the cancelled lesson with its payment stays
+    async def test_keeps_a_payment_while_the_series_is_deleted(self, client, weekly, overlap):
+        cancelled, deleted = await overlap(
+            lambda: client.patch(
+                f"/api/v1/lessons/{weekly[3]['id']}/status", json=CANCELLED_WITH_PAYMENT
+            ),
+            lambda: delete_series(client, weekly[0]["seriesId"], "delete"),
+            at=(SqlAlchemyLessonRepository, "update"),
+        )
+
+        assert (cancelled.status_code, deleted.status_code) == (200, 204)
+        [lesson] = await lessons_from_september(client)
+        assert lesson["id"] == weekly[3]["id"]
+        assert lesson.items() >= CANCELLED_WITH_PAYMENT.items()
 
     # GIVEN a request that deletes a series and keeps its lessons, and one that updates the series
     # WHEN the update waits until the series is deleted
