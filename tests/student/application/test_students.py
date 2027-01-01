@@ -3,7 +3,6 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.identity.application.users import UserSummary
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidStateError, ResourceNotFoundError
@@ -31,8 +30,8 @@ def page() -> PageRequest:
 
 class TestGetStudentDirectory:
     @pytest.fixture
-    def use_case(self, tutor_student_repo, user_repo) -> GetStudentDirectoryUseCase:
-        return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
+    def use_case(self, tutor_student_repo, get_users) -> GetStudentDirectoryUseCase:
+        return GetStudentDirectoryUseCase(tutor_student_repo, get_users)
 
     # GIVEN a roster with one student
     # WHEN the tutor lists the students
@@ -68,23 +67,23 @@ class TestGetStudentDirectory:
     # WHEN the tutor lists the students
     # THEN the total is returned, and no users are looked up
     async def test_skips_the_identity_lookup_when_empty(
-        self, use_case, tutor_student_repo, user_repo, tutor_id, page
+        self, use_case, tutor_student_repo, get_users, tutor_id, page
     ):
         tutor_student_repo.list_for_tutor.return_value = Page(items=[], total=3)
 
         result = await use_case(tutor_id, None, page)
 
         assert result == Page(items=[], total=3)
-        user_repo.get_by_ids.assert_not_awaited()
+        get_users.assert_not_awaited()
 
     # GIVEN an entry whose user no longer exists
     # WHEN the tutor lists the students
     # THEN the entry is left out, and the total stays as the repository counted it
     async def test_drops_an_entry_whose_user_is_gone(
-        self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id, page
+        self, use_case, tutor_student_repo, get_users, tutor_student, tutor_id, page
     ):
         tutor_student_repo.list_for_tutor.return_value = Page(items=[tutor_student], total=1)
-        user_repo.get_by_ids.return_value = []
+        get_users.return_value = []
 
         result = await use_case(tutor_id, None, page)
 
@@ -97,7 +96,7 @@ class TestGetStudentDirectory:
         self,
         use_case,
         tutor_student_repo,
-        user_repo,
+        get_users,
         tutor_student,
         tutor_id,
         other_student_id,
@@ -108,13 +107,13 @@ class TestGetStudentDirectory:
 
         await use_case(tutor_id, None, page)
 
-        user_repo.get_by_ids.assert_awaited_once_with([tutor_student.student_id, other.student_id])
+        get_users.assert_awaited_once_with([tutor_student.student_id, other.student_id])
 
 
 class TestGetStudentDetail:
     @pytest.fixture
-    def use_case(self, tutor_student_repo, user_repo) -> GetStudentDetailUseCase:
-        return GetStudentDetailUseCase(tutor_student_repo, user_repo)
+    def use_case(self, tutor_student_repo, get_user) -> GetStudentDetailUseCase:
+        return GetStudentDetailUseCase(tutor_student_repo, get_user)
 
     @pytest.fixture
     def tutor_student_repo(self, tutor_student_repo, tutor_student):
@@ -136,7 +135,7 @@ class TestGetStudentDetail:
     # WHEN the tutor opens it
     # THEN the entry is reported as not found, and no user is looked up
     async def test_rejects_an_entry_the_tutor_does_not_have(
-        self, use_case, tutor_student_repo, user_repo, tutor_student, tutor_id
+        self, use_case, tutor_student_repo, get_user, tutor_student, tutor_id
     ):
         tutor_student_repo.get_for_tutor.side_effect = ResourceNotFoundError(
             "TutorStudent", tutor_student.id
@@ -145,15 +144,15 @@ class TestGetStudentDetail:
         with pytest.raises(ResourceNotFoundError):
             await use_case(tutor_id, tutor_student.id)
 
-        user_repo.get_by_id.assert_not_awaited()
+        get_user.assert_not_awaited()
 
     # GIVEN an entry whose user no longer exists
     # WHEN the tutor opens it
     # THEN the user is reported as not found
     async def test_rejects_an_entry_whose_user_is_gone(
-        self, use_case, user_repo, tutor_student, tutor_id
+        self, use_case, get_user, tutor_student, tutor_id
     ):
-        user_repo.get_by_id.return_value = None
+        get_user.return_value = None
 
         with pytest.raises(ResourceNotFoundError, match="User"):
             await use_case(tutor_id, tutor_student.id)
@@ -174,7 +173,7 @@ class TestGetStudentSummaries:
         first = make_tutor_student(student_id=john.id)
         second = make_tutor_student(student_id=mary.id)
         tutor_student_repo.get_by_ids.return_value = [second, first]
-        get_users.return_value = [UserSummary.of(john), UserSummary.of(mary)]
+        get_users.return_value = [john, mary]
 
         students = await use_case([first.id, second.id])
 

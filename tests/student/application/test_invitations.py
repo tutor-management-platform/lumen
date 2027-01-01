@@ -53,8 +53,10 @@ def pending(invitation_repo, make_invitation):
 
 class TestInviteStudent:
     @pytest.fixture
-    def use_case(self, uow, invitation_repo, tutor_student_repo, user_repo, outbox):
-        return InviteStudentUseCase(uow, invitation_repo, tutor_student_repo, user_repo, outbox)
+    def use_case(self, uow, invitation_repo, tutor_student_repo, get_user_by_email, outbox):
+        return InviteStudentUseCase(
+            uow, invitation_repo, tutor_student_repo, get_user_by_email, outbox
+        )
 
     # GIVEN an email address in mixed case without an open invitation
     # WHEN the tutor invites it
@@ -118,9 +120,9 @@ class TestInviteStudent:
     # THEN the invitation is created as for any other address
     @pytest.mark.parametrize("account", ["none", "tutor"])
     async def test_invites_an_address_without_a_student_account_all_the_same(
-        self, use_case, user_repo, tutor_user, invitation_repo, tutor_id, account
+        self, use_case, get_user_by_email, tutor, invitation_repo, tutor_id, account
     ):
-        user_repo.get_by_email.return_value = None if account == "none" else tutor_user
+        get_user_by_email.return_value = None if account == "none" else tutor
 
         await use_case(tutor_id, InviteStudentCommand(email="iryna@lumen.io"))
 
@@ -143,9 +145,9 @@ class TestInviteStudent:
 
 class TestSendInvitationEmail:
     @pytest.fixture
-    def use_case(self, uow, invitation_repo, user_repo, email_sender, tutor_user):
-        user_repo.get_by_id.return_value = tutor_user
-        return SendInvitationEmailUseCase(uow, invitation_repo, user_repo, email_sender, FRONTEND)
+    def use_case(self, uow, invitation_repo, get_user, email_sender, tutor):
+        get_user.return_value = tutor
+        return SendInvitationEmailUseCase(uow, invitation_repo, get_user, email_sender, FRONTEND)
 
     # GIVEN a pending invitation
     # WHEN its email is sent
@@ -226,10 +228,10 @@ class TestSendInvitationEmail:
     # THEN nothing is sent
     @pytest.mark.parametrize("gone", ["invitation", "tutor"])
     async def test_sends_nothing_when_the_invitation_or_tutor_is_gone(
-        self, use_case, stored, email_sender, invitation_repo, user_repo, gone
+        self, use_case, stored, email_sender, invitation_repo, get_user, gone
     ):
-        repo = invitation_repo if gone == "invitation" else user_repo
-        repo.get_by_id.return_value = None
+        lookup = invitation_repo.get_by_id if gone == "invitation" else get_user
+        lookup.return_value = None
 
         await use_case(stored.id, last_attempt=False)
 
@@ -256,9 +258,9 @@ async def test_pages_the_tutors_invitations(invitation_repo, make_invitation, tu
 
 class TestGetInvitationPreview:
     @pytest.fixture
-    def use_case(self, invitation_repo, user_repo, tutor_user):
-        user_repo.get_by_id.return_value = tutor_user
-        return GetInvitationPreviewUseCase(invitation_repo, user_repo)
+    def use_case(self, invitation_repo, get_user, tutor):
+        get_user.return_value = tutor
+        return GetInvitationPreviewUseCase(invitation_repo, get_user)
 
     # GIVEN an invitation with a known token
     # WHEN its preview is opened by the token
@@ -284,11 +286,21 @@ class TestGetInvitationPreview:
         with pytest.raises(ResourceNotFoundError):
             await use_case("unknown")
 
+    # GIVEN an invitation whose tutor no longer has an account
+    # WHEN its preview is opened
+    # THEN the invitation is reported as not found, and not the user
+    @pytest.mark.usefixtures("pending")
+    async def test_hides_an_invitation_whose_tutor_is_gone(self, use_case, get_user):
+        get_user.return_value = None
+
+        with pytest.raises(ResourceNotFoundError, match="StudentInvitation"):
+            await use_case("issued-token")
+
 
 class TestAcceptInvitation:
     @pytest.fixture
-    def use_case(self, uow, invitation_repo, tutor_student_repo, user_repo):
-        return AcceptInvitationUseCase(uow, invitation_repo, tutor_student_repo, user_repo)
+    def use_case(self, uow, invitation_repo, tutor_student_repo, get_user):
+        return AcceptInvitationUseCase(uow, invitation_repo, tutor_student_repo, get_user)
 
     # GIVEN a pending invitation for the address of the student
     # WHEN the student accepts it
@@ -311,10 +323,10 @@ class TestAcceptInvitation:
     # WHEN the student accepts it
     # THEN the student is added to the roster
     async def test_accepts_regardless_of_the_address_case(
-        self, use_case, invitation_repo, make_invitation, user_repo, make_student, student_id
+        self, use_case, invitation_repo, make_invitation, get_user, make_student, student_id
     ):
         invitation_repo.get_by_token_hash.return_value = make_invitation(email="John@Lumen.IO")
-        user_repo.get_by_id.return_value = make_student(id=student_id, email="john@lumen.io")
+        get_user.return_value = make_student(id=student_id, email="john@lumen.io")
 
         entry = await use_case(student_id, "issued-token")
 
@@ -324,9 +336,23 @@ class TestAcceptInvitation:
     # WHEN the student accepts it
     # THEN access is denied, and the student is not added to the roster
     async def test_another_address_is_denied(
-        self, use_case, pending, user_repo, make_student, student_id, tutor_student_repo
+        self, use_case, pending, get_user, make_student, student_id, tutor_student_repo
     ):
-        user_repo.get_by_id.return_value = make_student(id=student_id, email="eve@lumen.io")
+        get_user.return_value = make_student(id=student_id, email="eve@lumen.io")
+
+        with pytest.raises(AccessDeniedError):
+            await use_case(student_id, "issued-token")
+
+        tutor_student_repo.create.assert_not_awaited()
+
+    # GIVEN a student whose account no longer exists
+    # WHEN the student accepts a pending invitation
+    # THEN access is denied, and the student is not added to the roster
+    @pytest.mark.usefixtures("pending")
+    async def test_an_account_that_is_gone_is_denied(
+        self, use_case, get_user, student_id, tutor_student_repo
+    ):
+        get_user.return_value = None
 
         with pytest.raises(AccessDeniedError):
             await use_case(student_id, "issued-token")

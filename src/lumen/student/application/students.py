@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from lumen.core.db.uow import UnitOfWork
-from lumen.identity.application.users import GetUserSummariesUseCase, UserSummary
-from lumen.identity.domain.ports import UserRepository
+from lumen.identity.application.users import (
+    GetUserSummariesUseCase,
+    GetUserSummaryUseCase,
+    UserSummary,
+)
 from lumen.shared.domain.ids import TutorStudentId, UserId
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import ResourceNotFoundError
@@ -28,7 +31,7 @@ class StudentEntry(BaseModel):
 @dataclass(frozen=True, slots=True)
 class GetStudentDirectoryUseCase:
     tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_users: GetUserSummariesUseCase
 
     async def __call__(
         self, tutor_id: UserId, status: StudentStatus | None, page_request: PageRequest
@@ -37,8 +40,8 @@ class GetStudentDirectoryUseCase:
         if not page.items:
             return Page(items=[], total=page.total)
 
-        students = await self.user_repo.get_by_ids([entry.student_id for entry in page.items])
-        by_id = {student.id: UserSummary.of(student) for student in students}
+        students = await self.get_users([entry.student_id for entry in page.items])
+        by_id = {student.id: student for student in students}
 
         items = [
             StudentEntry(entry=entry, student=by_id[entry.student_id])
@@ -51,15 +54,15 @@ class GetStudentDirectoryUseCase:
 @dataclass(frozen=True, slots=True)
 class GetStudentDetailUseCase:
     tutor_student_repo: TutorStudentRepository
-    user_repo: UserRepository
+    get_user: GetUserSummaryUseCase
 
     async def __call__(self, tutor_id: UserId, tutor_student_id: TutorStudentId) -> StudentEntry:
         entry = await self.tutor_student_repo.get_for_tutor(tutor_id, tutor_student_id)
-        student = await self.user_repo.get_by_id(entry.student_id)
+        student = await self.get_user(entry.student_id)
         if student is None:
             raise ResourceNotFoundError("User", entry.student_id)
 
-        return StudentEntry(entry=entry, student=UserSummary.of(student))
+        return StudentEntry(entry=entry, student=student)
 
 
 @dataclass(frozen=True, slots=True)

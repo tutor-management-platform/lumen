@@ -2,7 +2,7 @@ from lumen.core.config import Settings
 from lumen.core.db.uow import UnitOfWork
 from lumen.core.email import EmailSender
 from lumen.core.outbox import OutboxHandler, OutboxMessage
-from lumen.identity.presentation import get_user_repository
+from lumen.identity.presentation import get_user_repository, get_user_summary_use_case
 from lumen.shared.domain.ids import StudentInvitationId
 from lumen.student.application.invitations import SendInvitationEmail, SendInvitationEmailUseCase
 from lumen.student.presentation.dependencies import get_invitation_repository
@@ -14,7 +14,7 @@ def get_send_invitation_email_use_case(
     return SendInvitationEmailUseCase(
         uow,
         get_invitation_repository(uow.session),
-        get_user_repository(uow.session),
+        get_user_summary_use_case(get_user_repository(uow.session)),
         email_sender,
         settings.frontend_url,
     )

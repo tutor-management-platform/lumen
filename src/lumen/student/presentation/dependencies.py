@@ -4,7 +4,11 @@ from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
 from lumen.core.outbox.deps import OutboxDep
-from lumen.identity.presentation import GetUserSummariesUseCaseDep, UserRepositoryDep
+from lumen.identity.presentation import (
+    GetUserSummariesUseCaseDep,
+    GetUserSummaryByEmailUseCaseDep,
+    GetUserSummaryUseCaseDep,
+)
 from lumen.student.application.invitations import (
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
@@ -38,9 +42,9 @@ TutorStudentRepositoryDep = Annotated[TutorStudentRepository, Depends(get_tutor_
 
 def get_student_directory_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_users: GetUserSummariesUseCaseDep,
 ) -> GetStudentDirectoryUseCase:
-    return GetStudentDirectoryUseCase(tutor_student_repo, user_repo)
+    return GetStudentDirectoryUseCase(tutor_student_repo, get_users)
 
 
 GetStudentDirectoryUseCaseDep = Annotated[
@@ -50,9 +54,9 @@ GetStudentDirectoryUseCaseDep = Annotated[
 
 def get_student_detail_use_case(
     tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_user: GetUserSummaryUseCaseDep,
 ) -> GetStudentDetailUseCase:
-    return GetStudentDetailUseCase(tutor_student_repo, user_repo)
+    return GetStudentDetailUseCase(tutor_student_repo, get_user)
 
 
 GetStudentDetailUseCaseDep = Annotated[
@@ -126,10 +130,10 @@ def get_invite_student_use_case(
     uow: UowDep,
     invitation_repo: InvitationRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_user_by_email: GetUserSummaryByEmailUseCaseDep,
     outbox: OutboxDep,
 ) -> InviteStudentUseCase:
-    return InviteStudentUseCase(uow, invitation_repo, tutor_student_repo, user_repo, outbox)
+    return InviteStudentUseCase(uow, invitation_repo, tutor_student_repo, get_user_by_email, outbox)
 
 
 InviteStudentUseCaseDep = Annotated[InviteStudentUseCase, Depends(get_invite_student_use_case)]
@@ -154,9 +158,9 @@ GetInvitationsUseCaseDep = Annotated[GetInvitationsUseCase, Depends(get_invitati
 
 
 def get_invitation_preview_use_case(
-    invitation_repo: InvitationRepositoryDep, user_repo: UserRepositoryDep
+    invitation_repo: InvitationRepositoryDep, get_user: GetUserSummaryUseCaseDep
 ) -> GetInvitationPreviewUseCase:
-    return GetInvitationPreviewUseCase(invitation_repo, user_repo)
+    return GetInvitationPreviewUseCase(invitation_repo, get_user)
 
 
 GetInvitationPreviewUseCaseDep = Annotated[
@@ -168,9 +172,9 @@ def get_accept_invitation_use_case(
     uow: UowDep,
     invitation_repo: InvitationRepositoryDep,
     tutor_student_repo: TutorStudentRepositoryDep,
-    user_repo: UserRepositoryDep,
+    get_user: GetUserSummaryUseCaseDep,
 ) -> AcceptInvitationUseCase:
-    return AcceptInvitationUseCase(uow, invitation_repo, tutor_student_repo, user_repo)
+    return AcceptInvitationUseCase(uow, invitation_repo, tutor_student_repo, get_user)
 
 
 AcceptInvitationUseCaseDep = Annotated[

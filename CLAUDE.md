@@ -33,7 +33,7 @@ The import rules are contracts in `pyproject.toml` (`[tool.importlinter]`), and 
 Three more rules are checked:
 
 - `domain` does not import `core`, FastAPI, SQLAlchemy or the domain of another module, also not through a third file;
-- a module does not import the `infrastructure` of another module;
+- a module does not import the `infrastructure` or the `domain/ports.py` of another module;
 - a module takes the dependencies of another module only from its `presentation/__init__.py`.
 
 A new module, or a new package inside a module, fails the check until the contracts name it. When the check fails, fix the import and do not add an exception.

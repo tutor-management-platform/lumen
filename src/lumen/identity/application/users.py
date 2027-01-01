@@ -107,6 +107,15 @@ class GetUserSummaryUseCase:
 
 
 @dataclass(frozen=True, slots=True)
+class GetUserSummaryByEmailUseCase:
+    user_repo: UserRepository
+
+    async def __call__(self, email: Email) -> UserSummary | None:
+        user = await self.user_repo.get_by_email(email)
+        return UserSummary.of(user) if user else None
+
+
+@dataclass(frozen=True, slots=True)
 class GetCurrentUserUseCase:
     user_repo: UserRepository
 
