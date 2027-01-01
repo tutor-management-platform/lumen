@@ -41,13 +41,18 @@ class DashboardLessonResponse(BaseSchema):
         )
 
 
+class DashboardStudentResponse(BaseSchema):
+    full_name: str
+    photo_url: str | None
+
+
 class DashboardHomeworkResponse(BaseSchema):
     id: HomeworkId
     title: str
     workspace_id: WorkspaceId
     workspace_name: str
     due_date: UtcTimestamp | None
-    student_names: list[str]
+    students: list[DashboardStudentResponse]
     to_review: int
 
     @classmethod
@@ -59,7 +64,10 @@ class DashboardHomeworkResponse(BaseSchema):
             workspace_id=homework.workspace_id,
             workspace_name=item.workspace_name,
             due_date=homework.due_date,
-            student_names=item.student_names,
+            students=[
+                DashboardStudentResponse(full_name=student.full_name, photo_url=student.photo_url)
+                for student in item.students
+            ],
             to_review=item.to_review,
         )
 

@@ -152,7 +152,7 @@ async def test_shows_what_needs_the_attention_of_the_tutor(
                 "workspaceId": workspace["id"],
                 "workspaceName": "Math",
                 "dueDate": DUE,
-                "studentNames": ["John Doe"],
+                "students": [{"fullName": "John Doe", "photoUrl": None}],
                 "toReview": 1,
             }
         ],
@@ -166,6 +166,25 @@ async def test_shows_what_needs_the_attention_of_the_tutor(
         ],
         "month": [{key: row[key] for key in ("currency", "earned", "received")} for row in monthly],
     }
+
+
+# GIVEN a student with a photo who attends the current lesson and has handed in a homework
+# WHEN the tutor opens the dashboard and the participants of the current lesson
+# THEN both have a link to the photo
+async def test_shows_the_photos_of_the_students(client, busy_tutor):
+    async with get_engine().begin() as connection:
+        await connection.execute(
+            sa.text("UPDATE \"user\" SET avatar_key = 'avatars/john.png' WHERE role = 'STUDENT'")
+        )
+
+    dashboard = (await client.get("/api/v1/dashboard")).json()["data"]
+    current = dashboard["lessons"][1]
+    attendance = (await client.get(f"/api/v1/lessons/{current['id']}/attendance")).json()["data"]
+
+    photo = "https://storage.test/avatars/john.png?signature=download"
+    assert current["title"] == "Current"
+    assert dashboard["homeworks"][0]["students"] == [{"fullName": "John Doe", "photoUrl": photo}]
+    assert [participant["photoUrl"] for participant in attendance] == [photo]
 
 
 # GIVEN a tutor with lessons, homework to review and a debtor

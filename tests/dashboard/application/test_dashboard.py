@@ -37,6 +37,16 @@ def lesson(hours: int, **overrides) -> Lesson:
     return Lesson(**(defaults | overrides))
 
 
+def student(name: str) -> UserSummary:
+    return UserSummary(
+        id=UserId(uuid4()),
+        full_name=name,
+        email="student@lumen.io",
+        photo_url=f"https://storage.test/{name}",
+        role=Role.STUDENT,
+    )
+
+
 def balance(student: TutorStudentId, amount: str, currency: str = "PLN") -> Balance:
     return Balance(tutor_student_id=student, currency=currency, paid=Decimal(amount))
 
@@ -52,23 +62,14 @@ def get_money() -> AsyncMock:
 
 
 @pytest.fixture
-def names() -> dict[TutorStudentId, str]:
-    return {JOHN: "John Doe", KATE: "Kate Moss"}
+def students() -> dict[TutorStudentId, UserSummary]:
+    return {JOHN: student("John Doe"), KATE: student("Kate Moss")}
 
 
 @pytest.fixture
-def get_students(names) -> AsyncMock:
+def get_students(students) -> AsyncMock:
     async def find(tutor_student_ids):
-        return {
-            entry_id: UserSummary(
-                id=UserId(uuid4()),
-                full_name=names[entry_id],
-                email="student@lumen.io",
-                role=Role.STUDENT,
-            )
-            for entry_id in tutor_student_ids
-            if entry_id in names
-        }
+        return {entry_id: students[entry_id] for entry_id in tutor_student_ids}
 
     return AsyncMock(side_effect=find)
 
@@ -122,14 +123,14 @@ class TestLessons:
 
 # GIVEN a homework that four students have handed in, and one of another class handed in by one
 # WHEN the dashboard is opened
-# THEN each has its class, the names of up to three students and the number of all works
-async def test_shows_who_waits_for_a_review(use_case, workspace_service, names):
-    students = [TutorStudentId(uuid4()) for _ in range(4)]
-    names.update(zip(students, ("Ann", "Ben", "Cat", "Dan"), strict=True))
+# THEN each has its class, the first three students and the number of all works
+async def test_shows_who_waits_for_a_review(use_case, workspace_service, students):
+    waiting = {TutorStudentId(uuid4()): student(name) for name in ("Ann", "Ben", "Cat", "Dan")}
+    students.update(waiting)
     essay = Homework(workspace_id=MATH, title="Essay", description="")
     sketch = Homework(workspace_id=ART, title="Sketch", description="")
     workspace_service.list_to_review.return_value = [
-        HomeworkToReview(homework=essay, tutor_student_ids=students),
+        HomeworkToReview(homework=essay, tutor_student_ids=list(waiting)),
         HomeworkToReview(homework=sketch, tutor_student_ids=[JOHN]),
     ]
 
@@ -137,10 +138,10 @@ async def test_shows_who_waits_for_a_review(use_case, workspace_service, names):
 
     assert dashboard.homeworks == [
         DashboardHomework(
-            homework=essay, workspace_name="Math", student_names=["Ann", "Ben", "Cat"], to_review=4
+            homework=essay, workspace_name="Math", students=list(waiting.values())[:3], to_review=4
         ),
         DashboardHomework(
-            homework=sketch, workspace_name="Art", student_names=["John Doe"], to_review=1
+            homework=sketch, workspace_name="Art", students=[students[JOHN]], to_review=1
         ),
     ]
     workspace_service.list_to_review.assert_awaited_once_with(TUTOR_ID)

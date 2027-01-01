@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from lumen.finance.application.balances import GetMoneySummaryUseCase
 from lumen.finance.domain.balance import Balance, MonthlyFigure
+from lumen.identity.application.users import UserSummary
 from lumen.scheduling.application.lessons import GetLessonsUseCase
 from lumen.scheduling.domain.lesson import Lesson
 from lumen.shared.domain.ids import UserId
@@ -24,7 +25,7 @@ class DashboardLesson(BaseModel):
 class DashboardHomework(BaseModel):
     homework: Homework
     workspace_name: str
-    student_names: list[str]
+    students: list[UserSummary]
     to_review: int
 
 
@@ -73,9 +74,7 @@ class GetDashboardUseCase:
                 DashboardHomework(
                     homework=item.homework,
                     workspace_name=workspaces[item.homework.workspace_id],
-                    student_names=[
-                        students[face].full_name for face in item.tutor_student_ids[:FACES]
-                    ],
+                    students=[students[face] for face in item.tutor_student_ids[:FACES]],
                     to_review=len(item.tutor_student_ids),
                 )
                 for item in homeworks
