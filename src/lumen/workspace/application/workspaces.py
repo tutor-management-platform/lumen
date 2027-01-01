@@ -18,6 +18,7 @@ from lumen.student.application.students import (
     GetStudentSummariesUseCase,
     GetTutorStudentIdsByStudentUseCase,
 )
+from lumen.workspace.domain.homework import HomeworkToReview
 from lumen.workspace.domain.ports import (
     HomeworkRepository,
     HomeworkSubmissionRepository,
@@ -77,6 +78,12 @@ class WorkspaceService:
             homeworks=await self.homework_repo.count(workspace.id),
             submissions=await self.submission_repo.count_submitted(workspace.id),
         )
+
+    async def names(self, tutor_id: UserId) -> dict[WorkspaceId, str]:
+        return await self.workspace_repo.list_names(tutor_id)
+
+    async def list_to_review(self, tutor_id: UserId) -> list[HomeworkToReview]:
+        return await self.homework_repo.list_to_review(tutor_id)
 
     async def delete(self, tutor_id: UserId, workspace_id: WorkspaceId) -> None:
         workspace = await self.workspace_repo.get_for_tutor(tutor_id, workspace_id)

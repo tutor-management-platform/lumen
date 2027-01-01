@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import Select, delete, func, insert, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumen.core.db.mapper import BaseMapper
@@ -16,16 +17,23 @@ from lumen.shared.domain.ids import (
 from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.homework import Homework, HomeworkStatus, StudentHomework
+from lumen.workspace.domain.homework import (
+    Homework,
+    HomeworkStatus,
+    HomeworkToReview,
+    StudentHomework,
+)
 from lumen.workspace.domain.ports import (
     HomeworkAttachmentRepository,
     HomeworkMaterialRepository,
     HomeworkRepository,
 )
+from lumen.workspace.domain.submission import SubmissionStatus
 from lumen.workspace.infrastructure.models import (
     HomeworkAttachmentModel,
     HomeworkMaterialModel,
     HomeworkModel,
+    HomeworkSubmissionModel,
     WorkspaceMembershipModel,
     WorkspaceModel,
 )
@@ -144,6 +152,34 @@ class SQLAlchemyHomeworkRepository(HomeworkRepository):
             query = query.where(HomeworkModel.status == status.value)
         query = query.order_by(HomeworkModel.due_date.asc().nulls_last(), HomeworkModel.id)
         return await fetch_page(self.session, query, page, homework_mapper.to_domain)
+
+    async def list_to_review(self, tutor_id: UserId) -> list[HomeworkToReview]:
+        students = func.array_agg(
+            aggregate_order_by(
+                HomeworkSubmissionModel.tutor_student_id,
+                HomeworkSubmissionModel.submitted_at,
+                HomeworkSubmissionModel.id,
+            )
+        )
+        found = await self.session.execute(
+            select(HomeworkModel, students)
+            .join(WorkspaceModel, WorkspaceModel.id == HomeworkModel.workspace_id)
+            .join(HomeworkSubmissionModel, HomeworkSubmissionModel.homework_id == HomeworkModel.id)
+            .where(
+                WorkspaceModel.tutor_id == tutor_id,
+                HomeworkSubmissionModel.status.in_(
+                    [SubmissionStatus.SUBMITTED_ON_TIME, SubmissionStatus.SUBMITTED_LATE]
+                ),
+            )
+            .group_by(HomeworkModel.id)
+            .order_by(HomeworkModel.due_date.asc().nulls_last(), HomeworkModel.id)
+        )
+        return [
+            HomeworkToReview(
+                homework=homework_mapper.to_domain(model), tutor_student_ids=tutor_student_ids
+            )
+            for model, tutor_student_ids in found
+        ]
 
     async def save(self, homework: Homework) -> None:
         model = HomeworkModel(**homework_mapper.to_dict(homework))
