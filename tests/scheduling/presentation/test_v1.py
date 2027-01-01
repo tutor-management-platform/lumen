@@ -1973,6 +1973,8 @@ STARTS = [
     "2099-09-22T15:00:00Z",
 ]
 CANCELLED = {"status": "CANCELLED", "chargeable": False}
+CANCELLED_WITH_PAYMENT = {"status": "CANCELLED", "chargeable": True}
+COMPLETED = {"status": "COMPLETED"}
 
 
 @pytest.fixture
@@ -2068,23 +2070,24 @@ class TestUpdateOneLessonOfASeries:
         assert await lessons_from_september(client) == [weekly[0], changed, *weekly[2:]]
         assert await all_series(client) == series
 
-    # GIVEN a weekly series
-    # WHEN the tutor cancels one lesson, or marks it as completed
-    # THEN only the cancelled lesson becomes an exception
+    # GIVEN a weekly series with two started lessons and two upcoming ones
+    # WHEN the tutor cancels a lesson, completes it ahead of time, or completes a started one
+    # THEN only this lesson becomes an exception, and the started one does not
     @pytest.mark.parametrize(
-        ("status", "is_exception"), [(CANCELLED, True), ({"status": "COMPLETED"}, False)]
+        ("position", "status", "is_exception"),
+        [(2, CANCELLED, True), (2, COMPLETED, True), (1, COMPLETED, False)],
+        ids=["cancelled", "completed-ahead", "completed"],
     )
-    async def test_marks_a_cancelled_lesson_as_an_exception(
-        self, client, weekly, status, is_exception
+    async def test_marks_a_settled_lesson_as_an_exception(
+        self, client, started_weekly, position, status, is_exception
     ):
-        response = await client.patch(f"/api/v1/lessons/{weekly[1]['id']}/status", json=status)
+        response = await client.patch(
+            f"/api/v1/lessons/{started_weekly[position]['id']}/status", json=status
+        )
 
         assert response.json()["data"]["isSeriesException"] is is_exception
-        assert [lesson["isSeriesException"] for lesson in await lessons_from_september(client)] == [
-            False,
-            is_exception,
-            False,
-            False,
+        assert [lesson["isSeriesException"] for lesson in await lessons_around_now(client)] == [
+            is_exception and index == position for index in range(4)
         ]
 
 
@@ -2311,15 +2314,16 @@ class TestUpdateFollowingLessons:
         ]
         assert later["id"] == started_weekly[0]["seriesId"]
 
-    # GIVEN a series whose third lesson was cancelled and whose second one was moved on its own
+    # GIVEN a series whose second lesson was moved, and the third cancelled or completed ahead
     # WHEN the tutor changes the title and the time of all lessons
     # THEN these two lessons keep their values, and the others change
-    async def test_keeps_the_exceptions(self, client, weekly):
+    @pytest.mark.parametrize("status", [CANCELLED, COMPLETED], ids=["cancelled", "completed"])
+    async def test_keeps_the_exceptions(self, client, weekly, status):
         await client.patch(
             f"/api/v1/lessons/{weekly[1]['id']}",
             json={"title": "Exam", "scheduledStart": "2099-09-09T10:00:00Z"},
         )
-        await client.patch(f"/api/v1/lessons/{weekly[2]['id']}/status", json=CANCELLED)
+        await client.patch(f"/api/v1/lessons/{weekly[2]['id']}/status", json=status)
         exceptions = [await lesson_by_id(client, lesson["id"]) for lesson in weekly[1:3]]
 
         await update_following(
@@ -2877,11 +2881,12 @@ class TestUpdateLessonSeries:
     # GIVEN a series whose second lesson was moved on its own and whose last one was cancelled
     # WHEN the tutor changes the title and the time, and ends the series before the third lesson
     # THEN these two lessons keep their values, the first one changes, and the third one is deleted
-    async def test_keeps_the_exceptions(self, client, weekly):
+    @pytest.mark.parametrize("status", [CANCELLED, COMPLETED], ids=["cancelled", "completed"])
+    async def test_keeps_the_exceptions(self, client, weekly, status):
         await client.patch(
             f"/api/v1/lessons/{weekly[1]['id']}", json={"scheduledStart": "2099-09-09T10:00:00Z"}
         )
-        await client.patch(f"/api/v1/lessons/{weekly[3]['id']}/status", json=CANCELLED)
+        await client.patch(f"/api/v1/lessons/{weekly[3]['id']}/status", json=status)
         exceptions = [await lesson_by_id(client, lesson["id"]) for lesson in weekly[1::2]]
 
         response = await update_series(
@@ -3117,6 +3122,66 @@ class TestDeleteLessonSeries:
 
         assert response.status_code == 400
         assert [error["field"] for error in response.json()["errors"]] == ["lessons"]
+        assert await stored(client) == before
+
+
+class TestDeleteChargedLessonsOfASeries:
+    @pytest.fixture
+    async def charged_weekly(
+        self, client, workspace, rostered_student, weekly_payload
+    ) -> list[dict]:
+        await store_memberships(workspace, rostered_student, utcnow(), [(0, None)])
+        await client.post(
+            "/api/v1/lessons/series",
+            json=weekly_payload
+            | {"workspaceId": workspace["id"], "price": "150.00", "currency": "PLN"},
+        )
+        weekly = await lessons_from_september(client)
+        for lesson, status in zip(weekly, [CANCELLED_WITH_PAYMENT, COMPLETED], strict=False):
+            await client.patch(f"/api/v1/lessons/{lesson['id']}/status", json=status)
+        return await lessons_from_september(client)
+
+    @pytest.fixture
+    def after_the_charged_lessons(self, monkeypatch) -> None:
+        now = datetime.fromisoformat("2099-09-10T12:00:00Z")
+        monkeypatch.setattr("lumen.scheduling.application.billing.utcnow", lambda: now)
+        monkeypatch.setattr("lumen.finance.application.balances.utcnow", lambda: now)
+
+    # GIVEN a series with a lesson cancelled with payment, one completed ahead and two regular ones
+    # WHEN the tutor deletes the series with its lessons, or the first lesson with the following
+    # THEN the first two stay without a series, and the balance and the income are the same
+    @pytest.mark.usefixtures("after_the_charged_lessons")
+    @pytest.mark.parametrize("target", ["series", "following"])
+    async def test_keeps_the_charge(self, client, charged_weekly, target):
+        balances = (await client.get("/api/v1/balances")).json()["data"]
+        months = (await client.get("/api/v1/finance/monthly")).json()["data"]
+        kept = [await lesson_by_id(client, lesson["id"]) for lesson in charged_weekly[:2]]
+
+        if target == "series":
+            response = await delete_series(client, kept[0]["seriesId"], "delete")
+        else:
+            response = await delete_following(client, kept[0])
+
+        assert response.status_code == 204
+        assert await stored(client) == (standalone(kept), [])
+        assert [balance["charged"] for balance in balances] == ["300.00"]
+        assert months[-1]["earned"] == "300.00"
+        assert (await client.get("/api/v1/balances")).json()["data"] == balances
+        assert (await client.get("/api/v1/finance/monthly")).json()["data"] == months
+
+    # GIVEN a series whose last lesson was cancelled with payment or completed ahead of time
+    # WHEN the tutor deletes this lesson with the following ones
+    # THEN the API answers 400, and nothing changes
+    @pytest.mark.parametrize(
+        "status", [CANCELLED_WITH_PAYMENT, COMPLETED], ids=["cancelled", "completed"]
+    )
+    async def test_refuses_when_only_charged_lessons_are_left(self, client, weekly, status):
+        await client.patch(f"/api/v1/lessons/{weekly[3]['id']}/status", json=status)
+        before = await stored(client)
+
+        response = await delete_following(client, weekly[3])
+
+        assert response.status_code == 400
         assert await stored(client) == before
 
 

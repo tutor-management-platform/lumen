@@ -146,13 +146,15 @@ class LessonSeries(TimestampMixin):
 
     def cut_following(
         self, lesson: Lesson, lessons: Sequence[Lesson], now: datetime
-    ) -> list[LessonId]:
+    ) -> tuple[list[Lesson], list[Lesson]]:
         since = _change_moment(lesson, now)
-        following_lesson_ids = [item.id for item in lessons if item.scheduled_start >= since]
-        if not following_lesson_ids:
+        following_lessons = [item for item in lessons if item.scheduled_start >= since]
+        charged_lessons = [item for item in following_lessons if item.is_chargeable_at(now)]
+        deleted_lessons = [item for item in following_lessons if not item.is_chargeable_at(now)]
+        if not deleted_lessons:
             raise InvalidInputError("The series has no lessons left to delete")
         self._update(self.rule.before(since), self.template)
-        return following_lesson_ids
+        return deleted_lessons, charged_lessons
 
     def end(self, remaining_lessons: Sequence[Lesson], now: datetime) -> None:
         remaining_starts = [

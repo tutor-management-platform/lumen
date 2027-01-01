@@ -869,9 +869,9 @@ class TestCutFollowing:
         series_id = series.id
         before = series.updated_at = BEFORE_ALL - timedelta(days=365)
 
-        deleted = series.cut_following(lessons[1], lessons, BEFORE_ALL)
+        deleted, kept = series.cut_following(lessons[1], lessons, BEFORE_ALL)
 
-        assert deleted == ids(lessons[1:])
+        assert (deleted, kept) == (lessons[1:], [])
         assert series.id == series_id
         assert local_dates(series.rule) == [TUESDAY]
         assert series.updated_at > before
@@ -883,9 +883,9 @@ class TestCutFollowing:
     def test_keeps_a_started_lesson(self, make_series, now):
         series, lessons = make_series()
 
-        deleted = series.cut_following(lessons[1], lessons, now)
+        deleted, kept = series.cut_following(lessons[1], lessons, now)
 
-        assert deleted == ids(lessons[2:])
+        assert (deleted, kept) == (lessons[2:], [])
         assert series.rule.last_date == date(2026, 9, 8)
 
     # GIVEN a started series whose only lesson ahead is an exception
@@ -895,9 +895,9 @@ class TestCutFollowing:
         series, lessons = make_series()
         lessons[3].mark_as_series_exception()
 
-        deleted = series.cut_following(lessons[0], lessons, warsaw(9, 16))
+        deleted, kept = series.cut_following(lessons[0], lessons, warsaw(9, 16))
 
-        assert deleted == [lessons[3].id]
+        assert (deleted, kept) == ([lessons[3]], [])
 
     # GIVEN a series in which no lesson has started
     # WHEN it is cut at the first lesson
@@ -905,20 +905,44 @@ class TestCutFollowing:
     def test_ends_on_the_first_date_when_nothing_is_before_the_cut(self, make_series):
         series, lessons = make_series()
 
-        deleted = series.cut_following(lessons[0], lessons, BEFORE_ALL)
+        deleted, kept = series.cut_following(lessons[0], lessons, BEFORE_ALL)
 
-        assert deleted == ids(lessons)
+        assert (deleted, kept) == (lessons, [])
         assert series.rule.last_date == series.rule.first_date == TUESDAY
 
-    # GIVEN a series whose last lesson has started
+    # GIVEN a series with a lesson cancelled with payment and a lesson completed ahead of time
+    # WHEN it is cut at the lesson before them or at the cancelled one
+    # THEN both are kept, the other following lessons are deleted, and the rule ends before the cut
+    @pytest.mark.parametrize("position", [1, 2])
+    def test_keeps_the_charged_lessons(self, make_series, position):
+        series, lessons = make_series(end=5)
+        lessons[2].change_status(LessonStatus.CANCELLED, chargeable=True)
+        lessons[3].change_status(LessonStatus.COMPLETED)
+
+        deleted, kept = series.cut_following(lessons[position], lessons, BEFORE_ALL)
+
+        assert deleted == [*lessons[position:2], lessons[4]]
+        assert kept == lessons[2:4]
+        assert local_dates(series.rule) == [
+            TUESDAY + timedelta(weeks=week) for week in range(position)
+        ]
+
+    # GIVEN a series whose last lesson has started or was cancelled with payment
     # WHEN it is cut at that lesson
     # THEN it is refused and the rule stays
-    def test_refuses_when_nothing_is_left(self, make_series):
+    @pytest.mark.parametrize(
+        ("now", "chargeable"),
+        [(warsaw(9, 22), False), (BEFORE_ALL, True)],
+        ids=["started", "charged"],
+    )
+    def test_refuses_when_nothing_is_left(self, make_series, now, chargeable):
         series, lessons = make_series()
         rule = series.rule
+        if chargeable:
+            lessons[3].change_status(LessonStatus.CANCELLED, chargeable=True)
 
         with pytest.raises(InvalidInputError):
-            series.cut_following(lessons[3], lessons, warsaw(9, 22))
+            series.cut_following(lessons[3], lessons, now)
 
         assert series.rule == rule
 

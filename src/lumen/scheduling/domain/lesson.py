@@ -67,9 +67,10 @@ class Lesson(TimestampMixin):
     def change_status(self, status: LessonStatus, chargeable: bool = False) -> None:
         self.status = status
         self.chargeable = chargeable and status is LessonStatus.CANCELLED
-        if status is LessonStatus.CANCELLED:
-            self.mark_as_series_exception()
         self.updated_at = utcnow()
+        completed_ahead = status is LessonStatus.COMPLETED and not self.has_started(self.updated_at)
+        if completed_ahead or status is LessonStatus.CANCELLED:
+            self.mark_as_series_exception()
 
     def mark_as_series_exception(self) -> None:
         self.is_series_exception = self.series_id is not None

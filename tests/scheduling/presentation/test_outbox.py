@@ -475,17 +475,16 @@ class TestSeriesChanges:
         assert shown_in_google(google_calendar) == await shown_in_lumen(client)
 
     # GIVEN a series in the calendar
-    # WHEN the tutor completes, cancels or deletes a lesson, or deletes it with the following ones
+    # WHEN the tutor cancels or deletes a lesson, or deletes it with the following ones
     # THEN no lesson gets its own event, and the series shows the lessons that are left
     @pytest.mark.parametrize(
         ("method", "suffix", "body"),
         [
-            ("PATCH", "/status", {"status": "COMPLETED"}),
             ("PATCH", "/status", {"status": "CANCELLED", "chargeable": False}),
             ("DELETE", "", None),
             ("DELETE", "?scope=following", None),
         ],
-        ids=["complete", "cancel", "delete", "delete-following"],
+        ids=["cancel", "delete", "delete-following"],
     )
     async def test_changes_only_the_event_of_the_series(
         self, relay, google_calendar, synced_series, client, lesson, method, suffix, body
@@ -557,6 +556,28 @@ class TestSeriesChanges:
         await relay()
 
         assert set(google_calendar.events) == {event_id(lesson)}
+
+    # GIVEN a series in the calendar with a lesson completed ahead and one cancelled with payment
+    # WHEN the tutor deletes the series with its upcoming lessons and the outbox is processed
+    # THEN the completed lesson has its own event before and after, and the cancelled one has none
+    async def test_keeps_the_event_of_a_charged_lesson(
+        self, relay, google_calendar, synced_series, client, lesson
+    ):
+        [completed, cancelled, _] = await upcoming_lessons(client, synced_series)
+        for changed, status in (
+            (completed, {"status": "COMPLETED"}),
+            (cancelled, {"status": "CANCELLED", "chargeable": True}),
+        ):
+            await client.patch(f"/api/v1/lessons/{changed['id']}/status", json=status)
+        await relay()
+        before = set(google_calendar.events)
+        await client.delete(f"/api/v1/lessons/series/{synced_series['id']}?lessons=delete")
+
+        await relay()
+
+        assert before == {event_id(synced_series), event_id(completed), event_id(lesson)}
+        assert set(google_calendar.events) == {event_id(completed), event_id(lesson)}
+        assert await open_messages() == 0
 
     # GIVEN a series in the calendar
     # WHEN the tutor deletes the series but keeps its lessons, and the outbox is processed
