@@ -475,17 +475,16 @@ class TestSeriesChanges:
         assert shown_in_google(google_calendar) == await shown_in_lumen(client)
 
     # GIVEN a series in the calendar
-    # WHEN the tutor completes, cancels or deletes a lesson, or deletes it with the following ones
+    # WHEN the tutor cancels or deletes a lesson, or deletes it with the following ones
     # THEN no lesson gets its own event, and the series shows the lessons that are left
     @pytest.mark.parametrize(
         ("method", "suffix", "body"),
         [
-            ("PATCH", "/status", {"status": "COMPLETED"}),
             ("PATCH", "/status", {"status": "CANCELLED", "chargeable": False}),
             ("DELETE", "", None),
             ("DELETE", "?scope=following", None),
         ],
-        ids=["complete", "cancel", "delete", "delete-following"],
+        ids=["cancel", "delete", "delete-following"],
     )
     async def test_changes_only_the_event_of_the_series(
         self, relay, google_calendar, synced_series, client, lesson, method, suffix, body

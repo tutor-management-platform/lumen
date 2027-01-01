@@ -9,6 +9,7 @@ from lumen.shared.domain.ids import LessonSeriesId, WorkspaceId
 from lumen.shared.domain.value_objects import Money
 
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
+AHEAD = datetime(2099, 1, 1, tzinfo=UTC)
 
 MOVED_START = datetime(2026, 9, 2, 9, 0, tzinfo=UTC)
 LESSON_END = datetime(2026, 9, 1, 18, 0, tzinfo=UTC)
@@ -259,30 +260,34 @@ class TestChangeStatus:
 
         assert lesson.updated_at > before
 
-    # GIVEN a lesson of a series
+    # GIVEN a lesson of a series that has started or is still ahead
     # WHEN its status is changed
-    # THEN only a cancelled lesson becomes an exception of the series
+    # THEN a cancelled lesson and one completed ahead of time become exceptions of the series
     @pytest.mark.parametrize(
-        ("status", "is_exception"),
+        ("start", "status", "is_exception"),
         [
-            (LessonStatus.CANCELLED, True),
-            (LessonStatus.COMPLETED, False),
-            (LessonStatus.SCHEDULED, False),
+            (PAST, LessonStatus.CANCELLED, True),
+            (PAST, LessonStatus.COMPLETED, False),
+            (PAST, LessonStatus.SCHEDULED, False),
+            (AHEAD, LessonStatus.CANCELLED, True),
+            (AHEAD, LessonStatus.COMPLETED, True),
+            (AHEAD, LessonStatus.SCHEDULED, False),
         ],
     )
-    def test_makes_a_cancelled_lesson_an_exception(self, make_lesson, status, is_exception):
-        lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
+    def test_makes_a_settled_lesson_an_exception(self, make_lesson, start, status, is_exception):
+        lesson = make_lesson(series_id=LessonSeriesId(uuid4()), scheduled_start=start)
 
         lesson.change_status(status)
 
         assert lesson.is_series_exception is is_exception
 
-    # GIVEN a cancelled lesson of a series
+    # GIVEN a lesson of a series that was cancelled or completed ahead of time
     # WHEN it is scheduled again
     # THEN it is still an exception
-    def test_keeps_the_exception_when_a_lesson_is_scheduled_again(self, make_lesson):
-        lesson = make_lesson(series_id=LessonSeriesId(uuid4()))
-        lesson.change_status(LessonStatus.CANCELLED)
+    @pytest.mark.parametrize("status", [LessonStatus.CANCELLED, LessonStatus.COMPLETED])
+    def test_keeps_the_exception_when_a_lesson_is_scheduled_again(self, make_lesson, status):
+        lesson = make_lesson(series_id=LessonSeriesId(uuid4()), scheduled_start=AHEAD)
+        lesson.change_status(status)
 
         lesson.change_status(LessonStatus.SCHEDULED)
 

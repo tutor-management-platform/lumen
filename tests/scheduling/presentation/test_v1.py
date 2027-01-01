@@ -1973,6 +1973,7 @@ STARTS = [
     "2099-09-22T15:00:00Z",
 ]
 CANCELLED = {"status": "CANCELLED", "chargeable": False}
+COMPLETED = {"status": "COMPLETED"}
 
 
 @pytest.fixture
@@ -2068,23 +2069,24 @@ class TestUpdateOneLessonOfASeries:
         assert await lessons_from_september(client) == [weekly[0], changed, *weekly[2:]]
         assert await all_series(client) == series
 
-    # GIVEN a weekly series
-    # WHEN the tutor cancels one lesson, or marks it as completed
-    # THEN only the cancelled lesson becomes an exception
+    # GIVEN a weekly series with two started lessons and two upcoming ones
+    # WHEN the tutor cancels a lesson, completes it ahead of time, or completes a started one
+    # THEN only this lesson becomes an exception, and the started one does not
     @pytest.mark.parametrize(
-        ("status", "is_exception"), [(CANCELLED, True), ({"status": "COMPLETED"}, False)]
+        ("position", "status", "is_exception"),
+        [(2, CANCELLED, True), (2, COMPLETED, True), (1, COMPLETED, False)],
+        ids=["cancelled", "completed-ahead", "completed"],
     )
-    async def test_marks_a_cancelled_lesson_as_an_exception(
-        self, client, weekly, status, is_exception
+    async def test_marks_a_settled_lesson_as_an_exception(
+        self, client, started_weekly, position, status, is_exception
     ):
-        response = await client.patch(f"/api/v1/lessons/{weekly[1]['id']}/status", json=status)
+        response = await client.patch(
+            f"/api/v1/lessons/{started_weekly[position]['id']}/status", json=status
+        )
 
         assert response.json()["data"]["isSeriesException"] is is_exception
-        assert [lesson["isSeriesException"] for lesson in await lessons_from_september(client)] == [
-            False,
-            is_exception,
-            False,
-            False,
+        assert [lesson["isSeriesException"] for lesson in await lessons_around_now(client)] == [
+            is_exception and index == position for index in range(4)
         ]
 
 
@@ -2311,15 +2313,16 @@ class TestUpdateFollowingLessons:
         ]
         assert later["id"] == started_weekly[0]["seriesId"]
 
-    # GIVEN a series whose third lesson was cancelled and whose second one was moved on its own
+    # GIVEN a series whose second lesson was moved, and the third cancelled or completed ahead
     # WHEN the tutor changes the title and the time of all lessons
     # THEN these two lessons keep their values, and the others change
-    async def test_keeps_the_exceptions(self, client, weekly):
+    @pytest.mark.parametrize("status", [CANCELLED, COMPLETED], ids=["cancelled", "completed"])
+    async def test_keeps_the_exceptions(self, client, weekly, status):
         await client.patch(
             f"/api/v1/lessons/{weekly[1]['id']}",
             json={"title": "Exam", "scheduledStart": "2099-09-09T10:00:00Z"},
         )
-        await client.patch(f"/api/v1/lessons/{weekly[2]['id']}/status", json=CANCELLED)
+        await client.patch(f"/api/v1/lessons/{weekly[2]['id']}/status", json=status)
         exceptions = [await lesson_by_id(client, lesson["id"]) for lesson in weekly[1:3]]
 
         await update_following(
@@ -2877,11 +2880,12 @@ class TestUpdateLessonSeries:
     # GIVEN a series whose second lesson was moved on its own and whose last one was cancelled
     # WHEN the tutor changes the title and the time, and ends the series before the third lesson
     # THEN these two lessons keep their values, the first one changes, and the third one is deleted
-    async def test_keeps_the_exceptions(self, client, weekly):
+    @pytest.mark.parametrize("status", [CANCELLED, COMPLETED], ids=["cancelled", "completed"])
+    async def test_keeps_the_exceptions(self, client, weekly, status):
         await client.patch(
             f"/api/v1/lessons/{weekly[1]['id']}", json={"scheduledStart": "2099-09-09T10:00:00Z"}
         )
-        await client.patch(f"/api/v1/lessons/{weekly[3]['id']}/status", json=CANCELLED)
+        await client.patch(f"/api/v1/lessons/{weekly[3]['id']}/status", json=status)
         exceptions = [await lesson_by_id(client, lesson["id"]) for lesson in weekly[1::2]]
 
         response = await update_series(
