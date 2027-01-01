@@ -14,7 +14,7 @@ from lumen.student.application.students import GetStudentSummariesUseCase
 from lumen.workspace.application.workspaces import WorkspaceService
 from lumen.workspace.domain.homework import Homework
 
-FACES = 3
+MAX_STUDENTS_SHOWN = 3
 
 
 class DashboardLesson(BaseModel):
@@ -59,7 +59,11 @@ class GetDashboardUseCase:
         debts = [row for row in money.balances if row.balance < 0]
         students = await self.get_students(
             [row.tutor_student_id for row in debts]
-            + [face for item in homeworks for face in item.tutor_student_ids[:FACES]]
+            + [
+                student_id
+                for item in homeworks
+                for student_id in item.tutor_student_ids[:MAX_STUDENTS_SHOWN]
+            ]
         )
 
         return Dashboard(
@@ -74,7 +78,10 @@ class GetDashboardUseCase:
                 DashboardHomework(
                     homework=item.homework,
                     workspace_name=workspaces[item.homework.workspace_id],
-                    students=[students[face] for face in item.tutor_student_ids[:FACES]],
+                    students=[
+                        students[student_id]
+                        for student_id in item.tutor_student_ids[:MAX_STUDENTS_SHOWN]
+                    ],
                     to_review=len(item.tutor_student_ids),
                 )
                 for item in homeworks
