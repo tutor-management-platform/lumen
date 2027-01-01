@@ -134,6 +134,14 @@ class LessonSeries(TimestampMixin):
             rule.moved_date(item.scheduled_start, lesson.scheduled_start, scheduled_start): item
             for item in following_lessons
         }
+        deleted_lesson_ids = _ids_off_the_rule(following_by_date, rule)
+        moved_weekday = self.rule.weekday_of(lesson.scheduled_start)
+        if any(
+            self.rule.weekday_of(item.scheduled_start) != moved_weekday
+            for item in following_lessons
+            if item.id in deleted_lesson_ids
+        ):
+            raise InvalidInputError("The move would delete lessons of the other days of the series")
 
         self._update(rule, template)
         return SeriesChange(
@@ -141,7 +149,7 @@ class LessonSeries(TimestampMixin):
             earlier_lesson_ids=[item.id for item in earlier_lessons] if splits else [],
             updated_lessons=self._update_lessons(following_by_date),
             created_lessons=[],
-            deleted_lesson_ids=_ids_off_the_rule(following_by_date, rule),
+            deleted_lesson_ids=deleted_lesson_ids,
         )
 
     def cut_following(

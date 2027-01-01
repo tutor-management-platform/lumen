@@ -2415,6 +2415,31 @@ class TestUpdateFollowingLessons:
         assert error_body(response).keys() == {"status", "message"}
         assert await stored(client) == before
 
+    # GIVEN a series for Tuesday and Thursday of every second week, and a connected calendar
+    # WHEN the tutor moves a Tuesday and the rest to a Sunday, which would delete the last Thursday
+    # THEN the API answers 400, nothing changes, and nothing is queued for the calendar
+    async def test_refuses_a_move_that_deletes_another_weekday(
+        self, client, signed_in, series_payload
+    ):
+        await sync_calendar_of_every_user()
+        await client.post(
+            "/api/v1/lessons/series",
+            json=series_payload | {"intervalWeeks": 2, "lessonCount": 6},
+        )
+        before, queued = await stored(client), await queued_calendar_changes()
+
+        response = await update_following(
+            client, before[0][2], {"scheduledStart": "2099-09-13T15:00:00Z"}
+        )
+
+        assert response.status_code == 400
+        assert error_body(response) == {
+            "status": 400,
+            "message": "The move would delete lessons of the other days of the series",
+        }
+        assert await stored(client) == before
+        assert await queued_calendar_changes() == queued
+
     # GIVEN a series whose lessons have all started
     # WHEN the tutor changes the following lessons or deletes them
     # THEN the API answers 400, and nothing changes
