@@ -71,33 +71,32 @@ class TestGetBillableLessons:
         ]
         lesson_repo.list_billable.assert_awaited_once()
 
-    # GIVEN a finished lesson and a student whose absence is free of charge
+    # GIVEN a lesson finished or cancelled with payment, and a student whose absence is free
     # WHEN the billable lessons are requested
     # THEN the student is excused from this lesson
+    @pytest.mark.parametrize(
+        "overrides",
+        [{}, {"status": LessonStatus.CANCELLED, "chargeable": True}],
+        ids=["finished", "cancelled-with-payment"],
+    )
     async def test_excuses_an_absence_without_charge(
-        self, use_case, lesson_repo, absence_repo, make_past_lesson, excuse, absent, tutor_id
+        self,
+        use_case,
+        lesson_repo,
+        absence_repo,
+        make_past_lesson,
+        excuse,
+        absent,
+        tutor_id,
+        overrides,
     ):
-        lesson = make_past_lesson()
+        lesson = make_past_lesson(**overrides)
         lesson_repo.list_billable.return_value = [lesson]
         absence_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
 
         [billable] = await use_case(tutor_id)
 
         assert billable.excused == frozenset({absent})
-
-    # GIVEN a cancelled lesson that is charged, and a student whose absence is free of charge
-    # WHEN the billable lessons are requested
-    # THEN nobody is excused, because a charged cancellation applies to all
-    async def test_charges_every_member_of_a_late_cancellation(
-        self, use_case, lesson_repo, absence_repo, make_past_lesson, excuse, tutor_id
-    ):
-        lesson = make_past_lesson(status=LessonStatus.CANCELLED, chargeable=True)
-        lesson_repo.list_billable.return_value = [lesson]
-        absence_repo.list_uncharged_for_tutor.return_value = [excuse(lesson)]
-
-        [billable] = await use_case(tutor_id)
-
-        assert billable.excused == frozenset()
 
     # GIVEN a lesson that is still running, cancelled for free, without a price or outside a class
     # WHEN the billable lessons are requested

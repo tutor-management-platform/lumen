@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from lumen.scheduling.domain.lesson import LessonStatus
 from lumen.scheduling.domain.ports import LessonAbsenceRepository, LessonRepository
 from lumen.shared.domain.ids import LessonId, TutorStudentId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import utcnow
@@ -38,9 +37,7 @@ class GetBillableLessonsUseCase:
                 workspace_id=lesson.workspace_id,
                 scheduled_start=lesson.scheduled_start,
                 price=lesson.price,
-                excused=frozenset(excused[lesson.id])
-                if lesson.status_at(now) is LessonStatus.COMPLETED
-                else frozenset(),
+                excused=frozenset(excused[lesson.id]),
             )
             for lesson in lessons
             if lesson.workspace_id is not None
