@@ -430,6 +430,27 @@ class TestChanged:
 
         assert local_dates(changed) == [date(2026, 9, 3), date(2026, 9, 10)]
 
+    # GIVEN a rule for Tuesday and Thursday that will start on a Thursday
+    # WHEN its time or its interval changes
+    # THEN it still starts on that Thursday, without a lesson on the Tuesday before it
+    @pytest.mark.parametrize(
+        ("overrides", "expected"),
+        [
+            ({"start_time": time(19, 0)}, [3, 8, 10, 15, 17]),
+            ({"interval_weeks": 2}, [3, 15, 17]),
+        ],
+    )
+    def test_does_not_start_earlier_with_the_same_weekdays(self, make_rule, overrides, expected):
+        rule = make_rule(
+            weekdays=(Weekday.TU, Weekday.TH),
+            first_date=date(2026, 9, 3),
+            end=date(2026, 9, 17),
+        )
+
+        changed = change_rule(rule, BEFORE_ALL, **overrides)
+
+        assert local_dates(changed) == [date(2026, 9, day) for day in expected]
+
     # GIVEN a rule for every Tuesday, on the Monday before a lesson
     # WHEN it moves to another weekday or to Monday at a time that is ahead or has passed
     # THEN it begins in this week if the new day is still ahead, otherwise in the next one
