@@ -147,7 +147,9 @@ class RecurrenceRule(BaseModel):
         first_date = next(
             day
             for day, start in new_rule.starts_by_date.items()
-            if start > now and day not in started_dates
+            if start > now
+            and day not in started_dates
+            and (day >= self.first_date or self.weekday_of(start) not in self.weekdays)
         )
         if last_date == self.last_date:
             last_date = min(last_date, first_date + timedelta(weeks=52))

@@ -251,10 +251,15 @@ class SqlAlchemyLessonRepository(LessonRepository):
         model = await self.session.get(LessonModel, lesson_id)
         return lesson_mapper.to_domain(model) if model else None
 
-    async def get_for_tutor(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson:
-        model = await self.session.scalar(
-            select(LessonModel).where(LessonModel.id == lesson_id, LessonModel.tutor_id == tutor_id)
+    async def get_for_tutor(
+        self, tutor_id: UserId, lesson_id: LessonId, *, for_update: bool = False
+    ) -> Lesson:
+        query = select(LessonModel).where(
+            LessonModel.id == lesson_id, LessonModel.tutor_id == tutor_id
         )
+        if for_update:
+            query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+        model = await self.session.scalar(query)
         if model is None:
             raise ResourceNotFoundError("Lesson", lesson_id)
         return lesson_mapper.to_domain(model)

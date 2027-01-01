@@ -57,7 +57,9 @@ class LessonRepository(Protocol):
     async def get_by_id(self, lesson_id: LessonId) -> Lesson | None: ...
 
     @abstractmethod
-    async def get_for_tutor(self, tutor_id: UserId, lesson_id: LessonId) -> Lesson: ...
+    async def get_for_tutor(
+        self, tutor_id: UserId, lesson_id: LessonId, *, for_update: bool = False
+    ) -> Lesson: ...
 
     @abstractmethod
     async def list_in_range(

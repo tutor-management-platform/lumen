@@ -116,13 +116,11 @@ class TestLessons:
         )
 
     # GIVEN a duration of one minute over 23 hours
-    # WHEN a series is made with it
+    # WHEN the fields of a series are made with it
     # THEN it is refused, because on the day of 23 hours the lessons would overlap
-    def test_refuses_a_lesson_longer_than_the_shortest_day(self, make_rule, tutor_id):
-        template = LessonTemplate(duration_minutes=23 * 60 + 1)
-
-        with pytest.raises(ValidationError, match="lasts up to 1380 minutes"):
-            LessonSeries(tutor_id=tutor_id, rule=make_rule(), template=template)
+    def test_refuses_a_lesson_longer_than_the_shortest_day(self):
+        with pytest.raises(ValidationError, match="less than or equal to 1380"):
+            LessonTemplate(duration_minutes=23 * 60 + 1)
 
 
 class TestChange:
@@ -595,15 +593,13 @@ class TestChangeFollowingWithoutAMove:
 
     # GIVEN an exception with no regular lessons after it
     # WHEN the lessons are changed from it
-    # THEN the change is empty and the series stays as it is, also with a duration that is too long
+    # THEN the change is empty and the series stays as it is
     def test_changes_nothing_after_the_last_exception(self, make_series):
         series, lessons = make_series()
         lessons[3].mark_as_series_exception()
         before = series.model_copy()
 
-        result = change(
-            series, lessons[3], lessons, title="Present perfect", duration_minutes=23 * 60 + 1
-        )
+        result = change(series, lessons[3], lessons, title="Present perfect")
 
         assert result == SeriesChange(None, [], [], [], [])
         assert series == before
@@ -618,15 +614,6 @@ class TestChangeFollowingWithoutAMove:
 
         with pytest.raises(InvalidInputError):
             change(series, lessons[3], lessons, now=warsaw(9, 22), title="Present perfect")
-
-    # GIVEN a series
-    # WHEN the duration gets one minute longer than 23 hours
-    # THEN it is refused as wrong input
-    def test_refuses_a_duration_over_23_hours(self, make_series):
-        series, lessons = make_series()
-
-        with pytest.raises(InvalidInputError):
-            change(series, lessons[0], lessons, duration_minutes=23 * 60 + 1)
 
 
 class TestChangeFollowingWithAMove:
@@ -712,6 +699,39 @@ class TestChangeFollowingWithAMove:
         assert ids(result.updated_lessons) == ids(lessons)
         assert starts(lessons) == [warsaw(9, 9), warsaw(9, 10), warsaw(9, 23), warsaw(9, 24)]
         assert series.rule.starts == starts(lessons)
+
+    # GIVEN a series for Tuesday of every second week
+    # WHEN a lesson moves to the Sunday before it, which is in a week without lessons
+    # THEN every lesson moves by two days, and none is deleted
+    def test_moves_the_only_weekday_to_the_other_weeks(self, make_series):
+        series, lessons = make_series(interval_weeks=2, end=date(2026, 10, 1))
+
+        result = change(series, lessons[1], lessons, scheduled_start=warsaw(9, 13))
+
+        assert starts(result.updated_lessons) == [warsaw(9, 13), warsaw(9, 27)]
+        assert result.deleted_lesson_ids == []
+
+    # GIVEN a series of every second week, or one of 52 weeks that starts on a Thursday
+    # WHEN a lesson moves so that the last lesson of the other weekday is after the end
+    # THEN it is refused, and the series and its lessons stay as they are
+    @pytest.mark.parametrize(
+        ("rule", "moved", "new_start"),
+        [
+            ({"interval_weeks": 2, "end": date(2026, 10, 1)}, 2, warsaw(9, 13)),
+            ({"first_date": date(2026, 9, 3), "end": date(2027, 9, 2)}, 0, warsaw(8, 31)),
+        ],
+        ids=["other-weeks", "52-weeks"],
+    )
+    def test_refuses_to_delete_a_lesson_of_another_weekday(
+        self, make_series, rule, moved, new_start
+    ):
+        series, lessons = make_series(weekdays=(Weekday.TU, Weekday.TH), **rule)
+        old_rule, old_starts = series.rule, starts(lessons)
+
+        with pytest.raises(InvalidInputError, match="lessons of the other days"):
+            change(series, lessons[moved], lessons, scheduled_start=new_start)
+
+        assert (series.rule, starts(lessons)) == (old_rule, old_starts)
 
     # GIVEN a weekly series that ends on its last Tuesday
     # WHEN the first lesson moves to a later day

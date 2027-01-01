@@ -2,17 +2,15 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from uuid6 import uuid7
 
-from lumen.scheduling.domain.lesson import Lesson, MeetingUrl
+from lumen.scheduling.domain.lesson import Lesson, LessonMinutes, MeetingUrl
 from lumen.scheduling.domain.recurrence import RecurrenceRule, Weekday
 from lumen.shared.domain.ids import LessonId, LessonSeriesId, UserId, WorkspaceId
 from lumen.shared.domain.mixins import TimestampMixin, utcnow
 from lumen.shared.domain.value_objects import Money
 from lumen.shared.errors import InvalidInputError
-
-MAX_LESSON_MINUTES = 23 * 60
 
 
 class LessonTemplate(BaseModel):
@@ -22,7 +20,7 @@ class LessonTemplate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: MeetingUrl = None
-    duration_minutes: int = Field(gt=0)
+    duration_minutes: LessonMinutes
     price: Money | None = None
 
 
@@ -33,13 +31,6 @@ class LessonSeries(TimestampMixin):
     tutor_id: UserId
     rule: RecurrenceRule
     template: LessonTemplate
-
-    @field_validator("template")
-    @classmethod
-    def _check_duration(cls, template: LessonTemplate) -> LessonTemplate:
-        if template.duration_minutes > MAX_LESSON_MINUTES:
-            raise ValueError(f"a lesson of a series lasts up to {MAX_LESSON_MINUTES} minutes")
-        return template
 
     def lessons(self) -> list[Lesson]:
         return [self._lesson_at(start) for start in self.rule.starts]
@@ -111,11 +102,6 @@ class LessonSeries(TimestampMixin):
             if lesson.is_series_exception and not lesson.has_started(now):
                 return SeriesChange(None, [], [], [], [])
             raise InvalidInputError("The series has no lessons left to change")
-        if template.duration_minutes > MAX_LESSON_MINUTES:
-            raise InvalidInputError(
-                f"A lesson of a series lasts up to {MAX_LESSON_MINUTES} minutes, "
-                f"not {template.duration_minutes}"
-            )
 
         earlier_lessons = [item for item in lessons if item.scheduled_start < since]
         changes_time = moves or template.duration_minutes != self.template.duration_minutes
@@ -134,6 +120,14 @@ class LessonSeries(TimestampMixin):
             rule.moved_date(item.scheduled_start, lesson.scheduled_start, scheduled_start): item
             for item in following_lessons
         }
+        deleted_lesson_ids = _ids_off_the_rule(following_by_date, rule)
+        moved_weekday = self.rule.weekday_of(lesson.scheduled_start)
+        if any(
+            self.rule.weekday_of(item.scheduled_start) != moved_weekday
+            for item in following_lessons
+            if item.id in deleted_lesson_ids
+        ):
+            raise InvalidInputError("The move would delete lessons of the other days of the series")
 
         self._update(rule, template)
         return SeriesChange(
@@ -141,7 +135,7 @@ class LessonSeries(TimestampMixin):
             earlier_lesson_ids=[item.id for item in earlier_lessons] if splits else [],
             updated_lessons=self._update_lessons(following_by_date),
             created_lessons=[],
-            deleted_lesson_ids=_ids_off_the_rule(following_by_date, rule),
+            deleted_lesson_ids=deleted_lesson_ids,
         )
 
     def cut_following(

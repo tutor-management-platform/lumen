@@ -150,6 +150,26 @@ class TestGetForTutor:
 
         assert str(error.value) == f"Lesson not found: {lesson_id}"
 
+    # GIVEN a lesson of the tutor and a lesson of another tutor
+    # WHEN the tutor reads both of them for an update
+    # THEN only the own lesson is locked, and the foreign one is not found
+    async def test_locks_only_a_lesson_of_the_tutor(
+        self, session, lessons, make_lesson, other_session, tutor_id, other_tutor_id
+    ):
+        own, foreign = make_lesson(), make_lesson(tutor_id=other_tutor_id)
+        for lesson in (own, foreign):
+            await lessons.create(lesson)
+        await session.commit()
+
+        assert await lessons.get_for_tutor(tutor_id, own.id, for_update=True) == own
+        with pytest.raises(ResourceNotFoundError):
+            await lessons.get_for_tutor(tutor_id, foreign.id, for_update=True)
+
+        others = SqlAlchemyLessonRepository(other_session)
+        assert await others.get_for_tutor(other_tutor_id, foreign.id, for_update=True) == foreign
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            await others.get_for_tutor(tutor_id, own.id, for_update=True)
+
 
 class TestDelete:
     # GIVEN a stored lesson

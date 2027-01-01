@@ -153,6 +153,13 @@ class TestCreateLesson:
                 {"field": "durationMinutes", "message": "Input should be greater than 0"},
             ),
             (
+                {"durationMinutes": 1381},
+                {
+                    "field": "durationMinutes",
+                    "message": "Input should be less than or equal to 1380",
+                },
+            ),
+            (
                 {"scheduledStart": "9999-12-31T23:59:59Z"},
                 {
                     "field": "scheduledStart",
@@ -160,13 +167,28 @@ class TestCreateLesson:
                 },
             ),
         ],
-        ids=["price-without-currency", "unknown-currency", "zero-duration", "end-of-calendar"],
+        ids=[
+            "price-without-currency",
+            "unknown-currency",
+            "zero-duration",
+            "duration-over-23-hours",
+            "end-of-calendar",
+        ],
     )
     async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change, error):
         response = await client.post("/api/v1/lessons", json=payload | change)
 
         assert response.status_code == 400
         assert response.json()["errors"] == [error]
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a lesson of exactly 23 hours
+    # THEN it is saved with this duration
+    async def test_takes_a_lesson_of_23_hours(self, client, signed_in, payload):
+        response = await client.post("/api/v1/lessons", json=payload | {"durationMinutes": 1380})
+
+        assert response.status_code == 201
+        assert response.json()["data"]["durationMinutes"] == 1380
 
     # GIVEN a lesson of one hour
     # WHEN the tutor creates another one that starts in the middle of it
@@ -422,6 +444,28 @@ class TestUpdateLesson:
         response = await client.patch(f"/api/v1/lessons/{lesson['id']}", json=change)
 
         assert response.status_code == 400
+
+    # GIVEN a lesson of a series
+    # WHEN the tutor makes it, or it and the following ones, 23 hours long or one minute longer
+    # THEN 23 hours are saved, and the longer duration answers 400 and names the field
+    @pytest.mark.parametrize("scope", ["this", "following"])
+    async def test_limits_the_duration(self, client, signed_in, series_payload, scope):
+        await client.post("/api/v1/lessons/series", json=series_payload | {"weekdays": ["TU"]})
+        [lesson, *_] = await lessons_from_september(client)
+
+        saved, refused = [
+            await client.patch(
+                f"/api/v1/lessons/{lesson['id']}",
+                params={"scope": scope},
+                json={"durationMinutes": minutes},
+            )
+            for minutes in (1380, 1381)
+        ]
+
+        assert saved.status_code == 200
+        assert saved.json()["data"]["durationMinutes"] == 1380
+        assert refused.status_code == 400
+        assert [error["field"] for error in refused.json()["errors"]] == ["durationMinutes"]
 
     # GIVEN a lesson with a description and a price
     # WHEN the tutor sends an empty description and a price of zero
@@ -1150,6 +1194,20 @@ class TestChangeLessonStatus:
         response = await self.change(client, upcoming_lesson, status="CANCELLED")
 
         assert response.status_code == 400
+
+    # GIVEN a request that cancels a lesson with a charge
+    # WHEN another one renames the lesson and waits for the first one
+    # THEN the lesson has the new title and is still cancelled with the charge
+    async def test_keeps_the_charge_while_the_lesson_is_renamed(self, client, lesson, overlap):
+        cancelled, renamed = await overlap(
+            lambda: self.change(client, lesson, status="CANCELLED", chargeable=True),
+            lambda: client.patch(f"/api/v1/lessons/{lesson['id']}", json={"title": "Exam"}),
+        )
+
+        assert (cancelled.status_code, renamed.status_code) == (200, 200)
+        assert (
+            renamed.json()["data"].items() >= (CANCELLED_WITH_PAYMENT | {"title": "Exam"}).items()
+        )
 
 
 class TestStatusFilter:
@@ -2370,7 +2428,6 @@ class TestUpdateFollowingLessons:
             (0, {"scheduledStart": "2099-09-30T15:00:00Z"}),
             (2, {"scheduledStart": "2099-09-02T15:00:00Z"}),
             (1, {"scheduledStart": "2099-09-04T15:00:00Z"}),
-            (0, {"durationMinutes": 1381}),
             (3, {"title": "Exam"}),
         ],
         ids=[
@@ -2380,7 +2437,6 @@ class TestUpdateFollowingLessons:
             "after-the-end",
             "before-an-earlier-lesson",
             "exception",
-            "too-long",
             "no-series",
         ],
     )
@@ -2400,6 +2456,31 @@ class TestUpdateFollowingLessons:
         assert response.status_code == 400
         assert error_body(response).keys() == {"status", "message"}
         assert await stored(client) == before
+
+    # GIVEN a series for Tuesday and Thursday of every second week, and a connected calendar
+    # WHEN the tutor moves a Tuesday and the rest to a Sunday, which would delete the last Thursday
+    # THEN the API answers 400, nothing changes, and nothing is queued for the calendar
+    async def test_refuses_a_move_that_deletes_another_weekday(
+        self, client, signed_in, series_payload
+    ):
+        await sync_calendar_of_every_user()
+        await client.post(
+            "/api/v1/lessons/series",
+            json=series_payload | {"intervalWeeks": 2, "lessonCount": 6},
+        )
+        before, queued = await stored(client), await queued_calendar_changes()
+
+        response = await update_following(
+            client, before[0][2], {"scheduledStart": "2099-09-13T15:00:00Z"}
+        )
+
+        assert response.status_code == 400
+        assert error_body(response) == {
+            "status": 400,
+            "message": "The move would delete lessons of the other days of the series",
+        }
+        assert await stored(client) == before
+        assert await queued_calendar_changes() == queued
 
     # GIVEN a series whose lessons have all started
     # WHEN the tutor changes the following lessons or deletes them
@@ -2665,6 +2746,27 @@ class TestFollowingLessonsOfAnotherRequest:
         assert (deleted.status_code, updated.status_code) == (204, 404)
         assert updated.json()["message"] == f"Lesson not found: {weekly[2]['id']}"
         assert await lessons_from_september(client) == weekly[:1]
+
+    # GIVEN a request that moves a series to Wednesdays, and one that schedules its third lesson
+    # WHEN the status waits for the move, and the tutor then renames the third lesson and the rest
+    # THEN all three answer 200, and every lesson is on a Wednesday
+    async def test_keeps_the_new_time_when_a_status_changes(self, client, weekly, overlap):
+        moved, scheduled = await overlap(
+            lambda: update_following(client, weekly[0], {"scheduledStart": "2099-09-02T15:00:00Z"}),
+            lambda: client.patch(
+                f"/api/v1/lessons/{weekly[2]['id']}/status", json={"status": "SCHEDULED"}
+            ),
+        )
+        renamed = await update_following(client, weekly[2], {"title": "Exam"})
+
+        assert [item.status_code for item in (moved, scheduled, renamed)] == [200] * 3
+        lessons = await lessons_from_september(client)
+        assert ids(lessons) == ids(weekly[:3])
+        assert starts(lessons) == [
+            "2099-09-02T15:00:00Z",
+            "2099-09-09T15:00:00Z",
+            "2099-09-16T15:00:00Z",
+        ]
 
     # GIVEN a series with one lesson left
     # WHEN the tutor deletes this lesson, and updates it with the following ones at the same time
@@ -3226,6 +3328,23 @@ class TestLessonSeriesOfAnotherRequest:
         lessons, [series] = await stored(client)
         assert (series["title"], series["weekdays"]) == ("Exam", ["TU", "TH"])
         assert [lesson["title"] for lesson in lessons] == ["Exam"] * 7
+
+    # GIVEN a request that cancels a lesson of a series with payment
+    # WHEN another one deletes the series before the lesson is saved
+    # THEN the deletion waits, and the cancelled lesson with its payment stays
+    async def test_keeps_a_payment_while_the_series_is_deleted(self, client, weekly, overlap):
+        cancelled, deleted = await overlap(
+            lambda: client.patch(
+                f"/api/v1/lessons/{weekly[3]['id']}/status", json=CANCELLED_WITH_PAYMENT
+            ),
+            lambda: delete_series(client, weekly[0]["seriesId"], "delete"),
+            at=(SqlAlchemyLessonRepository, "update"),
+        )
+
+        assert (cancelled.status_code, deleted.status_code) == (200, 204)
+        [lesson] = await lessons_from_september(client)
+        assert lesson["id"] == weekly[3]["id"]
+        assert lesson.items() >= CANCELLED_WITH_PAYMENT.items()
 
     # GIVEN a request that deletes a series and keeps its lessons, and one that updates the series
     # WHEN the update waits until the series is deleted
