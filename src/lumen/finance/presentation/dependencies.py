@@ -3,7 +3,11 @@ from typing import Annotated
 from fastapi import Depends
 
 from lumen.core.deps import SessionDep, UowDep
-from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
+from lumen.finance.application.balances import (
+    GetBalancesUseCase,
+    GetMoneySummaryUseCase,
+    GetMonthlyFiguresUseCase,
+)
 from lumen.finance.application.payments import (
     DeletePaymentUseCase,
     GetPaymentsUseCase,
@@ -81,3 +85,17 @@ def get_monthly_figures_use_case(
 GetMonthlyFiguresUseCaseDep = Annotated[
     GetMonthlyFiguresUseCase, Depends(get_monthly_figures_use_case)
 ]
+
+
+def get_money_summary_use_case(
+    payment_repo: PaymentRepositoryDep,
+    get_billable_lessons: GetBillableLessonsUseCaseDep,
+    get_membership_history: GetMembershipHistoryUseCaseDep,
+    get_user: GetCurrentUserUseCaseDep,
+) -> GetMoneySummaryUseCase:
+    return GetMoneySummaryUseCase(
+        payment_repo, get_billable_lessons, get_membership_history, get_user, BalanceCalculator()
+    )
+
+
+GetMoneySummaryUseCaseDep = Annotated[GetMoneySummaryUseCase, Depends(get_money_summary_use_case)]

@@ -13,7 +13,12 @@ from lumen.shared.domain.ids import (
 )
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.homework import Homework, HomeworkStatus, StudentHomework
+from lumen.workspace.domain.homework import (
+    Homework,
+    HomeworkStatus,
+    HomeworkToReview,
+    StudentHomework,
+)
 from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionAttachment
 from lumen.workspace.domain.workspace import (
     Workspace,
@@ -53,6 +58,9 @@ class WorkspaceRepository(Protocol):
         status: WorkspaceStatus | None,
         page: PageRequest,
     ) -> Page[Workspace]: ...
+
+    @abstractmethod
+    async def list_names(self, tutor_id: UserId) -> dict[WorkspaceId, str]: ...
 
 
 class WorkspaceMembershipRepository(Protocol):
@@ -119,6 +127,9 @@ class HomeworkRepository(ABC):
         status: HomeworkStatus | None,
         page: PageRequest,
     ) -> Page[Homework]: ...
+
+    @abstractmethod
+    async def list_to_review(self, tutor_id: UserId) -> list[HomeworkToReview]: ...
 
     @abstractmethod
     async def save(self, homework: Homework) -> None: ...

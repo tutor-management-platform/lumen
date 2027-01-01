@@ -69,6 +69,15 @@ class TestFailures:
 
         s3.generate_presigned_url.assert_not_awaited()
 
+    # GIVEN a caller that does not need the object to exist
+    # WHEN a download link is requested
+    # THEN it is signed without a request to S3
+    async def test_signs_without_looking_the_object_up(self, storage, s3):
+        url = await storage.generate_presigned_download_url(KEY, "a.pdf", check_exists=False)
+
+        assert url == "https://storage.test/signed"
+        s3.head_object.assert_not_awaited()
+
 
 class TestLimits:
     # GIVEN a storage with a limit of 10 bytes

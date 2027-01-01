@@ -114,11 +114,19 @@ layers = ["presentation", "infrastructure", "application", "domain"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
+name = "The dashboard has no domain and no tables of its own"
+type = "layers"
+containers = ["lumen.dashboard"]
+layers = ["presentation", "application"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
 name = "Modules depend on each other in one direction"
 type = "layers"
 containers = ["lumen"]
 layers = [
     "main",
+    "dashboard",
     "finance",
     "scheduling",
     "workspace",

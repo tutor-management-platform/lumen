@@ -138,6 +138,14 @@ class SqlAlchemyWorkspaceRepository(WorkspaceRepository):
         query = query.order_by(WorkspaceModel.created_at.desc(), WorkspaceModel.id.desc())
         return await fetch_page(self.session, query, page, workspace_mapper.to_domain)
 
+    async def list_names(self, tutor_id: UserId) -> dict[WorkspaceId, str]:
+        rows = await self.session.execute(
+            select(WorkspaceModel.id, WorkspaceModel.name).where(
+                WorkspaceModel.tutor_id == tutor_id
+            )
+        )
+        return dict(rows.tuples().all())
+
 
 class SqlAlchemyWorkspaceMembershipRepository(WorkspaceMembershipRepository):
     def __init__(self, session: AsyncSession) -> None:

@@ -1,5 +1,6 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -29,6 +30,7 @@ from lumen.identity.domain.exceptions import (
     UserDeactivatedError,
 )
 from lumen.identity.domain.user import TutorProfile
+from lumen.shared.domain.ids import UserId
 from lumen.shared.domain.mixins import utcnow
 from lumen.shared.errors import InvalidStateError, ResourceNotFoundError, StorageUnavailableError
 
@@ -47,16 +49,23 @@ def password_hasher(password_hasher) -> AsyncMock:
 
 
 class TestGetUserSummaries:
-    # GIVEN an existing user
+    # GIVEN a user with an avatar and a user without one
     # WHEN the users are requested by a list of ids
-    # THEN all of them are read at once and returned as summaries
+    # THEN all are read at once, and only the first has a photo, signed without a look into S3
     async def test_returns_the_summaries_of_the_users(self, user_repo, user):
-        user_repo.get_by_ids.return_value = [user]
+        storage = AsyncMock(spec=FileStorage)
+        storage.generate_presigned_download_url.return_value = "https://storage.test/a"
+        other = user.model_copy(update={"id": UserId(uuid4())})
+        user.change_avatar(f"{user.avatar_prefix}/019273a4.png")
+        user_repo.get_by_ids.return_value = [user, other]
 
-        [found] = await GetUserSummariesUseCase(user_repo)([user.id])
+        found = await GetUserSummariesUseCase(user_repo, storage)([user.id, other.id])
 
-        assert (found.id, found.full_name) == (user.id, user.full_name)
-        user_repo.get_by_ids.assert_awaited_once_with([user.id])
+        assert found == [UserSummary.of(user, "https://storage.test/a"), UserSummary.of(other)]
+        user_repo.get_by_ids.assert_awaited_once_with([user.id, other.id])
+        storage.generate_presigned_download_url.assert_awaited_once_with(
+            f"{user.avatar_prefix}/019273a4.png", "019273a4.png", inline=True, check_exists=False
+        )
 
 
 class TestGetUserSummary:
@@ -179,7 +188,7 @@ class TestGetUserProfile:
 
         assert profile.photo_url == "https://storage.test/a"
         storage.generate_presigned_download_url.assert_awaited_once_with(
-            f"{user.avatar_prefix}/019273a4.png", "019273a4.png", inline=True
+            f"{user.avatar_prefix}/019273a4.png", "019273a4.png", inline=True, check_exists=True
         )
 
     # GIVEN an avatar whose file is missing or whose storage is unavailable

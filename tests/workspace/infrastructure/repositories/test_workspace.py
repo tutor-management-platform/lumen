@@ -243,6 +243,18 @@ class TestListForTutor:
         assert (set(own.items), own.total) == (set(stored_workspaces), 3)
         assert others == Page(items=[foreign], total=1)
 
+    # GIVEN classes of one tutor, one of them archived, and a class of another tutor
+    # WHEN the names of the classes are listed
+    # THEN every class of the tutor is there, and the foreign one is not
+    async def test_names_every_class_of_the_tutor(
+        self, workspaces, make_workspace, stored_workspaces, tutor_id, other_tutor_id
+    ):
+        await workspaces.create(make_workspace(tutor_id=other_tutor_id, name="Physics"))
+
+        names = await workspaces.list_names(tutor_id)
+
+        assert names == {workspace.id: workspace.name for workspace in stored_workspaces}
+
     # GIVEN two active classes and an archived one
     # WHEN the classes are listed by status
     # THEN only the classes with this status are returned

@@ -46,6 +46,13 @@ class Homework(TimestampMixin):
         return hash(self.id)
 
 
+class HomeworkToReview(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    homework: Homework
+    tutor_student_ids: list[TutorStudentId]
+
+
 class HomeworkAccess(BaseModel):
     model_config = ConfigDict(frozen=True)
 

@@ -5,7 +5,11 @@ from uuid import uuid4
 
 import pytest
 
-from lumen.finance.application.balances import GetBalancesUseCase, GetMonthlyFiguresUseCase
+from lumen.finance.application.balances import (
+    GetBalancesUseCase,
+    GetMoneySummaryUseCase,
+    GetMonthlyFiguresUseCase,
+)
 from lumen.finance.domain.balance import BalanceCalculator, MonthTotal, PaymentTotal
 from lumen.scheduling.application.billing import BillableLesson
 from lumen.shared.domain.ids import LessonId, TutorStudentId, WorkspaceId
@@ -180,3 +184,51 @@ class TestGetMonthlyFigures:
         get_billable_lessons.assert_awaited_once_with(tutor_id)
         get_membership_history.assert_awaited_once_with(tutor_id)
         payment_repo.totals_by_month.assert_awaited_once_with(tutor_id, figures[0].month)
+
+
+# GIVEN a lesson at 90 PLN, and 40 PLN that its student has paid this month
+# WHEN the money of the tutor is summed up
+# THEN the balance and the current month use the same charges, which are read once
+async def test_sums_up_the_balances_and_the_current_month(
+    payment_repo, get_user, tutor, tutor_id, tutor_student_id
+):
+    now = utcnow()
+    lesson = BillableLesson(
+        lesson_id=LessonId(uuid4()),
+        workspace_id=WORKSPACE_ID,
+        scheduled_start=now,
+        price=Money(amount=Decimal(90), currency="PLN"),
+    )
+    membership = WorkspaceMembership(
+        workspace_id=WORKSPACE_ID,
+        tutor_student_id=tutor_student_id,
+        added_at=now - timedelta(days=7),
+    )
+    current = now.astimezone(tutor.timezone).date().replace(day=1)
+    payment_repo.totals_by_student.return_value = [
+        PaymentTotal(
+            tutor_student_id=tutor_student_id,
+            currency="PLN",
+            paid=Decimal(40),
+            last_paid_on=current,
+        )
+    ]
+    payment_repo.totals_by_month.return_value = [
+        MonthTotal(month=current, currency="PLN", amount=Decimal(40))
+    ]
+    get_billable_lessons = AsyncMock(return_value=[lesson])
+    use_case = GetMoneySummaryUseCase(
+        payment_repo,
+        get_billable_lessons,
+        AsyncMock(return_value=[membership]),
+        get_user,
+        BalanceCalculator(),
+    )
+
+    summary = await use_case(tutor_id)
+
+    assert [row.balance for row in summary.balances] == [Decimal(-50)]
+    [month] = summary.month
+    assert (month.month, month.earned, month.received) == (current, Decimal(90), Decimal(40))
+    get_billable_lessons.assert_awaited_once_with(tutor_id)
+    payment_repo.totals_by_month.assert_awaited_once_with(tutor_id, current)

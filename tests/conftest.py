@@ -245,6 +245,7 @@ class FakeFileStorage(FileStorage):
         expires_in: timedelta | None = None,
         *,
         inline: bool = False,
+        check_exists: bool = True,
     ) -> str:
         return f"https://storage.test/{key}?signature=download"
 

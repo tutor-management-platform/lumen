@@ -26,6 +26,7 @@ from lumen.workspace.application.workspaces import (
     WorkspaceCoMember,
     WorkspaceService,
 )
+from lumen.workspace.domain.homework import HomeworkToReview
 from lumen.workspace.domain.workspace import WorkspaceMembership, WorkspaceStatus
 
 PRICE = Money(amount=Decimal("150.00"), currency="PLN")
@@ -51,6 +52,21 @@ class TestWorkspaceService:
         assert counted == HomeworkCount(homeworks=4, submissions=7)
         homework_repo.count.assert_awaited_once_with(workspace.id)
         submission_repo.count_submitted.assert_awaited_once_with(workspace.id)
+
+    # GIVEN a tutor with a class and a homework to review
+    # WHEN the names of the classes and the homework to review are read
+    # THEN both come from the repositories for this tutor
+    async def test_reads_the_names_and_the_homework_to_review(
+        self, service, workspace_repo, homework_repo, workspace, homework, tutor_id
+    ):
+        waiting = HomeworkToReview(homework=homework, tutor_student_ids=[])
+        workspace_repo.list_names.return_value = {workspace.id: "Math"}
+        homework_repo.list_to_review.return_value = [waiting]
+
+        assert await service.names(tutor_id) == {workspace.id: "Math"}
+        assert await service.list_to_review(tutor_id) == [waiting]
+        workspace_repo.list_names.assert_awaited_once_with(tutor_id)
+        homework_repo.list_to_review.assert_awaited_once_with(tutor_id)
 
     # GIVEN a class with two homeworks
     # WHEN the class is deleted

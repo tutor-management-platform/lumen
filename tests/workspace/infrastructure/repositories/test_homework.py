@@ -10,13 +10,17 @@ from lumen.shared.domain.ids import HomeworkId
 from lumen.shared.errors import ResourceNotFoundError
 from lumen.shared.pagination import Page, PageRequest
 from lumen.workspace.domain.attachment import AttachmentKind, HomeworkAttachment, HomeworkMaterial
-from lumen.workspace.domain.homework import Homework, HomeworkStatus
-from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership
+from lumen.workspace.domain.homework import Homework, HomeworkStatus, HomeworkToReview
+from lumen.workspace.domain.submission import HomeworkSubmission, SubmissionStatus
+from lumen.workspace.domain.workspace import Workspace, WorkspaceMembership, WorkspaceStatus
 from lumen.workspace.infrastructure.models import HomeworkAttachmentModel, HomeworkModel
 from lumen.workspace.infrastructure.repositories.homework import (
     SqlAlchemyHomeworkAttachmentRepository,
     SqlAlchemyHomeworkMaterialRepository,
     SQLAlchemyHomeworkRepository,
+)
+from lumen.workspace.infrastructure.repositories.submission import (
+    SqlAlchemyHomeworkSubmissionRepository,
 )
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
@@ -266,6 +270,10 @@ class TestLists:
         return workspace
 
     @pytest.fixture
+    def submissions(self, session) -> SqlAlchemyHomeworkSubmissionRepository:
+        return SqlAlchemyHomeworkSubmissionRepository(session)
+
+    @pytest.fixture
     def save(self, homework_repo, make_homework):
         async def run(workspace: Workspace, **overrides) -> Homework:
             homework = make_homework(workspace_id=workspace.id, **overrides)
@@ -318,6 +326,90 @@ class TestLists:
         assert in_math == Page(items=[done, to_do], total=2)
         assert done_in_math == Page(items=[done], total=1)
         assert in_foreign == Page(items=[], total=0)
+
+    @pytest.fixture
+    def hand_in(self, submissions):
+        async def run(
+            homework: Homework, entry, status: SubmissionStatus, at: datetime = START
+        ) -> None:
+            submission = await submissions.create_or_get(
+                HomeworkSubmission(homework_id=homework.id, tutor_student_id=entry.id)
+            )
+            await submissions.update(
+                submission.model_copy(update={"status": status, "submitted_at": at})
+            )
+
+        return run
+
+    # GIVEN homework with handed in work: overdue, distant, undated and of an archived class
+    # WHEN the homework to review is listed
+    # THEN all of it is there by due date, the undated last, with the students by time of handing in
+    async def test_lists_the_homework_that_waits_for_a_review(
+        self,
+        homework_repo,
+        workspaces,
+        make_workspace,
+        save,
+        hand_in,
+        math,
+        physics,
+        tutor_id,
+        roster_entry,
+        other_roster_entry,
+    ):
+        archived = make_workspace(name="Art", status=WorkspaceStatus.ARCHIVED)
+        await workspaces.create(archived)
+        undated = await save(math, due_date=None)
+        distant = await save(math, due_date=START + timedelta(days=90))
+        overdue = await save(physics, due_date=START - timedelta(days=90))
+        old = await save(archived, due_date=START)
+        await hand_in(undated, roster_entry, SubmissionStatus.SUBMITTED_ON_TIME)
+        await hand_in(overdue, roster_entry, SubmissionStatus.SUBMITTED_LATE)
+        await hand_in(old, roster_entry, SubmissionStatus.SUBMITTED_ON_TIME)
+        await hand_in(distant, roster_entry, SubmissionStatus.SUBMITTED_ON_TIME)
+        await hand_in(
+            distant,
+            other_roster_entry,
+            SubmissionStatus.SUBMITTED_ON_TIME,
+            START - timedelta(hours=1),
+        )
+
+        found = await homework_repo.list_to_review(tutor_id)
+
+        assert found == [
+            HomeworkToReview(homework=overdue, tutor_student_ids=[roster_entry.id]),
+            HomeworkToReview(homework=old, tutor_student_ids=[roster_entry.id]),
+            HomeworkToReview(
+                homework=distant, tutor_student_ids=[other_roster_entry.id, roster_entry.id]
+            ),
+            HomeworkToReview(homework=undated, tutor_student_ids=[roster_entry.id]),
+        ]
+
+    # GIVEN homework with one work to review and one reviewed, and homework with nothing to review
+    # WHEN the homework to review is listed
+    # THEN only the first is there, without the reviewed student and the homework of another tutor
+    async def test_leaves_out_everything_that_needs_no_review(
+        self,
+        homework_repo,
+        save,
+        hand_in,
+        math,
+        foreign,
+        tutor_id,
+        roster_entry,
+        other_roster_entry,
+    ):
+        waiting, graded, draft = [await save(math) for _ in range(3)]
+        await save(math)
+        await hand_in(waiting, roster_entry, SubmissionStatus.SUBMITTED_ON_TIME)
+        await hand_in(waiting, other_roster_entry, SubmissionStatus.REVIEWED)
+        await hand_in(graded, roster_entry, SubmissionStatus.REVIEWED)
+        await hand_in(draft, roster_entry, SubmissionStatus.DRAFT)
+        await hand_in(await save(foreign), roster_entry, SubmissionStatus.SUBMITTED_ON_TIME)
+
+        assert await homework_repo.list_to_review(tutor_id) == [
+            HomeworkToReview(homework=waiting, tutor_student_ids=[roster_entry.id])
+        ]
 
     # GIVEN a student who attends one class, has left another and never joined a third
     # WHEN the homework of the student is listed

@@ -24,6 +24,7 @@ class FileStorage(Protocol):
         expires_in: timedelta | None = None,
         *,
         inline: bool = False,
+        check_exists: bool = True,
     ) -> str: ...
 
     @abstractmethod
