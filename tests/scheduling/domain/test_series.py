@@ -595,15 +595,13 @@ class TestChangeFollowingWithoutAMove:
 
     # GIVEN an exception with no regular lessons after it
     # WHEN the lessons are changed from it
-    # THEN the change is empty and the series stays as it is, also with a duration that is too long
+    # THEN the change is empty and the series stays as it is
     def test_changes_nothing_after_the_last_exception(self, make_series):
         series, lessons = make_series()
         lessons[3].mark_as_series_exception()
         before = series.model_copy()
 
-        result = change(
-            series, lessons[3], lessons, title="Present perfect", duration_minutes=23 * 60 + 1
-        )
+        result = change(series, lessons[3], lessons, title="Present perfect")
 
         assert result == SeriesChange(None, [], [], [], [])
         assert series == before
@@ -618,15 +616,6 @@ class TestChangeFollowingWithoutAMove:
 
         with pytest.raises(InvalidInputError):
             change(series, lessons[3], lessons, now=warsaw(9, 22), title="Present perfect")
-
-    # GIVEN a series
-    # WHEN the duration gets one minute longer than 23 hours
-    # THEN it is refused as wrong input
-    def test_refuses_a_duration_over_23_hours(self, make_series):
-        series, lessons = make_series()
-
-        with pytest.raises(InvalidInputError):
-            change(series, lessons[0], lessons, duration_minutes=23 * 60 + 1)
 
 
 class TestChangeFollowingWithAMove:

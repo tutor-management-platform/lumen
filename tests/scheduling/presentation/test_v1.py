@@ -153,6 +153,13 @@ class TestCreateLesson:
                 {"field": "durationMinutes", "message": "Input should be greater than 0"},
             ),
             (
+                {"durationMinutes": 1381},
+                {
+                    "field": "durationMinutes",
+                    "message": "Input should be less than or equal to 1380",
+                },
+            ),
+            (
                 {"scheduledStart": "9999-12-31T23:59:59Z"},
                 {
                     "field": "scheduledStart",
@@ -160,13 +167,28 @@ class TestCreateLesson:
                 },
             ),
         ],
-        ids=["price-without-currency", "unknown-currency", "zero-duration", "end-of-calendar"],
+        ids=[
+            "price-without-currency",
+            "unknown-currency",
+            "zero-duration",
+            "duration-over-23-hours",
+            "end-of-calendar",
+        ],
     )
     async def test_rejects_an_invalid_lesson(self, client, signed_in, payload, change, error):
         response = await client.post("/api/v1/lessons", json=payload | change)
 
         assert response.status_code == 400
         assert response.json()["errors"] == [error]
+
+    # GIVEN a signed-in tutor
+    # WHEN the tutor creates a lesson of exactly 23 hours
+    # THEN it is saved with this duration
+    async def test_takes_a_lesson_of_23_hours(self, client, signed_in, payload):
+        response = await client.post("/api/v1/lessons", json=payload | {"durationMinutes": 1380})
+
+        assert response.status_code == 201
+        assert response.json()["data"]["durationMinutes"] == 1380
 
     # GIVEN a lesson of one hour
     # WHEN the tutor creates another one that starts in the middle of it
@@ -422,6 +444,43 @@ class TestUpdateLesson:
         response = await client.patch(f"/api/v1/lessons/{lesson['id']}", json=change)
 
         assert response.status_code == 400
+
+    # GIVEN a lesson of a series
+    # WHEN the tutor makes it, or it and the following ones, 23 hours long or one minute longer
+    # THEN 23 hours are saved, and the longer duration answers 400 and names the field
+    @pytest.mark.parametrize("scope", ["this", "following"])
+    async def test_limits_the_duration(self, client, signed_in, series_payload, scope):
+        await client.post("/api/v1/lessons/series", json=series_payload | {"weekdays": ["TU"]})
+        [lesson, *_] = await lessons_from_september(client)
+
+        saved, refused = [
+            await client.patch(
+                f"/api/v1/lessons/{lesson['id']}",
+                params={"scope": scope},
+                json={"durationMinutes": minutes},
+            )
+            for minutes in (1380, 1381)
+        ]
+
+        assert saved.status_code == 200
+        assert saved.json()["data"]["durationMinutes"] == 1380
+        assert refused.status_code == 400
+        assert [error["field"] for error in refused.json()["errors"]] == ["durationMinutes"]
+
+    # GIVEN a lesson of 2000 minutes, saved before the limit
+    # WHEN the tutor renames or shortens it
+    # THEN the change is saved, and the new title does not touch the duration
+    @pytest.mark.parametrize(
+        ("change", "duration"), [({"title": "Exam"}, 2000), ({"durationMinutes": 90}, 90)]
+    )
+    async def test_edits_a_lesson_over_the_limit(self, client, lesson, change, duration):
+        async with get_engine().begin() as connection:
+            await connection.execute(sa.text("UPDATE lesson SET duration_minutes = 2000"))
+
+        response = await client.patch(f"/api/v1/lessons/{lesson['id']}", json=change)
+
+        assert response.status_code == 200
+        assert response.json()["data"]["durationMinutes"] == duration
 
     # GIVEN a lesson with a description and a price
     # WHEN the tutor sends an empty description and a price of zero
@@ -2384,7 +2443,6 @@ class TestUpdateFollowingLessons:
             (0, {"scheduledStart": "2099-09-30T15:00:00Z"}),
             (2, {"scheduledStart": "2099-09-02T15:00:00Z"}),
             (1, {"scheduledStart": "2099-09-04T15:00:00Z"}),
-            (0, {"durationMinutes": 1381}),
             (3, {"title": "Exam"}),
         ],
         ids=[
@@ -2394,7 +2452,6 @@ class TestUpdateFollowingLessons:
             "after-the-end",
             "before-an-earlier-lesson",
             "exception",
-            "too-long",
             "no-series",
         ],
     )

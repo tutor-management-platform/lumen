@@ -111,11 +111,6 @@ class LessonSeries(TimestampMixin):
             if lesson.is_series_exception and not lesson.has_started(now):
                 return SeriesChange(None, [], [], [], [])
             raise InvalidInputError("The series has no lessons left to change")
-        if template.duration_minutes > MAX_LESSON_MINUTES:
-            raise InvalidInputError(
-                f"A lesson of a series lasts up to {MAX_LESSON_MINUTES} minutes, "
-                f"not {template.duration_minutes}"
-            )
 
         earlier_lessons = [item for item in lessons if item.scheduled_start < since]
         changes_time = moves or template.duration_minutes != self.template.duration_minutes

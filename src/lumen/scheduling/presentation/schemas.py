@@ -50,7 +50,7 @@ class LessonFieldsRequest(BaseSchema):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     meeting_url: str | None = None
-    duration_minutes: int = Field(gt=0)
+    duration_minutes: int = Field(gt=0, le=MAX_LESSON_MINUTES)
     price: MoneyAmount | None = None
     currency: CurrencyCode | None = None
 
@@ -77,7 +77,6 @@ class CreateLessonRequest(LessonFieldsRequest):
 
 
 class CreateLessonSeriesRequest(LessonFieldsRequest):
-    duration_minutes: int = Field(gt=0, le=MAX_LESSON_MINUTES)
     weekdays: Weekdays
     interval_weeks: IntervalWeeks
     start_time: StartTime
@@ -124,7 +123,7 @@ class UpdateLessonFieldsRequest(BaseSchema):
     title: str | MISSING | None = Field(default=MISSING, min_length=1, max_length=255)
     description: str | MISSING | None = MISSING
     meeting_url: str | MISSING | None = MISSING
-    duration_minutes: int | MISSING = Field(default=MISSING, gt=0)
+    duration_minutes: int | MISSING = Field(default=MISSING, gt=0, le=MAX_LESSON_MINUTES)
     price: MoneyAmount | MISSING | None = MISSING
     currency: CurrencyCode | MISSING | None = MISSING
 
@@ -158,7 +157,6 @@ class UpdateLessonRequest(UpdateLessonFieldsRequest):
 
 
 class UpdateLessonSeriesRequest(UpdateLessonFieldsRequest):
-    duration_minutes: int | MISSING = Field(default=MISSING, gt=0, le=MAX_LESSON_MINUTES)
     weekdays: Weekdays | MISSING = MISSING
     interval_weeks: IntervalWeeks | MISSING = MISSING
     start_time: StartTime | MISSING = MISSING
