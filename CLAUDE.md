@@ -14,7 +14,7 @@ Tutoring platform backend. Modular monolith: Python 3.13, FastAPI, SQLAlchemy 2.
 ## Architecture
 
 Clean architecture inside each module: `src/lumen/<module>/{domain,application,infrastructure,presentation}`.
-Modules: `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`. Shared: `core` (config, db, error handlers, deps), `shared` (ids, errors, cross-module value objects).
+Modules: `dashboard` (`application` and `presentation` only), `finance`, `identity`, `material`, `scheduling`, `student`, `workspace`. Shared: `core` (config, db, error handlers, deps), `shared` (ids, errors, cross-module value objects).
 
 | Layer | Holds | May import |
 |---|---|---|
@@ -28,7 +28,7 @@ New code goes into the topic file of its layer; a file becomes a package only wh
 The import rules are contracts in `pyproject.toml` (`[tool.importlinter]`), and `uv run lint-imports` checks them. Imports go only down these lists:
 
 - inside a module: `presentation`, `infrastructure`, `application`, `domain`;
-- between modules: `finance`, `scheduling`, `workspace`, then `material` and `student`, then `identity`, `core`, `shared`. `material` and `student` do not import each other.
+- between modules: `dashboard`, `finance`, `scheduling`, `workspace`, then `material` and `student`, then `identity`, `core`, `shared`. `material` and `student` do not import each other.
 
 Three more rules are checked:
 

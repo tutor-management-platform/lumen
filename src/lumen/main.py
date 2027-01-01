@@ -24,6 +24,7 @@ from lumen.core.ratelimit import bind_storage
 from lumen.core.schemas.envelope import EnvelopeResponse, enveloped
 from lumen.core.storage import S3FileStorage, open_client
 from lumen.core.storage.outbox import outbox_handlers as storage_outbox_handlers
+from lumen.dashboard.presentation import router as dashboard_router
 from lumen.finance.presentation import router as finance_router
 from lumen.identity.presentation import router as identity_router
 from lumen.identity.presentation.google_oauth import register_google
@@ -119,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         default_response_class=EnvelopeResponse,
         responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
     )
+    api.include_router(dashboard_router)
     api.include_router(finance_router)
     api.include_router(identity_router)
     api.include_router(material_router)
