@@ -237,16 +237,22 @@ class DeleteLessonSeriesUseCase:
 
         now = utcnow()
         upcoming_lessons = [lesson for lesson in lessons if not lesson.has_started(now)]
-        if not keep_lessons:
-            await self.lesson_repo.delete_many([lesson.id for lesson in upcoming_lessons])
-        await self.lesson_repo.detach_from_series(series_id)
+        deleted_lesson_ids = [
+            lesson.id
+            for lesson in upcoming_lessons
+            if not keep_lessons and not lesson.is_chargeable_at(now)
+        ]
+        await self.lesson_repo.delete_many(deleted_lesson_ids)
+        await self.lesson_repo.detach_from_series(
+            [lesson.id for lesson in lessons if lesson.id not in deleted_lesson_ids]
+        )
         await self.series_repo.delete_if_empty(series_id)
         await self.calendar_queue.enqueue(
             tutor_id,
             lesson_ids=[
                 lesson.id
                 for lesson in upcoming_lessons
-                if keep_lessons or lesson.is_series_exception
+                if lesson.is_series_exception or lesson.id not in deleted_lesson_ids
             ],
             series_ids=[series_id],
         )
@@ -315,17 +321,17 @@ class DeleteFollowingLessonsUseCase:
             tutor_id, lesson_id, self.lesson_repo, self.series_repo
         )
 
-        deleted_lesson_ids = series.cut_following(lesson, lessons, utcnow())
-        deleted_exception_ids = [
-            item.id
-            for item in lessons
-            if item.is_series_exception and item.id in deleted_lesson_ids
-        ]
+        deleted_lessons, charged_lessons = series.cut_following(lesson, lessons, utcnow())
+        charged_lesson_ids = [item.id for item in charged_lessons]
+        deleted_exception_ids = [item.id for item in deleted_lessons if item.is_series_exception]
 
-        await self.lesson_repo.delete_many(deleted_lesson_ids)
+        await self.lesson_repo.delete_many([item.id for item in deleted_lessons])
+        await self.lesson_repo.detach_from_series(charged_lesson_ids)
         await self.series_repo.update(series)
         await self.series_repo.delete_if_empty(series.id)
         await self.calendar_queue.enqueue(
-            tutor_id, lesson_ids=deleted_exception_ids, series_ids=[series.id]
+            tutor_id,
+            lesson_ids=deleted_exception_ids + charged_lesson_ids,
+            series_ids=[series.id],
         )
         await self.uow.commit()

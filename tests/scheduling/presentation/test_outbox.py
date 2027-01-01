@@ -557,6 +557,28 @@ class TestSeriesChanges:
 
         assert set(google_calendar.events) == {event_id(lesson)}
 
+    # GIVEN a series in the calendar with a lesson completed ahead and one cancelled with payment
+    # WHEN the tutor deletes the series with its upcoming lessons and the outbox is processed
+    # THEN the completed lesson has its own event before and after, and the cancelled one has none
+    async def test_keeps_the_event_of_a_charged_lesson(
+        self, relay, google_calendar, synced_series, client, lesson
+    ):
+        [completed, cancelled, _] = await upcoming_lessons(client, synced_series)
+        for changed, status in (
+            (completed, {"status": "COMPLETED"}),
+            (cancelled, {"status": "CANCELLED", "chargeable": True}),
+        ):
+            await client.patch(f"/api/v1/lessons/{changed['id']}/status", json=status)
+        await relay()
+        before = set(google_calendar.events)
+        await client.delete(f"/api/v1/lessons/series/{synced_series['id']}?lessons=delete")
+
+        await relay()
+
+        assert before == {event_id(synced_series), event_id(completed), event_id(lesson)}
+        assert set(google_calendar.events) == {event_id(completed), event_id(lesson)}
+        assert await open_messages() == 0
+
     # GIVEN a series in the calendar
     # WHEN the tutor deletes the series but keeps its lessons, and the outbox is processed
     # THEN the recurring event is gone, and each upcoming lesson has its own event

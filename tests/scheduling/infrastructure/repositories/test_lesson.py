@@ -914,10 +914,10 @@ class TestMoveToSeries:
 
 
 class TestDetachFromSeries:
-    # GIVEN a series with a lesson and a cancelled exception, another series and a standalone lesson
-    # WHEN the lessons are detached from the first series, and it is deleted if it is empty
-    # THEN they are standalone with their other values, the series is gone, and the rest is the same
-    async def test_detaches_only_the_lessons_of_the_series(
+    # GIVEN a series with a lesson and a cancelled exception, and a series with two lessons
+    # WHEN both lessons of the first and one of the second are detached, and empty series deleted
+    # THEN they are standalone with their other values, and the second series keeps its last lesson
+    async def test_detaches_only_the_given_lessons(
         self, lessons, series_repo, make_lesson, store_series, tutor_id
     ):
         series, other = await store_series(), await store_series()
@@ -928,25 +928,27 @@ class TestDetachFromSeries:
             status=LessonStatus.CANCELLED,
             scheduled_start=SCHEDULED_START + DAY,
         )
-        untouched = [
+        detached, untouched = [
             make_lesson(
                 series_id=other.id,
                 is_series_exception=True,
-                scheduled_start=SCHEDULED_START + 2 * DAY,
-            ),
-            make_lesson(scheduled_start=SCHEDULED_START + 3 * DAY),
+                scheduled_start=SCHEDULED_START + days * DAY,
+            )
+            for days in (2, 3)
         ]
-        await lessons.create_many([regular, exception, *untouched])
+        await lessons.create_many([regular, exception, detached, untouched])
 
-        await lessons.detach_from_series(series.id)
-        await series_repo.delete_if_empty(series.id)
+        await lessons.detach_from_series([regular.id, exception.id, detached.id])
+        for item in (series, other):
+            await series_repo.delete_if_empty(item.id)
 
         assert await lessons.list_in_range(
             tutor_id, DAY_START, DAY_START + 4 * DAY, None, None
         ) == [
             regular.model_copy(update={"series_id": None}),
             exception.model_copy(update={"series_id": None, "is_series_exception": False}),
-            *untouched,
+            detached.model_copy(update={"series_id": None, "is_series_exception": False}),
+            untouched,
         ]
         assert [item.series for item in await series_repo.list_for_tutor(tutor_id)] == [other]
 

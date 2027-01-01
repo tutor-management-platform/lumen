@@ -688,9 +688,27 @@ class TestDeleteLessonSeries:
 
         assert writes.mock_calls == [
             call.delete_many([lesson.id for lesson in lessons[1:]]),
-            call.detach_from_series(series.id),
+            call.detach_from_series([lessons[0].id]),
             call.delete_if_empty(series.id),
             call.queue(tutor_id, lesson_ids=[lessons[1].id, lessons[2].id], series_ids=[series.id]),
+            call.commit(),
+        ]
+
+    # GIVEN upcoming lessons: one cancelled with payment, one completed ahead of time, two regular
+    # WHEN the tutor deletes the series with its lessons
+    # THEN only the regular ones are deleted, the charged ones leave the series and are queued
+    async def test_keeps_the_charged_lessons(self, use_case, writes, tutor_id, series, lessons):
+        lessons[1].change_status(LessonStatus.CANCELLED, chargeable=True)
+        lessons[2].change_status(LessonStatus.COMPLETED)
+        charged_ids = [lessons[1].id, lessons[2].id]
+
+        await use_case(tutor_id, series.id, keep_lessons=False)
+
+        assert writes.mock_calls == [
+            call.delete_many([lessons[0].id, lessons[3].id]),
+            call.detach_from_series(charged_ids),
+            call.delete_if_empty(series.id),
+            call.queue(tutor_id, lesson_ids=charged_ids, series_ids=[series.id]),
             call.commit(),
         ]
 
@@ -704,7 +722,8 @@ class TestDeleteLessonSeries:
         await use_case(tutor_id, series.id, keep_lessons=True)
 
         assert writes.mock_calls == [
-            call.detach_from_series(series.id),
+            call.delete_many([]),
+            call.detach_from_series([lesson.id for lesson in lessons]),
             call.delete_if_empty(series.id),
             call.queue(
                 tutor_id,
@@ -1200,7 +1219,7 @@ class TestUpdateFollowingLessons:
 class TestDeleteFollowingLessons:
     @pytest.fixture
     def cut_following(self, monkeypatch, lessons) -> Mock:
-        method = Mock(return_value=[lesson.id for lesson in lessons[1:]])
+        method = Mock(return_value=(lessons[1:3], lessons[3:]))
         monkeypatch.setattr(LessonSeries, "cut_following", method)
         return method
 
@@ -1210,9 +1229,9 @@ class TestDeleteFollowingLessons:
     ) -> DeleteFollowingLessonsUseCase:
         return DeleteFollowingLessonsUseCase(uow, lesson_repo, series_repo, calendar_queue)
 
-    # GIVEN a series with a changed lesson before the opened one and another one after it
+    # GIVEN a series with a changed lesson before the opened one, and a changed and a charged after
     # WHEN the tutor deletes the opened lesson with the following ones
-    # THEN they go before the check for an empty series, and only the later changed one is queued
+    # THEN the charged one leaves the series, the rest is deleted, and the last two are queued
     async def test_deletes_the_lessons_the_domain_names(
         self, use_case, writes, series_repo, cut_following, tutor_id, series, lessons
     ):
@@ -1224,10 +1243,11 @@ class TestDeleteFollowingLessons:
         series_repo.get_for_update.assert_awaited_once_with(tutor_id, series.id)
         assert cut_following.call_args.args[:2] == (lessons[1], lessons)
         assert writes.mock_calls == [
-            call.delete_many([lesson.id for lesson in lessons[1:]]),
+            call.delete_many([lessons[1].id, lessons[2].id]),
+            call.detach_from_series([lessons[3].id]),
             call.update_series(series),
             call.delete_if_empty(series.id),
-            call.queue(tutor_id, lesson_ids=[lessons[2].id], series_ids=[series.id]),
+            call.queue(tutor_id, lesson_ids=[lessons[2].id, lessons[3].id], series_ids=[series.id]),
             call.commit(),
         ]
 
