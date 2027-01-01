@@ -9,6 +9,8 @@ import pytest
 from lumen.shared.domain.mixins import utcnow
 
 WARSAW = ZoneInfo("Europe/Warsaw")
+EXCUSED = {"status": "ABSENT", "chargeable": False, "notified": True}
+CANCELLED_WITH_PAYMENT = {"status": "CANCELLED", "chargeable": True}
 
 
 class TestGetBalances:
@@ -114,6 +116,67 @@ class TestGetBalances:
         months = (await client.get("/api/v1/finance/monthly")).json()["data"]
         assert (before["charged"], after["charged"]) == ("180.00", "90.00")
         assert sum(Decimal(row["earned"]) for row in months) == Decimal("90.00")
+
+    # GIVEN an excused student, one who is absent but pays, and one without a mark
+    # WHEN the tutor cancels their lesson with payment, after the marks or before them
+    # THEN only the last two are charged, and the monthly income counts only them
+    @pytest.mark.parametrize("marked_first", [True, False], ids=["marked-first", "cancelled-first"])
+    async def test_excuses_a_student_from_a_lesson_cancelled_with_payment(
+        self,
+        client,
+        workspace,
+        roster_entry,
+        add_to_roster,
+        schedule,
+        backdate_memberships,
+        marked_first,
+    ):
+        classmates = []
+        for email in ("ann@lumen.io", "ben@lumen.io"):
+            student = {"email": email, "password": "s3cret-password"}
+            await client.post(
+                "/api/v1/auth/register", json=student | {"fullName": "Classmate", "role": "STUDENT"}
+            )
+            classmates.append(await add_to_roster(student))
+            await client.post(
+                f"/api/v1/workspaces/{workspace['id']}/students",
+                json={"tutorStudentId": classmates[-1]},
+            )
+        await backdate_memberships(utcnow() - timedelta(days=30))
+        lesson_url = f"/api/v1/lessons/{(await schedule(2))['id']}"
+        changes = [
+            ("PUT", f"/attendance/{roster_entry}", EXCUSED),
+            ("PUT", f"/attendance/{classmates[0]}", EXCUSED | {"chargeable": True}),
+            ("PATCH", "/status", CANCELLED_WITH_PAYMENT),
+        ]
+
+        for method, path, body in changes if marked_first else reversed(changes):
+            response = await client.request(method, lesson_url + path, json=body)
+            assert response.status_code == 200
+
+        balances = (await client.get("/api/v1/balances")).json()["data"]
+        months = (await client.get("/api/v1/finance/monthly")).json()["data"]
+        assert {row["tutorStudentId"]: row["charged"] for row in balances} == dict.fromkeys(
+            classmates, "90.00"
+        )
+        assert sum(Decimal(row["earned"]) for row in months) == Decimal("180.00")
+
+    # GIVEN a lesson cancelled with payment and a student excused from it
+    # WHEN the tutor takes the absence back
+    # THEN the student is charged for the lesson
+    async def test_charges_a_student_who_is_no_longer_excused(
+        self, client, roster_entry, charged_lessons
+    ):
+        lesson_url = f"/api/v1/lessons/{charged_lessons[0]['id']}"
+        await client.patch(f"{lesson_url}/status", json=CANCELLED_WITH_PAYMENT)
+        await client.put(f"{lesson_url}/attendance/{roster_entry}", json=EXCUSED)
+        [before] = (await client.get("/api/v1/balances")).json()["data"]
+
+        response = await client.delete(f"{lesson_url}/attendance/{roster_entry}")
+
+        assert response.status_code == 204
+        [after] = (await client.get("/api/v1/balances")).json()["data"]
+        assert (before["charged"], after["charged"]) == ("90.00", "180.00")
 
     # GIVEN a payment of the tutor
     # WHEN another tutor opens the balances
